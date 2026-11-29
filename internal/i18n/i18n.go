@@ -597,7 +597,7 @@ var languages = map[string]Catalogue{
 		"admin.cnews.a.footer":              "Footer (empty: “Published by OpenPak.”)",
 		"admin.cnews.a.language":            "Language (ll-CC)",
 		"admin.cnews.a.languages":           "Supported languages (comma separated, including the language)",
-		"admin.cnews.a.lifetime":            "Lifetime in days (1-30)",
+		"admin.cnews.a.lifetime":            "Lifetime in days (1-3650)",
 		"admin.cnews.a.published":           "Published at (UTC)",
 		"admin.cnews.a.published.hint":      "Empty: stamped with the time of the first publish that ships it.",
 		"admin.cnews.a.pickup":              "Pickup days",

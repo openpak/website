@@ -24,18 +24,18 @@
   <label for="supported_languages">{{t .Lang "admin.cnews.a.languages"}}</label>
   <input id="supported_languages" name="supported_languages" value="{{.Langs}}" required>
   <label for="lifetime_days">{{t .Lang "admin.cnews.a.lifetime"}}</label>
-  <input id="lifetime_days" name="lifetime_days" type="number" min="1" max="30" value="{{$a.LifetimeDays}}" required>
+  <input id="lifetime_days" name="lifetime_days" type="number" min="1" max="3650" value="{{$a.LifetimeDays}}" required>
   <label for="published_at">{{t .Lang "admin.cnews.a.published"}}</label>
   <input id="published_at" name="published_at" type="datetime-local" value="{{.PublishedAt}}">
   <p class="hint">{{t .Lang "admin.cnews.a.published.hint"}}</p>
   <label for="pickup_days">{{t .Lang "admin.cnews.a.pickup"}}</label>
-  <input id="pickup_days" name="pickup_days" type="number" min="0" max="30" value="{{.PickupDays}}">
+  <input id="pickup_days" name="pickup_days" type="number" min="0" max="3650" value="{{.PickupDays}}">
   <p class="hint">{{t .Lang "admin.cnews.a.pickup.hint"}}</p>
   <label for="priority">{{t .Lang "admin.cnews.a.priority"}}</label>
   <input id="priority" name="priority" type="number" min="51" max="1998" value="{{$a.Priority}}">
   <p class="hint">{{t .Lang "admin.cnews.a.priority.hint"}}</p>
   <label for="essential_days">{{t .Lang "admin.cnews.a.essential"}}</label>
-  <input id="essential_days" name="essential_days" type="number" min="1" max="30" value="{{.EssentialDays}}">
+  <input id="essential_days" name="essential_days" type="number" min="1" max="3650" value="{{.EssentialDays}}">
   <label for="essential_after">{{t .Lang "admin.cnews.a.essential.after"}}</label>
   <input id="essential_after" name="essential_after" type="number" min="51" max="1998" value="{{.EssentialAfter}}">
   <p class="hint">{{t .Lang "admin.cnews.a.essential.hint"}}</p>
