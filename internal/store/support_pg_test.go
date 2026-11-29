@@ -107,7 +107,7 @@ func runSupport(t *testing.T, s Store) {
 	// Two runs of one bug (different addresses) share a signature; a third does not.
 	day := time.Now().Add(-time.Hour)
 	for _, msg := range []string{"panic at 0x7fff1234abcd in Foo", "panic at 0x7fff9999ffff in Foo", "other"} {
-		if _, err := s.CreateCrash(ctx, CrashReport{Source: "ryujinx", Version: "1.2", TitleID: "0100a", ErrorCode: "2162-0002",
+		if _, err := s.CreateCrash(ctx, CrashReport{Source: "harbor", Version: "1.2", TitleID: "0100a", ErrorCode: "2162-0002",
 			Message: msg, Fields: json.RawMessage(`{"gpu":"x"}`)}); err != nil {
 			t.Fatal(err)
 		}
@@ -115,7 +115,7 @@ func runSupport(t *testing.T, s Store) {
 	if _, err := s.CreateCrash(ctx, CrashReport{Source: "bogus"}); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("bad source: %v", err)
 	}
-	groups, err := s.CrashGroups(ctx, CrashFilter{Source: "ryujinx", From: day}, 10)
+	groups, err := s.CrashGroups(ctx, CrashFilter{Source: "harbor", From: day}, 10)
 	if err != nil || len(groups) != 2 || groups[0].Count+groups[1].Count != 3 {
 		t.Fatalf("groups: %+v %v", groups, err)
 	}

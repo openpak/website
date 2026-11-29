@@ -46,8 +46,8 @@ func TestCrashReports(t *testing.T) {
 	s, _, db := newTestAPI(t)
 	s.Crashes = attachments.NewMemory()
 	ctx := context.Background()
-	meta := map[string]any{"source": "ryujinx", "version": "1.3.2", "os": "linux", "title_id": "0100a8e016236000",
-		"error_code": "2162-0002", "message": "panic at 0xdeadbeef", "fields": map[string]any{"gpu": "RADV", "top_frame": "Ryujinx.Graphics.Vulkan.Foo"}}
+	meta := map[string]any{"source": "harbor", "version": "1.3.2", "os": "linux", "title_id": "0100a8e016236000",
+		"error_code": "2162-0002", "message": "panic at 0xdeadbeef", "fields": map[string]any{"gpu": "RADV", "top_frame": "Harbor.Graphics.Vulkan.Foo"}}
 
 	// Anonymous, the file before the meta: both kept.
 	rec := crashMultipart(t, s, "", meta, []byte("MDMP..."))
@@ -86,7 +86,7 @@ func TestCrashReports(t *testing.T) {
 	if rec := crashMultipart(t, s, "", nil, []byte("x")); rec.Code != http.StatusBadRequest {
 		t.Fatalf("no meta: %d", rec.Code)
 	}
-	for _, bad := range []map[string]any{{"source": "yuzu"}, {"source": "console"}, {"source": "eden", "fields": []int{1}}} {
+	for _, bad := range []map[string]any{{"source": "yuzu"}, {"source": "console"}, {"source": "harbor", "fields": []int{1}}} {
 		if rec := crashMultipart(t, s, "", bad, nil); rec.Code != http.StatusBadRequest {
 			t.Fatalf("%v: %d", bad, rec.Code)
 		}
@@ -100,9 +100,28 @@ func TestCrashReports(t *testing.T) {
 	if rec := crashMultipart(t, s, "", meta, nil); rec.Code != http.StatusTooManyRequests {
 		t.Fatalf("rate limit: %d", rec.Code)
 	}
-	groups, _ := db.CrashGroups(ctx, store.CrashFilter{Source: "ryujinx"}, 10)
+	groups, _ := db.CrashGroups(ctx, store.CrashFilter{Source: "harbor"}, 10)
 	if len(groups) != 1 || groups[0].Count != 4 {
 		t.Fatalf("groups: %+v", groups)
+	}
+}
+
+func TestCrashReportSources(t *testing.T) {
+	s, _, _ := newTestAPI(t)
+	s.CrashLimit = ratelimit.New(100, time.Minute)
+	for _, src := range store.PublicCrashSources {
+		if rec := do(t, s, http.MethodPost, "/api/v1/crash-reports", "", map[string]string{"source": src, "version": "1.0.0"}); rec.Code != http.StatusCreated {
+			t.Fatalf("active source %s: %d %s", src, rec.Code, rec.Body.String())
+		}
+	}
+	for _, retired := range []string{"ryujinx", "citron", "eden", "cemu", "dolphin", "console"} {
+		rec := do(t, s, http.MethodPost, "/api/v1/crash-reports", "", map[string]string{"source": retired, "version": "1.0.0"})
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("retired/internal source %s: %d %s", retired, rec.Code, rec.Body.String())
+		}
+		if strings.Contains(rec.Body.String(), "ryujinx") || !strings.Contains(rec.Body.String(), "harbor") {
+			t.Fatalf("error message for %s should list active sources: %s", retired, rec.Body.String())
+		}
 	}
 }
 
@@ -136,7 +155,7 @@ func TestInternalCrashReports(t *testing.T) {
 		c.ReceivedAt.UTC().Format(time.RFC3339) != "2026-09-23T10:00:00Z" || c.Attachment.Size != 4 || !strings.Contains(string(c.Fields), "0x1234") {
 		t.Fatalf("stored: %+v", c)
 	}
-	body["source"] = "ryujinx"
+	body["source"] = "harbor"
 	if rec := doRaw(t, s, http.MethodPost, "/api/v1/internal/crash-reports", "Bearer k", body); rec.Code != http.StatusBadRequest {
 		t.Fatalf("non-console source: %d", rec.Code)
 	}

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/openpak/website/internal/i18n"
+	"github.com/openpak/website/internal/store"
 )
 
 //go:embed templates/*.html
@@ -32,5 +33,5 @@ func LoadTemplates() (*template.Template, error) {
 		}
 		return *p
 	},
-		"netmapStrings": netmapStrings, "contactEmail": func() string { return ContactEmail }, "takedownEmail": func() string { return TakedownEmail }, "communityURL": func() string { return CommunityURL }}).ParseFS(templateFS, "templates/*.html")
+		"netmapStrings": netmapStrings, "crashSourceLabel": store.CrashSourceLabel, "contactEmail": func() string { return ContactEmail }, "takedownEmail": func() string { return TakedownEmail }, "communityURL": func() string { return CommunityURL }}).ParseFS(templateFS, "templates/*.html")
 }

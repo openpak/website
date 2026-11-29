@@ -3567,7 +3567,7 @@ components:
       type: object
       required: [source]
       properties:
-        source: { type: string, enum: [ryujinx, citron, eden, nro, app] }
+        source: { type: string, enum: [harbor, azahar, marina, quay, melonds, pier, wharf, berth, nro, app] }
         version: { type: string, maxLength: 200, description: The reporting program's version. }
         os: { type: string, maxLength: 200 }
         title_id: { type: string, maxLength: 200, description: The running game's title id, when there is one. }

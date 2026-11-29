@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -15,6 +16,43 @@ import (
 	"github.com/openpak/website/internal/pages"
 	"github.com/openpak/website/internal/store"
 )
+
+type crashSourceOption struct {
+	Value string
+	Label string
+}
+
+var crashSourceFilterLabels = map[string]string{
+	"harbor":  "Harbor (Switch)",
+	"azahar":  "Azahar (3DS)",
+	"marina":  "Marina (Wii/GC)",
+	"quay":    "Quay (Wii U)",
+	"melonds": "melonDS (DS)",
+	"pier":    "Pier (PS3)",
+	"wharf":   "Wharf (Xbox 360)",
+	"berth":   "Berth (Xbox)",
+	"nro":     "NRO (Homebrew)",
+	"app":     "App",
+	"console": "Console",
+}
+
+// crashSourceOptions lists active crash sources for the filter dropdown. If the
+// query already filters on a retired/legacy source, that option is appended so
+// historical links stay selected without listing retired emulators by default.
+func crashSourceOptions(selected string) []crashSourceOption {
+	opts := make([]crashSourceOption, 0, len(store.CrashSources)+1)
+	for _, src := range store.CrashSources {
+		label := crashSourceFilterLabels[src]
+		if label == "" {
+			label = store.CrashSourceLabel(src)
+		}
+		opts = append(opts, crashSourceOption{Value: src, Label: label})
+	}
+	if selected != "" && !slices.Contains(store.CrashSources, selected) {
+		opts = append(opts, crashSourceOption{Value: selected, Label: store.CrashSourceLabel(selected) + " (legacy)"})
+	}
+	return opts
+}
 
 // Crash reports (/admin/crashes): grouped by signature with counts, or one
 // row per report; filters on source, version, title, error code, date and
@@ -65,14 +103,14 @@ func (s *Server) handleCrashes(w http.ResponseWriter, r *http.Request) {
 		Query   string
 		Status  string
 		List    bool
-		Sources []string
+		Sources []crashSourceOption
 		States  []string
 		Groups  []store.CrashGroup
 		Reports []store.CrashReport
 		Names   map[string]string
 		Error   string
 	}{base: s.page(r, ws, i18n.T("en", "admin.crashes")), Q: q, Query: keep.Encode(), Status: status,
-		List: q.Get("view") == "list", Sources: store.CrashSources, States: []string{"open", "resolved", "all"}, Names: pages.TitleCatalogue(r.Context(), s.DB)}
+		List: q.Get("view") == "list", Sources: crashSourceOptions(f.Source), States: []string{"open", "resolved", "all"}, Names: pages.TitleCatalogue(r.Context(), s.DB)}
 	v.Flash = crashFlash(q.Get("m"))
 	var err error
 	if v.List {

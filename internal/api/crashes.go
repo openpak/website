@@ -7,6 +7,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -148,9 +149,9 @@ func (s *Server) handleCrashReport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "meta is required")
 		return
 	}
-	if strings.EqualFold(strings.TrimSpace(meta.Source), "console") {
+	if !slices.Contains(store.PublicCrashSources, strings.ToLower(strings.TrimSpace(meta.Source))) {
 		s.dropCrashFile(att)
-		writeError(w, http.StatusBadRequest, "source must be one of ryujinx, citron, eden, nro, app")
+		writeError(w, http.StatusBadRequest, "source must be one of "+strings.Join(store.PublicCrashSources, ", "))
 		return
 	}
 	c, err := s.DB.CreateCrash(r.Context(), store.CrashReport{Source: meta.Source, Version: meta.Version, OS: meta.OS,

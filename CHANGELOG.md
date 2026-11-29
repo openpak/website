@@ -11,6 +11,9 @@
 Written by hand for recent releases; older entries are the commit subjects of each
 release, taken from git history. `git log` stays the source of truth.
 
+## v0.115.4 - 2026-11-29
+- Crash reports: modernized `CrashSources` (and `openapi.yaml` `CrashMeta.source`) to accept all active OpenPak emulators (`harbor`, `azahar`, `marina`, `quay`, `melonds`, `pier`, `wharf`, `berth`) plus `nro`, `app`, and `console`, removing retired emulators (`ryujinx`, `citron`, `eden`) from new intake and the default `/admin/crashes` source filter. Admin crash views label sources cleanly (with graceful rendering and legacy filter preservation for historical rows).
+
 ## v0.115.3 - 2026-11-29
 - Console News admin form: raised `lifetime_days` / `pickup_days` / `essential_days` input max from `30` to `3650` to match `openpak/news` `v0.3.2` (prds#178).
 

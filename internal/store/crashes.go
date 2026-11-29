@@ -19,9 +19,49 @@ import (
 // consoles themselves send what went wrong. Reports that share a signature
 // are one problem, counted.
 
-// CrashSources are the accepted `source` values; "console" arrives only
+// PublicCrashSources are the `source` values accepted on the public crash-report
+// endpoint (active OpenPak emulators, homebrew, and the app).
+var PublicCrashSources = []string{"harbor", "azahar", "marina", "quay", "melonds", "pier", "wharf", "berth", "nro", "app"}
+
+// CrashSources are all accepted `source` values; "console" arrives only
 // through the internal endpoint.
-var CrashSources = []string{"ryujinx", "citron", "eden", "nro", "app", "console"}
+var CrashSources = append(slices.Clone(PublicCrashSources), "console")
+
+var crashSourceLabels = map[string]string{
+	"harbor":  "Harbor",
+	"azahar":  "Azahar",
+	"marina":  "Marina",
+	"quay":    "Quay",
+	"melonds": "melonDS",
+	"pier":    "Pier",
+	"wharf":   "Wharf",
+	"berth":   "Berth",
+	"nro":     "NRO",
+	"app":     "App",
+	"console": "Console",
+}
+
+var legacyCrashSourceLabels = map[string]string{
+	"ryujinx": "Ryujinx",
+	"citron":  "Citron",
+	"eden":    "Eden",
+	"cemu":    "Cemu",
+	"dolphin": "Dolphin",
+}
+
+// CrashSourceLabel returns the human-readable display name for a crash source,
+// including historical/retired emulator sources stored in older rows. Unknown
+// values fall back to the raw source string.
+func CrashSourceLabel(source string) string {
+	s := strings.ToLower(strings.TrimSpace(source))
+	if label, ok := crashSourceLabels[s]; ok {
+		return label
+	}
+	if label, ok := legacyCrashSourceLabels[s]; ok {
+		return label
+	}
+	return source
+}
 
 // CrashReport is one received report.
 type CrashReport struct {
@@ -369,6 +409,28 @@ func (m *Memory) CreateCrash(_ context.Context, c CrashReport) (CrashReport, err
 	}
 	m.support.crashes = append(m.support.crashes, c)
 	return c, nil
+}
+
+// SeedCrash inserts a crash report directly without validating Source, for
+// tests that exercise reading historical rows written under retired sources.
+func (m *Memory) SeedCrash(_ context.Context, c CrashReport) CrashReport {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	c.ID = int64(len(m.support.crashes) + 1)
+	if c.CreatedAt.IsZero() {
+		c.CreatedAt = time.Now()
+	}
+	if c.ReceivedAt.IsZero() {
+		c.ReceivedAt = c.CreatedAt
+	}
+	if len(c.Fields) == 0 {
+		c.Fields = json.RawMessage(`{}`)
+	}
+	if c.Signature == "" {
+		c.Signature = CrashSignature(c.Source, c.ErrorCode, c.TitleID, CrashFrame(c.Message, c.Fields))
+	}
+	m.support.crashes = append(m.support.crashes, c)
+	return c
 }
 
 func (m *Memory) GetCrash(_ context.Context, id int64) (CrashReport, error) {
