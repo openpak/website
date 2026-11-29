@@ -16,3 +16,6 @@
 .preview/
 next-session.md
 NEXT-SESSION.md
+
+__pycache__/
+*.pyc
