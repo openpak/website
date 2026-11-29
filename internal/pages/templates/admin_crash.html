@@ -2,7 +2,7 @@
 {{template "adminnav" .}}
 {{$c := .Crash}}
 <div class="page-head">
-  <h1>{{.Title}} <span class="badge align-middle">{{$c.Source}}</span> {{if $c.Resolved}}<span class="badge ok align-middle">resolved</span>{{else}}<span class="badge warn align-middle">open</span>{{end}}</h1>
+  <h1>{{.Title}} <span class="badge align-middle">{{crashSourceLabel $c.Source}}</span> {{if $c.Resolved}}<span class="badge ok align-middle">resolved</span>{{else}}<span class="badge warn align-middle">open</span>{{end}}</h1>
   <p>{{if .Group}}<a href="/admin/crashes?view=list&amp;status=all&amp;signature={{$c.Signature}}">{{.Group.Count}} {{t .Lang "admin.crashes.samegroup"}}</a> · {{end}}<code>{{$c.Signature}}</code></p>
 </div>
 <div class="card mb-6 p-4">
