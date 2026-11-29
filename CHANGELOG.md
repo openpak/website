@@ -11,6 +11,9 @@
 Written by hand for recent releases; older entries are the commit subjects of each
 release, taken from git history. `git log` stays the source of truth.
 
+## v0.115.3 - 2026-11-29
+- Console News admin form: raised `lifetime_days` / `pickup_days` / `essential_days` input max from `30` to `3650` to match `openpak/news` `v0.3.2` (prds#178).
+
 ## v0.115.2 - 2026-11-10
 - Network profile: ps3 lists `b0.ww.np.dl.playstation.net` under `never`, so the patcher (v0.2.20) sends game-update packages (`/tppkg/`) console to Sony instead of through np-update. `a0` (patch list, `/tss/`, `/user_storage/`) stays caught (prds#176).
 
