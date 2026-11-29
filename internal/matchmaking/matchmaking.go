@@ -10,7 +10,7 @@ import (
 )
 
 type Client struct {
-	BaseURL string // e.g. http://openpak-matchmaking:20240
+	BaseURL string // e.g. http://openpak-matchmaking:20250
 	Key     string
 	HTTP    *http.Client
 }
