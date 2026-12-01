@@ -186,8 +186,8 @@ func New(t testing.TB, st *State) *rewards.Client {
 		write(w, map[string]any{"missions": out})
 	})
 	soon := []map[string]any{
-		{"id": "badge-winter-2026", "kind": "badge", "name": "Winter 2026", "description": "A winter badge.", "price": 120, "platforms": []string{"web", "app"}, "limited": true, "has_preview": true, "available_from": "2026-12-01T00:00:00Z", "available_until": "2027-01-31T23:59:59Z"},
-		{"id": "badge-new-year-2027", "kind": "badge", "name": "New Year 2027", "description": "A new year badge.", "price": 150, "platforms": []string{"web", "app"}, "limited": true, "has_preview": true, "available_from": "2026-12-28T00:00:00Z", "available_until": "2027-01-31T23:59:59Z"},
+		{"id": "badge-winter-2026", "kind": "badge", "name": "Winter 2026", "description": "A winter badge.", "price": 120, "platforms": []string{"web", "app"}, "limited": true, "has_preview": true, "available_from": "2099-12-01T00:00:00Z", "available_until": "2100-01-31T23:59:59Z"},
+		{"id": "badge-new-year-2027", "kind": "badge", "name": "New Year 2027", "description": "A new year badge.", "price": 150, "platforms": []string{"web", "app"}, "limited": true, "has_preview": true, "available_from": "2099-12-28T00:00:00Z", "available_until": "2100-01-31T23:59:59Z"},
 	}
 	mux.HandleFunc("GET /v1/catalog", func(w http.ResponseWriter, r *http.Request) {
 		out := []map[string]any{}
