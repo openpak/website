@@ -11,6 +11,10 @@
 Written by hand for recent releases; older entries are the commit subjects of each
 release, taken from git history. `git log` stays the source of truth.
 
+## v0.115.5 - 2026-12-01
+- Rankings (`openpak/prds#70`): remove dead `Monster Hunter 4 Ultimate` rankings target (no Ranking protocol / no `ServeRankings` in `nex`) and wire `Tetris: Axis` (`http://openpak-tetris-axis:9090`).
+- Tests: use future dates (`2099-12-01`) in `rewardstest` upcoming shop fixture so `TestShopPreviewAndUpcoming` does not fail after 2026-12-01.
+
 ## v0.115.4 - 2026-11-29
 - Crash reports: modernized `CrashSources` (and `openapi.yaml` `CrashMeta.source`) to accept all active OpenPak emulators (`harbor`, `azahar`, `marina`, `quay`, `melonds`, `pier`, `wharf`, `berth`) plus `nro`, `app`, and `console`, removing retired emulators (`ryujinx`, `citron`, `eden`) from new intake and the default `/admin/crashes` source filter. Admin crash views label sources cleanly (with graceful rendering and legacy filter preservation for historical rows).
 

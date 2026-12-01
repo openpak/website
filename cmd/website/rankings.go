@@ -33,12 +33,12 @@ var rankingServers = []struct {
 	{[]string{"Super Smash Bros. for Nintendo 3DS"}, "3DS", "http://openpak-super-smash-bros-3ds:9090", nil},
 	{[]string{"Super Smash Bros. for Wii U"}, "Wii U", "http://openpak-super-smash-bros-wiiu:9090", nil},
 	{[]string{"Yo-kai Watch 2"}, "3DS", "http://openpak-yo-kai-watch-2:9090", nil},
-	{[]string{"Monster Hunter 4 Ultimate"}, "3DS", "http://openpak-monster-hunter-4-ultimate:9090", nil},
 	{[]string{"Monster Hunter 4"}, "3DS", "http://openpak-monster-hunter-4:9090", nil},
 	{[]string{"Monster Hunter Stories"}, "3DS", "http://openpak-monster-hunter-stories:9090", nil},
 	{[]string{"Monster Hunter XX"}, "3DS", "http://openpak-monster-hunter-xx:9090", nil},
 	{[]string{"Ice Station Z"}, "3DS", "http://openpak-ice-station-z:9090", nil},
 	{[]string{"Resident Evil: The Mercenaries 3D"}, "3DS", "http://openpak-resident-evil-the-mercenaries-3d:9090", nil},
+	{[]string{"Tetris: Axis"}, "3DS", "http://openpak-tetris-axis:9090", nil},
 	{[]string{"Super Mario Maker"}, "Wii U", "http://openpak-super-mario-maker:9090", nil},
 	// switch-nex v0.13.0: every Ranking/Ranking2 title files its scores in the core leaderboards (card #63).
 	{[]string{"Mario Golf: Super Rush"}, "Switch", "http://openpak-leaderboards:20210/t/mario-golf-super-rush", nil},
