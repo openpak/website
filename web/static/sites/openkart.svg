@@ -1,1 +1,30 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none"><defs><linearGradient id="g" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#6366f1"/><stop offset="1" stop-color="#4338ca"/></linearGradient></defs><circle cx="256" cy="256" r="256" fill="url(#g)"/><circle cx="256" cy="256" r="180" stroke="#fff" stroke-opacity=".9" stroke-width="20"/><g transform="rotate(-10 256 256)"><path d="M132 177.5L163 185.2L194 184.4L194 240.4L163 241.2L132 233.5Z" fill="#ffb81f"/><path d="M194 184.4L225 175.6L256 164.5L256 220.5L225 231.6L194 240.4Z" fill="#fff"/><path d="M256 164.5L287 158.2L318 160.8L318 216.8L287 214.2L256 220.5Z" fill="#ffb81f"/><path d="M318 160.8L349 170.7L380 181.3L380 237.3L349 226.7L318 216.8Z" fill="#fff"/><path d="M132 233.5L163 241.2L194 240.4L194 296.4L163 297.2L132 289.5Z" fill="#fff"/><path d="M194 240.4L225 231.6L256 220.5L256 276.5L225 287.6L194 296.4Z" fill="#ffb81f"/><path d="M256 220.5L287 214.2L318 216.8L318 272.8L287 270.2L256 276.5Z" fill="#fff"/><path d="M318 216.8L349 226.7L380 237.3L380 293.3L349 282.7L318 272.8Z" fill="#ffb81f"/><path d="M132 289.5L163 297.2L194 296.4L194 352.4L163 353.2L132 345.5Z" fill="#ffb81f"/><path d="M194 296.4L225 287.6L256 276.5L256 332.5L225 343.6L194 352.4Z" fill="#fff"/><path d="M256 276.5L287 270.2L318 272.8L318 328.8L287 326.2L256 332.5Z" fill="#ffb81f"/><path d="M318 272.8L349 282.7L380 293.3L380 349.3L349 338.7L318 328.8Z" fill="#fff"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="ok-bg" x1="36" y1="36" x2="476" y2="476" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f59e0b"/>
+      <stop offset="55%" stop-color="#ea580c"/>
+      <stop offset="100%" stop-color="#9a3412"/>
+    </linearGradient>
+    <linearGradient id="ok-dark" x1="120" y1="120" x2="400" y2="390" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1e293b"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <clipPath id="ok-clip">
+      <path d="M152 146 C202 122 252 122 302 146 C340 164 374 162 404 146 V306 C374 322 340 324 302 306 C252 282 202 282 152 306 Z"/>
+    </clipPath>
+  </defs>
+  <rect x="36" y="36" width="440" height="440" rx="112" fill="url(#ok-bg)"/>
+  <rect x="42" y="42" width="428" height="428" rx="106" stroke="#ffffff" stroke-opacity="0.28" stroke-width="6"/>
+  <g transform="rotate(-8 256 256)">
+    <rect x="116" y="128" width="24" height="270" rx="12" fill="#ffffff"/>
+    <path d="M152 146 C202 122 252 122 302 146 C340 164 374 162 404 146 V306 C374 322 340 324 302 306 C252 282 202 282 152 306 Z" fill="#ffffff"/>
+    <g clip-path="url(#ok-clip)" fill="url(#ok-dark)">
+      <rect x="152" y="120" width="63" height="66"/>
+      <rect x="278" y="120" width="63" height="66"/>
+      <rect x="215" y="186" width="63" height="58"/>
+      <rect x="341" y="186" width="66" height="58"/>
+      <rect x="152" y="244" width="63" height="80"/>
+      <rect x="278" y="244" width="63" height="80"/>
+    </g>
+  </g>
+</svg>
