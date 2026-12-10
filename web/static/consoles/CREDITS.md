@@ -83,5 +83,4 @@ and `consoleAsset` (Dart) in step with the filenames here.
 licence. They are now the Commons public-domain text logos listed above, normalised with `scripts/consoles.py`
 (light and dark files, no white tile). The same sources feed the Pioneer reward badges (`internal design notes`).
 
-`xbox-one.svg`: unchanged user-provided SVG mark from upstream project repository/svg (XBOX ONE.svg). Original brand
-ownership is retained; no source licence was supplied with that pack, so it still needs a recorded source before any wider use.
+`xbox-one.svg`: original clean-room geometric Xbox One badge drawn for OpenPak.

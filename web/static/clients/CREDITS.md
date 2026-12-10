@@ -14,9 +14,7 @@ Consoles use the marks in `../consoles`.
 - `quay.svg`, `marina.svg`, `berth.svg`, `wharf.svg`, `pier.svg`: original
   OpenPak artwork provided by tobagin in Downloads (`<name>-icon.svg`), copied
   unchanged. Embedded copyright: 2026 tobagin; AGPL-3.0-only.
-- `azahar.png`, `melonds.png`: user-provided 256px renderings of the respective
-  upstream project marks from upstream project repository.
-  These are the Azahar and melonDS marks, not new OpenPak artwork; original
-  project ownership is retained. No source licence was included in that pack.
+- `azahar.png`: official icon copied from OpenPak's `emulators/azahar` (`dist/azahar.png`, GPL-2.0-or-later).
+- `melonds.png`: official icon copied from OpenPak's `emulators/melonds` (`res/icon/melon_256x256.png`, GPL-3.0).
 
 Harbor's existing SVG matches the supplied harbor-icon.svg byte for byte.
