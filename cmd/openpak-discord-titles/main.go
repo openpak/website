@@ -261,20 +261,45 @@ func formatTitleIDs(t Title) string {
 	return out
 }
 
-func formatPlayability(m map[string]string) string {
-	if len(m) == 0 {
-		return ""
-	}
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	parts := make([]string, 0, len(keys))
-	for _, k := range keys {
-		if v := strings.TrimSpace(m[k]); v != "" {
-			parts = append(parts, fmt.Sprintf("%s: %s", k, v))
+// playabilityTargets mirrors internal/pages/titles.go: only real hardware and
+// Harbor (OpenPak's Switch emulator). Retired emulators like Ryujinx/Eden/Citron
+// are never displayed.
+var playabilityTargets = map[string][]string{
+	"Switch":        {"Switch", "Harbor"},
+	"Wii U":         {"Wii U"},
+	"3DS":           {"3DS"},
+	"Wii":           {"Wii", "Wii U"},
+	"DS":            {"DS", "3DS"},
+	"Xbox":          {"Xbox", "Xbox 360"},
+	"Xbox 360":      {"Xbox 360", "Xbox One"},
+	"PS2":           {"PS2"},
+	"PS3":           {"PS3"},
+	"PlayStation 3": {"PS3"},
+	"PSP":           {"PSP"},
+	"Vita":          {"Vita"},
+}
+
+func formatPlayability(console string, m map[string]string) string {
+	targets, ok := playabilityTargets[console]
+	if !ok {
+		if console == "" {
+			return ""
 		}
+		targets = []string{console}
+	}
+	byLower := make(map[string]string, len(m))
+	for k, v := range m {
+		if val := strings.TrimSpace(v); val != "" {
+			byLower[strings.ToLower(strings.TrimSpace(k))] = val
+		}
+	}
+	parts := make([]string, 0, len(targets))
+	for _, client := range targets {
+		status := byLower[strings.ToLower(client)]
+		if status == "" {
+			status = "unknown"
+		}
+		parts = append(parts, fmt.Sprintf("%s: %s", client, status))
 	}
 	return strings.Join(parts, " · ")
 }
@@ -288,7 +313,7 @@ func buildTitleEmbed(t Title, siteURL string) (discordEmbed, string) {
 	if cat := strings.TrimSpace(t.Category); cat != "" {
 		fields = append(fields, discordField{Name: "Category", Value: truncateRunes(cat, 256), Inline: true})
 	}
-	if play := formatPlayability(t.Playability); play != "" {
+	if play := formatPlayability(t.Console, t.Playability); play != "" {
 		fields = append(fields, discordField{Name: "Playability", Value: truncateRunes(play, 1024), Inline: false})
 	}
 	if ids := formatTitleIDs(t); ids != "" {

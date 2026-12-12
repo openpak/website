@@ -24,7 +24,7 @@ func TestBuildTitleEmbed(t *testing.T) {
 		Notes:       "Online islands and Dream Addresses.",
 		ArtURL:      "/titles/icon/01006F8002326000",
 		TitleIDs:    []string{"01006F8002326000"},
-		Playability: map[string]string{"Ryujinx": "playable", "Harbor": "playable"},
+		Playability: map[string]string{"Ryujinx": "playable", "Harbor": "ingame"},
 	}
 	e, sig1 := buildTitleEmbed(title, "https://openpak.org")
 	if e.Color != colorLive {
@@ -35,6 +35,18 @@ func TestBuildTitleEmbed(t *testing.T) {
 	}
 	if e.URL != "https://openpak.org/titles" {
 		t.Errorf("url = %q", e.URL)
+	}
+	var playVal string
+	for _, f := range e.Fields {
+		if f.Name == "Playability" {
+			playVal = f.Value
+		}
+	}
+	if playVal != "Switch: unknown · Harbor: ingame" {
+		t.Errorf("playability = %q, want %q", playVal, "Switch: unknown · Harbor: ingame")
+	}
+	if strings.Contains(playVal, "Ryujinx") {
+		t.Errorf("retired emulator leaked into playability: %q", playVal)
 	}
 	// Deterministic signature regardless of map iteration order.
 	_, sig2 := buildTitleEmbed(title, "https://openpak.org")
