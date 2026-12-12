@@ -1,0 +1,27 @@
+{
+  "titles_url": "https://openpak.org/api/v1/titles",
+  "site_url": "https://openpak.org",
+  "statuses": ["live", "beta", "alpha"],
+  "consoles": {
+    "Switch": {
+      "webhook_url": "https://discord.com/api/webhooks/<id>/<token>",
+      "tags": {
+        "live": "",
+        "beta": "",
+        "alpha": ""
+      }
+    },
+    "Wii": {
+      "webhook_url": "https://discord.com/api/webhooks/<id>/<token>"
+    },
+    "DS": {
+      "webhook_url": "https://discord.com/api/webhooks/<id>/<token>"
+    },
+    "3DS": {
+      "webhook_url": "https://discord.com/api/webhooks/<id>/<token>"
+    },
+    "Wii U": {
+      "webhook_url": "https://discord.com/api/webhooks/<id>/<token>"
+    }
+  }
+}

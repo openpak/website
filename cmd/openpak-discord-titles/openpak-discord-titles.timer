@@ -1,0 +1,10 @@
+[Unit]
+Description=Periodically sync OpenPak titles to Discord Forum channels
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

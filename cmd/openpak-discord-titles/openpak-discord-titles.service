@@ -1,0 +1,13 @@
+[Unit]
+Description=Sync OpenPak titles catalog to per-console Discord Forum channels
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/openpak-discord-titles/openpak-discord-titles -config %h/openpak-discord-titles/config.json
+StateDirectory=openpak-discord-titles
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
