@@ -28,8 +28,10 @@ func TestPressPage(t *testing.T) {
 	body := rec.Body.String()
 	for _, want := range []string{
 		"Press kit", `id="about"`, `id="facts"`, `id="titles"`, `id="logos"`, `id="screenshots"`,
-		"2026", "AGPL-3.0", "Public alpha", "mailto:contact@openpak.org",
+		"2026", "AGPL-3.0", "Public alpha in preparation", "mailto:contact@openpak.org",
 		"/static/press/openpak-icon-512.png", "/static/press/openpak-icon-1024.png", "/static/icon.svg",
+		"/static/press/openpak-black.svg", "/static/press/openpak-white.svg",
+		"/static/press/openpak-black.png", "/static/press/openpak-white.png",
 		"Pretendo Network", "WiiLink", "Kinnay", "nex-go",
 		"not affiliated with, endorsed by or sponsored by Nintendo, Microsoft or Sony",
 		"<tr><td>Switch</td><td>2</td><td>1</td><td>0</td><td>0</td></tr>",

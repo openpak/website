@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs><mask id="signal" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="white" /><rect x="176" y="424" width="160" height="14" rx="7" fill="black" />
+  <path d="M336.6 284 A92 92 0 1 1 230 177.4" stroke="black" stroke-width="38" stroke-linecap="round" />
+  <circle cx="246" cy="268" r="32" fill="black" />
+  <path d="M283.4 183.9 A92 92 0 0 1 330.1 230.6" stroke="black" stroke-width="36" stroke-linecap="round" />
+  <path d="M304.8 142.8 A138 138 0 0 1 371.2 209.2" stroke="black" stroke-width="28" stroke-linecap="round" />
+</mask></defs><path d="M116 44 H322 C336 44 349 50 359 60 L428 129 C438 139 444 152 444 166 V420 C444 446.5 422.5 468 396 468 H116 C89.5 468 68 446.5 68 420 V92 C68 65.5 89.5 44 116 44 Z" fill="#ffffff" mask="url(#signal)" />
+  </svg>

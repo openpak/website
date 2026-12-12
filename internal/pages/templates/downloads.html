@@ -22,13 +22,14 @@
     {{range .Cards}}
     <li class="card dl">
       <div class="flex items-center gap-3">
-        {{if .Icon}}<img class="client-mark" src="{{.Icon}}" alt="" width="64" height="64">
+        {{if eq .Kind "downloads.kind.patch"}}<img class="client-mark" src="/static/icon.svg" alt="" width="64" height="64">
+        {{else if .Icon}}<img class="client-mark" src="{{.Icon}}" alt="" width="64" height="64">
         {{else}}<span class="console lg"><picture class="console-mark"><source srcset="/static/consoles/{{consoleSlug .Console}}-dark.svg" media="(prefers-color-scheme: dark)"><img src="/static/consoles/{{consoleSlug .Console}}.svg" alt="" width="30" height="30" loading="lazy"></picture></span>{{end}}
         <div class="min-w-0"><div class="kind">{{.Label}}{{if ne .Kind "downloads.kind.patch"}} · {{t $.Lang .Kind}}{{end}}</div><h4 class="break-anywhere">{{if eq .Kind "downloads.kind.patch"}}{{t $.Lang .Kind}}{{else}}{{.Name}}{{end}}</h4></div>
       </div>
       <div class="foot">
         {{if .Status}}<span class="badge {{badgeClass .Status}}">{{statusText .Status}}</span>{{else}}<span></span>{{end}}
-        {{if .URL}}<a class="btn primary" href="{{.URL}}" rel="noopener"><svg class="ico sm" aria-hidden="true"><use href="#i-dl"/></svg>{{t $.Lang "downloads.get"}}</a>
+        {{if .URL}}<a class="btn primary" href="{{.URL}}" rel="noopener" aria-label="{{t $.Lang "downloads.get"}} · {{.Name}} · {{.Label}}"><svg class="ico sm" aria-hidden="true"><use href="#i-dl"/></svg>{{t $.Lang "downloads.get"}}</a>
         {{else}}<button class="btn" type="button" disabled>{{t $.Lang "downloads.soon"}}</button>{{end}}
       </div>
     </li>

@@ -36,6 +36,9 @@ func TestDownloadsByFamilyAndGeneration(t *testing.T) {
 			t.Errorf("%q should be left out: nothing to download", gone)
 		}
 	}
+	if strings.Count(body, `src="/static/icon.svg"`) < 5 || !strings.Contains(body, "· OpenPak Switch Patcher · Switch") {
+		t.Error("expected branded patchers and a distinct accessible download name")
+	}
 	for _, link := range []string{"harbor/releases/latest", "quay/releases/latest", "marina/releases/latest", "switch-patcher/releases/latest", "openpak/app/releases/latest"} {
 		if !strings.Contains(body, link) {
 			t.Errorf("link %s missing", link)
