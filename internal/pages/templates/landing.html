@@ -1,38 +1,37 @@
 {{template "header" .}}
-{{/* Mobile first: every grid here is one column on a phone and widens at
-     sm/md — the narrow case is the design, not a fallback. The hero is full
-     bleed, so this page brings its own .wrap for each section. */}}
 <section class="hero" aria-labelledby="hero-h">
   <div class="wrap">
-    {{with .News}}{{with index . 0}}<a class="announce" href="#news"><b>{{t $.Lang "landing.news"}}</b><span>{{.Title}}</span></a>{{end}}{{end}}
     <div class="hero-top">
-      <div>
-        <h1 id="hero-h">{{t .Lang "landing.head"}} {{t .Lang "landing.head.accent"}}</h1>
+      <div class="hero-copy">
+        {{with .News}}{{with index . 0}}<a class="announce" href="#news"><b>{{t $.Lang "landing.news"}}</b><span>{{.Title}}</span></a>{{end}}{{end}}
+        <h1 id="hero-h">{{t .Lang "landing.head"}} <span>{{t .Lang "landing.head.accent"}}</span></h1>
         <p class="lede">{{t .Lang "landing.blurb"}}</p>
+        <div class="cta-row">
+          {{if .User}}
+            <a class="btn primary lg" href="/account">{{t .Lang "nav.account"}}</a>
+          {{else}}
+            <a class="btn primary lg" href="/register">{{t .Lang "landing.cta"}}</a>
+          {{end}}
+            <a class="btn lg" href="/downloads"><svg class="ico sm" aria-hidden="true"><use href="#i-dl"/></svg>{{t .Lang "landing.setup"}}</a>
+        </div>
+        {{if .CountsOK}}<p class="live">
+          <span><span class="dot ok pulse" aria-hidden="true"></span><b>{{.Online}}</b> {{t .Lang "landing.live.online"}}</span>
+          <span><b>{{.InGame}}</b> {{t .Lang "landing.live.ingame"}}</span>
+          <a class="link-arrow" href="/status">{{t .Lang "nav.status"}}</a>
+        </p>{{end}}
       </div>
-      <div class="cta-row">
-      {{if .User}}
-        <a class="btn primary lg" href="/account">{{t .Lang "nav.account"}}</a>
-      {{else}}
-        <a class="btn primary lg" href="/register">{{t .Lang "landing.cta"}}</a>
-      {{end}}
-        <a class="btn lg" href="/downloads">{{t .Lang "landing.setup"}}</a>
-      </div>
+      <img class="hero-art" src="/static/handheld.svg?v={{.Asset}}" alt="" width="640" height="422" fetchpriority="high">
     </div>
-
-    {{/* The shelf, as on a console's HOME: the first tile arrives selected,
-         and the cursor follows the pointer or the keyboard from there. */}}
-    {{if .CountsOK}}<p class="live mt-10 mb-0">
-      <span><span class="dot ok pulse" aria-hidden="true"></span><b>{{.Online}}</b> {{t .Lang "landing.live.online"}}</span>
-      <span><b>{{.InGame}}</b> {{t .Lang "landing.live.ingame"}}</span>
-      <a class="link-arrow" href="/status">{{t .Lang "nav.status"}}</a>
-    </p>{{end}}
-    <ul class="shelf {{if not .CountsOK}}mt-10{{end}}" aria-label="{{t .Lang "nav.titles"}}">
+    <div class="section-top library">
+      <h2>{{t .Lang "landing.titles"}}</h2>
+      <a class="link-arrow" href="/titles">{{t .Lang "landing.titles.all"}} ({{.TitlesTotal}})</a>
+    </div>
+    <ul class="shelf" aria-label="{{t .Lang "nav.titles"}}">
       {{range $i, $t := .Shelf}}
       <li><a class="tile sel {{if eq $i 0}}is-selected{{end}}" href="{{.Href}}">
         {{if .Art}}<img src="{{.Art}}" alt="" width="184" height="184" loading="lazy">
         {{else}}<span class="mark"><picture class="console-mark"><source srcset="/static/consoles/{{consoleSlug .Console}}-dark.svg" media="(prefers-color-scheme: dark)"><img src="/static/consoles/{{consoleSlug .Console}}.svg" alt="" width="96" height="64" loading="lazy"></picture></span>{{end}}
-        <span class="cap"><b{{if .Art}} class="sr-only"{{end}}>{{.Name}}</b>
+        <span class="cap"><b>{{.Name}}</b>
           <span>{{if .Players}}<span class="dot ok" aria-hidden="true"></span>{{if eq .Players 1}}{{t $.Lang "status.pill.one"}}{{else}}{{.Players}} {{t $.Lang "status.pill.many"}}{{end}}{{else}}{{.Console}}{{end}}</span>
         </span>
       </a></li>
@@ -42,19 +41,10 @@
         <span>{{t .Lang "landing.titles.all"}}<small>{{.TitlesTotal}}</small></span>
       </a></li>
     </ul>
-
-    <ul class="sysrow" aria-label="{{t .Lang "nav.main"}}">
-      {{if .News}}<li><a href="#news"><span class="disc"><svg class="ico" aria-hidden="true"><use href="#i-rss"/></svg></span>{{t .Lang "landing.news"}}</a></li>{{end}}
-      <li><a href="/features"><span class="disc"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg></span>{{t .Lang "nav.features"}}</a></li>
-      <li><a href="/downloads"><span class="disc"><svg class="ico" aria-hidden="true"><use href="#i-dl"/></svg></span>{{t .Lang "nav.downloads"}}</a></li>
-      <li><a href="/status"><span class="disc"><svg class="ico" aria-hidden="true"><use href="#i-pulse"/></svg></span>{{t .Lang "nav.status"}}</a></li>
-      <li><a href="/help"><span class="disc"><svg class="ico" aria-hidden="true"><use href="#i-help"/></svg></span>{{t .Lang "nav.help"}}</a></li>
-      {{if .User}}<li><a href="/account/saves"><span class="disc"><svg class="ico" aria-hidden="true"><use href="#i-save"/></svg></span>{{t .Lang "nav.saves"}}</a></li>{{end}}
-    </ul>
   </div>
 </section>
 
-<div class="wrap">
+<div class="wrap home-sections">
 <section class="section" aria-labelledby="plat-h">
   <div class="section-top">
     <div><h2 id="plat-h">{{t .Lang "landing.platforms"}}</h2></div>

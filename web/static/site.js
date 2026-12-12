@@ -76,3 +76,21 @@
     sel.addEventListener("change", function () { b.form.submit(); });
   });
 })();
+
+// Native disclosure keeps the full navigation usable without JavaScript.
+(function () {
+  const menu = document.querySelector('.compact-nav');
+  if (!menu) return;
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape' && menu.open) {
+      menu.open = false;
+      menu.querySelector('summary').focus();
+    }
+  });
+  document.addEventListener('click', function (event) {
+    if (!menu.contains(event.target) || event.target.closest('a')) menu.open = false;
+  });
+  document.addEventListener('focusin', function (event) {
+    if (!menu.contains(event.target)) menu.open = false;
+  });
+})();

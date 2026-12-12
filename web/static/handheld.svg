@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 422" fill="none">
+  <defs>
+    <linearGradient id="case" x2=".28" y2="1">
+      <stop stop-color="#fff"/><stop offset=".58" stop-color="#edf6ff"/><stop offset="1" stop-color="#b3cef2"/>
+    </linearGradient>
+    <linearGradient id="edge" x2=".1" y2="1">
+      <stop stop-color="#afcffc"/><stop offset="1" stop-color="#668ac7"/>
+    </linearGradient>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#2330a7"/><stop offset=".42" stop-color="#8f63ef"/><stop offset=".68" stop-color="#ff93ac"/><stop offset="1" stop-color="#ffe4a0"/>
+    </linearGradient>
+    <linearGradient id="water" x2="0" y2="1">
+      <stop stop-color="#fb85bf"/><stop offset="1" stop-color="#393bcc"/>
+    </linearGradient>
+    <linearGradient id="glass" x2="1" y2="1">
+      <stop stop-color="#fff" stop-opacity=".2"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="stick" cx=".35" cy=".2" r=".8">
+      <stop stop-color="#56689a"/><stop offset="1" stop-color="#142756"/>
+    </radialGradient>
+    <path id="star" d="M0-12 3-3 12 0 3 3 0 12-3 3-12 0-3-3Z" fill="#b9ffff"/>
+    <g id="joystick">
+      <circle r="31" fill="#9ab4da"/><circle cy="2" r="29" fill="#0c1d47"/>
+      <circle cy="-3" r="25" fill="url(#stick)" stroke="#6579a8" stroke-width="2"/>
+      <circle cy="-4" r="18" stroke="#0d2046" stroke-width="2"/>
+    </g>
+    <g id="button"><circle cy="2" r="12" fill="#102453"/><circle r="11" fill="url(#stick)"/><circle r="4" fill="currentColor"/></g>
+    <clipPath id="screen"><rect x="163" y="115" width="314" height="186" rx="11"/></clipPath>
+  </defs>
+  <g stroke="#86edff" opacity=".34">
+    <circle cx="326" cy="210" r="187" stroke-dasharray="3 8"/>
+    <circle cx="326" cy="210" r="155"/>
+    <ellipse cx="320" cy="214" rx="312" ry="104" transform="rotate(-23 320 214)"/>
+  </g>
+  <g fill="#7cfbfc">
+    <circle cx="116" cy="359" r="5"/><circle cx="539" cy="63" r="5"/>
+    <circle cx="173" cy="83" r="3"/><circle cx="550" cy="308" r="3"/>
+    <use href="#star" x="85" y="113"/><use href="#star" x="466" y="358"/><use href="#star" x="590" y="98"/>
+  </g>
+  <g transform="rotate(-10 320 210)">
+    <rect x="57" y="116" width="526" height="230" rx="63" fill="#071849" opacity=".44"/>
+    <rect x="72" y="87" width="94" height="40" rx="18" fill="#182956"/>
+    <rect x="474" y="87" width="94" height="40" rx="18" fill="#182956"/>
+    <rect x="50" y="108" width="540" height="230" rx="65" fill="url(#edge)" stroke="#0f2863" stroke-width="3"/>
+    <rect x="50" y="93" width="540" height="230" rx="65" fill="url(#case)" stroke="#fff" stroke-width="3"/>
+    <rect x="148" y="100" width="344" height="216" rx="19" fill="#0b1638" stroke="#7b95be" stroke-width="2"/>
+    <g clip-path="url(#screen)">
+      <rect x="163" y="115" width="314" height="186" fill="url(#sky)"/>
+      <g fill="#fff"><circle cx="220" cy="149" r="2"/><circle cx="382" cy="138" r="2"/><circle cx="397" cy="162" r="1"/><circle cx="288" cy="131" r="1"/><circle cx="248" cy="166" r="1"/></g>
+      <circle cx="322" cy="213" r="48" fill="#ffdb9c"/>
+      <path d="M163 203h24v-16h30v14h17v18h26v-14h20v12h17v16h48v-9h19v-14h22v-18h25v-12h30v20h36v53H163Z" fill="#854dce"/>
+      <path d="M163 180h22v18h16v12h24v13h19v9h25v6h99v-6h13v-9h23v-15h20v-11h13v-25h40v80H163Z" fill="#3c35a1"/>
+      <path fill="url(#water)" d="M163 241h314v60H163z"/>
+      <path stroke="#ffe0a6" stroke-width="4" d="M284 243h76m-65 8h52m-71 7h40m10 0h27m-56 10h38m-28 11h20m-37 10h14"/>
+      <path fill="#131c67" d="M163 213h16v15h13v10h15v11h16v12h19v7h18v13h12v20H163zm314-3h-19v19h-11v19h-18v9h-11v10h-23v11h-19v9h-14v14h115z"/>
+      <path fill="url(#glass)" d="M163 115h186L210 301h-47z"/>
+    </g>
+    <use href="#joystick" x="101" y="164"/><use href="#joystick" x="539" y="253"/>
+    <path d="M91 225h20v19h19v20h-19v19H91v-19H72v-20h19Z" fill="url(#stick)" stroke="#102453" stroke-width="3" stroke-linejoin="round"/>
+    <circle cx="101" cy="254" r="5" fill="#1b2c57"/>
+    <use href="#button" x="539" y="138" color="#5cf2eb"/><use href="#button" x="515" y="162" color="#ad9cff"/>
+    <use href="#button" x="563" y="162" color="#ff8b99"/><use href="#button" x="539" y="186" color="#ffd578"/>
+    <path d="M85 298h26m418 0h26" stroke="#708eb8" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="320" cy="108" r="3" fill="#6ffffa"/>
+  </g>
+</svg>

@@ -2,7 +2,7 @@
      its links for a session; there is no separate portal chrome.
 
      Mobile first: on a phone the links live in a tab bar at the bottom of the
-     screen, where a thumb already is, and from 60rem they sit in the header.
+     screen, where a thumb already is, with a disclosure for the full menu. Wide screens use the inline header.
      Both are plain links, so every journey on this site still works with
      scripting off. */}}
 
@@ -62,21 +62,18 @@
   <div class="wrap">
     <a href="/" class="brand"><img src="/static/icon.svg?v={{.Asset}}" alt="" width="28" height="28">OpenPak</a>
     <nav aria-label="{{t .Lang "nav.main"}}" class="navlinks">
-      {{if .User}}
-        <a href="/account" {{if and (hasPrefix .Path "/account") (not (hasPrefix .Path "/account/saves"))}}aria-current="page"{{end}}>{{t .Lang "nav.account"}}</a>
-        <a href="/account/saves" {{if hasPrefix .Path "/account/saves"}}aria-current="page"{{end}}>{{t .Lang "nav.saves"}}</a>
-        {{if .Admin}}<a href="/admin" {{if hasPrefix .Path "/admin"}}aria-current="page"{{end}}>{{t .Lang "admin.title"}}</a>{{end}}
-      {{else}}
-        <a href="/" {{if eq .Path "/"}}aria-current="page"{{end}}>{{t .Lang "nav.home"}}</a>
-      {{end}}
-      <a href="/titles" {{if eq .Path "/titles"}}aria-current="page"{{end}}>{{t .Lang "nav.titles"}}</a>
-      <a href="/rankings" {{if eq .Path "/rankings"}}aria-current="page"{{end}}>{{t .Lang "nav.rankings"}}</a>
-      <a href="/sites" {{if eq .Path "/sites"}}aria-current="page"{{end}}>{{t .Lang "nav.sites"}}</a>
-      <a href="/features" {{if eq .Path "/features"}}aria-current="page"{{end}}>{{t .Lang "nav.features"}}</a>
-      <a href="/downloads" {{if eq .Path "/downloads"}}aria-current="page"{{end}}>{{t .Lang "nav.downloads"}}</a>
-      <a href="/status" {{if eq .Path "/status"}}aria-current="page"{{end}}>{{t .Lang "nav.status"}}</a>
-      <a href="/help" {{if hasPrefix .Path "/help"}}aria-current="page"{{end}}>{{t .Lang "nav.help"}}</a>
+      {{template "mainlinks" .}}
     </nav>
+    <details class="compact-nav">
+      <summary aria-label="{{t .Lang "nav.main"}}"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18M3 12h18M3 19h18"/></svg></summary>
+      <nav aria-label="{{t .Lang "nav.main"}}">
+        {{template "mainlinks" .}}
+        {{if .User}}<form method="post" action="/logout">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <button type="submit">{{t .Lang "nav.signout"}}</button>
+        </form>{{else}}<a href="/login">{{t .Lang "nav.signin"}}</a>{{end}}
+      </nav>
+    </details>
     <div class="ml-auto flex items-center gap-2">
       {{if .User}}
         <form method="post" action="/logout" class="hidden sm:block">
@@ -178,3 +175,20 @@
 </div>
 </body>
 </html>{{end}}
+
+{{define "mainlinks"}}
+      {{if .User}}
+        <a href="/account" {{if and (hasPrefix .Path "/account") (not (hasPrefix .Path "/account/saves"))}}aria-current="page"{{end}}>{{t .Lang "nav.account"}}</a>
+        <a href="/account/saves" {{if hasPrefix .Path "/account/saves"}}aria-current="page"{{end}}>{{t .Lang "nav.saves"}}</a>
+        {{if .Admin}}<a href="/admin" {{if hasPrefix .Path "/admin"}}aria-current="page"{{end}}>{{t .Lang "admin.title"}}</a>{{end}}
+      {{else}}
+        <a href="/" {{if eq .Path "/"}}aria-current="page"{{end}}>{{t .Lang "nav.home"}}</a>
+      {{end}}
+      <a href="/titles" {{if eq .Path "/titles"}}aria-current="page"{{end}}>{{t .Lang "nav.titles"}}</a>
+      <a href="/rankings" {{if eq .Path "/rankings"}}aria-current="page"{{end}}>{{t .Lang "nav.rankings"}}</a>
+      <a href="/sites" {{if eq .Path "/sites"}}aria-current="page"{{end}}>{{t .Lang "nav.sites"}}</a>
+      <a href="/features" {{if eq .Path "/features"}}aria-current="page"{{end}}>{{t .Lang "nav.features"}}</a>
+      <a href="/downloads" {{if eq .Path "/downloads"}}aria-current="page"{{end}}>{{t .Lang "nav.downloads"}}</a>
+      <a href="/status" {{if eq .Path "/status"}}aria-current="page"{{end}}>{{t .Lang "nav.status"}}</a>
+      <a href="/help" {{if hasPrefix .Path "/help"}}aria-current="page"{{end}}>{{t .Lang "nav.help"}}</a>
+{{end}}

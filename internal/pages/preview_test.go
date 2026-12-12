@@ -98,6 +98,14 @@ func TestWritePreview(t *testing.T) {
 		s.Handler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
 		write(t, dir, name, w.Body.String())
 	}
+	// Exercise the compact navigation and translated headline at narrow widths.
+	for _, lang := range []string{"de", "es", "fr", "it", "pt-BR"} {
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req.AddCookie(&http.Cookie{Name: "lang", Value: lang})
+		w := httptest.NewRecorder()
+		s.Handler().ServeHTTP(w, req)
+		write(t, dir, "home-"+lang, w.Body.String())
+	}
 	// A game's details open on the Splatoon (Wii U) row, to see its Open site button on screen.
 	{
 		w := httptest.NewRecorder()
@@ -112,7 +120,7 @@ func TestWritePreview(t *testing.T) {
 	}
 	// Signed-in pages need the session cookie the login handed back.
 	for name, path := range map[string]string{
-		"account": "/account", "friends": "/account/friends", "saves": "/account/saves",
+		"account": "/account", "saves": "/account/saves",
 		"parental": "/account/parental", "activity": "/account/activity", "trophies": "/account/trophies",
 		"companion-stats": "/titles/mario-kart-wii/stats",
 	} {

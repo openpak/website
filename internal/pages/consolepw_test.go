@@ -6,7 +6,6 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -199,8 +198,6 @@ func TestWriteConsolePreview(t *testing.T) {
 			name = "unsynced"
 		}
 		rec := authedRequest(s, a, http.MethodGet, "/account", nil)
-		if err := os.WriteFile(filepath.Join(dir, "account-console-"+name+".html"), rec.Body.Bytes(), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		WritePreviewFile(t, dir, "account-console-"+name, rec.Body.String())
 	}
 }
