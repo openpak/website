@@ -42,11 +42,23 @@ func TestBuildTitleEmbed(t *testing.T) {
 			playVal = f.Value
 		}
 	}
-	if playVal != "Switch: unknown · Harbor: ingame" {
-		t.Errorf("playability = %q, want %q", playVal, "Switch: unknown · Harbor: ingame")
+	if playVal != "Harbor: ingame" {
+		t.Errorf("playability = %q, want %q", playVal, "Harbor: ingame")
 	}
-	if strings.Contains(playVal, "Ryujinx") {
-		t.Errorf("retired emulator leaked into playability: %q", playVal)
+	if strings.Contains(playVal, "Ryujinx") || strings.Contains(playVal, "unknown") {
+		t.Errorf("unseeded or retired playability leaked: %q", playVal)
+	}
+	if e.Description != "" {
+		t.Errorf("embed description should be empty for minimal posts, got %q", e.Description)
+	}
+	// When no Switch/Harbor playability is seeded, omit Playability field completely.
+	unseeded := title
+	unseeded.Playability = map[string]string{"Ryujinx": "playable"}
+	eu, _ := buildTitleEmbed(unseeded, "https://openpak.org")
+	for _, f := range eu.Fields {
+		if f.Name == "Playability" {
+			t.Errorf("unexpected Playability field when unseeded: %+v", f)
+		}
 	}
 	// Deterministic signature regardless of map iteration order.
 	_, sig2 := buildTitleEmbed(title, "https://openpak.org")
@@ -132,14 +144,13 @@ func TestForumSyncLifecycle(t *testing.T) {
 
 	statePath := filepath.Join(t.TempDir(), "state.json")
 	cfg := Config{
-		TitlesURL: titlesSrv.URL,
-		SiteURL:   "https://openpak.org",
-		Statuses:  []string{"live", "beta", "alpha"},
+		TitlesURL:  titlesSrv.URL,
+		SiteURL:    "https://openpak.org",
+		Statuses:   []string{"live", "beta", "alpha"},
+		WebhookURL: discordSrv.URL + "/api/webhooks/111/secret-tok",
+		StatusTags: map[string]string{"live": "tag-live", "beta": "tag-beta"},
 		Consoles: map[string]ConsoleConfig{
-			"Switch": {
-				WebhookURL: discordSrv.URL + "/api/webhooks/111/secret-tok",
-				Tags:       map[string]string{"live": "tag-live", "beta": "tag-beta"},
-			},
+			"Switch": {TagID: "tag-switch"},
 		},
 	}
 
@@ -169,10 +180,10 @@ func TestForumSyncLifecycle(t *testing.T) {
 	if len(posts) != 2 {
 		t.Fatalf("posts = %d, want 2", len(posts))
 	}
-	if posts[0].ThreadName != "Mario Kart 8 Deluxe" || len(posts[0].AppliedTags) != 1 || posts[0].AppliedTags[0] != "tag-live" {
+	if posts[0].ThreadName != "Mario Kart 8 Deluxe" || strings.Join(posts[0].AppliedTags, ",") != "tag-switch,tag-live" {
 		t.Errorf("post 0 = %+v", posts[0])
 	}
-	if posts[1].ThreadName != "ARMS" || len(posts[1].AppliedTags) != 1 || posts[1].AppliedTags[0] != "tag-beta" {
+	if posts[1].ThreadName != "ARMS" || strings.Join(posts[1].AppliedTags, ",") != "tag-switch,tag-beta" {
 		t.Errorf("post 1 = %+v", posts[1])
 	}
 
@@ -190,9 +201,9 @@ func TestForumSyncLifecycle(t *testing.T) {
 		t.Fatalf("sync 2 stats = %+v, want unchanged=2", stats)
 	}
 
-	// 3. Updating a title's notes triggers a PATCH with thread_id.
+	// 3. Updating a title's status triggers a PATCH with thread_id.
 	mu.Lock()
-	catalog[1].Notes = "Party match and ranked verified!"
+	catalog[1].Status = "live"
 	mu.Unlock()
 	stats, err = s.syncOnce(context.Background())
 	if err != nil {
@@ -207,7 +218,7 @@ func TestForumSyncLifecycle(t *testing.T) {
 
 	// 4. If a post was deleted in Discord (404 on PATCH), it gets recreated.
 	mu.Lock()
-	catalog[0].Notes = "Updated notes triggering edit"
+	catalog[0].Status = "beta"
 	nextPatch404 = true
 	mu.Unlock()
 	stats, err = s.syncOnce(context.Background())

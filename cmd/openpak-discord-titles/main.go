@@ -40,25 +40,60 @@ const (
 	colorMuted = 0x64748b // slate (for previously synced titles no longer active)
 
 	maxThreadNameRunes = 100
-	maxDescRunes       = 2000
 	maxRetries         = 5
 )
 
 var defaultStatuses = []string{"live", "beta", "alpha"}
 
-// Config describes the per-console Discord Forum webhooks and optional tag IDs.
+// Config describes the Discord Forum webhook(s) and optional Forum tag IDs.
+// You can either configure one shared Forum channel (top-level webhook_url +
+// status_tags + per-console tag_id) or separate webhooks per console.
 type Config struct {
-	TitlesURL string                   `json:"titles_url,omitempty"`
-	SiteURL   string                   `json:"site_url,omitempty"`
-	Statuses  []string                 `json:"statuses,omitempty"`
-	Consoles  map[string]ConsoleConfig `json:"consoles"`
+	TitlesURL  string                   `json:"titles_url,omitempty"`
+	SiteURL    string                   `json:"site_url,omitempty"`
+	Statuses   []string                 `json:"statuses,omitempty"`
+	WebhookURL string                   `json:"webhook_url,omitempty"`
+	StatusTags map[string]string        `json:"status_tags,omitempty"`
+	Consoles   map[string]ConsoleConfig `json:"consoles"`
 }
 
-// ConsoleConfig holds the webhook URL and optional status -> Forum tag ID map
-// for one console's Forum channel.
+// ConsoleConfig holds an optional per-console webhook override, its Forum tag ID
+// (when sharing one Forum channel), and optional per-console status tag IDs.
 type ConsoleConfig struct {
-	WebhookURL string            `json:"webhook_url"`
+	WebhookURL string            `json:"webhook_url,omitempty"`
+	TagID      string            `json:"tag_id,omitempty"`
 	Tags       map[string]string `json:"tags,omitempty"`
+}
+
+func (c Config) webhookFor(console string) string {
+	if cc, ok := c.Consoles[console]; ok && strings.TrimSpace(cc.WebhookURL) != "" {
+		return strings.TrimSpace(cc.WebhookURL)
+	}
+	return strings.TrimSpace(c.WebhookURL)
+}
+
+func (c Config) tagsFor(console, status string) []string {
+	var out []string
+	seen := map[string]bool{}
+	add := func(id string) {
+		id = strings.TrimSpace(id)
+		if id != "" && !seen[id] {
+			seen[id] = true
+			out = append(out, id)
+		}
+	}
+	st := strings.ToLower(strings.TrimSpace(status))
+	if cc, ok := c.Consoles[console]; ok {
+		add(cc.TagID)
+		if id := cc.Tags[st]; id != "" {
+			add(id)
+		} else {
+			add(c.StatusTags[st])
+		}
+	} else {
+		add(c.StatusTags[st])
+	}
+	return out
 }
 
 // Title is one entry from /api/v1/titles.
@@ -230,37 +265,6 @@ func resolveArtURL(siteURL, raw string) string {
 	return strings.TrimRight(siteURL, "/") + raw
 }
 
-func formatTitleIDs(t Title) string {
-	ids := t.TitleIDs
-	if len(ids) == 0 && t.TitleID != "" {
-		ids = []string{t.TitleID}
-	}
-	if len(ids) == 0 {
-		return ""
-	}
-	const limit = 8
-	extra := 0
-	if len(ids) > limit {
-		extra = len(ids) - limit
-		ids = ids[:limit]
-	}
-	parts := make([]string, 0, len(ids))
-	for _, id := range ids {
-		id = strings.TrimSpace(id)
-		if id != "" {
-			parts = append(parts, "`"+id+"`")
-		}
-	}
-	if len(parts) == 0 {
-		return ""
-	}
-	out := strings.Join(parts, " ")
-	if extra > 0 {
-		out += fmt.Sprintf(" (+%d more)", extra)
-	}
-	return out
-}
-
 // playabilityTargets mirrors internal/pages/titles.go: only real hardware and
 // Harbor (OpenPak's Switch emulator). Retired emulators like Ryujinx/Eden/Citron
 // are never displayed.
@@ -293,13 +297,11 @@ func formatPlayability(console string, m map[string]string) string {
 			byLower[strings.ToLower(strings.TrimSpace(k))] = val
 		}
 	}
-	parts := make([]string, 0, len(targets))
+	var parts []string
 	for _, client := range targets {
-		status := byLower[strings.ToLower(client)]
-		if status == "" {
-			status = "unknown"
+		if status := byLower[strings.ToLower(client)]; status != "" {
+			parts = append(parts, fmt.Sprintf("%s: %s", client, status))
 		}
-		parts = append(parts, fmt.Sprintf("%s: %s", client, status))
 	}
 	return strings.Join(parts, " · ")
 }
@@ -310,14 +312,8 @@ func buildTitleEmbed(t Title, siteURL string) (discordEmbed, string) {
 		{Name: "Status", Value: emoji + " " + label, Inline: true},
 		{Name: "Console", Value: t.Console, Inline: true},
 	}
-	if cat := strings.TrimSpace(t.Category); cat != "" {
-		fields = append(fields, discordField{Name: "Category", Value: truncateRunes(cat, 256), Inline: true})
-	}
 	if play := formatPlayability(t.Console, t.Playability); play != "" {
 		fields = append(fields, discordField{Name: "Playability", Value: truncateRunes(play, 1024), Inline: false})
-	}
-	if ids := formatTitleIDs(t); ids != "" {
-		fields = append(fields, discordField{Name: "Title IDs", Value: truncateRunes(ids, 1024), Inline: false})
 	}
 
 	titlesPage := strings.TrimRight(siteURL, "/") + "/titles"
@@ -327,12 +323,11 @@ func buildTitleEmbed(t Title, siteURL string) (discordEmbed, string) {
 	}
 
 	embed := discordEmbed{
-		Title:       truncateRunes(t.Name, 256),
-		Description: truncateRunes(strings.TrimSpace(t.Notes), maxDescRunes),
-		URL:         titlesPage,
-		Color:       color,
-		Fields:      fields,
-		Footer:      &discordFooter{Text: footerText},
+		Title:  truncateRunes(t.Name, 256),
+		URL:    titlesPage,
+		Color:  color,
+		Fields: fields,
+		Footer: &discordFooter{Text: footerText},
 	}
 	if art := resolveArtURL(siteURL, t.ArtURL); art != "" {
 		embed.Image = &discordImage{URL: art}
@@ -440,8 +435,9 @@ func (s *syncer) syncOnce(ctx context.Context) (syncStats, error) {
 		if s.onlyCon != "" && !strings.EqualFold(t.Console, s.onlyCon) {
 			continue
 		}
-		cc, configured := s.cfg.Consoles[t.Console]
-		if !configured || strings.TrimSpace(cc.WebhookURL) == "" {
+		_, configured := s.cfg.Consoles[t.Console]
+		webhookURL := s.cfg.webhookFor(t.Console)
+		if !configured || webhookURL == "" {
 			stats.Skipped++
 			continue
 		}
@@ -475,7 +471,7 @@ func (s *syncer) syncOnce(ctx context.Context) (syncStats, error) {
 		}
 
 		if exists && rec.Console == t.Console && rec.ThreadID != "" && rec.MessageID != "" {
-			notFound, err := s.patchForumPost(ctx, cc.WebhookURL, rec.ThreadID, rec.MessageID, embed)
+			notFound, err := s.patchForumPost(ctx, webhookURL, rec.ThreadID, rec.MessageID, embed)
 			if err == nil {
 				rec.Name = t.Name
 				rec.Signature = sig
@@ -502,11 +498,8 @@ func (s *syncer) syncOnce(ctx context.Context) (syncStats, error) {
 			log.Printf("titlesync: post for %s — %s missing in Discord; recreating", t.Console, t.Name)
 		}
 
-		var tags []string
-		if tagID := strings.TrimSpace(cc.Tags[strings.ToLower(t.Status)]); tagID != "" {
-			tags = []string{tagID}
-		}
-		threadID, msgID, err := s.createForumPost(ctx, cc.WebhookURL, t.Name, tags, embed)
+		tags := s.cfg.tagsFor(t.Console, t.Status)
+		threadID, msgID, err := s.createForumPost(ctx, webhookURL, t.Name, tags, embed)
 		if err != nil {
 			stats.Errors++
 			log.Printf("titlesync: create %s — %s: %v", t.Console, t.Name, err)
