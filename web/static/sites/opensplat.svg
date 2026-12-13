@@ -1,27 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
-  <defs>
-    <linearGradient id="os-bg" x1="36" y1="36" x2="476" y2="476" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#2e3b56"/>
-      <stop offset="100%" stop-color="#151c2c"/>
-    </linearGradient>
-    <linearGradient id="os-lime" x1="120" y1="100" x2="390" y2="410" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#d9f94b"/>
-      <stop offset="55%" stop-color="#9be81c"/>
-      <stop offset="100%" stop-color="#58b808"/>
-    </linearGradient>
-    <linearGradient id="os-mag" x1="120" y1="300" x2="380" y2="440" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#ff4db8"/>
-      <stop offset="100%" stop-color="#d91678"/>
-    </linearGradient>
-  </defs>
-  <rect x="36" y="36" width="440" height="440" rx="112" fill="url(#os-bg)"/>
-  <rect x="42" y="42" width="428" height="428" rx="106" stroke="#ffffff" stroke-opacity="0.14" stroke-width="6"/>
-  <path d="M168 336 C132 356 122 396 154 412 C186 428 228 394 268 408 C308 422 358 418 372 384 C386 350 356 322 332 308 Z" fill="url(#os-mag)" opacity="0.94"/>
-  <circle cx="394" cy="364" r="18" fill="url(#os-mag)"/>
-  <path d="M256 104 C282 104 282 154 306 168 C330 182 372 146 392 170 C412 194 366 226 368 258 C370 290 416 312 394 340 C372 368 330 330 300 344 C270 358 274 406 242 406 C210 406 216 356 188 340 C160 324 114 352 104 320 C94 288 144 274 146 244 C148 214 106 184 128 158 C150 132 186 172 214 160 C242 148 230 104 256 104 Z" fill="url(#os-lime)"/>
-  <circle cx="384" cy="126" r="16" fill="#d9f94b"/>
-  <circle cx="118" cy="378" r="14" fill="#9be81c"/>
-  <circle cx="412" cy="248" r="11" fill="#9be81c"/>
-  <path d="M206 196 C224 180 256 178 274 190" stroke="#ffffff" stroke-width="18" stroke-linecap="round" opacity="0.58"/>
-  <circle cx="192" cy="232" r="10" fill="#ffffff" opacity="0.52"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <title>OpenPak OpenSplat</title>
+  <defs><linearGradient id="tint" x2="0" y2="1"><stop stop-color="white" stop-opacity=".16"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient></defs><path fill="#985039" d="M64 5C110 5 123 18 123 64S110 123 64 123 5 110 5 64 18 5 64 5Z"/><path fill="url(#tint)" d="M64 5C110 5 123 18 123 64S110 123 64 123 5 110 5 64 18 5 64 5Z"/>
+  <path transform="translate(6 -4)" stroke="white" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" d="M58 36Q59 50 70 55Q93 65 85 84Q76 104 56 95Q26 103 29 79Q28 65 44 55ZM48 74V78M66 74V78"/>
 </svg>

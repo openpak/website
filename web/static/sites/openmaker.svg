@@ -1,29 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
-  <defs>
-    <linearGradient id="om-bg" x1="36" y1="36" x2="476" y2="476" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#facc15"/>
-      <stop offset="55%" stop-color="#eab308"/>
-      <stop offset="100%" stop-color="#ca8a04"/>
-    </linearGradient>
-    <linearGradient id="om-blk" x1="120" y1="120" x2="390" y2="390" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#f43f5e"/>
-      <stop offset="100%" stop-color="#be123c"/>
-    </linearGradient>
-  </defs>
-  <rect x="36" y="36" width="440" height="440" rx="112" fill="url(#om-bg)"/>
-  <rect x="42" y="42" width="428" height="428" rx="106" stroke="#ffffff" stroke-opacity="0.34" stroke-width="6"/>
-  <path d="M196 96 V416 M280 96 V416 M364 96 V416 M96 196 H416 M96 280 H416 M96 364 H416" stroke="#713f12" stroke-opacity="0.14" stroke-width="4"/>
-  <rect x="120" y="302" width="80" height="80" rx="18" fill="url(#om-blk)"/>
-  <rect x="132" y="314" width="56" height="56" rx="10" fill="#ffffff" fill-opacity="0.18"/>
-  <rect x="216" y="302" width="80" height="80" rx="18" fill="url(#om-blk)"/>
-  <rect x="228" y="314" width="56" height="56" rx="10" fill="#ffffff" fill-opacity="0.18"/>
-  <rect x="312" y="302" width="80" height="80" rx="18" fill="url(#om-blk)"/>
-  <rect x="324" y="314" width="56" height="56" rx="10" fill="#ffffff" fill-opacity="0.18"/>
-  <rect x="216" y="206" width="80" height="80" rx="18" fill="url(#om-blk)"/>
-  <rect x="228" y="218" width="56" height="56" rx="10" fill="#ffffff" fill-opacity="0.18"/>
-  <rect x="312" y="206" width="80" height="80" rx="18" fill="url(#om-blk)"/>
-  <rect x="324" y="218" width="56" height="56" rx="10" fill="#ffffff" fill-opacity="0.18"/>
-  <rect x="312" y="110" width="80" height="80" rx="18" fill="url(#om-blk)"/>
-  <rect x="324" y="122" width="56" height="56" rx="10" fill="#ffffff" fill-opacity="0.18"/>
-  <rect x="220" y="114" width="72" height="72" rx="16" stroke="#1e293b" stroke-width="11" stroke-dasharray="18 14" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <title>OpenPak OpenMaker</title>
+  <defs><linearGradient id="tint" x2="0" y2="1"><stop stop-color="white" stop-opacity=".16"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient></defs><path fill="#985039" d="M64 5C110 5 123 18 123 64S110 123 64 123 5 110 5 64 18 5 64 5Z"/><path fill="url(#tint)" d="M64 5C110 5 123 18 123 64S110 123 64 123 5 110 5 64 18 5 64 5Z"/>
+  <path transform="translate(6 -4)" stroke="white" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" d="M29 86L66 49L79 62L42 99H29ZM55 60L68 73M32 39V53M25 46H39M80 85V97M74 91H86"/>
 </svg>

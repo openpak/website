@@ -17,6 +17,7 @@
 <meta name="description" content="{{t .Lang "site.tagline"}}">
 <title>{{.Title}} · OpenPak</title>
 <link rel="icon" href="/static/icon.svg?v={{.Asset}}" type="image/svg+xml">
+<link rel="icon" href="/static/icon-dark.svg?v={{.Asset}}" type="image/svg+xml" media="(prefers-color-scheme: dark)">
 <link rel="stylesheet" href="/static/site.css?v={{.Asset}}">
 <link rel="stylesheet" href="/static/pillselect.css?v={{.Asset}}">
 {{/* The equipped Rewards theme: validated colours only (theme.go); its hash is in the CSP's style-src. */}}
@@ -60,7 +61,7 @@
 
 <header class="top">
   <div class="wrap">
-    <a href="/" class="brand"><img src="/static/icon.svg?v={{.Asset}}" alt="" width="28" height="28">OpenPak</a>
+    <a href="/" class="brand"><picture><source media="(prefers-color-scheme: dark)" srcset="/static/press/openpak-dark.svg?v={{.Asset}}"><img src="/static/press/openpak-light.svg?v={{.Asset}}" alt="OpenPak" width="137" height="32"></picture></a>
     <nav aria-label="{{t .Lang "nav.main"}}" class="navlinks">
       {{template "mainlinks" .}}
     </nav>
@@ -109,7 +110,7 @@
 <footer class="site-foot">
   <div class="wrap">
     <div>
-      <a href="/" class="brand"><img src="/static/icon.svg?v={{.Asset}}" alt="" width="28" height="28">OpenPak</a>
+      <a href="/" class="brand"><picture><source media="(prefers-color-scheme: dark)" srcset="/static/press/openpak-dark.svg?v={{.Asset}}"><img src="/static/press/openpak-light.svg?v={{.Asset}}" alt="OpenPak" width="137" height="32"></picture></a>
       <p class="mt-3 mb-0 max-w-sm text-sm text-muted">{{t .Lang "footer.note"}}</p>
     </div>
     <nav aria-labelledby="foot-net"><h2 id="foot-net">{{t .Lang "footer.network"}}</h2><ul>

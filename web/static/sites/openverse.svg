@@ -1,18 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
-  <defs>
-    <linearGradient id="ov-bg" x1="36" y1="36" x2="476" y2="476" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#34d399"/>
-      <stop offset="55%" stop-color="#10b981"/>
-      <stop offset="100%" stop-color="#047857"/>
-    </linearGradient>
-  </defs>
-  <rect x="36" y="36" width="440" height="440" rx="112" fill="url(#ov-bg)"/>
-  <rect x="42" y="42" width="428" height="428" rx="106" stroke="#ffffff" stroke-opacity="0.28" stroke-width="6"/>
-  <path d="M114 176 C114 142 142 114 176 114 H286 C320 114 348 142 348 176 V236 C348 270 320 298 286 298 H194 L138 342 C131 347.5 121 342.5 121 333.5 V294 C116.5 282 114 268 114 252 Z" fill="#ffffff"/>
-  <circle cx="182" cy="206" r="16" fill="#059669"/>
-  <circle cx="231" cy="206" r="16" fill="#059669"/>
-  <circle cx="280" cy="206" r="16" fill="#059669"/>
-  <path d="M254 276 C254 251.7 273.7 232 298 232 H356 C380.3 232 400 251.7 400 276 V318 C400 342.3 380.3 362 356 362 H348 L382 396 C388 402 379 412 371 407 L316 362 H298 C273.7 362 254 342.3 254 318 Z" fill="#064e3b" stroke="#10b981" stroke-width="14" stroke-linejoin="round"/>
-  <path d="M254 276 C254 251.7 273.7 232 298 232 H356 C380.3 232 400 251.7 400 276 V318 C400 342.3 380.3 362 356 362 H348 L382 396 C388 402 379 412 371 407 L316 362 H298 C273.7 362 254 342.3 254 318 Z" fill="#064e3b"/>
-  <path d="M300 297 H354" stroke="#6ee7b7" stroke-width="18" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <title>OpenPak OpenVerse</title>
+  <defs><linearGradient id="tint" x2="0" y2="1"><stop stop-color="white" stop-opacity=".16"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient></defs><path fill="#505789" d="M64 5C110 5 123 18 123 64S110 123 64 123 5 110 5 64 18 5 64 5Z"/><path fill="url(#tint)" d="M64 5C110 5 123 18 123 64S110 123 64 123 5 110 5 64 18 5 64 5Z"/>
+  <path transform="translate(6 -4)" stroke="white" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" d="M30 86Q14 39 60 39Q79 39 81 55Q83 77 57 77Q35 77 40 95Q90 107 94 67M47 58H47.2M63 58H63.2"/>
 </svg>

@@ -30,6 +30,7 @@ func TestPressPage(t *testing.T) {
 		"Press kit", `id="about"`, `id="facts"`, `id="titles"`, `id="logos"`, `id="screenshots"`,
 		"2026", "AGPL-3.0", "Public alpha in preparation", "mailto:contact@openpak.org",
 		"/static/press/openpak-icon-512.png", "/static/press/openpak-icon-1024.png", "/static/icon.svg",
+		"/static/press/openpak-light.svg", "/static/press/openpak-dark.svg", "Relay brand kit",
 		"/static/press/openpak-black.svg", "/static/press/openpak-white.svg",
 		"/static/press/openpak-black.png", "/static/press/openpak-white.png",
 		"Pretendo Network", "WiiLink", "Kinnay", "nex-go",
