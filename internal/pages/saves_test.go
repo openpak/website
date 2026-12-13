@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openpak/website/internal/accounts"
 	"github.com/openpak/website/internal/saves"
 )
 
@@ -203,4 +204,88 @@ func TestWritePreviewSaves(t *testing.T) {
 		t.Fatalf("saves page: %d", page.Code)
 	}
 	WritePreviewFile(t, dir, "saves", page.Body.String())
+}
+
+// When only Google Drive is offered, S3/WebDAV forms and presets stay hidden, /account prompts
+// unconnected users about the 25 MB limit, /verify sends new accounts to /account/saves on sign-in,
+// and an OAuth connect that starts moving existing saves redirects with storage-saved-moving.
+func TestSavesGoogleDriveOnboardingAndAutoMove(t *testing.T) {
+	s, fc, _ := newTestServer(t)
+	emailA, _ := seedTwoAccounts(fc)
+	connected := false
+	stub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == "GET" && r.URL.Path == "/internal/storage/kinds":
+			w.Write([]byte(`{"gdrive":true,"onedrive":false,"s3":false,"webdav":false}`))
+		case r.Method == "GET" && strings.HasSuffix(r.URL.Path, "/saves"):
+			w.Write([]byte(`{"saves":[],"usage":{"allowance_used":2048,"allowance":26214400,"total":2048}}`))
+		case r.Method == "GET" && strings.HasSuffix(r.URL.Path, "/storage"):
+			if connected {
+				w.Write([]byte(`{"connected":true,"kind":"gdrive","account":"p@example.com","move_state":"moving","usage":{"allowance_used":2048,"allowance":26214400}}`))
+				return
+			}
+			w.Write([]byte(`{"connected":false,"usage":{"allowance_used":2048,"allowance":26214400}}`))
+		case r.Method == "POST" && strings.HasSuffix(r.URL.Path, "/storage/oauth"):
+			connected = true
+			w.Write([]byte(`{"storage":{"connected":true,"kind":"gdrive","account":"p@example.com","move_state":"moving"}}`))
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer stub.Close()
+	s.Saves = saves.New(stub.URL, "k")
+
+	// /account prompts unconnected accounts with the 25.0 MB limit and Google Drive CTA.
+	rec := login(t, s, emailA, "password-A-1")
+	acctPage := authedRequest(s, rec, http.MethodGet, "/account", nil)
+	if acctPage.Code != 200 {
+		t.Fatalf("account page: %d", acctPage.Code)
+	}
+	if !strings.Contains(acctPage.Body.String(), "25.0 MB") || !strings.Contains(acctPage.Body.String(), "/account/saves/storage/oauth/gdrive/start") {
+		t.Fatalf("account page missing 25.0 MB / Google Drive onboarding prompt")
+	}
+
+	// /account/saves shows Google Drive and hides S3/WebDAV forms and presets.
+	savesPage := authedRequest(s, rec, http.MethodGet, "/account/saves", nil)
+	if savesPage.Code != 200 {
+		t.Fatalf("saves page: %d", savesPage.Code)
+	}
+	body := savesPage.Body.String()
+	if !strings.Contains(body, "Use Google Drive") || !strings.Contains(body, "25.0 MB") {
+		t.Fatalf("saves page missing Google Drive CTA or 25.0 MB limit")
+	}
+	for _, hidden := range []string{"Cloudflare R2", "S3-compatible bucket", "WebDAV (Nextcloud"} {
+		if strings.Contains(body, hidden) {
+			t.Fatalf("saves page should hide %q when s3/webdav are disabled", hidden)
+		}
+	}
+
+	// OAuth callback redirects to storage-saved-moving when saves immediately starts moving.
+	state := accounts.StorageOAuthState(s.Sessions, "acct-a@x.test")
+	cb := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/account/saves/storage/oauth/gdrive/callback?code=abc&state="+url.QueryEscape(state), nil)
+	s.Handler().ServeHTTP(cb, req)
+	if cb.Code != http.StatusSeeOther || cb.Header().Get("Location") != "/account/saves?m=storage-saved-moving" {
+		t.Fatalf("oauth callback: %d %q", cb.Code, cb.Header().Get("Location"))
+	}
+
+	// Once connected, /account hides the prompt and /account/saves marks the active move for auto-refresh.
+	acctAfter := authedRequest(s, rec, http.MethodGet, "/account", nil)
+	if strings.Contains(acctAfter.Body.String(), "saves-setup-h") {
+		t.Fatalf("account page should hide saves setup prompt once connected")
+	}
+	savesAfter := authedRequest(s, rec, http.MethodGet, "/account/saves", nil)
+	if !strings.Contains(savesAfter.Body.String(), `data-moving="1"`) {
+		t.Fatalf("saves page missing data-moving attribute while move is active")
+	}
+
+	// /verify sends newly verified accounts through /login?next=%2Faccount%2Fsaves, and linkNext admits it.
+	if got := linkNext("/account/saves"); got != "/account/saves" {
+		t.Fatalf("linkNext(/account/saves) = %q", got)
+	}
+	ver := httptest.NewRecorder()
+	s.Handler().ServeHTTP(ver, httptest.NewRequest(http.MethodGet, "/verify?token=ok", nil))
+	if ver.Code != 200 || !strings.Contains(ver.Body.String(), "/login?next=%2Faccount%2Fsaves") {
+		t.Fatalf("verify page: %d %s", ver.Code, ver.Body.String())
+	}
 }

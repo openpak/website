@@ -77,6 +77,9 @@ func linkNext(raw string) string {
 	if u.Path == "/account/sso/authorize" && len(u.RawQuery) <= 1024 {
 		return "/account/sso/authorize?" + u.RawQuery
 	}
+	if u.Path == "/account/saves" {
+		return "/account/saves"
+	}
 	if u.Path != "/link" {
 		return ""
 	}

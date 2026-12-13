@@ -201,7 +201,7 @@ func (s *Server) handleStoragePut(w http.ResponseWriter, r *http.Request, tok st
 	if cfg.Kind == "" {
 		cfg.Kind = "s3"
 	}
-	warning, err := s.Saves.Connect(r.Context(), tok.AccountID, cfg)
+	warning, _, err := s.Saves.Connect(r.Context(), tok.AccountID, cfg)
 	if err != nil {
 		var se *saves.Error
 		if errors.As(err, &se) && se.Code == "storage_test_failed" {

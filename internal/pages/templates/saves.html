@@ -21,6 +21,16 @@
     <span class="pill">{{.Percent}}%</span>
     <progress class="meter" max="100" value="{{.Percent}}" aria-label="{{t .Lang "saves.usage"}}"></progress>
   </div>
+  {{if or (index .Kinds "gdrive") (index .Kinds "onedrive")}}
+  <div class="card pad mt-4 border-accent-line bg-accent-weak">
+    <p class="font-semibold">{{t .Lang "saves.prompt.title"}}</p>
+    <p class="mt-1 text-sm text-ink-2">{{printf (t .Lang "saves.prompt.body") .LimitText}}</p>
+    <div class="mt-4 flex flex-wrap items-center gap-2">
+      {{if index .Kinds "gdrive"}}<a class="btn primary" href="/account/saves/storage/oauth/gdrive/start">{{t .Lang "saves.storage.google"}}</a>{{end}}
+      {{if index .Kinds "onedrive"}}<a class="btn primary" href="/account/saves/storage/oauth/onedrive/start">{{t .Lang "saves.storage.onedrive"}}</a>{{end}}
+    </div>
+  </div>
+  {{end}}
   {{else}}
   <div class="state-row ok">
     <span class="name">{{.StorageName}}</span>
@@ -90,9 +100,9 @@
     <span class="pill">{{if .Storage.LastTestAt}}{{t .Lang "saves.storage.tested"}} {{.Storage.LastTestAt.UTC.Format "2006-01-02 15:04"}}{{else}}{{t .Lang "saves.storage.untested"}}{{end}}</span>
   </div>
   {{if .Storage.LastError}}<p class="hint">{{.Storage.LastError}}</p>{{end}}
-  {{if .Storage.MoveState}}<p class="hint">{{t .Lang "saves.storage.move.state"}}: {{.Storage.MoveState}}</p>{{end}}
+  {{if .Storage.MoveState}}<p class="hint"{{if .Moving}} data-moving="1"{{end}}>{{t .Lang "saves.storage.move.state"}}: {{.Storage.MoveState}}</p>{{end}}
   <div class="mb-9">
-    {{if gt .Usage.AllowanceUsed 0}}
+    {{if and (gt .Usage.AllowanceUsed 0) (not .Moving)}}
     <form method="post" action="/account/saves/storage/move" class="inline">
       <input type="hidden" name="csrf" value="{{.CSRF}}">
       <button type="submit" class="btn primary">{{t .Lang "saves.storage.move"}} ({{.UsedText}})</button></form>
@@ -106,14 +116,18 @@
   {{if or (index .Kinds "gdrive") (index .Kinds "onedrive")}}
   <div class="mb-9">
     <p class="hint">{{t .Lang "saves.storage.cloud.hint"}}</p>
-    {{if index .Kinds "gdrive"}}<a class="btn" href="/account/saves/storage/oauth/gdrive/start">{{t .Lang "saves.storage.google"}}</a>{{end}}
-    {{if index .Kinds "onedrive"}}<a class="btn" href="/account/saves/storage/oauth/onedrive/start">{{t .Lang "saves.storage.onedrive"}}</a>{{end}}
+    <div class="mt-3 flex flex-wrap items-center gap-2">
+      {{if index .Kinds "gdrive"}}<a class="btn{{if not .Storage.Connected}} primary{{end}}" href="/account/saves/storage/oauth/gdrive/start">{{t .Lang "saves.storage.google"}}</a>{{end}}
+      {{if index .Kinds "onedrive"}}<a class="btn{{if not .Storage.Connected}} primary{{end}}" href="/account/saves/storage/oauth/onedrive/start">{{t .Lang "saves.storage.onedrive"}}</a>{{end}}
+    </div>
   </div>
   {{end}}
 
+  {{if or (index .Kinds "s3") (index .Kinds "webdav")}}
   <details class="mb-9" {{if or (eq .Storage.Kind "s3") (eq .Storage.Kind "webdav") (not (or (index .Kinds "gdrive") (index .Kinds "onedrive")))}}open{{end}}>
     <summary class="btn">{{t .Lang "saves.storage.advanced"}}</summary>
     <p class="hint mt-6">{{t .Lang "saves.storage.advanced.hint"}}</p>
+  {{if index .Kinds "s3"}}
   <details class="mb-9" {{if eq .Storage.Kind "s3"}}open{{end}}>
     <summary class="btn">{{t .Lang "saves.storage.s3"}}</summary>
   <form method="post" action="/account/saves/storage" class="form-stack mt-6" autocomplete="off">
@@ -137,7 +151,9 @@
     <button type="submit" class="btn primary">{{t .Lang "saves.storage.save"}}</button>
   </form>
   </details>
+  {{end}}
 
+  {{if index .Kinds "webdav"}}
   <details class="mb-9" {{if eq .Storage.Kind "webdav"}}open{{end}}>
     <summary class="btn">{{t .Lang "saves.storage.webdav"}}</summary>
   <form method="post" action="/account/saves/storage" class="form-stack mt-6" autocomplete="off">
@@ -154,12 +170,16 @@
     <button type="submit" class="btn primary">{{t .Lang "saves.storage.save"}}</button>
   </form>
   </details>
+  {{end}}
 
   </details>
+  {{if index .Kinds "s3"}}
   <p class="hint">{{t .Lang "saves.storage.presets"}}</p>
   <ul class="rows">
     {{range .Presets}}<li><span class="name">{{.Name}}</span><span class="sub"><code>{{.Endpoint}}</code> · {{.Region}}{{if .Hint}} · {{.Hint}}{{end}}</span></li>{{end}}
   </ul>
+  {{end}}
+  {{end}}
 </section>
 {{end}}
 <script src="/static/saves.js?v={{.Asset}}"></script>

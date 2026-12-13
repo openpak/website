@@ -284,6 +284,8 @@ func flashText(lang, code string) string {
 		return i18n.T(lang, "chat.notfriends")
 	case "storage-saved":
 		return i18n.T(lang, "saves.storage.ok")
+	case "storage-saved-moving":
+		return i18n.T(lang, "saves.storage.ok.moving")
 	case "storage-warning":
 		return i18n.T(lang, "saves.storage.warning")
 	case "storage-failed":
@@ -855,13 +857,16 @@ func (s *Server) handleRegisterSubmit(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleVerify(w http.ResponseWriter, r *http.Request) {
 	err := s.Core.VerifyEmail(r.Context(), r.URL.Query().Get("token"))
 	msg := i18n.T(i18n.FromRequest(r), "auth.verify.ok")
+	loginURL := "/login?next=%2Faccount%2Fsaves"
 	if err != nil {
 		msg = i18n.T(i18n.FromRequest(r), "auth.verify.bad")
+		loginURL = "/login"
 	}
-	s.render(w, http.StatusOK, "message.html", struct {
+	s.render(w, http.StatusOK, "verify.html", struct {
 		baseData
-		Message string
-	}{s.data(r, nil, i18n.T(i18n.FromRequest(r), "page.verify")), msg})
+		Message  string
+		LoginURL string
+	}{s.data(r, nil, i18n.T(i18n.FromRequest(r), "page.verify")), msg, loginURL})
 }
 
 func (s *Server) handleLoginForm(w http.ResponseWriter, r *http.Request) {

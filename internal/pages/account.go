@@ -53,6 +53,12 @@ type accountView struct {
 	friendsData
 	// Console is the Wii U / 3DS sign-in: the ID to type and where its password comes from.
 	Console consoleRow
+	// Saves storage onboarding prompt: shown when automated cloud drives are offered and the
+	// account has not connected one yet (otherwise saves are capped at the small OpenPak allowance).
+	SavesPrompt    bool
+	SavesGDrive    bool
+	SavesOneDrive  bool
+	SavesLimitText string
 }
 
 // miiImageHost lets the page's CSP admit the Mii Studio image when one is shown.
@@ -158,6 +164,20 @@ func (s *Server) handleAccount(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	view.Discord = s.discordView(r, v.AccountID, view.Lang)
+	if s.Saves != nil {
+		if kinds, err := s.Saves.Kinds(ctx); err == nil && (kinds["gdrive"] || kinds["onedrive"]) {
+			if st, err := s.Saves.Storage(ctx, v.AccountID); err == nil && !st.Connected {
+				view.SavesPrompt = true
+				view.SavesGDrive = kinds["gdrive"]
+				view.SavesOneDrive = kinds["onedrive"]
+				if st.Usage.Allowance > 0 {
+					view.SavesLimitText = sizeText(st.Usage.Allowance)
+				} else {
+					view.SavesLimitText = "25.0 MB"
+				}
+			}
+		}
+	}
 
 	sessions, err := s.Core.ListSessions(ctx, v.CoreSessionID)
 	if err != nil {

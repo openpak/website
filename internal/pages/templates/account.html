@@ -38,6 +38,20 @@
   </div>
 </section>
 
+{{if .SavesPrompt}}
+<section class="card pad mb-6 border-accent-line bg-accent-weak" aria-labelledby="saves-setup-h">
+  <div class="section-head">
+    <h2 id="saves-setup-h">{{t .Lang "saves.prompt.title"}}</h2>
+    <p>{{printf (t .Lang "saves.prompt.body") .SavesLimitText}}</p>
+  </div>
+  <div class="mt-4 flex flex-wrap items-center gap-2">
+    {{if .SavesGDrive}}<a class="btn primary" href="/account/saves/storage/oauth/gdrive/start">{{t .Lang "saves.storage.google"}}</a>{{end}}
+    {{if .SavesOneDrive}}<a class="btn primary" href="/account/saves/storage/oauth/onedrive/start">{{t .Lang "saves.storage.onedrive"}}</a>{{end}}
+    <a class="btn" href="/account/saves">{{t .Lang "saves.prompt.manage"}}</a>
+  </div>
+</section>
+{{end}}
+
 <div class="minis">
   <a class="card mini sel" href="#friends"><b>{{len .Friends}}</b><span>{{t .Lang "friends.title"}}</span></a>
   <a class="card mini sel" href="#devices"><b>{{len .Links}}</b><span>{{t .Lang "account.links"}}</span></a>

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -137,13 +138,14 @@ func (c *Client) OAuthURL(ctx context.Context, provider, redirectURI, state stri
 }
 
 // OAuthConnect finishes a consent for the account: the service exchanges the code, tests the
-// drive and stores the refresh token.
-func (c *Client) OAuthConnect(ctx context.Context, account, provider, code, redirectURI string) (string, error) {
+// drive, stores the refresh token, and immediately starts moving any hosted saves onto it.
+func (c *Client) OAuthConnect(ctx context.Context, account, provider, code, redirectURI string) (warning string, moving bool, err error) {
 	var out struct {
-		Warning string `json:"warning"`
+		Storage Storage `json:"storage"`
+		Warning string  `json:"warning"`
 	}
-	err := c.doJSON(ctx, http.MethodPost, acct(account)+"/storage/oauth", map[string]string{"provider": provider, "code": code, "redirect_uri": redirectURI}, &out)
-	return out.Warning, err
+	err = c.doJSON(ctx, http.MethodPost, acct(account)+"/storage/oauth", map[string]string{"provider": provider, "code": code, "redirect_uri": redirectURI}, &out)
+	return out.Warning, strings.HasPrefix(out.Storage.MoveState, "moving"), err
 }
 
 func (c *Client) do(ctx context.Context, method, path string, body io.Reader, size int64) (*http.Response, error) {
@@ -216,13 +218,15 @@ func (c *Client) Storage(ctx context.Context, account string) (Storage, error) {
 	return out, err
 }
 
-// Connect tests then stores the bucket. The returned warning is advisory (a public bucket).
-func (c *Client) Connect(ctx context.Context, account string, cfg StorageConfig) (string, error) {
+// Connect tests then stores the storage config. The returned warning is advisory (a public bucket),
+// and moving reports whether hosted saves immediately started moving to the new storage.
+func (c *Client) Connect(ctx context.Context, account string, cfg StorageConfig) (warning string, moving bool, err error) {
 	var out struct {
-		Warning string `json:"warning"`
+		Storage Storage `json:"storage"`
+		Warning string  `json:"warning"`
 	}
-	err := c.doJSON(ctx, http.MethodPut, acct(account)+"/storage", cfg, &out)
-	return out.Warning, err
+	err = c.doJSON(ctx, http.MethodPut, acct(account)+"/storage", cfg, &out)
+	return out.Warning, strings.HasPrefix(out.Storage.MoveState, "moving"), err
 }
 
 func (c *Client) Disconnect(ctx context.Context, account string) error {

@@ -36,6 +36,7 @@ type savesView struct {
 	Presets     []preset
 	Kinds       map[string]bool // which kinds this deployment offers
 	StorageName string          // one line naming the connected storage
+	Moving      bool            // a background move is currently running
 }
 
 type saveRow struct {
@@ -131,6 +132,7 @@ func (s *Server) handleSaves(w http.ResponseWriter, r *http.Request) {
 	if st, err := s.Saves.Storage(ctx, v.AccountID); err == nil {
 		view.Storage = st
 		view.StorageName = storageName(st)
+		view.Moving = strings.HasPrefix(st.MoveState, "moving")
 		view.TestState = "idle"
 		if st.LastTestOK != nil {
 			view.TestState = "bad"
@@ -253,13 +255,17 @@ func (s *Server) handleSavesStorage(w http.ResponseWriter, r *http.Request) {
 			PathStyle: r.PostFormValue("path_style") == "on",
 		}}
 	}
-	warning, err := s.Saves.Connect(r.Context(), v.AccountID, cfg)
+	warning, moving, err := s.Saves.Connect(r.Context(), v.AccountID, cfg)
 	if err != nil {
 		back(w, r, "storage-failed", err)
 		return
 	}
 	if warning != "" {
 		back(w, r, "storage-warning", errors.New(warning))
+		return
+	}
+	if moving {
+		back(w, r, "storage-saved-moving", nil)
 		return
 	}
 	back(w, r, "storage-saved", nil)
@@ -523,13 +529,17 @@ func (s *Server) handleSavesOAuthCallback(w http.ResponseWriter, r *http.Request
 		back(w, r, "storage-failed", errors.New(e))
 		return
 	}
-	warning, err := s.Saves.OAuthConnect(r.Context(), acct, provider, r.URL.Query().Get("code"), s.oauthRedirect(r, provider))
+	warning, moving, err := s.Saves.OAuthConnect(r.Context(), acct, provider, r.URL.Query().Get("code"), s.oauthRedirect(r, provider))
 	if err != nil {
 		back(w, r, "storage-failed", err)
 		return
 	}
 	if warning != "" {
 		back(w, r, "storage-warning", errors.New(warning))
+		return
+	}
+	if moving {
+		back(w, r, "storage-saved-moving", nil)
 		return
 	}
 	back(w, r, "storage-saved", nil)

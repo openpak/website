@@ -1,5 +1,8 @@
-// Cloud saves page: filter the game rows, and make a picked version the current one. No inline script: the CSP is default-src 'self'.
+// Cloud saves page: filter the game rows, make a picked version the current one, and refresh move progress. No inline script: the CSP is default-src 'self'.
 (function () {
+  if (document.querySelector('[data-moving="1"]')) {
+    setTimeout(function () { window.location.replace("/account/saves"); }, 3000);
+  }
   var q = document.getElementById("saves-q");
   var consoleSel = document.getElementById("saves-console");
   var list = document.getElementById("saves-list");
