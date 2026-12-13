@@ -39,6 +39,25 @@
     });
   }
 
+  var device = document.getElementById("compat-device");
+  var result = document.getElementById("compat-result");
+  var evidence = new Map();
+  if (device && result) {
+    var devices = new Set();
+    rows.forEach(function (row) {
+      var cells = (row.dataset.compat || "").split("|").filter(Boolean).map(function (cell) {
+        var pair = cell.split("=");
+        devices.add(pair[0]);
+        return pair;
+      });
+      evidence.set(row, cells);
+    });
+    Array.from(devices).sort().forEach(function (name) { device.add(new Option(name, name)); });
+    var filters = document.getElementById("compat-filters");
+    filters.hidden = false;
+    filters.addEventListener("change", apply);
+  }
+
   function apply() {
     var term = (q.value || "").trim().toLowerCase();
     var c = picked("console"), s = picked("status");
@@ -48,6 +67,12 @@
       var ok = (!term || name.indexOf(term) !== -1) &&
                (!c || row.getAttribute("data-console") === c) &&
                (!s || row.getAttribute("data-status") === s);
+      if (ok && device && result && (device.value || result.value)) {
+        ok = evidence.get(row).some(function (pair) {
+          return (!device.value || pair[0] === device.value) &&
+                 (!result.value || pair[1] === result.value);
+        });
+      }
       row.hidden = !ok;
       if (ok) shown++;
     });

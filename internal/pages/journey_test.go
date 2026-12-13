@@ -72,7 +72,7 @@ func authedRequest(s *Server, loginRec *httptest.ResponseRecorder, method, targe
 // TestW1Journey covers the W1 acceptance flow end to end against the fake
 // core: register, verify, login, session binding, logout.
 func TestW1Journey(t *testing.T) {
-	s, fc, _ := newTestServer(t)
+	s, fc, db := newTestServer(t)
 	mux := s.Handler()
 
 	// Landing renders.
@@ -146,6 +146,38 @@ func TestW1Journey(t *testing.T) {
 	if strings.Contains(rec.Body.String(), "SW-0123-4567-89ab") {
 		t.Error("the console's user id is still being rendered as a friend code")
 	}
+
+	// Follow the setup path as the linked user. The core supplies the session
+	// fixture here. No actual console, game traffic or email is involved.
+	const gameID = "0100C2500FC20000"
+	if err := db.SeedRequests(context.Background(), []store.Request{{Kind: "title", Console: "Switch", Status: "live", Name: "Splatoon 3", TitleID: gameID}}); err != nil {
+		t.Fatal(err)
+	}
+	checkPage := func(path string, wants ...string) {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodGet, path, nil)
+		r.AddCookie(cookie)
+		response := httptest.NewRecorder()
+		mux.ServeHTTP(response, r)
+		for _, want := range wants {
+			if response.Code != 200 || !strings.Contains(response.Body.String(), want) {
+				t.Fatalf("%s: %d missing %q", path, response.Code, want)
+			}
+		}
+	}
+	checkPage("/downloads", "/players/setup/switch/", "/players/setup/emulators/harbor/", "openpak/harbor/releases/latest")
+	checkPage("/titles", "Switch=untested|", "Harbor · Windows=untested|")
+	var sessions journeyPlaytime
+	for _, os := range []string{"", "windows", "macos", "linux", "android"} {
+		client := "harbor"
+		if os == "" {
+			client = "switch"
+		}
+		session := core.PlayTally{Namespace: "switch", TitleID: gameID, Client: client, OS: os, Total: 15 * time.Minute, Longest: 15 * time.Minute}
+		sessions = append(sessions, session)
+	}
+	s.Playtime = sessions
+	checkPage("/titles", "Switch=verified|", "Harbor · Windows=verified|", "Harbor · macOS=verified|", "Harbor · Linux=verified|", "Harbor · Android=verified|")
 
 	// Journey 1 ends by revoking the console-created link.
 	req = post("/account/link/revoke", url.Values{"link_id": {"link-acct-a@x.test"}})
@@ -509,3 +541,7 @@ func TestAvatarURLAlwaysServesSomething(t *testing.T) {
 		t.Fatalf("preset for one account changed between calls: %s then %s", a, b)
 	}
 }
+
+type journeyPlaytime []core.PlayTally
+
+func (p journeyPlaytime) Playtime(context.Context) ([]core.PlayTally, error) { return p, nil }

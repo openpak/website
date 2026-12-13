@@ -844,3 +844,22 @@ func TitleArtURL(r store.Request) string {
 	}
 	return artPath(r.Console, r.Name)
 }
+
+// Evidence distinguishes measured play from a positive report. Keep disputed
+// results separate even when a session crossed the verification threshold.
+func (c compatCell) Evidence() string {
+	if c.Verified && c.Broken == 0 {
+		return "verified"
+	}
+	if state := c.State(); state != "" {
+		return state
+	}
+	return "untested"
+}
+
+func (c compatCell) Device() string {
+	if c.OS == hardware {
+		return c.Client
+	}
+	return c.Client + " · " + c.OS
+}
