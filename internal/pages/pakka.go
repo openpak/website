@@ -15,7 +15,7 @@ import (
 // JSON and event-stream calls it makes under /account/pakka/api, and the
 // account-scoped reads Pakka itself asks for (pakkachat.Tools).
 
-// PakkaMinAge is the age Meta's terms set for people using the model behind Pakka.
+// PakkaMinAge is the minimum account age for using Pakka.
 const PakkaMinAge = 18
 
 // PakkaEligible says whether accountID may use Pakka: an active account whose

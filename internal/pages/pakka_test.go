@@ -79,7 +79,7 @@ func TestPakkaPageAdultChildAndEntryPoints(t *testing.T) {
 	s, adult, child, _ := setup(t)
 	w := apiReq(s, adult, "GET", "/account/pakka", "", "", nil)
 	body := w.Body.String()
-	if w.Code != 200 || !strings.Contains(body, `id="pakka"`) || !strings.Contains(body, "Pakka is an AI assistant and can make mistakes.") || !strings.Contains(body, "may be used by Meta to train and improve its models") {
+	if w.Code != 200 || !strings.Contains(body, `id="pakka"`) || !strings.Contains(body, "Pakka is an AI assistant and can make mistakes.") || !strings.Contains(body, "Google Antigravity CLI (agy)") {
 		t.Fatalf("adult page: %d", w.Code)
 	}
 	for _, p := range []string{"/account", "/help"} {
@@ -199,7 +199,7 @@ func TestPakkaPrivacySectionInEveryLanguage(t *testing.T) {
 		w := httptest.NewRecorder()
 		s.Handler().ServeHTTP(w, req)
 		b := w.Body.String()
-		if w.Code != 200 || !strings.Contains(b, `id="pakka"`) || !strings.Contains(b, "muse-spark-1.3-contributor") || !strings.Contains(b, "dev.meta.ai/legal/terms-of-service") || strings.Contains(b, "pakka.priv") {
+		if w.Code != 200 || !strings.Contains(b, `id="pakka"`) || !strings.Contains(b, "Antigravity CLI") || !strings.Contains(b, "antigravity.google/terms/") || strings.Contains(b, "pakka.priv") {
 			t.Errorf("%s privacy: %d", lang, w.Code)
 		}
 	}

@@ -2381,7 +2381,7 @@ paths:
     get:
       summary: Whether the signed-in account may chat with Pakka, and whether it accepted the data-use notice
       description: |
-        Pakka is the OpenPak assistant (a Meta AI model; see the privacy page). It is refused,
+        Pakka is the OpenPak assistant (powered by Google Antigravity CLI; see the privacy page). It is refused,
         with `eligible: false`, for child, supervised, under-18 and unknown-age accounts, with no
         override. Everything under `/pakka` is forwarded to Pakka for the bearer's own account;
         no account id is ever accepted from the client.

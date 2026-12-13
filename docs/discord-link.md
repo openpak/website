@@ -2,7 +2,7 @@
 
 To message Pakka on the OpenPak Discord server, a person first links their
 Discord account to their OpenPak account (owner decision, 2026-11-01). The
-link lets Pakka apply the website's rules: the Meta data-use notice and its
+link lets Pakka apply the website's rules: the Pakka data-use notice and its
 acceptance, no child accounts, per-account rate limits. A Discord identity is
 never an OpenPak account without this verified link.
 
