@@ -202,5 +202,6 @@
   <span class="mark art-placeholder"{{if $art}} hidden{{end}}>
     <picture class="console-mark"><source srcset="/static/consoles/{{consoleSlug $console}}-dark.svg" media="(prefers-color-scheme: dark)"><img src="/static/consoles/{{consoleSlug $console}}.svg" alt="" width="96" height="64" loading="lazy"></picture>
     {{with $label}}<b>{{.}}</b>{{end}}
+    <span class="cover-note" aria-hidden="true">{{t (index . 0) "titles.art.unavailable"}}</span>
   </span>
 {{end}}

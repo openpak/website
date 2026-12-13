@@ -70,7 +70,7 @@ var catalogueIT = Catalogue{
 	"titles.status":                     "Stato",
 	"titles.all":                        "Tutti",
 	"titles.none":                       "Nessun titolo corrisponde ai filtri.",
-	"titles.art.soon":                   "Immagine in arrivo",
+	"titles.art.unavailable":            "Copertina non disponibile",
 	"titles.showing":                    "Visualizzati",
 	"titles.request.open":               "Richiedi un gioco",
 	"titles.request.title":              "Quale sarà il prossimo gioco da realizzare per OpenPak?",

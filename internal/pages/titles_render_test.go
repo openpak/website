@@ -252,8 +252,8 @@ func TestTitlesArtworkFallback(t *testing.T) {
 			t.Errorf("artwork fallback missing %q", want)
 		}
 	}
-	if strings.Contains(out, "Picture coming soon") {
-		t.Error("missing covers should show just the platform mark")
+	if strings.Count(out, `<span class="cover-note" aria-hidden="true">No cover available</span>`) != 4 {
+		t.Error("expected a cover message for both tiles and their detail fallbacks")
 	}
 	if strings.Contains(out, "onerror=") {
 		t.Error("artwork fallback must work with the site's CSP")
