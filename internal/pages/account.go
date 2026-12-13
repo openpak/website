@@ -58,6 +58,8 @@ type accountView struct {
 	SavesPrompt    bool
 	SavesGDrive    bool
 	SavesOneDrive  bool
+	SavesDropbox   bool
+	SavesPCloud    bool
 	SavesLimitText string
 }
 
@@ -165,11 +167,13 @@ func (s *Server) handleAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	view.Discord = s.discordView(r, v.AccountID, view.Lang)
 	if s.Saves != nil {
-		if kinds, err := s.Saves.Kinds(ctx); err == nil && (kinds["gdrive"] || kinds["onedrive"]) {
+		if kinds, err := s.Saves.Kinds(ctx); err == nil && (kinds["gdrive"] || kinds["onedrive"] || kinds["dropbox"] || kinds["pcloud"]) {
 			if st, err := s.Saves.Storage(ctx, v.AccountID); err == nil && !st.Connected {
 				view.SavesPrompt = true
 				view.SavesGDrive = kinds["gdrive"]
 				view.SavesOneDrive = kinds["onedrive"]
+				view.SavesDropbox = kinds["dropbox"]
+				view.SavesPCloud = kinds["pcloud"]
 				if st.Usage.Allowance > 0 {
 					view.SavesLimitText = sizeText(st.Usage.Allowance)
 				} else {

@@ -139,12 +139,17 @@ func (c *Client) OAuthURL(ctx context.Context, provider, redirectURI, state stri
 
 // OAuthConnect finishes a consent for the account: the service exchanges the code, tests the
 // drive, stores the refresh token, and immediately starts moving any hosted saves onto it.
-func (c *Client) OAuthConnect(ctx context.Context, account, provider, code, redirectURI string) (warning string, moving bool, err error) {
+// location is an optional provider region hint (pCloud's locationid/hostname callback parameter).
+func (c *Client) OAuthConnect(ctx context.Context, account, provider, code, redirectURI, location string) (warning string, moving bool, err error) {
 	var out struct {
 		Storage Storage `json:"storage"`
 		Warning string  `json:"warning"`
 	}
-	err = c.doJSON(ctx, http.MethodPost, acct(account)+"/storage/oauth", map[string]string{"provider": provider, "code": code, "redirect_uri": redirectURI}, &out)
+	payload := map[string]string{"provider": provider, "code": code, "redirect_uri": redirectURI}
+	if location != "" {
+		payload["location"] = location
+	}
+	err = c.doJSON(ctx, http.MethodPost, acct(account)+"/storage/oauth", payload, &out)
 	return out.Warning, strings.HasPrefix(out.Storage.MoveState, "moving"), err
 }
 

@@ -206,6 +206,8 @@ var catalogueFR = Catalogue{
 	"saves.storage.cloud.hint":          "Connectez-vous à un stockage cloud et OpenPak conserve vos sauvegardes dans un dossier de celui-ci.",
 	"saves.storage.google":              "Utiliser Google Drive",
 	"saves.storage.onedrive":            "Utiliser OneDrive",
+	"saves.storage.dropbox":             "Utiliser Dropbox",
+	"saves.storage.pcloud":              "Utiliser pCloud",
 	"saves.storage.advanced":            "Avancé : S3 ou WebDAV",
 	"saves.storage.advanced.hint":       "Pour un bucket ou un serveur que vous gérez vous-même.",
 	"saves.storage.s3":                  "Bucket compatible S3",

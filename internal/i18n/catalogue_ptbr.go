@@ -206,6 +206,8 @@ var cataloguePTBR = Catalogue{
 	"saves.storage.cloud.hint":          "Entre em um drive na nuvem e o OpenPak guarda seus saves em uma pasta lá.",
 	"saves.storage.google":              "Usar Google Drive",
 	"saves.storage.onedrive":            "Usar OneDrive",
+	"saves.storage.dropbox":             "Usar Dropbox",
+	"saves.storage.pcloud":              "Usar pCloud",
 	"saves.storage.advanced":            "Avançado: S3 ou WebDAV",
 	"saves.storage.advanced.hint":       "Para um bucket ou um servidor que você mesmo mantém.",
 	"saves.storage.s3":                  "Bucket compatível com S3",

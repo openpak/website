@@ -1,6 +1,7 @@
 package pages
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -489,6 +490,16 @@ func storageName(st saves.Storage) string {
 			return "OneDrive · " + st.Account
 		}
 		return "OneDrive"
+	case "dropbox":
+		if st.Account != "" {
+			return "Dropbox · " + st.Account
+		}
+		return "Dropbox"
+	case "pcloud":
+		if st.Account != "" {
+			return "pCloud · " + st.Account
+		}
+		return "pCloud"
 	}
 	return st.Bucket + " · " + st.Endpoint
 }
@@ -529,7 +540,8 @@ func (s *Server) handleSavesOAuthCallback(w http.ResponseWriter, r *http.Request
 		back(w, r, "storage-failed", errors.New(e))
 		return
 	}
-	warning, moving, err := s.Saves.OAuthConnect(r.Context(), acct, provider, r.URL.Query().Get("code"), s.oauthRedirect(r, provider))
+	loc := cmp.Or(r.URL.Query().Get("locationid"), r.URL.Query().Get("hostname"))
+	warning, moving, err := s.Saves.OAuthConnect(r.Context(), acct, provider, r.URL.Query().Get("code"), s.oauthRedirect(r, provider), loc)
 	if err != nil {
 		back(w, r, "storage-failed", err)
 		return

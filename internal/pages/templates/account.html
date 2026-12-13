@@ -47,6 +47,8 @@
   <div class="mt-4 flex flex-wrap items-center gap-2">
     {{if .SavesGDrive}}<a class="btn primary" href="/account/saves/storage/oauth/gdrive/start">{{t .Lang "saves.storage.google"}}</a>{{end}}
     {{if .SavesOneDrive}}<a class="btn primary" href="/account/saves/storage/oauth/onedrive/start">{{t .Lang "saves.storage.onedrive"}}</a>{{end}}
+    {{if .SavesDropbox}}<a class="btn primary" href="/account/saves/storage/oauth/dropbox/start">{{t .Lang "saves.storage.dropbox"}}</a>{{end}}
+    {{if .SavesPCloud}}<a class="btn primary" href="/account/saves/storage/oauth/pcloud/start">{{t .Lang "saves.storage.pcloud"}}</a>{{end}}
     <a class="btn" href="/account/saves">{{t .Lang "saves.prompt.manage"}}</a>
   </div>
 </section>

@@ -21,13 +21,15 @@
     <span class="pill">{{.Percent}}%</span>
     <progress class="meter" max="100" value="{{.Percent}}" aria-label="{{t .Lang "saves.usage"}}"></progress>
   </div>
-  {{if or (index .Kinds "gdrive") (index .Kinds "onedrive")}}
+  {{if or (index .Kinds "gdrive") (index .Kinds "onedrive") (index .Kinds "dropbox") (index .Kinds "pcloud")}}
   <div class="card pad mt-4 border-accent-line bg-accent-weak">
     <p class="font-semibold">{{t .Lang "saves.prompt.title"}}</p>
     <p class="mt-1 text-sm text-ink-2">{{printf (t .Lang "saves.prompt.body") .LimitText}}</p>
     <div class="mt-4 flex flex-wrap items-center gap-2">
       {{if index .Kinds "gdrive"}}<a class="btn primary" href="/account/saves/storage/oauth/gdrive/start">{{t .Lang "saves.storage.google"}}</a>{{end}}
       {{if index .Kinds "onedrive"}}<a class="btn primary" href="/account/saves/storage/oauth/onedrive/start">{{t .Lang "saves.storage.onedrive"}}</a>{{end}}
+      {{if index .Kinds "dropbox"}}<a class="btn primary" href="/account/saves/storage/oauth/dropbox/start">{{t .Lang "saves.storage.dropbox"}}</a>{{end}}
+      {{if index .Kinds "pcloud"}}<a class="btn primary" href="/account/saves/storage/oauth/pcloud/start">{{t .Lang "saves.storage.pcloud"}}</a>{{end}}
     </div>
   </div>
   {{end}}
@@ -113,18 +115,20 @@
   </div>
   {{end}}
 
-  {{if or (index .Kinds "gdrive") (index .Kinds "onedrive")}}
+  {{if or (index .Kinds "gdrive") (index .Kinds "onedrive") (index .Kinds "dropbox") (index .Kinds "pcloud")}}
   <div class="mb-9">
     <p class="hint">{{t .Lang "saves.storage.cloud.hint"}}</p>
     <div class="mt-3 flex flex-wrap items-center gap-2">
       {{if index .Kinds "gdrive"}}<a class="btn{{if not .Storage.Connected}} primary{{end}}" href="/account/saves/storage/oauth/gdrive/start">{{t .Lang "saves.storage.google"}}</a>{{end}}
       {{if index .Kinds "onedrive"}}<a class="btn{{if not .Storage.Connected}} primary{{end}}" href="/account/saves/storage/oauth/onedrive/start">{{t .Lang "saves.storage.onedrive"}}</a>{{end}}
+      {{if index .Kinds "dropbox"}}<a class="btn{{if not .Storage.Connected}} primary{{end}}" href="/account/saves/storage/oauth/dropbox/start">{{t .Lang "saves.storage.dropbox"}}</a>{{end}}
+      {{if index .Kinds "pcloud"}}<a class="btn{{if not .Storage.Connected}} primary{{end}}" href="/account/saves/storage/oauth/pcloud/start">{{t .Lang "saves.storage.pcloud"}}</a>{{end}}
     </div>
   </div>
   {{end}}
 
   {{if or (index .Kinds "s3") (index .Kinds "webdav")}}
-  <details class="mb-9" {{if or (eq .Storage.Kind "s3") (eq .Storage.Kind "webdav") (not (or (index .Kinds "gdrive") (index .Kinds "onedrive")))}}open{{end}}>
+  <details class="mb-9" {{if or (eq .Storage.Kind "s3") (eq .Storage.Kind "webdav") (not (or (index .Kinds "gdrive") (index .Kinds "onedrive") (index .Kinds "dropbox") (index .Kinds "pcloud")))}}open{{end}}>
     <summary class="btn">{{t .Lang "saves.storage.advanced"}}</summary>
     <p class="hint mt-6">{{t .Lang "saves.storage.advanced.hint"}}</p>
   {{if index .Kinds "s3"}}

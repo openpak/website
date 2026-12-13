@@ -2,6 +2,7 @@ package pages
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -213,21 +214,24 @@ func TestSavesGoogleDriveOnboardingAndAutoMove(t *testing.T) {
 	s, fc, _ := newTestServer(t)
 	emailA, _ := seedTwoAccounts(fc)
 	connected := false
+	var lastOAuthBody string
 	stub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == "GET" && r.URL.Path == "/internal/storage/kinds":
-			w.Write([]byte(`{"gdrive":true,"onedrive":false,"s3":false,"webdav":false}`))
+			w.Write([]byte(`{"gdrive":true,"onedrive":true,"dropbox":true,"pcloud":true,"s3":false,"webdav":false}`))
 		case r.Method == "GET" && strings.HasSuffix(r.URL.Path, "/saves"):
 			w.Write([]byte(`{"saves":[],"usage":{"allowance_used":2048,"allowance":26214400,"total":2048}}`))
 		case r.Method == "GET" && strings.HasSuffix(r.URL.Path, "/storage"):
 			if connected {
-				w.Write([]byte(`{"connected":true,"kind":"gdrive","account":"p@example.com","move_state":"moving","usage":{"allowance_used":2048,"allowance":26214400}}`))
+				w.Write([]byte(`{"connected":true,"kind":"pcloud","account":"p@example.com","move_state":"moving","usage":{"allowance_used":2048,"allowance":26214400}}`))
 				return
 			}
 			w.Write([]byte(`{"connected":false,"usage":{"allowance_used":2048,"allowance":26214400}}`))
 		case r.Method == "POST" && strings.HasSuffix(r.URL.Path, "/storage/oauth"):
+			raw, _ := io.ReadAll(r.Body)
+			lastOAuthBody = string(raw)
 			connected = true
-			w.Write([]byte(`{"storage":{"connected":true,"kind":"gdrive","account":"p@example.com","move_state":"moving"}}`))
+			w.Write([]byte(`{"storage":{"connected":true,"kind":"pcloud","account":"p@example.com","move_state":"moving"}}`))
 		default:
 			w.WriteHeader(404)
 		}
@@ -235,24 +239,28 @@ func TestSavesGoogleDriveOnboardingAndAutoMove(t *testing.T) {
 	defer stub.Close()
 	s.Saves = saves.New(stub.URL, "k")
 
-	// /account prompts unconnected accounts with the 25.0 MB limit and Google Drive CTA.
+	// /account prompts unconnected accounts with the 25.0 MB limit and automated drive CTAs.
 	rec := login(t, s, emailA, "password-A-1")
 	acctPage := authedRequest(s, rec, http.MethodGet, "/account", nil)
 	if acctPage.Code != 200 {
 		t.Fatalf("account page: %d", acctPage.Code)
 	}
-	if !strings.Contains(acctPage.Body.String(), "25.0 MB") || !strings.Contains(acctPage.Body.String(), "/account/saves/storage/oauth/gdrive/start") {
-		t.Fatalf("account page missing 25.0 MB / Google Drive onboarding prompt")
+	for _, want := range []string{"25.0 MB", "/account/saves/storage/oauth/gdrive/start", "/account/saves/storage/oauth/onedrive/start", "/account/saves/storage/oauth/dropbox/start", "/account/saves/storage/oauth/pcloud/start"} {
+		if !strings.Contains(acctPage.Body.String(), want) {
+			t.Fatalf("account page missing %q", want)
+		}
 	}
 
-	// /account/saves shows Google Drive and hides S3/WebDAV forms and presets.
+	// /account/saves shows all automated drives and hides S3/WebDAV forms and presets.
 	savesPage := authedRequest(s, rec, http.MethodGet, "/account/saves", nil)
 	if savesPage.Code != 200 {
 		t.Fatalf("saves page: %d", savesPage.Code)
 	}
 	body := savesPage.Body.String()
-	if !strings.Contains(body, "Use Google Drive") || !strings.Contains(body, "25.0 MB") {
-		t.Fatalf("saves page missing Google Drive CTA or 25.0 MB limit")
+	for _, want := range []string{"Use Google Drive", "Use OneDrive", "Use Dropbox", "Use pCloud", "25.0 MB"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("saves page missing %q", want)
+		}
 	}
 	for _, hidden := range []string{"Cloudflare R2", "S3-compatible bucket", "WebDAV (Nextcloud"} {
 		if strings.Contains(body, hidden) {
@@ -260,13 +268,16 @@ func TestSavesGoogleDriveOnboardingAndAutoMove(t *testing.T) {
 		}
 	}
 
-	// OAuth callback redirects to storage-saved-moving when saves immediately starts moving.
+	// OAuth callback forwards pCloud locationid and redirects to storage-saved-moving when moving.
 	state := accounts.StorageOAuthState(s.Sessions, "acct-a@x.test")
 	cb := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/account/saves/storage/oauth/gdrive/callback?code=abc&state="+url.QueryEscape(state), nil)
+	req := httptest.NewRequest(http.MethodGet, "/account/saves/storage/oauth/pcloud/callback?code=abc&locationid=2&state="+url.QueryEscape(state), nil)
 	s.Handler().ServeHTTP(cb, req)
 	if cb.Code != http.StatusSeeOther || cb.Header().Get("Location") != "/account/saves?m=storage-saved-moving" {
 		t.Fatalf("oauth callback: %d %q", cb.Code, cb.Header().Get("Location"))
+	}
+	if !strings.Contains(lastOAuthBody, `"location":"2"`) {
+		t.Fatalf("oauth callback did not forward pcloud locationid: %s", lastOAuthBody)
 	}
 
 	// Once connected, /account hides the prompt and /account/saves marks the active move for auto-refresh.

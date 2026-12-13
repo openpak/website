@@ -206,6 +206,8 @@ var catalogueDE = Catalogue{
 	"saves.storage.cloud.hint":          "Melde dich bei einem Cloud-Speicher an, und OpenPak legt deine Spielstände dort in einem Ordner ab.",
 	"saves.storage.google":              "Google Drive verwenden",
 	"saves.storage.onedrive":            "OneDrive verwenden",
+	"saves.storage.dropbox":             "Dropbox verwenden",
+	"saves.storage.pcloud":              "pCloud verwenden",
 	"saves.storage.advanced":            "Erweitert: S3 oder WebDAV",
 	"saves.storage.advanced.hint":       "Für einen Bucket oder einen Server, den du selbst betreibst.",
 	"saves.storage.s3":                  "S3-kompatibler Bucket",

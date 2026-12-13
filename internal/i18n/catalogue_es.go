@@ -206,6 +206,8 @@ var catalogueES = Catalogue{
 	"saves.storage.cloud.hint":          "Inicia sesión en una unidad en la nube y OpenPak guardará tus partidas en una carpeta allí.",
 	"saves.storage.google":              "Usar Google Drive",
 	"saves.storage.onedrive":            "Usar OneDrive",
+	"saves.storage.dropbox":             "Usar Dropbox",
+	"saves.storage.pcloud":              "Usar pCloud",
 	"saves.storage.advanced":            "Avanzado: S3 o WebDAV",
 	"saves.storage.advanced.hint":       "Para un bucket o un servidor que administras tú.",
 	"saves.storage.s3":                  "Bucket compatible con S3",
