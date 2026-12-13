@@ -14,6 +14,7 @@ import (
 	"github.com/openpak/website/internal/core"
 	"github.com/openpak/website/internal/i18n"
 	"github.com/openpak/website/internal/store"
+	"github.com/openpak/website/internal/titleart"
 )
 
 // titleNames maps title ids to names, for the titles OpenPak actually serves.
@@ -284,8 +285,11 @@ func (s *Server) handleTitles(w http.ResponseWriter, r *http.Request) {
 		Back        string
 	}
 	rows := titleRows(reqs, tallies, plays, links, playability)
+	shared := s.Rewards.SharedSwitchGames(r.Context())
 	slugs := s.companionSlugs(r.Context())
 	for i := range rows {
+		rows[i].Shared = rows[i].Console == "Switch" && shared[SwitchGameKey(rows[i].Name)]
+		rows[i].NoPlaytime = s.Playtime == nil || err != nil
 		rows[i].Companion = slugs[rows[i].ID]
 		rows[i].Site = siteFor(rows[i].Name, rows[i].Console)
 	}
@@ -431,7 +435,8 @@ func badgeClass(status string) string {
 // every way to play it and what players reported for each.
 type titleRow struct {
 	store.Request
-	Compat []compatCell
+	Compat             []compatCell
+	Shared, NoPlaytime bool
 	// Companion is the slug of the title's companion page (/titles/<slug>), "" when it has none.
 	Companion string
 	// Site is the Open site that covers the title (/sites), nil when none does.
@@ -639,13 +644,13 @@ func titleRows(reqs []store.Request, tallies []store.CompatTally, plays []core.P
 	for _, r := range reqs {
 		for _, id := range append([]string{r.TitleID}, r.TitleIDs...) {
 			if id != "" {
-				byID[strings.ToUpper(id)] = r.ID
+				byID[EvidenceID(id)] = r.ID
 			}
 		}
 	}
 	playedBy := map[key]played{}
 	for _, p := range plays {
-		id, ok := byID[baseTitleID(p.TitleID)]
+		id, ok := byID[EvidenceID(p.TitleID)]
 		client, os := playClient(p.Client, p.OS)
 		if !ok || client == "" {
 			continue
@@ -882,4 +887,57 @@ func (c compatCell) Device() string {
 // ReliabilityTitles uses the catalogue's regional aliases and playtime thresholds.
 func ReliabilityTitles(reqs []store.Request, tallies []store.CompatTally, plays []core.PlayTally) []titleRow {
 	return titleRows(reqs, tallies, plays, nil, nil)
+}
+
+// SwitchGameKey matches the Switch service and rewards metric, never another
+// platform's edition. Most names share the catalogue's normalised slug.
+func SwitchGameKey(name string) string {
+	switch name {
+	case "PlateUp!":
+		return "plateup"
+	case "Clubhouse Games: 51 Worldwide Classics":
+		return "clubhouse-games-51"
+	case "Super Mario 3D World + Bowser's Fury":
+		return "super-mario-3d-world-bowsers-fury"
+	}
+	return titleart.Slug("", name)
+}
+
+// EvidenceID handles known alternate IDs absent from the editable catalogue.
+func EvidenceID(id string) string {
+	switch id = baseTitleID(id); id {
+	case "0100F8F0000A2000":
+		return "01003BC0000A0000"
+	case "0100C9C00E25C800":
+		return "0100C9C00E25C000"
+	}
+	return id
+}
+
+// SummaryKey keeps reports visible even when another device played successfully.
+func (t titleRow) SummaryKey() string {
+	positive, negative, verified, played := false, false, false, false
+	for _, c := range t.Compat {
+		positive = positive || c.Works > 0
+		negative = negative || c.Broken > 0
+		verified = verified || c.Verified
+		played = played || c.Played > 0
+	}
+	switch {
+	case negative && (positive || verified || t.Shared):
+		return "compat.mixed"
+	case negative:
+		return "titles.compat.broken"
+	case t.Shared:
+		return "compat.shared"
+	case verified:
+		return "compat.verified"
+	case positive:
+		return "compat.reported"
+	case played:
+		return "compat.connected"
+	case t.NoPlaytime:
+		return ""
+	}
+	return "titles.compat.untested"
 }

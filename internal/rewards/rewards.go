@@ -14,11 +14,15 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 )
 
 // Client talks to the rewards service on the private network.
 type Client struct {
+	gameMu      sync.Mutex
+	games       map[string]bool
+	nextGames   time.Time
 	BaseURL     string // http://openpak-rewards:20180
 	InternalKey string
 	AdminKey    string
@@ -385,4 +389,32 @@ func (c *Client) SharedRooms(ctx context.Context, actor string) ([]SharedRoomCou
 	var out struct{ Rooms []SharedRoomCount }
 	err := c.do(ctx, http.MethodGet, "/internal/v1/admin/shared-rooms", c.admin(actor), nil, &out)
 	return out.Rooms, err
+}
+
+// SharedSwitchGames returns a read-only set of game keys. Cache failures briefly
+// so a rewards outage cannot cause one upstream request per catalogue visitor.
+func (c *Client) SharedSwitchGames(ctx context.Context) map[string]bool {
+	if c == nil || c.InternalKey == "" {
+		return nil
+	}
+	c.gameMu.Lock()
+	defer c.gameMu.Unlock()
+	if time.Now().Before(c.nextGames) {
+		return c.games
+	}
+	ctx, cancel := context.WithTimeout(ctx, 1200*time.Millisecond)
+	defer cancel()
+	var out struct{ Games []string }
+	if err := c.do(ctx, http.MethodGet, "/internal/v1/compatibility/switch", map[string]string{"X-Internal-Key": c.InternalKey}, nil, &out); err != nil {
+		c.nextGames = time.Now().Add(30 * time.Second)
+		c.games = nil
+		return nil
+	}
+	games := make(map[string]bool, len(out.Games))
+	for _, g := range out.Games {
+		games[g] = true
+	}
+	c.games = games
+	c.nextGames = time.Now().Add(5 * time.Minute)
+	return games
 }

@@ -82,6 +82,8 @@ var catalogueES = Catalogue{
 	"titles.info.updated":               "Actualizado",
 	"compat.device":                     "Dispositivo",
 	"compat.connected":                  "Conexión breve",
+	"compat.shared":                     "Multijugador confirmado",
+	"compat.shared.detail":              "Al menos dos cuentas recibieron crédito en la misma sala en los últimos 14 días. Se desconoce el dispositivo y si terminó la partida.",
 	"compat.verified":                   "Verificado en línea",
 	"compat.reported":                   "Funciona según los jugadores",
 	"compat.mixed":                      "Resultados mixtos",

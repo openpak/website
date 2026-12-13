@@ -739,6 +739,7 @@
   #titles-list.gtiles .console-mark { display: block; width: 66%; height: 32%; padding: 0; }
   #titles-list.gtiles .cap { position: static; flex: 1; flex-direction: column; align-items: flex-start; padding: 12px; background: none; backdrop-filter: none; }
   #titles-list.gtiles .cap .sub { white-space: normal; overflow-wrap: anywhere; font-size: .95rem; line-height: 1.35; color: var(--ink); }
+  #titles-list.gtiles .evidence-label { font-size: .8rem; line-height: 1.3; color: var(--muted); overflow-wrap: anywhere; }
   #titles-list.gtiles .cap .badge { margin-top: auto; }
   @media (max-width: 48rem) { .filters:has(.chips) { position: static; } }
   #compat-filters label { flex: 1 1 12rem; max-width: 18rem; }

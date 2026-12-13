@@ -259,3 +259,20 @@ func TestTitlesArtworkFallback(t *testing.T) {
 		t.Error("artwork fallback must work with the site's CSP")
 	}
 }
+
+func TestSwitchSummary(t *testing.T) {
+	rows := titleRows([]store.Request{{ID: 1, Name: "Splatoon 2", Console: "Switch", TitleID: "01003BC0000A0000"}}, nil, []core.PlayTally{{TitleID: "0100f8f0000a2000", Client: "switch", Total: 31 * time.Minute}}, nil, nil)
+	r := &rows[0]
+	if r.SummaryKey() != "compat.verified" {
+		t.Fatal(r.SummaryKey())
+	}
+	r.Shared = true
+	html := renderTitles(t, titlesPage{baseData: baseData{Lang: "en"}, Titles: rows})
+	if !strings.Contains(html, `data-shared="1"`) || !strings.Contains(html, `class="evidence-label">Multiplayer confirmed`) {
+		t.Fatal("missing shared game evidence")
+	}
+	r.Compat[0].Broken = 1
+	if r.SummaryKey() != "compat.mixed" {
+		t.Fatal("failure report suppressed")
+	}
+}

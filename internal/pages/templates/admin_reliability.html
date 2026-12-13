@@ -9,6 +9,13 @@
 <div class="card"><dt>Titles with issues</dt><dd>{{if .TitlesOK}}{{.Problems}}{{else}}—{{end}}</dd></div>
 <div class="card"><dt>Shared rooms · 7d</dt><dd>{{if .RoomsOK}}{{.Shared}}{{else}}—{{end}}</dd></div>
 </dl>
+<section><h2>Switch investigations · last 24 hours</h2>
+<p>Confirmed failures count rejected NEX connections or unsupported CreateUser calls on monitored services. They can include retries. Individual sessions cannot be linked to these events.</p>
+<p>Three or more closed sessions with no measured online time and no current online session trigger review. Opening a game offline can produce the same pattern. Counts include requested titles.</p>
+{{if .QueueOK}}<table><thead><tr><th>Title / finding</th><th>Online / closed</th><th>Failed requests</th></tr></thead><tbody>
+{{range .Queue}}<tr><th scope="row">{{.Name}}<small>{{.State}} · {{.Detail}}</small></th><td>{{if .Closed}}{{.Online}} / {{.Closed}}{{else}}—{{end}}</td><td>{{if .Failures}}{{.Failures}}{{else}}—{{end}}</td></tr>
+{{else}}<tr><td colspan="3">No matching evidence.</td></tr>{{end}}</tbody></table>
+{{else}}<p>Session or service evidence unavailable.</p>{{end}}</section>
 <section><h2>Game compatibility</h2>
 <p>All recorded play. Verification requires 15 minutes in one session or 30 minutes total on a device type. A title can also have broken reports. <a href="/titles">Browse all titles</a></p>
 {{if .TitlesOK}}
@@ -25,7 +32,7 @@
 
 <section><h2>Save archives</h2><p>Successful HTTP responses (2xx) per finalization request. Includes retries and excludes component files. An in-game restore cannot be confirmed.</p>
 {{if .LogsOK}}{{template "signal-table" .Saves}}{{else}}<p>Save logs unavailable.</p>{{end}}</section>
-<section><h2>Switch NEX connections</h2><p>Joins count matchmaking events. Close rows show idle timeouts and read errors as a share of connected transport closures, including authentication connections. One player can open several connections.</p>
+<section><h2>Switch connections and requests</h2><p>Joins and rejected requests count individual events. TLS probe warnings are excluded. Close rows show idle timeouts and read errors as a share of connected transport closures, including authentication connections. One player can open several connections.</p>
 {{if .LogsOK}}{{template "signal-table" .Network}}{{else}}<p>Connection logs unavailable.</p>{{end}}
 <p>Both log tables show retained events only. Gaps can reduce counts in either window. A dash means no denominator. Results refresh on request after five minutes.</p></section>
 

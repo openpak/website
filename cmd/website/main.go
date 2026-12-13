@@ -400,6 +400,9 @@ func run(log *slog.Logger) error {
 	// when absent; a typed nil must not reach an interface field, or it would
 	// read as configured and broken.
 	adminSrv.CoreHTTP = coreHTTP
+	adminSrv.Activity = func(ctx context.Context) ([]core.TitleActivity, error) {
+		return coreHTTP.TitleActivity(ctx, cfg.CoreInternalKey)
+	}
 	adminSrv.Profiles = profilecache.New(func(ctx context.Context, id string) (profilecache.Profile, error) {
 		a, err := coreHTTP.Whoami(ctx, id)
 		return profilecache.Profile{DisplayName: a.DisplayName, Email: a.Email}, err

@@ -59,6 +59,8 @@
   }
 
   function apply() {
+    // Room credits identify the game but cannot identify the device.
+    if (device && result) device.disabled = result.value === "shared";
     var term = (q.value || "").trim().toLowerCase();
     var c = picked("console"), s = picked("status");
     var shown = 0;
@@ -67,7 +69,9 @@
       var ok = (!term || name.indexOf(term) !== -1) &&
                (!c || row.getAttribute("data-console") === c) &&
                (!s || row.getAttribute("data-status") === s);
-      if (ok && device && result && (device.value || result.value)) {
+      if (ok && result && result.value === "shared") {
+        ok = row.dataset.shared === "1";
+      } else if (ok && device && result && (device.value || result.value)) {
         ok = evidence.get(row).some(function (pair) {
           return (!device.value || pair[0] === device.value) &&
                  (!result.value || pair[1] === result.value);

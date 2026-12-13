@@ -3,6 +3,9 @@ package core
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -515,4 +518,36 @@ func coreMessage(body map[string]any, def string) string {
 		return msg
 	}
 	return def
+}
+
+// TitleActivity contains aggregate counts only, never individual sessions.
+type TitleActivity struct {
+	TitleID                      string
+	Closed, Online, ActiveOnline int
+}
+
+func (c *HTTPClient) TitleActivity(ctx context.Context, key string) ([]TitleActivity, error) {
+	if len(key) < 32 {
+		return nil, errors.New("activity unavailable")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base.JoinPath("internal/v1/title-activity").String(), nil)
+	if err != nil {
+		return nil, err
+	}
+	mac := hmac.New(sha256.New, []byte(key))
+	mac.Write([]byte("openpak/title-activity/v1"))
+	req.Header.Set("X-Activity-Key", hex.EncodeToString(mac.Sum(nil)))
+	client := *c.hc
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("activity status %d", resp.StatusCode)
+	}
+	var rows []TitleActivity
+	err = json.NewDecoder(io.LimitReader(resp.Body, 2<<20)).Decode(&rows)
+	return rows, err
 }

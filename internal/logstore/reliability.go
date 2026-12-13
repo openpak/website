@@ -16,6 +16,10 @@ risk-of-rain risk-of-rain-2 risk-of-rain-returns rivals-of-aether speedrunners s
 streets-of-rage-4 super-mario-3d-world-bowsers-fury super-mario-bros-35 super-mario-maker-2
 super-mario-odyssey super-smash-bros-ultimate tetris-99 tmnt-shredders-revenge`
 
+const nplnGames = `bayonetta-3 core-keeper dinkum endless-ocean-luminous go-go-town hamster-playground
+human-fall-flat metal-gear-solid-peace-walker monster-hunter-rise plateup pokemon-legends-arceus
+pokemon-scarlet-violet splatoon-3 stardew super-mario-party-jamboree terraria wavecade wonder`
+
 type Signal struct {
 	Name                                           string
 	Recent, Previous, RecentIssues, PreviousIssues int
@@ -27,6 +31,9 @@ WITH events AS (
  CASE WHEN service='openpak-saves' THEN
  CASE WHEN msg LIKE '%/finish_upload status=%' THEN 'Upload'
  WHEN msg LIKE '%/finish_download status=%' THEN 'Download' END
+ WHEN msg LIKE '%prudplite: CONNECT bad signature from %' THEN 'Invalid signature · '||substr(service,16)
+ WHEN msg LIKE '%prudplite: CONNECT rejected from %' THEN 'Rejected connection · '||substr(service,16)
+ WHEN msg LIKE '%[RPC=] /%/CreateUser code=Unimplemented ms=%' THEN 'CreateUser unavailable · '||substr(service,9)
  WHEN msg LIKE '%] matchmake: joined gid=%' OR msg LIKE '%] matchmake: auto-joined gid=%' THEN 'Join · '||substr(service,16)
  WHEN msg LIKE '% connected carriage=%reason: %' THEN 'Close · '||substr(service,16) END AS kind,
  CASE WHEN service='openpak-saves' THEN msg !~ ' status=2[0-9]{2}( |$)'
@@ -45,6 +52,9 @@ func (s *Store) Reliability(ctx context.Context) ([]Signal, error) {
 		return s.signals, nil
 	}
 	names := []string{"openpak-saves"}
+	for _, game := range strings.Fields(nplnGames) {
+		names = append(names, "openpak-"+game)
+	}
 	for _, game := range strings.Fields(nexGames) {
 		names = append(names, "openpak-switch-"+game)
 	}

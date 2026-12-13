@@ -101,6 +101,8 @@ var languages = map[string]Catalogue{
 		"titles.info.updated":      "Updated",
 		"compat.device":            "Device",
 		"compat.connected":         "Connected briefly",
+		"compat.shared":            "Multiplayer confirmed",
+		"compat.shared.detail":     "At least two accounts earned participation credit in the same room in the last 14 days. Device and match completion are unknown.",
 		"compat.verified":          "Verified online",
 		"compat.reported":          "Reported working",
 		"compat.mixed":             "Mixed results",

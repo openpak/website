@@ -22,6 +22,10 @@ func TestReliabilitySQL(t *testing.T) {
 	const game = "openpak-switch-arms"
 	const archive = "method=POST path=/save_data_archives/1/"
 	if err := s.Ingest(ctx, []Line{
+		{TS: now, Service: "openpak-monster-hunter-rise", Msg: "[RPC=] /user.Service/CreateUser code=Unimplemented ms=1"},
+		{TS: now, Service: "openpak-monster-hunter-rise", Msg: "[RPC] /user.Service/CreateUser -> ERROR code=Unimplemented"},
+		{TS: now, Service: "openpak-monster-hunter-rise", Msg: "[H2] TLS handshake failed client=private"},
+		{TS: now, Service: game, Msg: "prudplite: CONNECT rejected from private: hidden"},
 		{TS: now, Service: game, Msg: "[test] matchmake: auto-joined gid=42"},
 		{TS: now, Service: game, Msg: "x connected carriage=1 reason: read: eof"},
 		{TS: now, Service: game, Msg: "x connected carriage=1 reason: client closed"},
@@ -32,7 +36,7 @@ func TestReliabilitySQL(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows, err := s.Reliability(ctx)
-	if err != nil || len(rows) != 3 || rows[0] != (Signal{"Close · arms", 2, 0, 1, 0}) || rows[1].Recent != 1 || rows[2] != (Signal{"Upload", 1, 1, 1, 0}) {
+	if err != nil || len(rows) != 5 || rows[0] != (Signal{"Close · arms", 2, 0, 1, 0}) || rows[1].Recent != 1 || rows[1].Name != "CreateUser unavailable · monster-hunter-rise" || rows[2].Recent != 1 || rows[3].Name != "Rejected connection · arms" || rows[4] != (Signal{"Upload", 1, 1, 1, 0}) {
 		t.Fatalf("%+v %v", rows, err)
 	}
 }

@@ -82,6 +82,8 @@ var catalogueDE = Catalogue{
 	"titles.info.updated":               "Aktualisiert",
 	"compat.device":                     "Gerät",
 	"compat.connected":                  "Kurz verbunden",
+	"compat.shared":                     "Mehrspieler bestätigt",
+	"compat.shared.detail":              "Mindestens zwei Konten erhielten in den letzten 14 Tagen im selben Raum Punkte. Gerät und Spielabschluss sind unbekannt.",
 	"compat.verified":                   "Online bestätigt",
 	"compat.reported":                   "Als funktionierend gemeldet",
 	"compat.mixed":                      "Gemischte Ergebnisse",

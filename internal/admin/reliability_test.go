@@ -44,6 +44,9 @@ func TestReliability(t *testing.T) {
 	defer srv.Close()
 	s.Rewards = rewards.New(srv.URL, "", "secret")
 	s.Logs = testSignals{}
+	s.Activity = func(context.Context) ([]core.TitleActivity, error) {
+		return []core.TitleActivity{{TitleID: "01009B500007C000", Closed: 3}}, nil
+	}
 	s.Core = testPlays{&fakeEvents{}}
 	ctx := context.Background()
 	if err := db.SeedRequests(ctx, []store.Request{{Kind: "title", Console: "Switch", Status: "live", Name: "ARMS", TitleID: "01009B500007C000"}}); err != nil {
@@ -55,7 +58,7 @@ func TestReliability(t *testing.T) {
 	db.SeedCrash(ctx, store.CrashReport{Source: "harbor", Version: "private text", CreatedAt: time.Now().Add(-8 * 24 * time.Hour)})
 	rec = get(mux, path)
 	body := rec.Body.String()
-	for _, want := range []string{"Verified online", "ARMS online sessions", "Harbor · 1.2.3", "Review</span>", "9/10 (90.0%)", "3/200 (1.5%)", "Harbor · Other"} {
+	for _, want := range []string{"Suspected failure", "Verified online", "ARMS online sessions", "Harbor · 1.2.3", "Review</span>", "9/10 (90.0%)", "3/200 (1.5%)", "Harbor · Other"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("missing %s status %d", want, rec.Code)
 		}
@@ -78,5 +81,24 @@ func TestReliability(t *testing.T) {
 	s.Sessions = &fakeSessions{}
 	if get(mux, path).Code != http.StatusSeeOther {
 		t.Error("signed-out visitor allowed")
+	}
+}
+
+func TestTriage(t *testing.T) {
+	var req []store.Request
+	var activity []core.TitleActivity
+	for i, name := range []string{"ARMS", "Minecraft", "Monster Hunter Rise", "Splatoon 2", "Offline", "Active"} {
+		id := fmt.Sprint(i)
+		req = append(req, store.Request{Name: name, Console: "Switch", TitleID: id, TitleIDs: []string{id}})
+		activity = append(activity, core.TitleActivity{TitleID: id, Closed: 3})
+	}
+	activity[2].Online = 1
+	activity[4].Closed = 1
+	activity[5].ActiveOnline = 1
+	req[3].TitleID = "01003BC0000A0000"
+	activity = append(activity, core.TitleActivity{TitleID: "0100f8f0000a2000", Closed: 1, Online: 1})
+	q := triage(req, activity, []logstore.Signal{{Name: "CreateUser unavailable · monster-hunter-rise", Recent: 4}, {Name: "Close · minecraft", Recent: 2}, {Name: "Rejected connection · arms", Previous: 1}})
+	if len(q) != 4 || q[0].Failures != 4 || q[0].Online != 1 || q[1].State != "Check telemetry" || q[2].State != "Suspected failure" || q[2].Closed != 3 || q[3].State != "Inconclusive" {
+		t.Fatal(q)
 	}
 }

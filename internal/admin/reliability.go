@@ -23,7 +23,9 @@ type activityRow struct {
 	Name, Recent, Previous string
 }
 type reliabilityView struct {
-	Health [2]check
+	Queue   []investigation
+	QueueOK bool
+	Health  [2]check
 	base
 	Query                                string
 	TitlesOK, RoomsOK, LogsOK, CrashesOK bool
@@ -54,7 +56,20 @@ func (s *Server) handleReliability(w http.ResponseWriter, r *http.Request) {
 	v := reliabilityView{base: s.page(r, ws, "Reliability"), Query: strings.TrimSpace(r.URL.Query().Get("q"))}
 	ctx, cancel := context.WithTimeout(r.Context(), 6*time.Second)
 	defer cancel()
+	var requests []store.Request
+	var activity []core.TitleActivity
+	var observed []logstore.Signal
 	var wg sync.WaitGroup
+	wg.Go(func() {
+		if s.Activity == nil {
+			return
+		}
+		var err error
+		activity, err = s.Activity(ctx)
+		if err == nil {
+			v.QueueOK = true
+		}
+	})
 	wg.Go(func() { v.Health[0] = probe(ctx, "Core", s.CoreHTTP) })
 	wg.Go(func() {
 		var h healthChecker
@@ -64,15 +79,16 @@ func (s *Server) handleReliability(w http.ResponseWriter, r *http.Request) {
 		v.Health[1] = probe(ctx, "Saves", h)
 	})
 	wg.Go(func() {
+		reqs, err := s.DB.ListRequests(ctx, "title", "")
+		if err != nil {
+			return
+		}
+		requests = reqs
 		pt, ok := s.Core.(core.Playtime)
 		if !ok {
 			return
 		}
 		plays, err := pt.Playtime(ctx)
-		if err != nil {
-			return
-		}
-		reqs, err := s.DB.ListRequests(ctx, "title", "")
 		if err != nil {
 			return
 		}
@@ -137,10 +153,11 @@ func (s *Server) handleReliability(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		v.LogsOK = true
+		observed = signals
 		for _, x := range signals {
 			save := x.Name == "Upload" || x.Name == "Download"
 			row := activityRow{x.Name, outcome(x.Recent, x.RecentIssues, save), outcome(x.Previous, x.PreviousIssues, save)}
-			if strings.HasPrefix(x.Name, "Join · ") {
+			if !save && !strings.HasPrefix(x.Name, "Close · ") {
 				row.Recent = fmt.Sprint(x.Recent)
 				row.Previous = fmt.Sprint(x.Previous)
 			}
@@ -152,5 +169,9 @@ func (s *Server) handleReliability(w http.ResponseWriter, r *http.Request) {
 		}
 	})
 	wg.Wait()
+	v.QueueOK = v.QueueOK && v.LogsOK && requests != nil
+	if v.QueueOK {
+		v.Queue = triage(requests, activity, observed)
+	}
 	s.render(w, http.StatusOK, "admin_reliability.html", v)
 }

@@ -55,6 +55,7 @@ type Server struct {
 	// What the monitor reads. Every one is optional: nil (or an empty URL)
 	// renders as "not configured", never as an error page.
 	CoreHTTP healthChecker
+	Activity func(context.Context) ([]core.TitleActivity, error)
 	Media    healthChecker
 	Players  interface {
 		PlayerCounts(ctx context.Context) ([]core.TitlePlayers, map[string]int, int, error)

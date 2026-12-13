@@ -82,6 +82,8 @@ var cataloguePTBR = Catalogue{
 	"titles.info.updated":               "Atualizado",
 	"compat.device":                     "Dispositivo",
 	"compat.connected":                  "Conexão breve",
+	"compat.shared":                     "Multijogador confirmado",
+	"compat.shared.detail":              "Pelo menos duas contas receberam crédito na mesma sala nos últimos 14 dias. Não sabemos o dispositivo nem se a partida terminou.",
 	"compat.verified":                   "Online verificado",
 	"compat.reported":                   "Funciona segundo os jogadores",
 	"compat.mixed":                      "Resultados mistos",
