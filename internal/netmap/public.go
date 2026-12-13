@@ -82,7 +82,6 @@ var publicCore = map[string][2]string{
 	"bcat":            {"Game news and data", "Event and in-game news data that games download."},
 	"voice":           {"Voice chat", "Voice between players in a game."},
 	"turn":            {"Connection relay", "Helps players connect when a direct connection is not possible."},
-	"pakka":           {"Pakka", "OpenPak's assistant, for questions and alerts."},
 	"registry":        {"Network directory", "The signed directory that tells your console where OpenPak lives."},
 	"connectivity":    {"Connection helper", "Shared tools that make online play work behind home routers."},
 	"website":         {"Website", "openpak.org: sign-up, account, titles, rankings and this page."},
@@ -94,7 +93,7 @@ var publicCore = map[string][2]string{
 }
 
 // publicHidden core services say nothing to a player.
-var publicHidden = set("logs", "pokemon-legality")
+var publicHidden = set("logs", "pokemon-legality", "pakka")
 
 // adapterNames are the plain names of the per-console services, by id.
 var adapterNames = map[string]string{

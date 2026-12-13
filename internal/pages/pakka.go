@@ -2,18 +2,11 @@ package pages
 
 import (
 	"context"
-	"encoding/json"
-	"net/http"
 	"strings"
 	"time"
 
-	"github.com/openpak/website/internal/i18n"
 	"github.com/openpak/website/internal/pakkachat"
 )
-
-// Pakka, the assistant, on the site: the chat panel at /account/pakka, the
-// JSON and event-stream calls it makes under /account/pakka/api, and the
-// account-scoped reads Pakka itself asks for (pakkachat.Tools).
 
 // PakkaMinAge is the minimum account age for using Pakka.
 const PakkaMinAge = 18
@@ -131,76 +124,4 @@ func (t pakkaTools) Status(ctx context.Context) (any, error) {
 	out["game_servers_down"] = down
 	out["status_page"] = "https://openpak.org/status"
 	return out, nil
-}
-
-// pakkaStrings are the panel's words, handed to the script as JSON so the page
-// needs no inline script and the script holds no copy of its own.
-var pakkaStringKeys = []string{
-	"pakka.title", "pakka.sub", "pakka.ai", "pakka.privacy", "pakka.new", "pakka.history", "pakka.empty", "pakka.delete",
-	"pakka.delete.confirm", "pakka.placeholder", "pakka.send", "pakka.typing", "pakka.looking", "pakka.error", "pakka.retry",
-	"pakka.limit", "pakka.daily", "pakka.busy", "pakka.ticket", "pakka.unavailable", "pakka.you", "pakka.welcome",
-	"pakka.too_long", "pakka.conversation_limit", "pakka.session", "pakka.untitled", "pakka.deleted",
-	"pakka.notice.view", "pakka.notice.close", "pakka.notice.withdraw", "pakka.notice.accepted", "pakka.consent_lost",
-}
-
-type pakkaView struct {
-	baseData
-	Available bool
-	Eligible  bool
-	JSON      string
-}
-
-func (s *Server) handlePakka(w http.ResponseWriter, r *http.Request) {
-	v := s.requireViewer(w, r)
-	if v == nil {
-		return
-	}
-	d := s.data(r, v, i18n.T(i18n.FromRequest(r), "pakka.title"))
-	page := pakkaView{baseData: d, Available: s.Pakka != nil}
-	if s.Pakka != nil {
-		page.Eligible = s.PakkaEligible(r.Context(), v.AccountID)
-	}
-	if page.Eligible {
-		m := map[string]string{}
-		for _, k := range pakkaStringKeys {
-			m[k] = i18n.T(d.Lang, k)
-		}
-		b, _ := json.Marshal(m)
-		page.JSON = string(b)
-	}
-	s.render(w, http.StatusOK, "pakka.html", page)
-}
-
-// pakkaAPI serves one chat call from the page. The person is the cookie
-// session; changes need the page's CSRF token in a header.
-func (s *Server) pakkaAPI(rt pakkachat.Route) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if s.Pakka == nil {
-			http.Error(w, "unavailable", http.StatusServiceUnavailable)
-			return
-		}
-		v := s.viewerOf(w, r)
-		if v == nil {
-			http.Error(w, `{"error":"sign in","code":"unauthorized"}`, http.StatusUnauthorized)
-			return
-		}
-		if rt.Mutates && !s.Sessions.CheckCSRF(v.CoreSessionID, r.Header.Get("X-CSRF")) {
-			http.Error(w, `{"error":"invalid CSRF token","code":"forbidden"}`, http.StatusForbidden)
-			return
-		}
-		s.Pakka.Forward(w, r, pakkachat.Principal{AccountID: v.AccountID, CoreSessionID: v.CoreSessionID}, rt)
-	}
-}
-
-func (s *Server) registerPakka(mux *http.ServeMux) {
-	mux.HandleFunc("GET /account/pakka", s.handlePakka)
-	for _, rt := range pakkachat.Routes {
-		mux.HandleFunc(rt.Method+" /account/pakka/api"+rt.Pattern, s.pakkaAPI(rt))
-	}
-}
-
-// pakkaOK is whether to draw Pakka entry points for v: Pakka is configured
-// and the account may use it. Anyone else sees no trace of it.
-func (s *Server) pakkaOK(ctx context.Context, v *viewer) bool {
-	return s.Pakka != nil && v != nil && s.PakkaEligible(ctx, v.AccountID)
 }

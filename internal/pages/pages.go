@@ -37,7 +37,6 @@ import (
 	"github.com/openpak/website/internal/media"
 	"github.com/openpak/website/internal/netmap"
 	"github.com/openpak/website/internal/news"
-	"github.com/openpak/website/internal/pakkachat"
 	"github.com/openpak/website/internal/pctl"
 	"github.com/openpak/website/internal/profilecache"
 	"github.com/openpak/website/internal/ratelimit"
@@ -106,9 +105,7 @@ type Server struct {
 	Supervision *supervision.Client
 	// Chat is the neutral chat service; nil renders the page as "not available".
 	Chat *chat.Client
-	// Pakka connects to the assistant; nil hides every Pakka entry point.
-	Pakka *pakkachat.Bridge
-	live  liveState // the /status overview, cached a few seconds
+	live liveState // the /status overview, cached a few seconds
 
 	// StatusAPI is status.openpak.org/api/status, the checks run from another host; empty hides that part of /status.
 	StatusAPI string
@@ -189,7 +186,6 @@ type baseData struct {
 }
 
 type viewUser struct {
-	Pakka       bool // may use Pakka chat (adult, eligible); set on account pages only
 	ID          string
 	Email       string
 	DisplayName string
@@ -212,10 +208,6 @@ func (s *Server) data(r *http.Request, v *viewer, title string) baseData {
 		d.Admin = slices.Contains(s.AdminAccountIDs, v.AccountID)
 		d.CSRF = s.Sessions.CSRFToken(v.CoreSessionID)
 		d.Theme = s.equippedTheme(r.Context(), v.AccountID, v.CoreSessionID)
-		// The account nav links Pakka; only account pages ask, since it is a call to the core.
-		if strings.HasPrefix(d.Path, "/account") {
-			d.User.Pakka = s.pakkaOK(r.Context(), v)
-		}
 	}
 	d.Flash = flashText(d.Lang, r.URL.Query().Get("m"))
 	return d
@@ -485,7 +477,6 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /titles/{slug}/{tab}", s.handleCompanion)
 	mux.HandleFunc("GET /account/activity", s.handleActivity)
 	mux.HandleFunc("GET /account/trophies", s.handleTrophies)
-	s.registerPakka(mux)
 	mux.HandleFunc("GET /account/rewards", s.handleRewards)
 	mux.HandleFunc("POST /account/rewards/claim", s.handleRewardsClaim)
 	mux.HandleFunc("POST /account/rewards/redeem", s.handleRewardsRedeem)

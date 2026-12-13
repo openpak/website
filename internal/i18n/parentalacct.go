@@ -6,7 +6,7 @@ func init() {
 	for lang, c := range map[string]Catalogue{
 		"en": {
 			"parental.acct.head":            "Supervised accounts",
-			"parental.acct.intro":           "Parents and guardians manage an OpenPak account here. A supervised account cannot use Pakka, and a parent decides how much of OpenVerse it can use.",
+			"parental.acct.intro":           "Parents and guardians manage the account and choose which OpenVerse features it can use.",
 			"parental.acct.invites":         "Waiting for your answer",
 			"parental.acct.invites.from":    "%s wants to supervise this account.",
 			"parental.acct.accept":          "Accept",
@@ -45,7 +45,7 @@ func init() {
 		},
 		"de": {
 			"parental.acct.head":            "Beaufsichtigte Konten",
-			"parental.acct.intro":           "Eltern und Erziehungsberechtigte verwalten hier ein OpenPak-Konto. Ein beaufsichtigtes Konto kann Pakka nicht nutzen, und die Eltern bestimmen, wie viel von OpenVerse es nutzen darf.",
+			"parental.acct.intro":           "Eltern und Erziehungsberechtigte verwalten hier das Konto und bestimmen, welche OpenVerse-Funktionen es nutzen darf.",
 			"parental.acct.invites":         "Wartet auf deine Antwort",
 			"parental.acct.invites.from":    "%s möchte dieses Konto beaufsichtigen.",
 			"parental.acct.accept":          "Annehmen",
@@ -84,7 +84,7 @@ func init() {
 		},
 		"es": {
 			"parental.acct.head":            "Cuentas supervisadas",
-			"parental.acct.intro":           "Madres, padres y tutores gestionan aquí una cuenta de OpenPak. Una cuenta supervisada no puede usar Pakka, y quien la supervisa decide cuánto de OpenVerse puede usar.",
+			"parental.acct.intro":           "Las madres, los padres y los tutores gestionan la cuenta y eligen qué funciones de OpenVerse puede usar.",
 			"parental.acct.invites":         "Esperando tu respuesta",
 			"parental.acct.invites.from":    "%s quiere supervisar esta cuenta.",
 			"parental.acct.accept":          "Aceptar",
@@ -123,7 +123,7 @@ func init() {
 		},
 		"fr": {
 			"parental.acct.head":            "Comptes supervisés",
-			"parental.acct.intro":           "Les parents et tuteurs gèrent ici un compte OpenPak. Un compte supervisé ne peut pas utiliser Pakka, et le parent décide de la part d'OpenVerse qu'il peut utiliser.",
+			"parental.acct.intro":           "Les parents et tuteurs gèrent le compte et choisissent les fonctionnalités d’OpenVerse auxquelles il peut accéder.",
 			"parental.acct.invites":         "En attente de votre réponse",
 			"parental.acct.invites.from":    "%s souhaite superviser ce compte.",
 			"parental.acct.accept":          "Accepter",
@@ -162,7 +162,7 @@ func init() {
 		},
 		"it": {
 			"parental.acct.head":            "Account supervisionati",
-			"parental.acct.intro":           "Genitori e tutori gestiscono qui un account OpenPak. Un account supervisionato non può usare Pakka, e il genitore decide quanto di OpenVerse può usare.",
+			"parental.acct.intro":           "Genitori e tutori gestiscono l’account e scelgono le funzioni di OpenVerse che può usare.",
 			"parental.acct.invites":         "In attesa della tua risposta",
 			"parental.acct.invites.from":    "%s vuole supervisionare questo account.",
 			"parental.acct.accept":          "Accetta",
@@ -201,7 +201,7 @@ func init() {
 		},
 		"pt-BR": {
 			"parental.acct.head":            "Contas supervisionadas",
-			"parental.acct.intro":           "Pais e responsáveis gerenciam aqui uma conta OpenPak. Uma conta supervisionada não pode usar o Pakka, e quem a supervisiona decide quanto do OpenVerse ela pode usar.",
+			"parental.acct.intro":           "Pais e responsáveis gerenciam a conta e escolhem quais recursos do OpenVerse ela pode usar.",
 			"parental.acct.invites":         "Aguardando sua resposta",
 			"parental.acct.invites.from":    "%s quer supervisionar esta conta.",
 			"parental.acct.accept":          "Aceitar",

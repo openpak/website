@@ -337,8 +337,6 @@ func run(log *slog.Logger) error {
 		erasureSteps = append(erasureSteps, erasure.Step{Name: "title-storage", Erase: tsCli.EraseAccount})
 	}
 	// Pakka's chat conversations are keyed by the core account id; optional like the other cores.
-	// PAKKA_URL (http://openpak-pakka:24800) and PAKKA_CHAT_KEY: either missing and every Pakka
-	// entry point, route and this step are absent.
 	pakkaBridge := pakkachat.New(os.Getenv("PAKKA_URL"), os.Getenv("PAKKA_CHAT_KEY"), pageSrv.PakkaTools())
 	if pakkaBridge != nil {
 		erasureSteps = append(erasureSteps, erasure.Step{Name: "pakka", Erase: pakkaBridge.EraseAccount})
@@ -364,9 +362,8 @@ func run(log *slog.Logger) error {
 	go finaliser.Run(ctx)
 	log.Info("erasure: finaliser started", "every", cfg.ErasureInterval)
 	if pakkaBridge != nil {
-		pageSrv.Pakka = pakkaBridge
 		apiSrv.Pakka = pakkaBridge
-		log.Info("pakka chat enabled")
+		log.Info("pakka app bridge enabled")
 	}
 	pageSrv.Support = supportSvc
 	apiSrv.Support = supportSvc
