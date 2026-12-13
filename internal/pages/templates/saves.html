@@ -125,18 +125,16 @@
       {{if index .Kinds "onedrive"}}<a class="btn{{if not .Storage.Connected}} primary{{end}}" href="/account/saves/storage/oauth/onedrive/start">{{t .Lang "saves.storage.onedrive"}}</a>{{end}}
       {{if index .Kinds "dropbox"}}<a class="btn{{if not .Storage.Connected}} primary{{end}}" href="/account/saves/storage/oauth/dropbox/start">{{t .Lang "saves.storage.dropbox"}}</a>{{end}}
       {{if index .Kinds "pcloud"}}<a class="btn{{if not .Storage.Connected}} primary{{end}}" href="/account/saves/storage/oauth/pcloud/start">{{t .Lang "saves.storage.pcloud"}}</a>{{end}}
+      {{if index .Kinds "nextcloud"}}<button type="button" class="btn{{if not .Storage.Connected}} primary{{end}}" data-nc-toggle aria-expanded="false" aria-controls="nc-form">{{t .Lang "saves.storage.nextcloud"}}</button>{{end}}
     </div>
     {{if index .Kinds "nextcloud"}}
-    <details class="mt-4">
-      <summary class="btn">{{t .Lang "saves.storage.nextcloud"}}</summary>
-      <form method="post" action="/account/saves/storage/nextcloud/start" class="form-stack mt-4 max-w-md" autocomplete="off">
-        <input type="hidden" name="csrf" value="{{.CSRF}}">
-        <label for="nc-server">{{t .Lang "saves.storage.nextcloud.url"}}</label>
-        <input id="nc-server" name="server" type="text" required placeholder="https://cloud.example.org" autocapitalize="off" spellcheck="false">
-        <p class="hint">{{t .Lang "saves.storage.nextcloud.hint"}}</p>
-        <button type="submit" class="btn primary">{{t .Lang "saves.storage.nextcloud.connect"}}</button>
-      </form>
-    </details>
+    <form id="nc-form" method="post" action="/account/saves/storage/nextcloud/start" class="form-stack mt-4 max-w-md" autocomplete="off" hidden>
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <label for="nc-server">{{t .Lang "saves.storage.nextcloud.url"}}</label>
+      <input id="nc-server" name="server" type="text" required placeholder="https://cloud.example.org" autocapitalize="off" spellcheck="false">
+      <p class="hint">{{t .Lang "saves.storage.nextcloud.hint"}}</p>
+      <button type="submit" class="btn primary">{{t .Lang "saves.storage.nextcloud.connect"}}</button>
+    </form>
     {{end}}
   </div>
   {{end}}

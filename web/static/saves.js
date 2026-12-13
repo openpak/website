@@ -3,6 +3,19 @@
   if (document.querySelector('[data-moving="1"]')) {
     setTimeout(function () { window.location.replace("/account/saves"); }, 3000);
   }
+  var ncToggle = document.querySelector('[data-nc-toggle]');
+  var ncForm = document.getElementById("nc-form");
+  if (ncToggle && ncForm) {
+    ncToggle.addEventListener("click", function () {
+      var open = ncForm.hidden;
+      ncForm.hidden = !open;
+      ncToggle.setAttribute("aria-expanded", open ? "true" : "false");
+      if (open) {
+        var inp = document.getElementById("nc-server");
+        if (inp) inp.focus();
+      }
+    });
+  }
   var nc = document.querySelector('[data-nc-poll="1"]');
   if (nc) {
     var poll = function () {
