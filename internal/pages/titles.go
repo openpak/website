@@ -458,7 +458,7 @@ func (t titleRow) Playability() []playabilityPick {
 func (titleRow) PlayabilityStates() []string { return store.PlayabilityStates }
 
 // compatCell is one client and OS for a title: what players reported, and how long it has
-// been played online there. No reports and not Verified is untested.
+// been played online there. No reports and no playtime is untested.
 type compatCell struct {
 	Client, OS    string
 	Works, Broken int
@@ -866,6 +866,9 @@ func (c compatCell) Evidence() string {
 	if state := c.State(); state != "" {
 		return state
 	}
+	if c.Played > 0 {
+		return "connected"
+	}
 	return "untested"
 }
 
@@ -874,4 +877,9 @@ func (c compatCell) Device() string {
 		return c.Client
 	}
 	return c.Client + " · " + c.OS
+}
+
+// ReliabilityTitles uses the catalogue's regional aliases and playtime thresholds.
+func ReliabilityTitles(reqs []store.Request, tallies []store.CompatTally, plays []core.PlayTally) []titleRow {
+	return titleRows(reqs, tallies, plays, nil, nil)
 }

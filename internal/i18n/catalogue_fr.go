@@ -81,6 +81,7 @@ var catalogueFR = Catalogue{
 	"titles.info.added":                 "Ajouté",
 	"titles.info.updated":               "Mis à jour",
 	"compat.device":                     "Appareil",
+	"compat.connected":                  "Connexion brève",
 	"compat.verified":                   "Jeu en ligne vérifié",
 	"compat.reported":                   "Fonctionne selon les joueurs",
 	"compat.mixed":                      "Résultats mitigés",

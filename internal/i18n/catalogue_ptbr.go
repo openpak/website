@@ -81,6 +81,7 @@ var cataloguePTBR = Catalogue{
 	"titles.info.added":                 "Adicionado",
 	"titles.info.updated":               "Atualizado",
 	"compat.device":                     "Dispositivo",
+	"compat.connected":                  "Conexão breve",
 	"compat.verified":                   "Online verificado",
 	"compat.reported":                   "Funciona segundo os jogadores",
 	"compat.mixed":                      "Resultados mistos",

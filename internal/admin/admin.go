@@ -147,6 +147,7 @@ type navLink struct {
 var adminNav = []struct{ href, key string }{
 	{"/admin", "admin.nav.overview"},
 	{"/admin/monitor", "admin.monitor"},
+	{"/admin/reliability", "admin.reliability"},
 	{"/admin/services", "admin.services"},
 	{"/admin/network", "admin.network"},
 	{"/admin/news", "admin.news"},
@@ -294,6 +295,7 @@ func (s *Server) render(w http.ResponseWriter, status int, name string, data any
 func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /admin", s.handleDashboard)
 	mux.HandleFunc("GET /admin/monitor", s.handleMonitor)
+	mux.HandleFunc("GET /admin/reliability", s.handleReliability)
 	mux.HandleFunc("GET /admin/services", s.handleServices)
 	mux.HandleFunc("GET /admin/network", s.handleNetwork)
 	mux.HandleFunc("GET /admin/network/data", s.handleNetworkData)

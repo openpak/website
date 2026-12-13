@@ -1,0 +1,44 @@
+{{template "header" .}}
+{{template "adminnav" .}}
+<link rel="stylesheet" href="/static/reliability.css?v={{.Asset}}">
+<div class="reliability">
+<div class="page-head"><h1>Reliability</h1><p>{{range .Health}}{{.Name}} <span class="badge {{.State}}">{{if eq .State "ok"}}Healthy{{else if eq .State "idle"}}Unconfigured{{else}}Probe failed{{end}}</span> · {{end}}<a href="/admin/monitor">Service health</a></p></div>
+<dl>
+<div class="card"><dt>Titles played</dt><dd>{{if .TitlesOK}}{{.Reached}}{{else}}—{{end}}</dd></div>
+<div class="card"><dt>Verified by time</dt><dd>{{if .TitlesOK}}{{.Verified}}{{else}}—{{end}}</dd></div>
+<div class="card"><dt>Titles with issues</dt><dd>{{if .TitlesOK}}{{.Problems}}{{else}}—{{end}}</dd></div>
+<div class="card"><dt>Shared rooms · 7d</dt><dd>{{if .RoomsOK}}{{.Shared}}{{else}}—{{end}}</dd></div>
+</dl>
+<section><h2>Game compatibility</h2>
+<p>All recorded play. Verification requires 15 minutes in one session or 30 minutes total on a device type. A title can also have broken reports. <a href="/titles">Browse all titles</a></p>
+{{if .TitlesOK}}
+<form method="get"><input type="search" aria-label="Game or device" placeholder="Game or device" name="q" value="{{.Query}}"><button class="btn" type="submit">Filter</button>{{if .Query}}<a href="/admin/reliability">Clear</a>{{end}}</form>
+<div class="rel-list" tabindex="0" role="region" aria-label="Compatibility results"><table><thead><tr><th>Title / device</th><th>Evidence</th><th>Minutes</th><th>Works / broken</th></tr></thead><tbody>
+{{range .Titles}}<tr><th scope="row">{{.Title}}<small>{{.Device}}</small></th><td>{{.Result}}</td><td>{{.Minutes}}</td><td>{{.Works}} / {{.Broken}}</td></tr>
+{{else}}<tr><td colspan="4">No matching activity or reports.</td></tr>{{end}}
+</tbody></table></div>{{else}}<p>Playtime or compatibility reports unavailable.</p>{{end}}</section>
+
+<section><h2>Shared rooms</h2><p>Each room key counts once when at least two accounts earned participation credit. The first credit in the 14-day window sets the week. Match completion is unknown.</p>
+{{if .RoomsOK}}<table><thead><tr><th>Game</th><th>Last 7 days</th><th>Prior 7 days</th></tr></thead><tbody>
+{{range .Rooms}}<tr><th scope="row">{{.Title}}</th><td>{{.Recent}}</td><td>{{.Previous}}</td></tr>
+{{else}}<tr><td colspan="3">No qualifying rooms observed.</td></tr>{{end}}</tbody></table>{{else}}<p>Room activity unavailable.</p>{{end}}</section>
+
+<section><h2>Save archives</h2><p>Successful HTTP responses (2xx) per finalization request. Includes retries and excludes component files. An in-game restore cannot be confirmed.</p>
+{{if .LogsOK}}{{template "signal-table" .Saves}}{{else}}<p>Save logs unavailable.</p>{{end}}</section>
+<section><h2>Switch NEX connections</h2><p>Joins count matchmaking events. Close rows show idle timeouts and read errors as a share of connected transport closures, including authentication connections. One player can open several connections.</p>
+{{if .LogsOK}}{{template "signal-table" .Network}}{{else}}<p>Connection logs unavailable.</p>{{end}}
+<p>Both log tables show retained events only. Gaps can reduce counts in either window. A dash means no denominator. Results refresh on request after five minutes.</p></section>
+
+<section><h2>Crash reports by version</h2><p>Received submissions only. Install success and the number of active installations are unknown. Review flags mark at least three reports and more than twice the previous count. <a href="/admin/crashes">Investigate reports</a></p>
+{{if .CrashesOK}}<table><thead><tr><th>Client / version</th><th>Last 7 days</th><th>Prior 7 days</th></tr></thead><tbody>
+{{range .Crashes}}<tr><th scope="row">{{.Source}} · {{.Version}} {{if .Rising}}<span class="badge warn">Review</span>{{end}}</th><td>{{.Recent}}</td><td>{{.Previous}}</td></tr>
+{{else}}<tr><td colspan="3">No reports received.</td></tr>{{end}}</tbody></table>{{else}}<p>Crash reports unavailable.</p>{{end}}</section>
+</div>
+{{template "adminend"}}
+{{template "footer" .}}
+
+{{define "signal-table"}}
+<table><thead><tr><th>Event</th><th>Last 24h</th><th>Prior 24h</th></tr></thead><tbody>
+{{range .}}<tr><th scope="row">{{.Name}}</th><td>{{.Recent}}</td><td>{{.Previous}}</td></tr>
+{{else}}<tr><td colspan="3">No matching events observed.</td></tr>{{end}}</tbody></table>
+{{end}}

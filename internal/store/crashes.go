@@ -111,6 +111,7 @@ type CrashGroup struct {
 
 // CrashStore is the crash half of Store.
 type CrashStore interface {
+	CrashTrends(context.Context) ([]CrashTrend, error)
 	CreateCrash(ctx context.Context, c CrashReport) (CrashReport, error)
 	GetCrash(ctx context.Context, id int64) (CrashReport, error)
 	ListCrashes(ctx context.Context, f CrashFilter, limit int) ([]CrashReport, error)
@@ -520,4 +521,82 @@ func (m *Memory) LinkCrashTicket(_ context.Context, id, ticketID int64) error {
 	}
 	m.support.crashes[id-1].TicketID = ticketID
 	return nil
+}
+
+// CrashTrend counts submissions by server arrival time, independent of client clocks.
+type CrashTrend struct {
+	Source, Version  string
+	Recent, Previous int
+}
+
+func (c CrashTrend) Rising() bool { return c.Recent >= 3 && c.Recent > 2*c.Previous }
+
+var numericRelease = regexp.MustCompile(`^v?[0-9]{1,4}([.][0-9]{1,5}){1,3}$`)
+
+type crashCounts map[[2]string]CrashTrend
+
+func (cc crashCounts) add(source, version string, recent, previous int) {
+	if !slices.Contains(CrashSources, source) {
+		source = "Other"
+	}
+	if !numericRelease.MatchString(version) {
+		version = "Other"
+	} else {
+		version = strings.TrimPrefix(version, "v")
+	}
+	key := [2]string{CrashSourceLabel(source), version}
+	prev := cc[key]
+	cc[key] = CrashTrend{key[0], version, prev.Recent + recent, prev.Previous + previous}
+}
+func (cc crashCounts) sorted() []CrashTrend {
+	out := make([]CrashTrend, 0, len(cc))
+	for _, c := range cc {
+		out = append(out, c)
+	}
+	slices.SortFunc(out, func(a, b CrashTrend) int {
+		if a.Recent != b.Recent {
+			return b.Recent - a.Recent
+		}
+		return strings.Compare(a.Source+" "+a.Version, b.Source+" "+b.Version)
+	})
+	return out
+}
+
+func (s *PG) CrashTrends(ctx context.Context) ([]CrashTrend, error) {
+	rows, err := s.pool.Query(ctx, `SELECT source, version,
+ count(*) FILTER(WHERE created_at>=now()-interval '168 hours'),
+ count(*) FILTER(WHERE created_at<now()-interval '168 hours')
+ FROM crash_reports WHERE created_at>=now()-interval '336 hours' AND created_at<now()
+ GROUP BY source,version`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	cc := crashCounts{}
+	for rows.Next() {
+		var c CrashTrend
+		if err := rows.Scan(&c.Source, &c.Version, &c.Recent, &c.Previous); err != nil {
+			return nil, err
+		}
+		cc.add(c.Source, c.Version, c.Recent, c.Previous)
+	}
+	return cc.sorted(), rows.Err()
+}
+func (m *Memory) CrashTrends(context.Context) ([]CrashTrend, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	cc := crashCounts{}
+	now := time.Now()
+	for _, c := range m.support.crashes {
+		age := now.Sub(c.CreatedAt)
+		switch {
+		case age <= 0:
+			continue
+		case age <= 168*time.Hour:
+			cc.add(c.Source, c.Version, 1, 0)
+		case age <= 336*time.Hour:
+			cc.add(c.Source, c.Version, 0, 1)
+		}
+	}
+	return cc.sorted(), nil
 }

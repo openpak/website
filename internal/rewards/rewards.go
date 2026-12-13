@@ -372,3 +372,17 @@ func (c *Client) ResolveFlag(ctx context.Context, actor string, id int64, note s
 	}
 	return c.do(ctx, http.MethodPost, fmt.Sprintf("/internal/v1/admin/flags/%d/resolve", id), c.admin(actor), map[string]string{"note": note}, nil)
 }
+
+type SharedRoomCount struct {
+	Game, Title      string
+	Recent, Previous int
+}
+
+func (c *Client) SharedRooms(ctx context.Context, actor string) ([]SharedRoomCount, error) {
+	if c == nil {
+		return nil, ErrUnavailable
+	}
+	var out struct{ Rooms []SharedRoomCount }
+	err := c.do(ctx, http.MethodGet, "/internal/v1/admin/shared-rooms", c.admin(actor), nil, &out)
+	return out.Rooms, err
+}

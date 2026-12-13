@@ -147,7 +147,7 @@ func TestTitleRowsPlaytime(t *testing.T) {
 	reports := []store.CompatTally{{RequestID: 1, Client: "Harbor", OS: "Linux", Broken: 1}}
 	rows := titleRows(reqs, reports, plays, nil, nil)
 	html := renderTitles(t, titlesPage{baseData: baseData{Lang: "en", Path: "/titles"}, Titles: rows})
-	for _, want := range []string{"Harbor · Linux=warn|", "Harbor · Android=verified|", "Switch=untested|", "Wii U=verified|"} {
+	for _, want := range []string{"Harbor · Linux=warn|", "Harbor · Android=verified|", "Switch=connected|", "Wii U=verified|"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("missing device evidence %q", want)
 		}

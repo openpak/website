@@ -56,9 +56,12 @@ func (l Line) LevelName() string { return LevelNames[min(max(l.Level, 0), Error)
 // Store is the logs database. A small pool: the viewer and the ingest share
 // three connections.
 type Store struct {
-	pool  *pgxpool.Pool
-	mu    sync.Mutex
-	parts map[string]bool
+	signalMu sync.Mutex
+	signals  []Signal
+	expires  time.Time
+	pool     *pgxpool.Pool
+	mu       sync.Mutex
+	parts    map[string]bool
 }
 
 // Open connects, creates the table and the next days' partitions.

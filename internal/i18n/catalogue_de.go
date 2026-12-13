@@ -81,6 +81,7 @@ var catalogueDE = Catalogue{
 	"titles.info.added":                 "Hinzugefügt",
 	"titles.info.updated":               "Aktualisiert",
 	"compat.device":                     "Gerät",
+	"compat.connected":                  "Kurz verbunden",
 	"compat.verified":                   "Online bestätigt",
 	"compat.reported":                   "Als funktionierend gemeldet",
 	"compat.mixed":                      "Gemischte Ergebnisse",

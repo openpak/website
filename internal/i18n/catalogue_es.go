@@ -81,6 +81,7 @@ var catalogueES = Catalogue{
 	"titles.info.added":                 "Añadido",
 	"titles.info.updated":               "Actualizado",
 	"compat.device":                     "Dispositivo",
+	"compat.connected":                  "Conexión breve",
 	"compat.verified":                   "Verificado en línea",
 	"compat.reported":                   "Funciona según los jugadores",
 	"compat.mixed":                      "Resultados mixtos",
