@@ -2377,6 +2377,55 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "502": { $ref: "#/components/responses/SavesError" }
         "503": { $ref: "#/components/responses/SavesUnavailable" }
+  /me/saves/storage/nextcloud/start:
+    post:
+      summary: Start Nextcloud Login Flow v2 for the player's Nextcloud server
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [server]
+              properties:
+                server: { type: string, format: uri }
+      responses:
+        "200":
+          description: Login URL to open in a browser and an opaque flow token for polling
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  login_url: { type: string, format: uri }
+                  flow_token: { type: string }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { description: Nextcloud server could not start Login Flow v2 }
+        "502": { $ref: "#/components/responses/SavesError" }
+        "503": { $ref: "#/components/responses/SavesUnavailable" }
+  /me/saves/storage/nextcloud/poll:
+    post:
+      summary: Poll Nextcloud Login Flow v2 and connect once the player clicks Grant access
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [flow_token]
+              properties:
+                flow_token: { type: string }
+      responses:
+        "200":
+          description: Connected and tested; existing saves transfer automatically
+        "202":
+          description: Still waiting for browser approval in Nextcloud
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { description: Storage test or poll failed }
+        "502": { $ref: "#/components/responses/SavesError" }
+        "503": { $ref: "#/components/responses/SavesUnavailable" }
   /pakka/state:
     get:
       summary: Whether the signed-in account may chat with Pakka, and whether it accepted the data-use notice

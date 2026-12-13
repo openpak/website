@@ -155,6 +155,8 @@ func (s *Server) registerSavesStorage(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/me/saves/storage/move", s.auth(s.handleStorageMove))
 	mux.HandleFunc("GET /api/v1/me/saves/storage/kinds", s.auth(s.handleStorageKinds))
 	mux.HandleFunc("GET /api/v1/me/saves/storage/oauth/{provider}/url", s.auth(s.handleStorageOAuthURL))
+	mux.HandleFunc("POST /api/v1/me/saves/storage/nextcloud/start", s.auth(s.handleStorageNextcloudStart))
+	mux.HandleFunc("POST /api/v1/me/saves/storage/nextcloud/poll", s.auth(s.handleStorageNextcloudPoll))
 }
 
 func (s *Server) handleStorageKinds(w http.ResponseWriter, r *http.Request, _ store.APIToken) {
@@ -233,4 +235,55 @@ func (s *Server) handleStorageMove(w http.ResponseWriter, r *http.Request, tok s
 		return
 	}
 	writeJSON(w, http.StatusAccepted, map[string]any{"move_state": "moving"})
+}
+
+func (s *Server) handleStorageNextcloudStart(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
+	var in struct {
+		Server string `json:"server"`
+	}
+	if !decodeSmall(w, r, &in) || in.Server == "" {
+		writeError(w, http.StatusBadRequest, "Nextcloud server URL is required")
+		return
+	}
+	loginURL, flowToken, err := s.Saves.NextcloudStart(r.Context(), tok.AccountID, in.Server)
+	if err != nil {
+		var se *saves.Error
+		if errors.As(err, &se) && se.Code == "storage_test_failed" {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "storage_test_failed", "detail": se.Detail})
+			return
+		}
+		savesErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"login_url": loginURL, "flow_token": flowToken})
+}
+
+func (s *Server) handleStorageNextcloudPoll(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
+	var in struct {
+		FlowToken string `json:"flow_token"`
+	}
+	if !decodeSmall(w, r, &in) || in.FlowToken == "" {
+		writeError(w, http.StatusBadRequest, "flow_token is required")
+		return
+	}
+	ready, warning, _, err := s.Saves.NextcloudPoll(r.Context(), tok.AccountID, in.FlowToken)
+	if err != nil {
+		var se *saves.Error
+		if errors.As(err, &se) && se.Code == "storage_test_failed" {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "storage_test_failed", "detail": se.Detail})
+			return
+		}
+		savesErr(w, err)
+		return
+	}
+	if !ready {
+		writeJSON(w, http.StatusAccepted, map[string]string{"status": "pending"})
+		return
+	}
+	st, err := s.Saves.Storage(r.Context(), tok.AccountID)
+	if err != nil {
+		savesErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"storage": st, "warning": warning})
 }

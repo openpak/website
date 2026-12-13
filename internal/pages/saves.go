@@ -3,6 +3,7 @@ package pages
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -480,6 +481,15 @@ func storageName(st saves.Storage) string {
 	switch st.Kind {
 	case "webdav":
 		return st.URL
+	case "nextcloud":
+		host := st.URL
+		if u, err := url.Parse(st.URL); err == nil && u.Host != "" {
+			host = u.Host
+		}
+		if st.Username != "" {
+			return "Nextcloud · " + st.Username + " @ " + host
+		}
+		return "Nextcloud · " + host
 	case "gdrive":
 		if st.Account != "" {
 			return "Google Drive · " + st.Account
@@ -544,6 +554,91 @@ func (s *Server) handleSavesOAuthCallback(w http.ResponseWriter, r *http.Request
 	warning, moving, err := s.Saves.OAuthConnect(r.Context(), acct, provider, r.URL.Query().Get("code"), s.oauthRedirect(r, provider), loc)
 	if err != nil {
 		back(w, r, "storage-failed", err)
+		return
+	}
+	if warning != "" {
+		back(w, r, "storage-warning", errors.New(warning))
+		return
+	}
+	if moving {
+		back(w, r, "storage-saved-moving", nil)
+		return
+	}
+	back(w, r, "storage-saved", nil)
+}
+
+type savesNextcloudView struct {
+	baseData
+	LoginURL  string
+	FlowToken string
+	Pending   bool
+}
+
+func (s *Server) handleSavesNextcloudStart(w http.ResponseWriter, r *http.Request) {
+	v, ok := s.postGuard(w, r)
+	if !ok {
+		return
+	}
+	server := strings.TrimSpace(r.PostFormValue("server"))
+	loginURL, flowToken, err := s.Saves.NextcloudStart(r.Context(), v.AccountID, server)
+	if err != nil {
+		back(w, r, "storage-failed", err)
+		return
+	}
+	s.render(w, http.StatusOK, "saves_nextcloud.html", savesNextcloudView{
+		baseData:  s.data(r, v, i18n.T(i18n.FromRequest(r), "saves.storage.nextcloud.title")),
+		LoginURL:  loginURL,
+		FlowToken: flowToken,
+	})
+}
+
+func (s *Server) handleSavesNextcloudPoll(w http.ResponseWriter, r *http.Request) {
+	v, ok := s.postGuard(w, r)
+	if !ok {
+		return
+	}
+	flowToken := r.PostFormValue("flow_token")
+	ready, warning, moving, err := s.Saves.NextcloudPoll(r.Context(), v.AccountID, flowToken)
+	w.Header().Set("Content-Type", "application/json")
+	if err != nil {
+		_ = json.NewEncoder(w).Encode(map[string]string{
+			"status":   "error",
+			"redirect": "/account/saves?m=storage-failed&d=" + url.QueryEscape(err.Error()),
+		})
+		return
+	}
+	if !ready {
+		_ = json.NewEncoder(w).Encode(map[string]string{"status": "pending"})
+		return
+	}
+	to := "/account/saves?m=storage-saved"
+	if warning != "" {
+		to = "/account/saves?m=storage-warning&d=" + url.QueryEscape(warning)
+	} else if moving {
+		to = "/account/saves?m=storage-saved-moving"
+	}
+	_ = json.NewEncoder(w).Encode(map[string]string{"status": "done", "redirect": to})
+}
+
+func (s *Server) handleSavesNextcloudFinish(w http.ResponseWriter, r *http.Request) {
+	v, ok := s.postGuard(w, r)
+	if !ok {
+		return
+	}
+	flowToken := r.PostFormValue("flow_token")
+	loginURL := r.PostFormValue("login_url")
+	ready, warning, moving, err := s.Saves.NextcloudPoll(r.Context(), v.AccountID, flowToken)
+	if err != nil {
+		back(w, r, "storage-failed", err)
+		return
+	}
+	if !ready {
+		s.render(w, http.StatusOK, "saves_nextcloud.html", savesNextcloudView{
+			baseData:  s.data(r, v, i18n.T(i18n.FromRequest(r), "saves.storage.nextcloud.title")),
+			LoginURL:  loginURL,
+			FlowToken: flowToken,
+			Pending:   true,
+		})
 		return
 	}
 	if warning != "" {

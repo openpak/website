@@ -1,7 +1,29 @@
-// Cloud saves page: filter the game rows, make a picked version the current one, and refresh move progress. No inline script: the CSP is default-src 'self'.
+// Cloud saves page: filter the game rows, make a picked version the current one, refresh move progress, and poll Nextcloud login. No inline script: the CSP is default-src 'self'.
 (function () {
   if (document.querySelector('[data-moving="1"]')) {
     setTimeout(function () { window.location.replace("/account/saves"); }, 3000);
+  }
+  var nc = document.querySelector('[data-nc-poll="1"]');
+  if (nc) {
+    var poll = function () {
+      var body = new URLSearchParams();
+      body.set("csrf", nc.getAttribute("data-nc-csrf") || "");
+      body.set("flow_token", nc.getAttribute("data-nc-token") || "");
+      fetch("/account/saves/storage/nextcloud/poll", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: body.toString()
+      }).then(function (r) { return r.json(); }).then(function (data) {
+        if (data && data.redirect && (data.status === "done" || data.status === "error")) {
+          window.location.replace(data.redirect);
+          return;
+        }
+        setTimeout(poll, 2500);
+      }).catch(function () {
+        setTimeout(poll, 4000);
+      });
+    };
+    setTimeout(poll, 2500);
   }
   var q = document.getElementById("saves-q");
   var consoleSel = document.getElementById("saves-console");

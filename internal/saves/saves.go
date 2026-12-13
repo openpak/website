@@ -85,10 +85,11 @@ type Storage struct {
 	AccessKey  string     `json:"access_key"`
 	PathStyle  bool       `json:"path_style"`
 	Insecure   bool       `json:"insecure"`
-	URL        string     `json:"url"`      // webdav
-	Username   string     `json:"username"` // webdav
-	Account    string     `json:"account"`  // gdrive / onedrive: the e-mail the provider reported
-	LastTestAt *time.Time `json:"last_test_at"`
+	URL           string     `json:"url"`            // webdav / nextcloud
+	Username      string     `json:"username"`       // webdav / nextcloud
+	Account       string     `json:"account"`        // oauth: the e-mail the provider reported
+	SwitchingFrom string     `json:"switching_from"` // previous drive kind still being drained
+	LastTestAt    *time.Time `json:"last_test_at"`
 	LastTestOK *bool      `json:"last_test_ok"`
 	LastError  string     `json:"last_error"`
 	MoveState  string     `json:"move_state"`
@@ -151,6 +152,39 @@ func (c *Client) OAuthConnect(ctx context.Context, account, provider, code, redi
 	}
 	err = c.doJSON(ctx, http.MethodPost, acct(account)+"/storage/oauth", payload, &out)
 	return out.Warning, strings.HasPrefix(out.Storage.MoveState, "moving"), err
+}
+
+// NextcloudStart initiates Nextcloud Login Flow v2 for account and returns the browser approval
+// URL and an opaque flow token to poll until the player clicks Grant access.
+func (c *Client) NextcloudStart(ctx context.Context, account, server string) (loginURL, flowToken string, err error) {
+	var out struct {
+		LoginURL  string `json:"login_url"`
+		FlowToken string `json:"flow_token"`
+	}
+	err = c.doJSON(ctx, http.MethodPost, acct(account)+"/storage/nextcloud/start", map[string]string{"server": server}, &out)
+	return out.LoginURL, out.FlowToken, err
+}
+
+// NextcloudPoll checks whether the Nextcloud Login Flow v2 approval completed.
+// When ready is false and err is nil, the player has not finished approving in Nextcloud yet.
+func (c *Client) NextcloudPoll(ctx context.Context, account, flowToken string) (ready bool, warning string, moving bool, err error) {
+	b, _ := json.Marshal(map[string]string{"flow_token": flowToken})
+	resp, err := c.do(ctx, http.MethodPost, acct(account)+"/storage/nextcloud/poll", bytes.NewReader(b), int64(len(b)))
+	if err != nil {
+		return false, "", false, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusAccepted {
+		return false, "", false, nil
+	}
+	var out struct {
+		Storage Storage `json:"storage"`
+		Warning string  `json:"warning"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return false, "", false, err
+	}
+	return true, out.Warning, strings.HasPrefix(out.Storage.MoveState, "moving"), nil
 }
 
 func (c *Client) do(ctx context.Context, method, path string, body io.Reader, size int64) (*http.Response, error) {

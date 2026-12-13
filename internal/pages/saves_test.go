@@ -300,3 +300,45 @@ func TestSavesGoogleDriveOnboardingAndAutoMove(t *testing.T) {
 		t.Fatalf("verify page: %d %s", ver.Code, ver.Body.String())
 	}
 }
+
+func TestSavesNextcloudLoginFlow(t *testing.T) {
+	s, fc, _ := newTestServer(t)
+	emailA, _ := seedTwoAccounts(fc)
+	ready := false
+	stub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == "POST" && strings.HasSuffix(r.URL.Path, "/storage/nextcloud/start"):
+			w.Write([]byte(`{"login_url":"https://cloud.example.org/index.php/login/v2/flow/xyz","flow_token":"tok123"}`))
+		case r.Method == "POST" && strings.HasSuffix(r.URL.Path, "/storage/nextcloud/poll"):
+			if !ready {
+				w.WriteHeader(http.StatusAccepted)
+				w.Write([]byte(`{"status":"pending"}`))
+				return
+			}
+			w.Write([]byte(`{"storage":{"connected":true,"kind":"nextcloud","url":"https://cloud.example.org/remote.php/dav/files/alice/OpenPak","username":"alice","move_state":"moving"}}`))
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer stub.Close()
+	s.Saves = saves.New(stub.URL, "k")
+
+	rec := login(t, s, emailA, "password-A-1")
+	startForm := url.Values{"server": {"https://cloud.example.org"}}
+	start := authedRequest(s, rec, http.MethodPost, "/account/saves/storage/nextcloud/start", &startForm)
+	if start.Code != 200 || !strings.Contains(start.Body.String(), "https://cloud.example.org/index.php/login/v2/flow/xyz") || !strings.Contains(start.Body.String(), `data-nc-poll="1"`) {
+		t.Fatalf("nextcloud start: %d %s", start.Code, start.Body.String())
+	}
+
+	pollForm := url.Values{"flow_token": {"tok123"}}
+	pending := authedRequest(s, rec, http.MethodPost, "/account/saves/storage/nextcloud/poll", &pollForm)
+	if pending.Code != 200 || !strings.Contains(pending.Body.String(), `"pending"`) {
+		t.Fatalf("nextcloud pending poll: %d %s", pending.Code, pending.Body.String())
+	}
+
+	ready = true
+	done := authedRequest(s, rec, http.MethodPost, "/account/saves/storage/nextcloud/poll", &pollForm)
+	if done.Code != 200 || !strings.Contains(done.Body.String(), `"done"`) || !strings.Contains(done.Body.String(), "storage-saved-moving") {
+		t.Fatalf("nextcloud done poll: %d %s", done.Code, done.Body.String())
+	}
+}

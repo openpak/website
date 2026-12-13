@@ -104,26 +104,40 @@
   {{if .Storage.LastError}}<p class="hint">{{.Storage.LastError}}</p>{{end}}
   {{if .Storage.MoveState}}<p class="hint"{{if .Moving}} data-moving="1"{{end}}>{{t .Lang "saves.storage.move.state"}}: {{.Storage.MoveState}}</p>{{end}}
   <div class="mb-9">
-    {{if and (gt .Usage.AllowanceUsed 0) (not .Moving)}}
+    {{if and (or (gt .Usage.AllowanceUsed 0) (ne .Storage.SwitchingFrom "")) (not .Moving)}}
     <form method="post" action="/account/saves/storage/move" class="inline">
       <input type="hidden" name="csrf" value="{{.CSRF}}">
-      <button type="submit" class="btn primary">{{t .Lang "saves.storage.move"}} ({{.UsedText}})</button></form>
+      <button type="submit" class="btn primary">{{if ne .Storage.SwitchingFrom ""}}{{t .Lang "saves.storage.resume"}}{{else}}{{t .Lang "saves.storage.move"}} ({{.UsedText}}){{end}}</button></form>
     {{end}}
+    {{if not .Moving}}
     <form method="post" action="/account/saves/storage/disconnect" class="inline" onsubmit="return confirm(this.dataset.q)" data-q="{{t .Lang "saves.storage.disconnect.confirm"}}">
       <input type="hidden" name="csrf" value="{{.CSRF}}">
       <button type="submit" class="btn danger">{{t .Lang "saves.storage.disconnect"}}</button></form>
+    {{end}}
   </div>
   {{end}}
 
-  {{if or (index .Kinds "gdrive") (index .Kinds "onedrive") (index .Kinds "dropbox") (index .Kinds "pcloud")}}
+  {{if and (not .Moving) (or (index .Kinds "gdrive") (index .Kinds "onedrive") (index .Kinds "dropbox") (index .Kinds "pcloud") (index .Kinds "nextcloud"))}}
   <div class="mb-9">
-    <p class="hint">{{t .Lang "saves.storage.cloud.hint"}}</p>
+    <p class="hint">{{if .Storage.Connected}}{{t .Lang "saves.storage.switch.hint"}}{{else}}{{t .Lang "saves.storage.cloud.hint"}}{{end}}</p>
     <div class="mt-3 flex flex-wrap items-center gap-2">
       {{if index .Kinds "gdrive"}}<a class="btn{{if not .Storage.Connected}} primary{{end}}" href="/account/saves/storage/oauth/gdrive/start">{{t .Lang "saves.storage.google"}}</a>{{end}}
       {{if index .Kinds "onedrive"}}<a class="btn{{if not .Storage.Connected}} primary{{end}}" href="/account/saves/storage/oauth/onedrive/start">{{t .Lang "saves.storage.onedrive"}}</a>{{end}}
       {{if index .Kinds "dropbox"}}<a class="btn{{if not .Storage.Connected}} primary{{end}}" href="/account/saves/storage/oauth/dropbox/start">{{t .Lang "saves.storage.dropbox"}}</a>{{end}}
       {{if index .Kinds "pcloud"}}<a class="btn{{if not .Storage.Connected}} primary{{end}}" href="/account/saves/storage/oauth/pcloud/start">{{t .Lang "saves.storage.pcloud"}}</a>{{end}}
     </div>
+    {{if index .Kinds "nextcloud"}}
+    <details class="mt-4">
+      <summary class="btn">{{t .Lang "saves.storage.nextcloud"}}</summary>
+      <form method="post" action="/account/saves/storage/nextcloud/start" class="form-stack mt-4 max-w-md" autocomplete="off">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <label for="nc-server">{{t .Lang "saves.storage.nextcloud.url"}}</label>
+        <input id="nc-server" name="server" type="text" required placeholder="https://cloud.example.org" autocapitalize="off" spellcheck="false">
+        <p class="hint">{{t .Lang "saves.storage.nextcloud.hint"}}</p>
+        <button type="submit" class="btn primary">{{t .Lang "saves.storage.nextcloud.connect"}}</button>
+      </form>
+    </details>
+    {{end}}
   </div>
   {{end}}
 
