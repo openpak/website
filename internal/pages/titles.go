@@ -480,10 +480,22 @@ func (c compatCell) Minutes() int { return int(c.Played / time.Minute) }
 func (t titleRow) ProblemURL() string {
 	category := "other"
 	switch t.Console {
-	case "Switch":
-		category = "switch"
+	case "Wii", "DS":
+		category = "wii-ds"
 	case "Wii U", "3DS":
 		category = "wiiu-3ds"
+	case "Switch":
+		category = "switch"
+	case "PS3", "PlayStation 3":
+		category = "ps3"
+	case "PS4", "PlayStation 4":
+		category = "ps4"
+	case "PS5", "PlayStation 5":
+		category = "ps5"
+	case "Xbox", "Original Xbox":
+		category = "xbox"
+	case "Xbox 360":
+		category = "xbox360"
 	}
 	msg := t.Name + " (" + t.Console
 	if t.TitleID != "" {

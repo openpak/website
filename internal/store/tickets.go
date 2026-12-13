@@ -27,7 +27,13 @@ const (
 var TicketStatuses = []string{TicketOpen, TicketWaiting, TicketClosed}
 
 // TicketCategories are what the forms offer; anything else is refused.
-var TicketCategories = []string{"account", "network", "switch", "wiiu-3ds", "emulator", "saves", "app", "other"}
+var TicketCategories = []string{
+	"account", "network",
+	"wii-ds", "wiiu-3ds", "switch",
+	"ps3", "ps4", "ps5",
+	"xbox", "xbox360",
+	"emulator", "saves", "app", "other",
+}
 
 // TicketCategoryTakedown tags a copyright or takedown notice sent through the form on the legal
 // page. It is not one of the categories a help form offers (TicketCategories), but it is valid.
