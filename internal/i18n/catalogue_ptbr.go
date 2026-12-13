@@ -15,6 +15,7 @@ var cataloguePTBR = Catalogue{
 	"platforms.note":                    "Status por família de consoles, com as mesmas palavras da lista de títulos.",
 	"features.next.body":                "Nenhum recurso listado no momento. A página de status mostra o que está funcionando.",
 	"downloads.title":                   "Downloads",
+	"downloads.guide":                   "Guia de configuração",
 	"downloads.sub":                     "Clientes que conectam um console ou emulador ao OpenPak. Nenhum deles inclui arquivos de jogos.",
 	"downloads.clients":                 "Clientes",
 	"downloads.emulators":               "Emuladores OpenPak",

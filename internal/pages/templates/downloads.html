@@ -5,6 +5,7 @@
 <div class="page-head">
   <h1>{{t .Lang "downloads.title"}}</h1>
   <p class="lede">{{t .Lang "downloads.sub"}}</p>
+  <a class="link-arrow" href="https://docs.openpak.org/players/setup/">{{t .Lang "landing.platforms.link"}}</a>
   <p class="mt-3 max-w-prose text-sm text-muted">{{t .Lang "downloads.emulators.sub"}} {{t .Lang "downloads.console.sub"}}</p>
 </div>
 
@@ -27,6 +28,7 @@
         {{else}}<span class="console lg"><picture class="console-mark"><source srcset="/static/consoles/{{consoleSlug .Console}}-dark.svg" media="(prefers-color-scheme: dark)"><img src="/static/consoles/{{consoleSlug .Console}}.svg" alt="" width="30" height="30" loading="lazy"></picture></span>{{end}}
         <div class="min-w-0"><div class="kind">{{.Label}}{{if ne .Kind "downloads.kind.patch"}} · {{t $.Lang .Kind}}{{end}}</div><h4 class="break-anywhere">{{if eq .Kind "downloads.kind.patch"}}{{t $.Lang .Kind}}{{else}}{{.Name}}{{end}}</h4></div>
       </div>
+      <a class="link-arrow" href="{{.GuideURL}}" aria-label="{{t $.Lang "downloads.guide"}} · {{.Name}} · {{.Label}}">{{t $.Lang "downloads.guide"}}</a>
       <div class="foot">
         {{if .Status}}<span class="badge {{badgeClass .Status}}">{{statusText .Status}}</span>{{else}}<span></span>{{end}}
         {{if .URL}}<a class="btn primary" href="{{.URL}}" rel="noopener" aria-label="{{t $.Lang "downloads.get"}} · {{.Name}} · {{.Label}}"><svg class="ico sm" aria-hidden="true"><use href="#i-dl"/></svg>{{t $.Lang "downloads.get"}}</a>

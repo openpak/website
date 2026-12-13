@@ -80,3 +80,21 @@ func TestWriteDownloadsPreview(t *testing.T) {
 	}
 	write(t, dir, "downloads", get(t, s, "/downloads").Body.String())
 }
+
+func TestSetupGuideLinks(t *testing.T) {
+	s, _, _ := newTestServer(t)
+	const base = "https://docs.openpak.org/players/"
+	home := get(t, s, "/").Body.String()
+	for _, path := range []string{"setup/first-session/", "setup/"} {
+		if !strings.Contains(home, `href="`+base+path+`"`) {
+			t.Errorf("missing homepage link %s", path)
+		}
+	}
+	s.ReleaseCheck = func(context.Context, string) bool { return true }
+	body := get(t, s, "/downloads").Body.String()
+	for _, path := range []string{"setup/", "app/", "setup/switch/", "setup/3ds/", "setup/wiiu/", "setup/wii/", "setup/emulators/harbor/", "setup/emulators/quay/", "setup/emulators/marina/"} {
+		if !strings.Contains(body, `href="`+base+path+`"`) {
+			t.Errorf("missing download link %s", path)
+		}
+	}
+}

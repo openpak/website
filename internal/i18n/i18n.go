@@ -34,6 +34,7 @@ var languages = map[string]Catalogue{
 		"platforms.note":           "Status per console family, in the same words as the titles list.",
 		"features.next.body":       "No features are listed right now. The status page shows what is running.",
 		"downloads.title":          "Downloads",
+		"downloads.guide":          "Setup guide",
 		"downloads.sub":            "Clients that point a console or emulator at OpenPak. None of them ships game files.",
 		"downloads.clients":        "Clients",
 		"downloads.emulators":      "OpenPak emulators",
