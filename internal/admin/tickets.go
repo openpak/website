@@ -180,7 +180,7 @@ func (s *Server) handleTicketUpdate(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if _, err := s.DB.UpdateTicket(r.Context(), id, status, assignee); err != nil {
+	if _, err := s.Support.UpdateFrom(r.Context(), "admin", id, ws.AccountID, status, assignee); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			http.NotFound(w, r)
 			return

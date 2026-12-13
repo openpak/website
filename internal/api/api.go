@@ -231,6 +231,7 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	s.registerBans(mux)
 	s.registerDiscord(mux)
 	s.registerTickets(mux)
+	s.registerInternalTickets(mux)
 	s.registerRewards(mux)
 	s.registerOperator(mux)
 	s.registerPakka(mux)

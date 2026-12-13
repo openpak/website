@@ -309,7 +309,15 @@ func run(log *slog.Logger) error {
 	if mmCli == nil {
 		log.Info("matchmaking: MATCHMAKING_URL not set; no health route")
 	}
-	supportSvc := &support.Service{DB: db, Files: files, Push: pushSender, Log: log}
+	ticketBridgeKey := strings.TrimSpace(os.Getenv("PAKKA_TICKETS_KEY"))
+	if ticketBridgeKey == "" {
+		ticketBridgeKey = strings.TrimSpace(os.Getenv("WEBSITE_INTERNAL_KEY"))
+	}
+	var ticketBridge support.TicketBridge
+	if pb := support.NewPakkaBridge(os.Getenv("PAKKA_URL"), ticketBridgeKey, log); pb != nil {
+		ticketBridge = pb
+	}
+	supportSvc := &support.Service{DB: db, Files: files, Push: pushSender, Bridge: ticketBridge, Log: log}
 
 	// Account erasure: once a closed account's grace period is over, erase it
 	// in every service, then in the core. Saves, chat and mods must be

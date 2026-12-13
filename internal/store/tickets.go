@@ -35,17 +35,20 @@ const TicketCategoryTakedown = "takedown"
 
 // Ticket is one support thread.
 type Ticket struct {
-	ID          int64
-	AccountID   string
-	DisplayName string // as the person was called when they opened it
-	Email       string
-	Subject     string
-	Category    string
-	Status      string
-	Assignee    string // admin account id; empty = unassigned
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-	Messages    int // public messages, for the lists
+	ID                     int64
+	AccountID              string
+	DisplayName            string // as the person was called when they opened it
+	Email                  string
+	Subject                string
+	Category               string
+	Status                 string
+	Assignee               string // admin account id; empty = unassigned
+	DiscordUserID          string // Discord snowflake when opened from Discord (even if unlinked)
+	DiscordThreadID        string // staff #tickets Discord forum post thread id
+	DiscordHeaderMessageID string // starter message id inside DiscordThreadID
+	CreatedAt              time.Time
+	UpdatedAt              time.Time
+	Messages               int // public messages, for the lists
 }
 
 // Attachment is a file kept on disk by internal/attachments; the row holds
@@ -81,7 +84,12 @@ type TicketFilter struct {
 type TicketStore interface {
 	CreateTicket(ctx context.Context, t Ticket, first TicketMessage) (Ticket, error)
 	GetTicket(ctx context.Context, id int64) (Ticket, error)
+	GetTicketByDiscordThread(ctx context.Context, threadID string) (Ticket, error)
 	ListTickets(ctx context.Context, f TicketFilter, limit int) ([]Ticket, error)
+	// ListTicketsForDiscord returns tickets owned by discordUserID or (when
+	// non-empty) accountID. status may be "", "active" (open or waiting), or a
+	// specific status. Ordered newest activity first.
+	ListTicketsForDiscord(ctx context.Context, discordUserID, accountID, status string, limit int) ([]Ticket, error)
 	// TicketMessages lists a thread oldest first; internal notes only when asked.
 	TicketMessages(ctx context.Context, ticketID int64, withInternal bool) ([]TicketMessage, error)
 	GetTicketMessage(ctx context.Context, id int64) (TicketMessage, error)
@@ -90,6 +98,8 @@ type TicketStore interface {
 	AddTicketMessage(ctx context.Context, m TicketMessage, status string) (TicketMessage, error)
 	// UpdateTicket sets status and/or assignee (nil leaves a field alone).
 	UpdateTicket(ctx context.Context, id int64, status, assignee *string) (Ticket, error)
+	// SetTicketDiscord records the staff Discord forum post bound to a ticket.
+	SetTicketDiscord(ctx context.Context, id int64, threadID, headerMessageID string) error
 }
 
 // ValidateTicket checks what a person typed; the message names the field.
@@ -141,14 +151,23 @@ func init() {
 		created_at timestamptz NOT NULL DEFAULT now()
 	);
 	CREATE INDEX IF NOT EXISTS ticket_messages_ticket_idx ON ticket_messages(ticket_id, id);`
+
+	migrations["0028_ticket_discord"] = `ALTER TABLE tickets
+		ADD COLUMN IF NOT EXISTS discord_user_id text NOT NULL DEFAULT '',
+		ADD COLUMN IF NOT EXISTS discord_thread_id text NOT NULL DEFAULT '',
+		ADD COLUMN IF NOT EXISTS discord_header_message_id text NOT NULL DEFAULT '';
+	CREATE INDEX IF NOT EXISTS tickets_discord_user_idx ON tickets(discord_user_id, updated_at DESC) WHERE discord_user_id <> '';
+	CREATE UNIQUE INDEX IF NOT EXISTS tickets_discord_thread_idx ON tickets(discord_thread_id) WHERE discord_thread_id <> '';`
 }
 
 const ticketCols = `t.id, t.account_id, t.display_name, t.email, t.subject, t.category, t.status, t.assignee,
+	t.discord_user_id, t.discord_thread_id, t.discord_header_message_id,
 	t.created_at, t.updated_at, (SELECT count(*) FROM ticket_messages m WHERE m.ticket_id = t.id AND NOT m.internal)`
 
 func scanTicket(row pgx.Row) (Ticket, error) {
 	var t Ticket
 	err := row.Scan(&t.ID, &t.AccountID, &t.DisplayName, &t.Email, &t.Subject, &t.Category, &t.Status, &t.Assignee,
+		&t.DiscordUserID, &t.DiscordThreadID, &t.DiscordHeaderMessageID,
 		&t.CreatedAt, &t.UpdatedAt, &t.Messages)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return t, ErrNotFound
@@ -185,8 +204,9 @@ func (s *PG) CreateTicket(ctx context.Context, t Ticket, first TicketMessage) (T
 		return t, err
 	}
 	defer tx.Rollback(ctx)
-	if err := tx.QueryRow(ctx, `INSERT INTO tickets(account_id, display_name, email, subject, category)
-		VALUES($1,$2,$3,$4,$5) RETURNING id`, t.AccountID, t.DisplayName, t.Email, strings.TrimSpace(t.Subject), t.Category).Scan(&t.ID); err != nil {
+	if err := tx.QueryRow(ctx, `INSERT INTO tickets(account_id, display_name, email, subject, category, discord_user_id, discord_thread_id, discord_header_message_id)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`, t.AccountID, t.DisplayName, t.Email, strings.TrimSpace(t.Subject), t.Category,
+		t.DiscordUserID, t.DiscordThreadID, t.DiscordHeaderMessageID).Scan(&t.ID); err != nil {
 		return t, err
 	}
 	first.TicketID, first.AuthorID, first.Staff, first.Internal = t.ID, t.AccountID, false, false
@@ -201,6 +221,48 @@ func (s *PG) CreateTicket(ctx context.Context, t Ticket, first TicketMessage) (T
 
 func (s *PG) GetTicket(ctx context.Context, id int64) (Ticket, error) {
 	return scanTicket(s.pool.QueryRow(ctx, `SELECT `+ticketCols+` FROM tickets t WHERE t.id=$1`, id))
+}
+
+func (s *PG) GetTicketByDiscordThread(ctx context.Context, threadID string) (Ticket, error) {
+	if strings.TrimSpace(threadID) == "" {
+		return Ticket{}, ErrNotFound
+	}
+	return scanTicket(s.pool.QueryRow(ctx, `SELECT `+ticketCols+` FROM tickets t WHERE t.discord_thread_id=$1`, threadID))
+}
+
+func (s *PG) ListTicketsForDiscord(ctx context.Context, discordUserID, accountID, status string, limit int) ([]Ticket, error) {
+	if limit <= 0 {
+		limit = 25
+	}
+	rows, err := s.pool.Query(ctx, `SELECT `+ticketCols+` FROM tickets t
+		WHERE (t.discord_user_id = $1 OR ($2 <> '' AND t.account_id = $2))
+		  AND ($3 = '' OR ($3 = 'active' AND t.status <> 'closed') OR t.status = $3)
+		ORDER BY t.updated_at DESC, t.id DESC LIMIT $4`, discordUserID, accountID, status, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Ticket
+	for rows.Next() {
+		t, err := scanTicket(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+func (s *PG) SetTicketDiscord(ctx context.Context, id int64, threadID, headerMessageID string) error {
+	tag, err := s.pool.Exec(ctx, `UPDATE tickets SET discord_thread_id=$2, discord_header_message_id=$3 WHERE id=$1`,
+		id, threadID, headerMessageID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // ListTickets: the person's own list newest first; the admin queue oldest
@@ -342,6 +404,65 @@ func (m *Memory) GetTicket(_ context.Context, id int64) (Ticket, error) {
 		return Ticket{}, ErrNotFound
 	}
 	return m.countLocked(m.support.tickets[i]), nil
+}
+
+func (m *Memory) GetTicketByDiscordThread(_ context.Context, threadID string) (Ticket, error) {
+	if strings.TrimSpace(threadID) == "" {
+		return Ticket{}, ErrNotFound
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, t := range m.support.tickets {
+		if t.DiscordThreadID == threadID {
+			return m.countLocked(t), nil
+		}
+	}
+	return Ticket{}, ErrNotFound
+}
+
+func (m *Memory) ListTicketsForDiscord(_ context.Context, discordUserID, accountID, status string, limit int) ([]Ticket, error) {
+	if limit <= 0 {
+		limit = 25
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []Ticket
+	for _, t := range m.support.tickets {
+		matchesUser := (discordUserID != "" && t.DiscordUserID == discordUserID) || (accountID != "" && t.AccountID == accountID)
+		if !matchesUser {
+			continue
+		}
+		if status == "active" {
+			if t.Status == TicketClosed {
+				continue
+			}
+		} else if status != "" && t.Status != status {
+			continue
+		}
+		out = append(out, m.countLocked(t))
+	}
+	slices.SortStableFunc(out, func(a, b Ticket) int {
+		if c := a.UpdatedAt.Compare(b.UpdatedAt); c != 0 {
+			return -c
+		}
+		return int(b.ID - a.ID)
+	})
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}
+
+func (m *Memory) SetTicketDiscord(_ context.Context, id int64, threadID, headerMessageID string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	i, ok := m.ticketLocked(id)
+	if !ok {
+		return ErrNotFound
+	}
+	m.support.tickets[i].DiscordThreadID = threadID
+	m.support.tickets[i].DiscordHeaderMessageID = headerMessageID
+	return nil
 }
 
 func (m *Memory) ListTickets(_ context.Context, f TicketFilter, limit int) ([]Ticket, error) {

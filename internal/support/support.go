@@ -11,6 +11,8 @@ import (
 	"io"
 	"log/slog"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/openpak/website/internal/attachments"
 	"github.com/openpak/website/internal/push"
@@ -31,10 +33,14 @@ type Upload struct {
 
 // Service holds what the ticket flows need.
 type Service struct {
-	DB    store.Store
-	Files *attachments.Store // nil: messages carry no files
-	Push  push.Sender        // nil: no notification on a staff reply
-	Log   *slog.Logger
+	DB     store.Store
+	Files  *attachments.Store // nil: messages carry no files
+	Push   push.Sender        // nil: no notification on a staff reply
+	Bridge TicketBridge       // nil: no Discord/Pakka ticket sync
+	// SyncBridge makes bridge delivery synchronous (used in tests); production
+	// leaves it false so slow/down Pakka never blocks /help or the app.
+	SyncBridge bool
+	Log        *slog.Logger
 }
 
 func (s *Service) save(up *Upload) (store.Attachment, error) {
@@ -51,8 +57,14 @@ func (s *Service) save(up *Upload) (store.Attachment, error) {
 	return store.Attachment{Key: saved.Key, Name: attachments.CleanName(up.Name), ContentType: saved.ContentType, Size: saved.Size}, nil
 }
 
-// Open creates a ticket with its first message.
+// Open creates a ticket with its first message (origin "web").
 func (s *Service) Open(ctx context.Context, t store.Ticket, body string, up *Upload) (store.Ticket, error) {
+	return s.OpenFrom(ctx, "web", t, body, up)
+}
+
+// OpenFrom creates a ticket with its first message and records its origin
+// ("web", "app", "discord") for bridge fan-out.
+func (s *Service) OpenFrom(ctx context.Context, source string, t store.Ticket, body string, up *Upload) (store.Ticket, error) {
 	if err := store.ValidateTicket(t.Subject, t.Category, body); err != nil {
 		return t, err
 	}
@@ -61,10 +73,26 @@ func (s *Service) Open(ctx context.Context, t store.Ticket, body string, up *Upl
 		return t, err
 	}
 	out, err := s.DB.CreateTicket(ctx, t, store.TicketMessage{Body: body, Attachment: att})
-	if err != nil && att.Key != "" {
-		s.Files.Remove(att.Key)
+	if err != nil {
+		if att.Key != "" {
+			s.Files.Remove(att.Key)
+		}
+		return out, err
 	}
-	return out, err
+	if source != "discord" {
+		var first *TicketEventMessage
+		if msgs, err := s.DB.TicketMessages(ctx, out.ID, false); err == nil && len(msgs) > 0 {
+			first = MessageToEvent(msgs[0])
+		}
+		s.emit(ctx, TicketEvent{
+			Type:    "opened",
+			Source:  source,
+			Ticket:  TicketToEvent(out),
+			Message: first,
+			Actor:   out.AccountID,
+		})
+	}
+	return out, nil
 }
 
 // Own returns a ticket and its public thread if accountID opened it; anyone
@@ -81,24 +109,120 @@ func (s *Service) Own(ctx context.Context, id int64, accountID string) (store.Ti
 // Reply adds the person's own message; it puts the ticket back in the queue
 // (open), closed or not.
 func (s *Service) Reply(ctx context.Context, id int64, accountID, body string, up *Upload) (store.TicketMessage, error) {
+	return s.ReplyFrom(ctx, "web", id, accountID, body, up)
+}
+
+// ReplyFrom adds the person's own message from a specific surface ("web", "app", "discord").
+func (s *Service) ReplyFrom(ctx context.Context, source string, id int64, accountID, body string, up *Upload) (store.TicketMessage, error) {
 	if _, _, err := s.Own(ctx, id, accountID); err != nil {
 		return store.TicketMessage{}, err
 	}
-	return s.add(ctx, store.TicketMessage{TicketID: id, AuthorID: accountID, Body: body}, up, store.TicketOpen)
+	m, err := s.add(ctx, store.TicketMessage{TicketID: id, AuthorID: accountID, Body: body}, up, store.TicketOpen)
+	if err != nil {
+		return m, err
+	}
+	if source != "discord" {
+		if t, err := s.DB.GetTicket(ctx, id); err == nil {
+			s.emit(ctx, TicketEvent{
+				Type:    "player_reply",
+				Source:  source,
+				Ticket:  TicketToEvent(t),
+				Message: MessageToEvent(m),
+				Actor:   accountID,
+			})
+		}
+	}
+	return m, nil
 }
 
-// StaffReply is an operator's message. internal notes change nothing the
-// person can see; a public reply waits on the person unless status says
-// otherwise (closed, to reply and close at once).
+// StaffReply is an operator's message (origin "admin"). internal notes change
+// nothing the person can see; a public reply waits on the person unless status
+// says otherwise (closed, to reply and close at once).
 func (s *Service) StaffReply(ctx context.Context, id int64, actor, body string, internal bool, up *Upload, status string) (store.TicketMessage, error) {
+	return s.StaffReplyFrom(ctx, "admin", id, actor, body, internal, up, status)
+}
+
+// StaffReplyFrom is an operator's message from a named surface ("admin" or "discord").
+func (s *Service) StaffReplyFrom(ctx context.Context, source string, id int64, actor, body string, internal bool, up *Upload, status string) (store.TicketMessage, error) {
 	if status == "" && !internal {
 		status = store.TicketWaiting
 	}
 	m, err := s.add(ctx, store.TicketMessage{TicketID: id, AuthorID: actor, Staff: true, Internal: internal, Body: body}, up, status)
-	if err == nil && !internal {
+	if err != nil {
+		return m, err
+	}
+	if !internal {
 		s.notify(ctx, id)
 	}
-	return m, err
+	if source != "discord" {
+		if t, err := s.DB.GetTicket(ctx, id); err == nil {
+			ev := TicketEvent{
+				Type:    "staff_reply",
+				Source:  source,
+				Ticket:  TicketToEvent(t),
+				Message: MessageToEvent(m),
+				Actor:   actor,
+			}
+			if !internal {
+				ev.NotifyDiscord = s.NotifyDiscordUserID(ctx, t)
+			}
+			s.emit(ctx, ev)
+		}
+	}
+	return m, nil
+}
+
+// UpdateFrom updates a ticket's status and/or assignee and mirrors the change to
+// Pakka unless it already came from Discord.
+func (s *Service) UpdateFrom(ctx context.Context, source string, id int64, actor string, status, assignee *string) (store.Ticket, error) {
+	t, err := s.DB.UpdateTicket(ctx, id, status, assignee)
+	if err != nil {
+		return t, err
+	}
+	if source != "discord" {
+		s.emit(ctx, TicketEvent{
+			Type:          "updated",
+			Source:        source,
+			Ticket:        TicketToEvent(t),
+			Actor:         actor,
+			NotifyDiscord: s.NotifyDiscordUserID(ctx, t),
+		})
+	}
+	return t, nil
+}
+
+// NotifyDiscordUserID returns the Discord snowflake that should receive DM
+// notifications for ticket t: the ticket's own DiscordUserID if set, otherwise
+// the account's currently linked Discord ID (empty if unlinked).
+func (s *Service) NotifyDiscordUserID(ctx context.Context, t store.Ticket) string {
+	if t.DiscordUserID != "" {
+		return t.DiscordUserID
+	}
+	if t.AccountID == "" || strings.HasPrefix(t.AccountID, "discord:") {
+		return ""
+	}
+	if l, err := s.DB.DiscordLinkByAccount(ctx, t.AccountID); err == nil {
+		return l.DiscordID
+	}
+	return ""
+}
+
+func (s *Service) emit(ctx context.Context, ev TicketEvent) {
+	if s.Bridge == nil {
+		return
+	}
+	send := func() {
+		c, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := s.Bridge.SendTicketEvent(c, ev); err != nil && s.Log != nil {
+			s.Log.Warn("support: pakka ticket bridge", "event", ev.Type, "ticket", ev.Ticket.ID, "err", err)
+		}
+	}
+	if s.SyncBridge {
+		send()
+		return
+	}
+	go send()
 }
 
 func (s *Service) add(ctx context.Context, m store.TicketMessage, up *Upload, status string) (store.TicketMessage, error) {

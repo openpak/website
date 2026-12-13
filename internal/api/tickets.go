@@ -127,7 +127,7 @@ func (s *Server) handleOpenTicket(w http.ResponseWriter, r *http.Request, tok st
 	if me, err := s.Core.Whoami(r.Context(), tok.CoreSessionID); err == nil {
 		t.Email = me.Email
 	}
-	t, err := s.Support.Open(r.Context(), t, message, up)
+	t, err := s.Support.OpenFrom(r.Context(), "app", t, message, up)
 	if err != nil {
 		s.ticketFailed(w, err)
 		return
@@ -168,7 +168,7 @@ func (s *Server) handleTicketReply(w http.ResponseWriter, r *http.Request, tok s
 	if !ok {
 		return
 	}
-	m, err := s.Support.Reply(r.Context(), id, tok.AccountID, message, up)
+	m, err := s.Support.ReplyFrom(r.Context(), "app", id, tok.AccountID, message, up)
 	if err != nil {
 		s.ticketFailed(w, err)
 		return
