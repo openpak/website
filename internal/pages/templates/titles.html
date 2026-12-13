@@ -45,9 +45,9 @@
       <a class="t" href="#t-{{.ID}}" title="{{.Name}}">
         <span class="art">
           {{template "title-art" (arr $.Lang .Console .Name .TitleID "")}}
-          <span class="cap"><span class="sub" title="{{.Console}}">{{.Name}}</span><span class="badge {{badgeClass .Status}}">{{statusText .Status}}</span></span>
-          <span class="sr-only">{{.Console}}</span>
         </span>
+        <span class="cap"><span class="sub" title="{{.Console}}">{{.Name}}</span><span class="badge {{badgeClass .Status}}">{{statusText .Status}}</span></span>
+        <span class="sr-only">{{.Console}}</span>
       </a>
       {{if $later}}
       <div class="foot">
@@ -195,13 +195,12 @@
 
 {{/* Keep the fallback in the DOM so a failed icon or cover can reveal it under CSP. */}}
 {{define "title-art"}}
-  {{$lang := index . 0}}{{$console := index . 1}}{{$name := index . 2}}{{$id := index . 3}}{{$label := index . 4}}
+  {{$console := index . 1}}{{$name := index . 2}}{{$id := index . 3}}{{$label := index . 4}}
   {{$art := titleArt $console $name}}
   {{if and (eq $console "Switch") $id}}{{$art = printf "/titles/icon/%s" $id}}{{end}}
   {{with $art}}<img data-title-image src="{{.}}" alt="" width="256" height="256" loading="lazy">{{end}}
   <span class="mark art-placeholder"{{if $art}} hidden{{end}}>
     <picture class="console-mark"><source srcset="/static/consoles/{{consoleSlug $console}}-dark.svg" media="(prefers-color-scheme: dark)"><img src="/static/consoles/{{consoleSlug $console}}.svg" alt="" width="96" height="64" loading="lazy"></picture>
     {{with $label}}<b>{{.}}</b>{{end}}
-    <span>{{t $lang "titles.art.soon"}}</span>
   </span>
 {{end}}

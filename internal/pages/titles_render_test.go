@@ -246,11 +246,14 @@ func TestTitlesArtworkFallback(t *testing.T) {
 		`data-title-image src="/titles/icon/0100AAA00ACBE800"`,
 		`/static/consoles/wii-u.svg`,
 		`/static/consoles/switch.svg`,
-		`Picture coming soon`,
+		`<span class="sub" title="Wii U">Missing cover</span>`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("artwork fallback missing %q", want)
 		}
+	}
+	if strings.Contains(out, "Picture coming soon") {
+		t.Error("missing covers should show just the platform mark")
 	}
 	if strings.Contains(out, "onerror=") {
 		t.Error("artwork fallback must work with the site's CSP")
