@@ -26,7 +26,7 @@
     {{if .MinAge}}<p class="hint">{{printf (t .Lang "auth.register.minage") .MinAge}}</p>{{end}}
     <p class="hint">{{t .Lang "auth.profile.why"}}</p>
     <p class="hint">{{t .Lang "auth.remember"}}</p>
-    <p class="hint">{{t .Lang "auth.register.storage"}}</p>
+    <p class="notice" role="note">{{t .Lang "auth.register.storage"}}</p>
     {{template "turnstile" .Turnstile}}
     <p class="hint">{{t .Lang "auth.register.agree"}} <a href="/terms">{{t .Lang "footer.terms"}}</a> · <a href="/privacy">{{t .Lang "footer.privacy"}}</a></p>
     <button type="submit" class="btn primary">{{t .Lang "nav.register"}}</button>

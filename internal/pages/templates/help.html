@@ -1,6 +1,7 @@
 {{template "header" .}}
 <div class="page-head">
   <h1>{{t .Lang "help.title"}}</h1>
+{{if fairPlayEnabled}}<a class="btn" href="/fair-play">Fair play</a>{{end}}
   <p>{{t .Lang "help.sub"}}</p>
 </div>
 {{if .Off}}

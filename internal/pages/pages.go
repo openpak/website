@@ -523,6 +523,8 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /lang", s.handleLang)
 	mux.HandleFunc("GET /feed/news.xml", s.handleNewsFeed)
 	mux.HandleFunc("GET /feed/titles.xml", s.handleTitlesFeed)
+	mux.HandleFunc("GET /fair-play", s.fairPlay)
+	mux.HandleFunc("POST /fair-play", s.fairPlay)
 	mux.HandleFunc("GET /help", s.handleHelp)
 	mux.Handle("GET /support", http.RedirectHandler("/help", http.StatusMovedPermanently))
 	mux.HandleFunc("POST /help", s.handleHelpOpen)

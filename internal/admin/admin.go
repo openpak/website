@@ -331,6 +331,8 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /admin/rewards/flags/resolve", s.handleRewardsResolve)
 	mux.HandleFunc("POST /admin/users/{id}/ban", s.handleBan)
 	mux.HandleFunc("POST /admin/users/{id}/restore", s.handleRestore)
+	mux.HandleFunc("GET /admin/fair-play", s.fairPlay)
+	mux.HandleFunc("POST /admin/fair-play", s.fairPlay)
 	mux.HandleFunc("GET /admin/reports", s.handleReports)
 	mux.HandleFunc("POST /admin/reports/{id}/resolve", s.handleResolveReport)
 	mux.HandleFunc("GET /admin/tickets", s.handleTickets)

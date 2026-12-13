@@ -21,7 +21,7 @@
     <span class="pill">{{.Percent}}%</span>
     <progress class="meter" max="100" value="{{.Percent}}" aria-label="{{t .Lang "saves.usage"}}"></progress>
   </div>
-  {{if or (index .Kinds "gdrive") (index .Kinds "onedrive") (index .Kinds "dropbox") (index .Kinds "pcloud")}}
+  {{if or (index .Kinds "gdrive") (index .Kinds "onedrive") (index .Kinds "dropbox") (index .Kinds "pcloud") (index .Kinds "nextcloud")}}
   <div class="card pad mt-4 border-accent-line bg-accent-weak">
     <p class="font-semibold">{{t .Lang "saves.prompt.title"}}</p>
     <p class="mt-1 text-sm text-ink-2">{{printf (t .Lang "saves.prompt.body") .LimitText}}</p>
@@ -30,6 +30,7 @@
       {{if index .Kinds "onedrive"}}<a class="btn primary" href="/account/saves/storage/oauth/onedrive/start">{{t .Lang "saves.storage.onedrive"}}</a>{{end}}
       {{if index .Kinds "dropbox"}}<a class="btn primary" href="/account/saves/storage/oauth/dropbox/start">{{t .Lang "saves.storage.dropbox"}}</a>{{end}}
       {{if index .Kinds "pcloud"}}<a class="btn primary" href="/account/saves/storage/oauth/pcloud/start">{{t .Lang "saves.storage.pcloud"}}</a>{{end}}
+      {{if index .Kinds "nextcloud"}}<a class="btn primary" href="#nextcloud" data-nc-open>{{t .Lang "saves.storage.nextcloud"}}</a>{{end}}
     </div>
   </div>
   {{end}}
@@ -117,17 +118,22 @@
   </div>
   {{end}}
 
-  {{if and (not .Moving) (or (index .Kinds "gdrive") (index .Kinds "onedrive") (index .Kinds "dropbox") (index .Kinds "pcloud") (index .Kinds "nextcloud"))}}
+  {{$showGDrive := and (index .Kinds "gdrive") (or (not .Storage.Connected) (ne .Storage.Kind "gdrive"))}}
+  {{$showOneDrive := and (index .Kinds "onedrive") (or (not .Storage.Connected) (ne .Storage.Kind "onedrive"))}}
+  {{$showDropbox := and (index .Kinds "dropbox") (or (not .Storage.Connected) (ne .Storage.Kind "dropbox"))}}
+  {{$showPCloud := and (index .Kinds "pcloud") (or (not .Storage.Connected) (ne .Storage.Kind "pcloud"))}}
+  {{$showNextcloud := and (index .Kinds "nextcloud") (or (not .Storage.Connected) (ne .Storage.Kind "nextcloud"))}}
+  {{if and (not .Moving) (or $showGDrive $showOneDrive $showDropbox $showPCloud $showNextcloud)}}
   <div class="mb-9">
     <p class="hint">{{if .Storage.Connected}}{{t .Lang "saves.storage.switch.hint"}}{{else}}{{t .Lang "saves.storage.cloud.hint"}}{{end}}</p>
     <div class="mt-3 flex flex-wrap items-center gap-2">
-      {{if index .Kinds "gdrive"}}<a class="btn{{if not .Storage.Connected}} primary{{end}}" href="/account/saves/storage/oauth/gdrive/start">{{t .Lang "saves.storage.google"}}</a>{{end}}
-      {{if index .Kinds "onedrive"}}<a class="btn{{if not .Storage.Connected}} primary{{end}}" href="/account/saves/storage/oauth/onedrive/start">{{t .Lang "saves.storage.onedrive"}}</a>{{end}}
-      {{if index .Kinds "dropbox"}}<a class="btn{{if not .Storage.Connected}} primary{{end}}" href="/account/saves/storage/oauth/dropbox/start">{{t .Lang "saves.storage.dropbox"}}</a>{{end}}
-      {{if index .Kinds "pcloud"}}<a class="btn{{if not .Storage.Connected}} primary{{end}}" href="/account/saves/storage/oauth/pcloud/start">{{t .Lang "saves.storage.pcloud"}}</a>{{end}}
-      {{if index .Kinds "nextcloud"}}<button type="button" class="btn{{if not .Storage.Connected}} primary{{end}}" data-nc-toggle aria-expanded="false" aria-controls="nc-form">{{t .Lang "saves.storage.nextcloud"}}</button>{{end}}
+      {{if $showGDrive}}<a class="btn{{if not .Storage.Connected}} primary{{end}}" href="/account/saves/storage/oauth/gdrive/start">{{t .Lang "saves.storage.google"}}</a>{{end}}
+      {{if $showOneDrive}}<a class="btn{{if not .Storage.Connected}} primary{{end}}" href="/account/saves/storage/oauth/onedrive/start">{{t .Lang "saves.storage.onedrive"}}</a>{{end}}
+      {{if $showDropbox}}<a class="btn{{if not .Storage.Connected}} primary{{end}}" href="/account/saves/storage/oauth/dropbox/start">{{t .Lang "saves.storage.dropbox"}}</a>{{end}}
+      {{if $showPCloud}}<a class="btn{{if not .Storage.Connected}} primary{{end}}" href="/account/saves/storage/oauth/pcloud/start">{{t .Lang "saves.storage.pcloud"}}</a>{{end}}
+      {{if $showNextcloud}}<button type="button" class="btn{{if not .Storage.Connected}} primary{{end}}" data-nc-toggle aria-expanded="false" aria-controls="nc-form">{{t .Lang "saves.storage.nextcloud"}}</button>{{end}}
     </div>
-    {{if index .Kinds "nextcloud"}}
+    {{if $showNextcloud}}
     <form id="nc-form" method="post" action="/account/saves/storage/nextcloud/start" class="form-stack mt-4 max-w-md" autocomplete="off" hidden>
       <input type="hidden" name="csrf" value="{{.CSRF}}">
       <label for="nc-server">{{t .Lang "saves.storage.nextcloud.url"}}</label>

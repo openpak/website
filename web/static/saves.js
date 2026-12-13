@@ -6,15 +6,33 @@
   var ncToggle = document.querySelector('[data-nc-toggle]');
   var ncForm = document.getElementById("nc-form");
   if (ncToggle && ncForm) {
+    var openNextcloud = function (scroll) {
+      ncForm.hidden = false;
+      ncToggle.setAttribute("aria-expanded", "true");
+      if (scroll) {
+        var sec = document.getElementById("storage");
+        if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+      var inp = document.getElementById("nc-server");
+      if (inp) inp.focus();
+    };
     ncToggle.addEventListener("click", function () {
-      var open = ncForm.hidden;
-      ncForm.hidden = !open;
-      ncToggle.setAttribute("aria-expanded", open ? "true" : "false");
-      if (open) {
-        var inp = document.getElementById("nc-server");
-        if (inp) inp.focus();
+      if (ncForm.hidden) {
+        openNextcloud(false);
+      } else {
+        ncForm.hidden = true;
+        ncToggle.setAttribute("aria-expanded", "false");
       }
     });
+    document.querySelectorAll('[data-nc-open]').forEach(function (el) {
+      el.addEventListener("click", function (e) {
+        e.preventDefault();
+        openNextcloud(true);
+      });
+    });
+    if (window.location.hash === "#nextcloud") {
+      openNextcloud(true);
+    }
   }
   var nc = document.querySelector('[data-nc-poll="1"]');
   if (nc) {

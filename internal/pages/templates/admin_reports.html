@@ -2,6 +2,7 @@
 {{template "adminnav" .}}
 <div class="page-head">
   <h1>{{t .Lang "admin.reports"}}</h1>
+{{if fairPlayEnabled}}<a class="btn" href="/admin/fair-play">Fair play</a>{{end}}
   <p>{{t .Lang "admin.reports.help"}}</p>
 </div>
 

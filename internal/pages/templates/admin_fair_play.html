@@ -1,0 +1,18 @@
+{{template "header" .}}{{template "adminnav" .}}
+<div class="page-head"><h1>Pakka fair play</h1>
+<p>{{if .Enforce}}Enforcement enabled. Restrictions apply across participating games.{{else}}Monitoring only. No new restrictions can be applied.{{end}}</p>
+<p>Review evidence before acting. A shared room shows presence only. A replay mismatch can reflect a delayed upload.</p></div>
+<nav class="flex flex-wrap gap-2 mb-4"><a class="btn" href="/admin/fair-play">All cases</a><a class="btn" href="/admin/users">Account suspensions</a></nav>
+{{range .Cases}}<article class="card p-4 mb-4">
+<h2>{{.Title}} · {{.Kind}} · {{.Status}}</h2>
+<p><a href="/admin/fair-play?account={{.Account}}">{{.Account}}</a> · {{.Count}} observations · {{.At.Format "02 Jan 2006 15:04"}} to {{.Last.Format "02 Jan 2006 15:04 UTC"}}</p>
+<p>{{.Board}} {{.Evidence}}</p>{{if .Session}}<p>Reference {{.Session}}</p>{{end}}
+{{if .Reporter}}<p>Reported by {{.Reporter}}</p>{{end}}
+{{if not .Until.IsZero}}<p>Expiry {{.Until.Format "02 Jan 2006 15:04 UTC"}}</p>{{end}}
+{{range .History}}<p><strong>{{.Action}}</strong> · {{.Actor}} · {{.At.Format "02 Jan 15:04 UTC"}} · {{.Reason}}</p>{{end}}
+<form method="post" class="grid gap-2"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}">
+<label>Decision <select required name="action"><option value="">Select a decision</option><option value="dismiss">Dismiss</option><option value="restore">Lift this restriction</option><option value="uphold">Uphold after appeal</option>
+{{if $.Enforce}}<option value="restrict">Restrict matchmaking for 24 hours</option><option value="disqualify">Hide rankings and hold rewards for 7 days</option><option value="suspend">Suspend matchmaking and submissions for 72 hours</option>{{end}}</select></label>
+<label>Reason <input required maxlength="1000" name="reason"></label><button class="btn">Record decision</button></form></article>
+{{else}}<p class="card p-4">No cases to review.</p>{{end}}
+{{template "adminend"}}{{template "footer" .}}

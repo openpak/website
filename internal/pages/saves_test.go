@@ -214,16 +214,17 @@ func TestSavesGoogleDriveOnboardingAndAutoMove(t *testing.T) {
 	s, fc, _ := newTestServer(t)
 	emailA, _ := seedTwoAccounts(fc)
 	connected := false
+	moveState := ""
 	var lastOAuthBody string
 	stub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == "GET" && r.URL.Path == "/internal/storage/kinds":
-			w.Write([]byte(`{"gdrive":true,"onedrive":true,"dropbox":true,"pcloud":true,"s3":false,"webdav":false}`))
+			w.Write([]byte(`{"gdrive":true,"onedrive":true,"dropbox":true,"pcloud":true,"nextcloud":true,"s3":false,"webdav":false}`))
 		case r.Method == "GET" && strings.HasSuffix(r.URL.Path, "/saves"):
 			w.Write([]byte(`{"saves":[],"usage":{"allowance_used":2048,"allowance":26214400,"total":2048}}`))
 		case r.Method == "GET" && strings.HasSuffix(r.URL.Path, "/storage"):
 			if connected {
-				w.Write([]byte(`{"connected":true,"kind":"pcloud","account":"p@example.com","move_state":"moving","usage":{"allowance_used":2048,"allowance":26214400}}`))
+				w.Write([]byte(`{"connected":true,"kind":"pcloud","account":"p@example.com","move_state":"` + moveState + `","usage":{"allowance_used":2048,"allowance":26214400}}`))
 				return
 			}
 			w.Write([]byte(`{"connected":false,"usage":{"allowance_used":2048,"allowance":26214400}}`))
@@ -231,6 +232,7 @@ func TestSavesGoogleDriveOnboardingAndAutoMove(t *testing.T) {
 			raw, _ := io.ReadAll(r.Body)
 			lastOAuthBody = string(raw)
 			connected = true
+			moveState = "moving"
 			w.Write([]byte(`{"storage":{"connected":true,"kind":"pcloud","account":"p@example.com","move_state":"moving"}}`))
 		default:
 			w.WriteHeader(404)
@@ -245,7 +247,7 @@ func TestSavesGoogleDriveOnboardingAndAutoMove(t *testing.T) {
 	if acctPage.Code != 200 {
 		t.Fatalf("account page: %d", acctPage.Code)
 	}
-	for _, want := range []string{"25.0 MB", "/account/saves/storage/oauth/gdrive/start", "/account/saves/storage/oauth/onedrive/start", "/account/saves/storage/oauth/dropbox/start", "/account/saves/storage/oauth/pcloud/start"} {
+	for _, want := range []string{"25.0 MB", "/account/saves/storage/oauth/gdrive/start", "/account/saves/storage/oauth/onedrive/start", "/account/saves/storage/oauth/dropbox/start", "/account/saves/storage/oauth/pcloud/start", "/account/saves#nextcloud"} {
 		if !strings.Contains(acctPage.Body.String(), want) {
 			t.Fatalf("account page missing %q", want)
 		}
@@ -257,7 +259,7 @@ func TestSavesGoogleDriveOnboardingAndAutoMove(t *testing.T) {
 		t.Fatalf("saves page: %d", savesPage.Code)
 	}
 	body := savesPage.Body.String()
-	for _, want := range []string{"Use Google Drive", "Use OneDrive", "Use Dropbox", "Use pCloud", "25.0 MB"} {
+	for _, want := range []string{"Use Google Drive", "Use OneDrive", "Use Dropbox", "Use pCloud", "Use Nextcloud", "25.0 MB"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("saves page missing %q", want)
 		}
@@ -288,6 +290,19 @@ func TestSavesGoogleDriveOnboardingAndAutoMove(t *testing.T) {
 	savesAfter := authedRequest(s, rec, http.MethodGet, "/account/saves", nil)
 	if !strings.Contains(savesAfter.Body.String(), `data-moving="1"`) {
 		t.Fatalf("saves page missing data-moving attribute while move is active")
+	}
+
+	// Once the move finishes, /account/saves hides the currently connected drive (pcloud) and only offers switching to other drives.
+	moveState = "done: 2 versions"
+	savesIdle := authedRequest(s, rec, http.MethodGet, "/account/saves", nil)
+	idleBody := savesIdle.Body.String()
+	if strings.Contains(idleBody, "/account/saves/storage/oauth/pcloud/start") {
+		t.Fatalf("saves page should not offer reconnecting the already-connected pcloud drive")
+	}
+	for _, want := range []string{"/account/saves/storage/oauth/gdrive/start", "/account/saves/storage/oauth/dropbox/start", "data-nc-toggle"} {
+		if !strings.Contains(idleBody, want) {
+			t.Fatalf("saves page should still offer switching to %q", want)
+		}
 	}
 
 	// /verify sends newly verified accounts through /login?next=%2Faccount%2Fsaves, and linkNext admits it.

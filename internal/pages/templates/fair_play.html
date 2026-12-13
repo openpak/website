@@ -1,0 +1,18 @@
+{{template "header" .}}
+<div class="page-head"><h1>Fair play</h1><p>Report a player from a recent shared session or ask staff to review a restriction.</p></div>
+{{if .Sent}}<p class="card p-4" role="status">Your request was sent to moderators.</p>{{end}}
+<section class="card p-4 mb-4"><h2>Recent sessions</h2>
+{{if .Peers}}<form method="post" class="grid gap-3">
+<input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="op" value="report">
+<label>Player and session <select required name="id"><option value="">Choose a player</option>{{range .Peers}}<option value="{{.ID}}">{{.Name}} · {{.Title}} · {{.At.Format "02 Jan 15:04 UTC"}}</option>{{end}}</select></label>
+<label>What happened? <textarea required name="reason" maxlength="1000"></textarea></label>
+<p>Include game details only. Do not include personal or contact information.</p>
+<button class="btn primary">Submit report</button></form>
+{{else}}<p>No recent shared sessions are available for reports.</p>{{end}}</section>
+<h2>Restrictions and appeals</h2>
+{{range .Cases}}<section class="card p-4 mb-4"><h3>{{.Title}} · {{.Status}}</h3>
+<p>{{.Kind}} · Ends {{.Until.Format "02 Jan 2006 15:04 UTC"}}</p>
+<form method="post" class="grid gap-3"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="op" value="appeal"><input type="hidden" name="id" value="{{.ID}}">
+<label>What should staff reconsider? <textarea required name="reason" maxlength="1000"></textarea></label><button class="btn">Submit appeal</button></form></section>
+{{else}}<p>No active fair-play restrictions.</p>{{end}}
+{{template "footer" .}}
