@@ -160,3 +160,21 @@ func (s *Server) handleDownloads(w http.ResponseWriter, r *http.Request) {
 		Families []dlFamily
 	}{s.data(r, v, i18n.T(i18n.FromRequest(r), "downloads.title")), s.downloadFamilies(r.Context(), s.consoleStages(r.Context()))})
 }
+
+// GuideURL keeps emulator instructions separate from the corresponding hardware guide.
+func (d dlCard) GuideURL() string {
+	const players = "https://docs.openpak.org/players/"
+	switch d.Kind {
+	case "downloads.kind.app":
+		return players + "app/"
+	case "downloads.kind.emulator":
+		return players + "setup/emulators/" + strings.ToLower(d.Name) + "/"
+	case "downloads.kind.patch":
+		for id, name := range consoleNames {
+			if name == d.Console {
+				return players + "setup/" + id + "/"
+			}
+		}
+	}
+	return players + "setup/"
+}

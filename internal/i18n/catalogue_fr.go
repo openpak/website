@@ -15,6 +15,7 @@ var catalogueFR = Catalogue{
 	"platforms.note":                    "État par famille de consoles, avec les mêmes termes que la liste des titres.",
 	"features.next.body":                "Aucune fonctionnalité n'est listée pour le moment. La page d'état indique ce qui fonctionne.",
 	"downloads.title":                   "Téléchargements",
+	"downloads.guide":                   "Guide de configuration",
 	"downloads.sub":                     "Des clients qui connectent une console ou un émulateur à OpenPak. Aucun ne fournit de fichiers de jeu.",
 	"downloads.clients":                 "Clients",
 	"downloads.emulators":               "Émulateurs OpenPak",

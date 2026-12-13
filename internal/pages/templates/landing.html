@@ -12,7 +12,7 @@
           {{else}}
             <a class="btn primary lg" href="/register">{{t .Lang "landing.cta"}}</a>
           {{end}}
-            <a class="btn lg" href="/downloads"><svg class="ico sm" aria-hidden="true"><use href="#i-dl"/></svg>{{t .Lang "landing.setup"}}</a>
+            <a class="btn lg" href="https://docs.openpak.org/players/setup/first-session/"><svg class="ico sm" aria-hidden="true"><use href="#i-dl"/></svg>{{t .Lang "landing.setup"}}</a>
         </div>
         {{if .CountsOK}}<p class="live">
           <span><span class="dot ok pulse" aria-hidden="true"></span><b>{{.Online}}</b> {{t .Lang "landing.live.online"}}</span>
@@ -48,7 +48,7 @@
 <section class="section" aria-labelledby="plat-h">
   <div class="section-top">
     <div><h2 id="plat-h">{{t .Lang "landing.platforms"}}</h2></div>
-    <a class="link-arrow" href="/downloads">{{t .Lang "landing.platforms.link"}}</a>
+    <a class="link-arrow" href="https://docs.openpak.org/players/setup/">{{t .Lang "landing.platforms.link"}}</a>
   </div>
   <div class="platforms">
     {{range .Platforms}}
