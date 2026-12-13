@@ -3,6 +3,8 @@ package pages
 import (
 	"context"
 	"github.com/openpak/website/internal/store"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
@@ -95,6 +97,33 @@ func TestSetupGuideLinks(t *testing.T) {
 	for _, path := range []string{"setup/", "app/", "setup/switch/", "setup/3ds/", "setup/wiiu/", "setup/wii/", "setup/emulators/harbor/", "setup/emulators/quay/", "setup/emulators/marina/"} {
 		if !strings.Contains(body, `href="`+base+path+`"`) {
 			t.Errorf("missing download link %s", path)
+		}
+	}
+}
+
+type releaseTransport int
+
+func (status releaseTransport) RoundTrip(*http.Request) (*http.Response, error) {
+	if status == 0 {
+		return nil, context.DeadlineExceeded
+	}
+	r := httptest.NewRecorder()
+	r.WriteHeader(int(status))
+	return r.Result(), nil
+}
+
+func TestDownloadReleaseFallback(t *testing.T) {
+	for _, status := range []releaseTransport{0, 403, 429, 503, 200, 404} {
+		check := githubReleaseCheck(&http.Client{Transport: status})
+		for _, tc := range []struct {
+			repo  string
+			known bool
+		}{{"harbor", true}, {"ds-patcher", true}, {"app", true}, {"melonds", false}, {"pier", false}, {"wharf", false}, {"azahar", false}, {"berth", false}} {
+			url := "https://github.com/openpak/" + tc.repo + "/releases/latest"
+			want := status == 200 || status != 404 && tc.known
+			if got := check(context.Background(), url); got != want {
+				t.Errorf("%s status %d: got %v, want %v", tc.repo, status, got, want)
+			}
 		}
 	}
 }

@@ -108,8 +108,30 @@ func (s *Server) downloadFamilies(ctx context.Context, stages map[string]string)
 
 // GitHubReleaseCheck answers ReleaseCheck from the GitHub API, remembering each answer for half an
 // hour so the page does not spend the API's anonymous allowance. A failed lookup keeps the last
-// answer, and offers the client when there is none: an outage must not empty the page.
+// answer. On a cold start only offer projects with known published installers.
 func GitHubReleaseCheck() func(ctx context.Context, url string) bool {
+	return githubReleaseCheck(http.DefaultClient)
+}
+
+// publishedInstaller is the offline baseline from the player setup catalogue.
+// A successful GitHub response always takes priority, including a 404.
+func publishedInstaller(url string) bool {
+	repo, ok := strings.CutPrefix(url, "https://github.com/openpak/")
+	if !ok {
+		return false
+	}
+	repo, ok = strings.CutSuffix(repo, "/releases/latest")
+	if !ok {
+		return false
+	}
+	switch repo {
+	case "app", "harbor", "quay", "marina", "3ds-patcher", "ds-patcher", "ps3-patcher", "switch-patcher", "wii-patcher", "wiiu-patcher":
+		return true
+	}
+	return false
+}
+
+func githubReleaseCheck(client *http.Client) func(ctx context.Context, url string) bool {
 	type entry struct {
 		ok bool
 		at time.Time
@@ -128,11 +150,14 @@ func GitHubReleaseCheck() func(ctx context.Context, url string) bool {
 		defer cancel()
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, api, nil)
 		if err != nil {
-			return true
+			return false
 		}
 		req.Header.Set("Accept", "application/vnd.github+json")
-		resp, err := http.DefaultClient.Do(req)
-		ok := true
+		ok := e.ok
+		if !have {
+			ok = publishedInstaller(url)
+		}
+		resp, err := client.Do(req)
 		if err == nil {
 			resp.Body.Close()
 			switch resp.StatusCode {
@@ -140,11 +165,7 @@ func GitHubReleaseCheck() func(ctx context.Context, url string) bool {
 				ok = true
 			case http.StatusNotFound:
 				ok = false
-			default:
-				ok = !have || e.ok
 			}
-		} else if have {
-			ok = e.ok
 		}
 		mu.Lock()
 		seen[url] = entry{ok, time.Now()}
