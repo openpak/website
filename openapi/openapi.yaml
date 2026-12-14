@@ -894,6 +894,48 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "429": { $ref: "#/components/responses/RateLimited" }
+  /me/community/verse:
+    post:
+      summary: Read or publish in the OpenVerse community of a catalogue game
+      description: Requires pilot access. Public posts and replies use the signed-in OpenVerse identity. Posting requires accepted rules and a writable community.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [game, action]
+              additionalProperties: false
+              properties:
+                game: {type: integer, format: int64, minimum: 1}
+                action: {type: string, enum: [fresh, popular, thread, post, reply]}
+                page: {type: integer, minimum: 1, maximum: 10000}
+                post: {type: string, description: Parent identifier for thread and reply}
+                body: {type: string, maxLength: 280}
+                spoiler: {type: boolean}
+      responses:
+        "200":
+          description: The selected community and visible posts or the newly published item
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  community: {type: string}
+                  name: {type: string}
+                  description: {type: string}
+                  followers: {type: integer}
+                  icon: {type: string}
+                  writable: {type: boolean}
+                  rules: {type: boolean}
+                  more: {type: boolean}
+                  posts: {type: array, items: {type: object}}
+        "400": {description: Invalid or rejected post}
+        "401": {description: Sign-in required}
+        "403": {description: Access restricted}
+        "404": {description: Game or post unavailable}
+        "429": {description: Posting too quickly}
+        "503": {description: OpenVerse unavailable}
   /me/community/results:
     post:
       summary: List supported online play tests or replace your own compatibility report

@@ -123,3 +123,8 @@ retains data, including after invitations are closed.
 Community forwards attachment sends and downloads to chat under the current
 account. Allow 1,500,000 bytes for JSON and 4,500,000 for URL-encoded forms.
 No public attachment URL is issued. Channel moderation runs in the background.
+
+For the native OpenVerse feed configure COMMUNITY_VERSE_URL on the private
+network and a separate COMMUNITY_VERSE_KEY shared with OpenVerse. The
+website verifies membership and resolves the game and account before
+forwarding requests. Game and account IDs are never taken from a discussion URL.
