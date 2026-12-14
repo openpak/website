@@ -282,3 +282,22 @@ func TestAFloodIsCappedNotRelayed(t *testing.T) {
 		t.Fatalf("b was sent %d state frames out of 200; the cap is %d a second", got, maxPerSecond)
 	}
 }
+
+func TestDirectoryOnlyListsOccupiedPublicRooms(t *testing.T) {
+	h := New(Config{})
+	public := h.CreatePublicRoom()
+	if len(h.Directory()) != 0 {
+		t.Fatal("empty public room")
+	}
+	for _, r := range []Room{public, h.CreateRoom(), h.GameRoom("test", 8)} {
+		h.rooms[r.Code].peers["a"] = &conn{}
+	}
+	got := h.Directory()
+	if len(got) != 1 || got[0].Code != public.Code || got[0].Count != 1 || got[0].Capacity != MaxPeers {
+		t.Fatal(got)
+	}
+	delete(h.rooms[public.Code].peers, "a")
+	if len(h.Directory()) != 0 {
+		t.Fatal("stale room")
+	}
+}

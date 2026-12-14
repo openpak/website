@@ -29,3 +29,4 @@
 #community .tools>*{max-width:100%}
 #community #slow input{width:7rem}
 #community #policy{margin:1rem 0}
+#community #compose label,#community #attachment{box-sizing:border-box;min-width:0;max-width:100%}

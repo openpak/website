@@ -104,7 +104,8 @@ type Server struct {
 	MediaLimit *ratelimit.Limiter
 	DB         store.Store
 	Sessions   *session.Manager
-	AdminIDs   []string           // WEBSITE_ADMIN_ACCOUNT_IDS: may write the catalog with a session
+	AdminIDs   []string // WEBSITE_ADMIN_ACCOUNT_IDS: may write the catalog with a session
+	StaffLogs  staffLogSource
 	Auth       *ratelimit.Limiter // per IP, token minting
 	PerToken   *ratelimit.Limiter // per token, API calls
 	// MailLimit caps verification and reset mails per address; main shares the
@@ -235,6 +236,7 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	s.registerBans(mux)
 	s.registerDiscord(mux)
 	s.registerTickets(mux)
+	h("/me/community/staff/logs", s.auth(s.handleStaffLogs))
 	s.registerInternalTickets(mux)
 	s.registerRewards(mux)
 	s.registerOperator(mux)

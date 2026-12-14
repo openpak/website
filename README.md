@@ -155,6 +155,12 @@ Eligible clients can read a handle and avatar through GET /api/v1/me/community/p
 
 The cards-v2 OpenVerse projection is required for native feeds. Deploy the bridge first. The website removes internal bindings, replaces author labels with account handles and counts unresolved posts without returning them. Console authors use active Wii U links.
 
+The web channel list omits the legacy welcome room. Existing room links and history remain available.
+
 COMMUNITY_VERSE_ROOMS maps supported public channel slugs to decimal OpenVerse olive community IDs as JSON strings. Seed the general rooms first. Verify destinations before enabling them. Clients send either a channel slug or a catalogue game ID. The server checks channel visibility and write access on each request. Earlier chat stays readable and legacy sends are refused. Welcome, rules and updates remain read-only.
 
 COMMUNITY_PILOT_COUNTS=1 requests anonymous private occupancy only for a single eligible account matching the complete COMMUNITY_ACCOUNT_IDS value. Omit the flag for public deployments. Expanding enrollment disables this view. The website ignores private rows outside the pilot and removes player identifiers even if a source supplies them.
+
+POST /api/v1/me/community/staff/logs reads current pilot scopes from chat. Returns up to 200 timestamped activity summaries. The service scope includes manual operations from the latest 500 admin actions and the latest 100 service error groups since startup, grouped by service and minute. Raw logs remain in the admin viewer. The moderation scope includes only authorized channel actions. Account events require both site and Community administrator access and use the latest avatar metadata for up to 20 accounts. No new history of previous avatars is stored.
+
+Community notifications support independent channel, category and app mutes. GET /api/v1/me/voice/rooms shows occupied public voice rooms to enrolled Community users. POST to the same route with listed=true to create a public room. Listing, lookup and socket access require enrollment. Default code rooms and game-specific invitations remain unlisted. Use the existing WebRTC client and signaling route for all three kinds.

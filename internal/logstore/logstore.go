@@ -63,6 +63,7 @@ type Store struct {
 	mu       sync.Mutex
 	parts    map[string]bool
 	latest   time.Time
+	errors   []ServiceError
 }
 
 // Open connects, creates the table and the next days' partitions.
@@ -169,6 +170,7 @@ func (s *Store) Ingest(ctx context.Context, lines []Line) error {
 	_, err := s.pool.CopyFrom(ctx, pgx.Identifier{"log_lines"}, []string{"ts", "service", "level", "msg"}, pgx.CopyFromRows(rows))
 	if err == nil {
 		s.recordCommitted(latest)
+		s.rememberErrors(lines)
 	}
 	return err
 }
@@ -304,4 +306,43 @@ func (s *Store) Newest(ctx context.Context) (time.Time, error) {
 		return time.Time{}, err
 	}
 	return *ts, nil
+}
+
+// Keep a bounded summary of committed errors. Never copy free text into Community.
+type ServiceError struct {
+	Service string
+	At      time.Time
+	Count   int
+}
+
+func (s *Store) rememberErrors(lines []Line) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, l := range lines {
+		if l.Level < Error {
+			continue
+		}
+		i := len(s.errors) - 1
+		for ; i >= 0; i-- {
+			e := &s.errors[i]
+			if e.Service == l.Service && e.At.Truncate(time.Minute).Equal(l.TS.Truncate(time.Minute)) {
+				e.Count++
+				if l.TS.After(e.At) {
+					e.At = l.TS
+				}
+				break
+			}
+		}
+		if i < 0 {
+			s.errors = append(s.errors, ServiceError{l.Service, l.TS, 1})
+			if len(s.errors) > 100 {
+				s.errors = s.errors[1:]
+			}
+		}
+	}
+}
+func (s *Store) RecentErrors() []ServiceError {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]ServiceError(nil), s.errors...)
 }

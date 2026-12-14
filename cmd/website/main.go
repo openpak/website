@@ -431,6 +431,7 @@ func run(log *slog.Logger) error {
 	adminSrv.Federation = coreGRPC
 	if logsStore != nil { // a nil *Store in the interface would read as configured
 		adminSrv.Logs = logsStore
+		apiSrv.StaffLogs = logsStore
 	}
 	adminSrv.Operators = db
 	adminSrv.Moderation = coreGRPC

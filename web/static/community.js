@@ -174,7 +174,7 @@
     $('follow').textContent=here.following?'Unfollow':'Follow';
     $('follow').onclick=()=>run(here.following?'unfollow':'follow');
     $('find-post').hidden=reviewing||here.history===false;
-    $('community').dataset.unread = s.channels.filter(c => c.unread && !c.muted).length;
+    $('community').dataset.unread = s.channels.filter(c => c.name !== 'welcome' && c.unread && !c.muted).length;
     $('permissions').hidden = $('access').hidden = !s.roles.includes('admin');
     $('feed').hidden = channel !== 'updates';
     $('events').replaceChildren();
@@ -207,7 +207,7 @@
       $('events').append(card);
     }
     if(eventID && !(s.events||[]).some(ev=>ev.id===eventID&&Date.parse(ev.end)>now))reset();
-    $('channels').replaceChildren(...s.channels.map(c => {
+    $('channels').replaceChildren(...s.channels.filter(c => c.name !== 'welcome').map(c => {
       const label = c.name === 'updates' ? 'Updates' : (c.private ? '🔒 ' : '# ') + c.name;
       const node = button((c.following?'★ ':'') + label + (c.reports ? ' · '+c.reports+' reports' : '') + (c.unread && !c.muted ? ' •' : ''), () => run('list',{channel:c.name}));
       node.setAttribute('aria-current', String(c.name === channel));
@@ -234,8 +234,18 @@
     $('queue').hidden = !mod;
     $('queue').textContent = reviewing ? 'Back to chat' : 'Review reports';
     $('queue').onclick = () => run(reviewing ? 'list' : 'queue',{channel});
-    $('mute').textContent = here.muted ? 'Unmute' : 'Mute';
-    $('mute').onclick = () => run(here.muted ? 'unmute' : 'mute');
+    const channelMute=here.channel_muted ?? here.muted;
+    $('mute').textContent = channelMute ? 'Unmute channel' : 'Mute channel';
+    $('mute').onclick = () => run(channelMute ? 'unmute' : 'mute');
+    for (const [scope,name] of [['category',here.notification_group],['app','app']]) {
+      const key='mute-'+scope;
+      $(key)?.remove();
+      if(!here.notification_group)continue;
+      const muted=here[scope+'_muted'];
+      const entry=button((muted?'Unmute ':'Mute ')+name,()=>run(muted?'unmute':'mute',{scope}));
+      entry.id=key;
+      $('mute').after(entry);
+    }
     $('read').hidden = reviewing || !s.posts.length || !here.unread;
     $('read').onclick = () => run('read',{post:Math.max(...s.posts.map(p=>p.id))});
     compose.hidden = reviewing || !here.write;

@@ -29,6 +29,7 @@ const assert = require('node:assert/strict');
         const active=c.channel==='mario-kart';
         return r.fulfill({json:{channel:c.channel,roles:['admin'],channels:[
           {name:'updates',category:'start',history:true},
+          {name:'welcome',category:'start',history:true},
           {name:'mario-kart',category:'racing',private:true,manage:true,write:true,history:true,react:true}
         ],posts:active?[{id:2,author:'player-id',created:new Date(),body:'Private <img src=x>'}]:[],
         events:[{...event,remind:saving}],older:active&&!c.before?2:undefined}});
@@ -40,6 +41,7 @@ const assert = require('node:assert/strict');
     await page.goto('https://openpak.org/account/community');
     const click=label=>page.getByRole('button',{name:label,exact:true}).click();
     await page.getByText('Share to OpenVerse').click();
+    assert.doesNotMatch(await page.locator('#channels').textContent(),/welcome/i);
     const composer=await page.getByRole('link',{name:'Open composer'}).getAttribute('href');
     assert.match(composer,/^https:\/\/verse\.openpak\.org\/new\?community=\d+&event=mk8d-73$/);
     await click('Remind me');
@@ -63,11 +65,11 @@ const assert = require('node:assert/strict');
       await page.setViewportSize({width,height:820});
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth),0,'overflow at '+width);
     }
-    await page.locator('#compose input').fill('sensitive draft');
+    await page.locator('#compose input[aria-label=Message]').fill('sensitive draft');
     revoked=true;
     await click('Older messages');
     await page.locator('#channel').waitFor({state:'hidden'});
-    assert.equal(await page.locator('#compose input').inputValue(),'');
+    assert.equal(await page.locator('#compose input[aria-label=Message]').inputValue(),'');
     for(const id of ['events','posts','inspection','channels'])assert.equal(await page.locator('#'+id).textContent(),'');
     assert.deepEqual(errors,[]);
   } finally {await browser.close();}

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 )
 
 // ForwardCommunity binds both transports to their verified principal. No
@@ -91,26 +92,45 @@ type channelAccess struct {
 	Private, History, Manage, Write bool
 }
 
-func (c *Client) channelAccess(ctx context.Context, account, slug string) (channelAccess, bool) {
-	cmd, _ := json.Marshal(map[string]string{"action": "list", "channel": slug})
+type Activity struct {
+	Scopes []string `json:"activity_scopes"`
+	Events []struct {
+		Action, Channel string
+		At              time.Time
+	} `json:"activity"`
+}
+
+func (c *Client) StaffActivity(ctx context.Context, account string) (Activity, bool) {
+	var a Activity
+	if c == nil || c.CommunityEligible == nil || !c.CommunityEligible(ctx, account) || !c.readSnapshot(ctx, account, "activity", "logs", &a) || len(a.Scopes) == 0 {
+		return Activity{}, false
+	}
+	return a, true
+}
+
+func (c *Client) readSnapshot(ctx context.Context, account, action, slug string, dest any) bool {
+	cmd, _ := json.Marshal(map[string]string{"action": action, "channel": slug})
 	if c.CommunityBackend != nil {
 		c = c.CommunityBackend
 	}
 	req, err := http.NewRequestWithContext(ctx, "POST", c.BaseURL+"/internal/accounts/"+url.PathEscape(account)+"/community", strings.NewReader(string(cmd)))
 	if err != nil {
-		return channelAccess{}, false
+		return false
 	}
 	req.Header.Set("X-Internal-Key", c.Key)
 	req.Header.Set("Content-Type", "application/json")
 	res, err := c.HTTP.Do(req)
 	if err != nil {
-		return channelAccess{}, false
+		return false
 	}
 	defer res.Body.Close()
+	return res.StatusCode == 200 && json.NewDecoder(io.LimitReader(res.Body, 2<<20)).Decode(dest) == nil
+}
+func (c *Client) channelAccess(ctx context.Context, account, slug string) (channelAccess, bool) {
 	var access struct {
 		Channels []channelAccess
 	}
-	if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 2<<20)).Decode(&access) != nil {
+	if !c.readSnapshot(ctx, account, "list", slug, &access) {
 		return channelAccess{}, false
 	}
 	for _, ch := range access.Channels {

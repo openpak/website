@@ -79,6 +79,7 @@ type Store interface {
 
 	AddAudit(ctx context.Context, actorID, action, detail string) error
 	ListAudit(ctx context.Context, limit int) ([]AuditEntry, error)
+	RecentAvatars(context.Context) ([]MediaRecord, error)
 
 	UpsertMedia(ctx context.Context, m MediaRecord) error
 	GetMedia(ctx context.Context, accountID, kind string) (MediaRecord, error)

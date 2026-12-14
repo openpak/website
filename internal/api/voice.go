@@ -32,6 +32,7 @@ func (s *Server) registerVoice(mux *http.ServeMux) {
 	h := func(pattern string, h http.HandlerFunc) { mux.HandleFunc("POST /api/v1"+pattern, h) }
 	g := func(pattern string, h http.HandlerFunc) { mux.HandleFunc("GET /api/v1"+pattern, h) }
 	g("/me/voice", s.auth(s.handleVoiceCurrent))
+	g("/me/voice/rooms", s.auth(s.handleVoiceDirectory))
 	h("/me/voice/rooms", s.auth(s.handleVoiceCreate))
 	g("/me/voice/rooms/{code}", s.auth(s.handleVoiceRoom))
 	g("/me/voice/ws", bearerFromSubprotocol(s.auth(s.handleVoiceSocket)))
@@ -94,6 +95,9 @@ func (s *Server) gameRoom(ctx context.Context, accountID string) (*voiceRoom, *v
 func (s *Server) describeRoom(room voice.Room, g *voice.Gathering) *voiceRoom {
 	_, peers, _ := s.Voice.Lookup(room.Code)
 	out := &voiceRoom{Room: room, MaxMembers: voice.MaxPeers, Members: []voiceMember{}}
+	if room.Kind == "public" {
+		return out
+	}
 	talking := map[string]bool{}
 	for _, p := range peers {
 		talking[p.ID] = true
@@ -121,13 +125,34 @@ func (s *Server) handleVoiceCurrent(w http.ResponseWriter, r *http.Request, tok 
 	writeJSON(w, http.StatusOK, map[string]any{"room": room, "max_members": voice.MaxPeers})
 }
 
-func (s *Server) handleVoiceCreate(w http.ResponseWriter, r *http.Request, _ store.APIToken) {
-	writeJSON(w, http.StatusCreated, map[string]any{"room": s.describeRoom(s.Voice.CreateRoom(), nil)})
+func (s *Server) canListVoice(r *http.Request, tok store.APIToken) bool {
+	return s.Chat != nil && s.Chat.CommunityEligible != nil && s.Chat.CommunityEligible(r.Context(), tok.AccountID)
+}
+func (s *Server) handleVoiceDirectory(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	if !s.canListVoice(r, tok) {
+		writeError(w, 403, "Community access required")
+		return
+	}
+	writeJSON(w, 200, map[string]any{"rooms": s.Voice.Directory()})
+}
+func (s *Server) handleVoiceCreate(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
+	var room voice.Room
+	if r.URL.Query().Get("listed") == "true" {
+		if !s.canListVoice(r, tok) {
+			writeError(w, 403, "Community access required")
+			return
+		}
+		room = s.Voice.CreatePublicRoom()
+	} else {
+		room = s.Voice.CreateRoom()
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"room": s.describeRoom(room, nil)})
 }
 
-func (s *Server) handleVoiceRoom(w http.ResponseWriter, r *http.Request, _ store.APIToken) {
+func (s *Server) handleVoiceRoom(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
 	room, _, ok := s.Voice.Lookup(r.PathValue("code"))
-	if !ok {
+	if !ok || (room.Kind == "public" && !s.canListVoice(r, tok)) {
 		writeError(w, http.StatusNotFound, "no voice room has that code")
 		return
 	}
@@ -153,7 +178,7 @@ func bearerFromSubprotocol(next http.HandlerFunc) http.HandlerFunc {
 func (s *Server) handleVoiceSocket(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
 	code := r.URL.Query().Get("code")
 	room, peers, ok := s.Voice.Lookup(code)
-	if !ok {
+	if !ok || (room.Kind == "public" && !s.canListVoice(r, tok)) {
 		writeError(w, http.StatusNotFound, "no voice room has that code")
 		return
 	}
@@ -166,7 +191,12 @@ func (s *Server) handleVoiceSocket(w http.ResponseWriter, r *http.Request, tok s
 		return
 	}
 	name := tok.AccountID
-	if acct, err := s.Identity.GetAccount(r.Context(), tok.AccountID); err == nil && acct.DisplayName != "" {
+	if room.Kind == "public" {
+		name = "Player"
+		if a, e := s.Identity.GetAccount(r.Context(), tok.AccountID); e == nil && a.Handle != "" {
+			name = "@" + strings.TrimPrefix(a.Handle, "@")
+		}
+	} else if acct, err := s.Identity.GetAccount(r.Context(), tok.AccountID); err == nil && acct.DisplayName != "" {
 		name = acct.DisplayName
 	}
 	// The bearer is the credential, not a cookie, so a page on another origin

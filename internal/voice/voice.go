@@ -109,7 +109,7 @@ type Config struct {
 // Room is what a client is told about a room.
 type Room struct {
 	Code  string `json:"code"`
-	Kind  string `json:"kind"`            // "game" or "code"
+	Kind  string `json:"kind"`            // "game", "code" or "public"
 	Title string `json:"title,omitempty"` // the title server's name for the game
 }
 
@@ -223,7 +223,9 @@ func (h *Hub) GameRoom(title string, gid uint32) Room {
 }
 
 // CreateRoom makes a code room.
-func (h *Hub) CreateRoom() Room {
+func (h *Hub) CreateRoom() Room       { return h.create("code") }
+func (h *Hub) CreatePublicRoom() Room { return h.create("public") }
+func (h *Hub) create(kind string) Room {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.sweep(time.Now())
@@ -234,7 +236,7 @@ func (h *Hub) CreateRoom() Room {
 		if _, taken := h.rooms[code]; taken {
 			continue
 		}
-		r := &room{Room: Room{Code: code, Kind: "code"}, peers: map[string]*conn{}, emptySince: time.Now()}
+		r := &room{Room: Room{Code: code, Kind: kind}, peers: map[string]*conn{}, emptySince: time.Now()}
 		h.rooms[code] = r
 		return r.Room
 	}
@@ -414,4 +416,26 @@ func (h *Hub) handle(r *room, c *conn, b []byte) {
 		r.broadcast(c.peer.ID, mustJSON(map[string]any{"type": "state", "id": c.peer.ID,
 			"muted": c.peer.Muted, "speaking": c.peer.Speaking}))
 	}
+}
+
+// Directory lists only occupied rooms created with explicit listing consent.
+// Participant identifiers and private codes never appear here.
+type Listing struct {
+	Code     string `json:"code"`
+	Count    int    `json:"count"`
+	Capacity int    `json:"capacity"`
+}
+
+func (h *Hub) Directory() []Listing {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.sweep(time.Now())
+	result := []Listing{}
+	for _, r := range h.rooms {
+		if r.Kind == "public" && len(r.peers) > 0 {
+			result = append(result, Listing{r.Code, len(r.peers), MaxPeers})
+		}
+	}
+	sort.Slice(result, func(i, j int) bool { return result[i].Code < result[j].Code })
+	return result
 }

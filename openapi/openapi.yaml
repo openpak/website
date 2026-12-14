@@ -1230,7 +1230,17 @@ paths:
                   max_members: { type: integer, description: The mesh ceiling (8). }
         "401": { $ref: "#/components/responses/Unauthorized" }
   /me/voice/rooms:
+    get:
+      summary: List occupied public voice rooms for Community members
+      responses:
+        "200": {description: Public room codes, occupancy and capacity}
+        "403": {description: Community access required}
     post:
+      parameters:
+        - name: listed
+          in: query
+          schema: {type: boolean, default: false}
+          description: Explicitly list this room while occupied. Requires Community access.
       summary: Make a code room, for talking outside a game
       responses:
         "201":
@@ -3052,6 +3062,13 @@ paths:
         "200": { description: Sent; the application is back in review. }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { description: No such application. }
+  /me/community/staff/logs:
+    post:
+      summary: Read recent Community activity filtered by current staff permissions
+      operationId: communityStaffLogs
+      responses:
+        "200": {description: Timestamped summaries visible to this account and any unavailable sources}
+        "403": {description: Staff access required}
   /me/community/staff/tickets:
     post:
       summary: Manage support tickets with both site administrator and private ticket channel access
@@ -4022,7 +4039,7 @@ components:
       type: object
       properties:
         code: { type: string, description: Six characters from A-Z and 2-9 without I and O. }
-        kind: { type: string, enum: [game, code] }
+        kind: { type: string, enum: [game, code, public] }
         title: { type: string, description: The title server's name for the game (game rooms). }
         max_members: { type: integer }
         members:

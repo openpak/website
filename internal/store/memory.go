@@ -420,3 +420,16 @@ func (m *Memory) SetPushCursor(_ context.Context, v uint64) error {
 	m.pushCursor = v
 	return nil
 }
+
+func (m *Memory) RecentAvatars(ctx context.Context) ([]MediaRecord, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var rows []MediaRecord
+	for _, r := range m.media {
+		if r.Kind == "avatar" {
+			rows = append(rows, r)
+		}
+	}
+	sort.Slice(rows, func(i, j int) bool { return rows[i].UpdatedAt.After(rows[j].UpdatedAt) })
+	return rows[:min(20, len(rows))], nil
+}
