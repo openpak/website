@@ -133,3 +133,10 @@ GET /api/v1/me/friends/{peer}/profile rechecks permission to message the
 peer before returning their handle and avatar. A recent game summary is
 available only when both friends qualify for Community. Responses are
 uncached and omit real names, session timestamps and contact details.
+
+Set COMMUNITY_NEWS_DIR to a read-only archive directory outside the web
+root. Its news.json contains an items array, newest first, with title,
+body, date (ISO 8601) and optional image (numeric attachment ID plus
+.jpg or .png). Use only previously published Pakka announcements and
+their images. Leave unset for an empty archive. This is separate from
+the approval workflow for new announcements.

@@ -923,6 +923,18 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "429": { $ref: "#/components/responses/RateLimited" }
+  /me/community/news:
+    get:
+      summary: Archived Pakka announcements or a referenced image for Community members
+      parameters:
+        - name: image
+          in: query
+          schema: { type: string }
+      responses:
+        "200": { description: Announcements in date order or a JPEG or PNG attachment }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: Community unavailable }
+        "404": { $ref: "#/components/responses/NotFound" }
   /me/community/verse:
     post:
       summary: Read or publish in the OpenVerse community of a catalogue game
