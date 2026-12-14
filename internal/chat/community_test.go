@@ -17,7 +17,8 @@ func TestCommunityPrincipal(t *testing.T) {
 		w.Write([]byte("{}"))
 	}))
 	defer server.Close()
-	c := New(server.URL, "secret")
+	c := New("http://unused.invalid", "friend-key")
+	c.CommunityBackend = New(server.URL, "secret")
 	for _, ok := range []bool{false, true} {
 		c.CommunityEligible = func(context.Context, string) bool { return ok }
 		rec := httptest.NewRecorder()

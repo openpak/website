@@ -158,7 +158,18 @@ func run(log *slog.Logger) error {
 	}
 	pageSrv.Chat = chatCli
 	if chatCli != nil {
-		chatCli.CommunityEligible = pageSrv.PakkaEligible
+		members := map[string]bool{}
+		for _, id := range strings.Split(os.Getenv("COMMUNITY_ACCOUNT_IDS"), ",") {
+			if id = strings.TrimSpace(id); id != "" {
+				members[id] = true
+			}
+		}
+		backend := chat.New(os.Getenv("COMMUNITY_CHAT_URL"), os.Getenv("COMMUNITY_CHAT_KEY"))
+		chatCli.CommunityBackend = backend
+		pageSrv.CommunityMember = func(id string) bool { return backend != nil && backend.Key != "" && members[id] }
+		chatCli.CommunityEligible = func(ctx context.Context, id string) bool {
+			return pageSrv.CommunityMember(id) && pageSrv.PakkaEligible(ctx, id)
+		}
 	}
 
 	// The neutral leaderboards core: only its health (/healthz/leaderboards) and account erasure

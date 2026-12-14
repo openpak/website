@@ -21,6 +21,12 @@ func TestCommunitySession(t *testing.T) {
 	a := login(t, s, email, "password-A-1")
 	const path = "/account/community"
 	rec := authedRequest(s, a, http.MethodGet, path, nil)
+	if rec.Code != 403 {
+		t.Fatal("unconfigured Community accessible", rec.Code)
+	}
+	s.Chat = chat.New("http://unused", "secret")
+	s.Chat.CommunityEligible = func(context.Context, string) bool { return true }
+	rec = authedRequest(s, a, http.MethodGet, path, nil)
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "Pakka · Official") || strings.Contains(rec.Body.String(), `id="ask"`) {
 		t.Fatalf("community page status %d: %s", rec.Code, rec.Body.String())
 	}
@@ -119,6 +125,8 @@ func TestCommunityBrowser(t *testing.T) {
 	if _, err := s.DB.CreateRequest(t.Context(), store.Request{Kind: "title", Console: "Switch", Status: "live", Name: "Mario Kart 8 Deluxe"}, "admin"); err != nil {
 		t.Fatal(err)
 	}
+	s.Chat = chat.New("http://unused", "secret")
+	s.Chat.CommunityEligible = func(context.Context, string) bool { return true }
 	rec := authedRequest(s, a, "GET", "/account/community", nil)
 	cmd := exec.CommandContext(t.Context(), "node", "scripts/community-test.cjs")
 	cmd.Dir = "../.."

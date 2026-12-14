@@ -23,6 +23,10 @@ func (s *Server) registerCommunity(mux *http.ServeMux) {
 			return
 		}
 		w.Header().Set("Cache-Control", "private, no-store")
+		if s.Chat == nil || s.Chat.CommunityEligible == nil || !s.Chat.CommunityEligible(r.Context(), v.AccountID) {
+			http.Error(w, "Community is an invitation-only pilot for eligible adult accounts.", http.StatusForbidden)
+			return
+		}
 		games := map[string]string{}
 		titles, _ := s.DB.ListRequests(r.Context(), "title", "")
 		for _, title := range titles {
@@ -30,7 +34,7 @@ func (s *Server) registerCommunity(mux *http.ServeMux) {
 				games[title.Name] = link
 			}
 		}
-		s.render(w, 200, "community.html", communityPage{baseData: s.data(r, v, "Community"), Articles: s.News.Latest(r.Context(), 4), Assistant: s.CommunityPakka != nil && s.PakkaEligible(r.Context(), v.AccountID), Games: games})
+		s.render(w, 200, "community.html", communityPage{baseData: s.data(r, v, "Community"), Articles: s.News.Latest(r.Context(), 4), Assistant: s.CommunityPakka != nil, Games: games})
 	})
 	mux.HandleFunc("POST /account/community", func(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, 65536)
@@ -58,7 +62,7 @@ func (s *Server) registerCommunity(mux *http.ServeMux) {
 			if v == nil {
 				return
 			}
-			if s.CommunityPakka == nil || !s.PakkaEligible(r.Context(), v.AccountID) || !s.Sessions.CheckCSRF(v.CoreSessionID, r.Header.Get("X-CSRF-Token")) {
+			if s.CommunityPakka == nil || s.Chat == nil || s.Chat.CommunityEligible == nil || !s.Chat.CommunityEligible(r.Context(), v.AccountID) || !s.Sessions.CheckCSRF(v.CoreSessionID, r.Header.Get("X-CSRF-Token")) {
 				http.Error(w, "Unavailable", 403)
 				return
 			}

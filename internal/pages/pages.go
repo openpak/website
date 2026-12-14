@@ -105,9 +105,10 @@ type Server struct {
 	// parent-controlled OpenVerse level; nil = not configured (the section is hidden).
 	Supervision *supervision.Client
 	// Chat is the neutral chat service; nil renders the page as "not available".
-	Chat           *chat.Client
-	CommunityPakka *pakkachat.Bridge
-	live           liveState // the /status overview, cached a few seconds
+	Chat            *chat.Client
+	CommunityMember func(string) bool
+	CommunityPakka  *pakkachat.Bridge
+	live            liveState // the /status overview, cached a few seconds
 
 	// StatusAPI is status.openpak.org/api/status, the checks run from another host; empty hides that part of /status.
 	StatusAPI string
@@ -173,16 +174,17 @@ type baseData struct {
 	// Asset is a fingerprint of the static files, appended to their URLs. Without it a CDN
 	// keeps serving the previous deploy's stylesheet for as long as its TTL says it may —
 	// which is exactly what happened: a cached 2.6 KB site.css against a 16 KB one on disk.
-	Asset   string
-	Lang    string
-	Title   string
-	Banner  string
-	RegOpen bool
-	User    *viewUser
-	Flash   string
-	CSRF    string
-	Path    string
-	Admin   bool
+	Asset           string
+	Lang            string
+	Title           string
+	Banner          string
+	RegOpen         bool
+	User            *viewUser
+	Flash           string
+	CSRF            string
+	Path            string
+	CommunityAccess bool
+	Admin           bool
 	// Theme is the signed-in account's equipped Rewards theme; nil draws the default look (theme.go).
 	Theme *themeView
 }
@@ -207,6 +209,7 @@ func (s *Server) data(r *http.Request, v *viewer, title string) baseData {
 		if rec, err := s.DB.GetMedia(r.Context(), v.AccountID, "avatar"); err == nil && !rec.UpdatedAt.IsZero() {
 			d.User.AvatarURL += "?v=" + strconv.FormatInt(rec.UpdatedAt.UnixNano(), 10)
 		}
+		d.CommunityAccess = s.CommunityMember != nil && s.CommunityMember(v.AccountID)
 		d.Admin = slices.Contains(s.AdminAccountIDs, v.AccountID)
 		d.CSRF = s.Sessions.CSRFToken(v.CoreSessionID)
 		d.Theme = s.equippedTheme(r.Context(), v.AccountID, v.CoreSessionID)

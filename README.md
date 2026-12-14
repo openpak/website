@@ -109,3 +109,10 @@ Community event cards offer an OpenVerse composer for matching live or
 beta games. Enable the matching OpenVerse build first. The handoff sends
 only the community ID and typed public event reference with no referrer.
 It never forwards a room code, roster, message or user draft.
+
+For an invitation-only pilot, configure COMMUNITY_CHAT_URL and COMMUNITY_CHAT_KEY
+for the isolated chat instance, plus COMMUNITY_ACCOUNT_IDS with comma-separated
+account UUIDs. Enrol those same accounts in the pilot database. The website
+checks active adult status and supervision for every request. Remove access
+from both lists when the pilot ends. Leave CHAT_URL and CHAT_INTERNAL_KEY
+pointing to the normal direct-message service.

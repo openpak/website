@@ -21,6 +21,9 @@ func (c *Client) ForwardCommunity(w http.ResponseWriter, ctx context.Context, ac
 		http.Error(w, "Invalid command", 400)
 		return
 	}
+	if c.CommunityBackend != nil {
+		c = c.CommunityBackend
+	}
 	req, err := http.NewRequestWithContext(ctx, "POST", c.BaseURL+"/internal/accounts/"+url.PathEscape(account)+"/community", strings.NewReader(cmd))
 	if err != nil {
 		http.Error(w, "Community unavailable", 503)

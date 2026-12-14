@@ -17,6 +17,7 @@ import (
 )
 
 type Client struct {
+	CommunityBackend  *Client
 	CommunityEligible func(context.Context, string) bool
 	OnDelivered       func(recipient string)
 	BaseURL           string // e.g. http://openpak-chat:20130
