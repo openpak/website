@@ -116,3 +116,8 @@ account UUIDs. Enrol those same accounts in the pilot database. The website
 checks active adult status and supervision for every request. Remove access
 from both lists when the pilot ends. Leave CHAT_URL and CHAT_INTERNAL_KEY
 pointing to the normal direct-message service.
+
+While the separate backend is configured, /healthz/community monitors it and
+the account erasure worker deletes data from both chat databases. Removing a
+pilot invitation does not skip erasure. Keep the backend configured while it
+retains data, including after invitations are closed.

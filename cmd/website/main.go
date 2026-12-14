@@ -153,6 +153,7 @@ func run(log *slog.Logger) error {
 	pageSrv.Saves = savesCli
 
 	chatCli := chat.New(os.Getenv("CHAT_URL"), os.Getenv("CHAT_INTERNAL_KEY"))
+	communityChat := chat.New(os.Getenv("COMMUNITY_CHAT_URL"), os.Getenv("COMMUNITY_CHAT_KEY"))
 	if chatCli == nil {
 		log.Info("chat: CHAT_URL not set; the chat page says so and the API answers 503")
 	}
@@ -164,7 +165,7 @@ func run(log *slog.Logger) error {
 				members[id] = true
 			}
 		}
-		backend := chat.New(os.Getenv("COMMUNITY_CHAT_URL"), os.Getenv("COMMUNITY_CHAT_KEY"))
+		backend := communityChat
 		chatCli.CommunityBackend = backend
 		pageSrv.CommunityMember = func(id string) bool { return backend != nil && backend.Key != "" && members[id] }
 		chatCli.CommunityEligible = func(ctx context.Context, id string) bool {
@@ -367,6 +368,10 @@ func run(log *slog.Logger) error {
 		{Name: "saves", Erase: savesCli.WipeAccount},
 		{Name: "chat", Erase: chatCli.EraseAccount},
 	}
+	// Do not check pilot invitations here. Revocation can precede erasure.
+	if communityChat != nil && communityChat.Key != "" {
+		erasureSteps = append(erasureSteps, erasure.Step{Name: "community", Erase: communityChat.EraseAccount})
+	}
 	if lbCli != nil { // optional: an unconfigured step would hold every account back
 		erasureSteps = append(erasureSteps, erasure.Step{Name: "leaderboards", Erase: lbCli.EraseAccount})
 	}
@@ -531,6 +536,9 @@ func run(log *slog.Logger) error {
 	}
 	if chatCli != nil {
 		behind["chat"] = chatCli
+	}
+	if communityChat != nil && communityChat.Key != "" {
+		behind["community"] = communityChat
 	}
 	if lbCli != nil {
 		behind["leaderboards"] = lbCli
