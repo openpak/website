@@ -70,3 +70,17 @@ Website: `LOGS_DATABASE_URL` (database `logs`; unset hides `/admin/logs`) and
 
 One line per request or command: method, path or command, status or result, duration. Never
 secrets, passwords, tokens, cookies, certificates, bodies, or query strings on auth endpoints.
+
+## Freshness check
+
+The logs health endpoint uses the newest timestamp from successfully committed
+local batches. A cold process or one without a recent commit checks PostgreSQL
+directly so a second ingest replica can keep the pipeline healthy. Replaying
+old batches does not reset freshness. This check measures delivery within the
+configured window, independently of message volume.
+
+A failed request whose context already ended is logged as `http interrupted`
+with its original status. Check the context before attributing these responses
+to an outage. A conflicting friend code request returns 409. Temporary upstream
+icon failures use the local OpenPak icon for one minute. Unknown titles still
+return 404.

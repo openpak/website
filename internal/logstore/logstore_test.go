@@ -26,3 +26,20 @@ func TestFormatLine(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+func TestRecentCommit(t *testing.T) {
+	var s Store
+	if s.RecentCommit(time.Minute) {
+		t.Fatal("cold store")
+	}
+	s.recordCommitted(time.Now().Add(time.Hour))
+	s.recordCommitted(time.Now().Add(-time.Hour))
+	if s.RecentCommit(time.Minute) {
+		t.Fatal("future or stale batch treated as recent")
+	}
+	s.recordCommitted(time.Now().Add(-time.Second))
+	s.recordCommitted(time.Now().Add(-time.Hour))
+	if !s.RecentCommit(time.Minute) {
+		t.Fatal("replay regressed watermark")
+	}
+}

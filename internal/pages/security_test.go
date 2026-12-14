@@ -1,11 +1,14 @@
 package pages
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/openpak/website/internal/core"
 )
 
 // A 2FA account's password gets a second form, not a session; the code (or a
@@ -200,5 +203,21 @@ func TestFriendRequestByPublishedCode(t *testing.T) {
 	rec := authedRequest(s, a, http.MethodPost, "/account/friends/request", &url.Values{"friend_code": {"SW-1111-2222-3333"}})
 	if !strings.Contains(rec.Header().Get("Location"), "frequest") {
 		t.Fatalf("request: %s", rec.Header().Get("Location"))
+	}
+}
+
+type conflictSocial struct{ core.Social }
+
+func (conflictSocial) RequestFriend(context.Context, string, string) error { return core.ErrConflict }
+
+func TestFriendRequestConflict(t *testing.T) {
+	s, fc, _ := newTestServer(t)
+	a, b := seedTwoAccounts(fc)
+	fc.publicCodes["SW-1111-2222-3333"] = "acct-" + b
+	s.Social = conflictSocial{s.Social}
+	session := login(t, s, a, "password-A-1")
+	rec := authedRequest(s, session, http.MethodPost, "/account/friends/request", &url.Values{"friend_code": {"SW-1111-2222-3333"}})
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("status %d", rec.Code)
 	}
 }

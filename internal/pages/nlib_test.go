@@ -114,3 +114,18 @@ func TestSwitchUpdateMetadata(t *testing.T) {
 		t.Fatalf("requests = %v, want one cached name lookup and two icons", paths)
 	}
 }
+
+func TestSwitchTemporaryIcon(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(503) }))
+	defer srv.Close()
+	prev, dir := nlibBase, switchIconDir
+	nlibBase, switchIconDir = srv.URL+"/", t.TempDir()
+	defer func() { nlibBase, switchIconDir = prev, dir }()
+	req := httptest.NewRequest(http.MethodGet, "/titles/icon/0100000000000000", nil)
+	req.SetPathValue("id", "0100000000000000")
+	w := httptest.NewRecorder()
+	(&Server{}).handleSwitchIcon(w, req)
+	if w.Code != 302 || w.Header().Get("Location") != "/static/press/openpak-icon-512.png" || w.Header().Get("Cache-Control") != "public, max-age=60" {
+		t.Fatal(w.Result())
+	}
+}

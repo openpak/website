@@ -653,6 +653,9 @@ type logsFresh struct {
 }
 
 func (l logsFresh) Healthy(ctx context.Context) error {
+	if l.s.RecentCommit(l.max) {
+		return nil
+	}
 	t, err := l.s.Newest(ctx)
 	if err != nil {
 		return err

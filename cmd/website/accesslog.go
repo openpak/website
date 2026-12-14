@@ -22,6 +22,10 @@ func logRequests(log *slog.Logger) func(http.Handler) http.Handler {
 			start := time.Now()
 			sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
 			next.ServeHTTP(sw, r)
+			if sw.status >= 500 && r.Context().Err() != nil {
+				log.Info("http interrupted", "method", r.Method, "path", safePath(r.URL.Path), "status", sw.status, "context", r.Context().Err(), "ms", time.Since(start).Milliseconds())
+				return
+			}
 			log.Info("http", "method", r.Method, "path", safePath(r.URL.Path), "status", sw.status,
 				"ms", time.Since(start).Milliseconds())
 		})

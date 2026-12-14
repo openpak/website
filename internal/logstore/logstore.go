@@ -62,6 +62,7 @@ type Store struct {
 	pool     *pgxpool.Pool
 	mu       sync.Mutex
 	parts    map[string]bool
+	latest   time.Time
 }
 
 // Open connects, creates the table and the next days' partitions.
@@ -157,11 +158,18 @@ func (s *Store) Ingest(ctx context.Context, lines []Line) error {
 			return err
 		}
 	}
+	var latest time.Time
 	rows := make([][]any, len(lines))
 	for i, l := range lines {
+		if l.TS.After(latest) {
+			latest = l.TS
+		}
 		rows[i] = []any{l.TS, l.Service, int16(l.Level), l.Msg}
 	}
 	_, err := s.pool.CopyFrom(ctx, pgx.Identifier{"log_lines"}, []string{"ts", "service", "level", "msg"}, pgx.CopyFromRows(rows))
+	if err == nil {
+		s.recordCommitted(latest)
+	}
 	return err
 }
 
@@ -269,10 +277,29 @@ func (s *Store) Services(ctx context.Context, d time.Time) ([]ServiceCount, erro
 	})
 }
 
+// Only successful COPY calls advance the local freshness watermark. Replays
+// of older batches and clock skew must not mask a stalled collector.
+func (s *Store) recordCommitted(ts time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if ts.After(s.latest) && !ts.After(time.Now()) {
+		s.latest = ts
+	}
+}
+
+// RecentCommit reports the latest successful local batch. A cold or stale
+// process must still query the database in case another replica is ingesting.
+func (s *Store) RecentCommit(maxAge time.Duration) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	age := time.Since(s.latest)
+	return !s.latest.IsZero() && age >= 0 && age <= maxAge
+}
+
 // Newest is the timestamp of the newest stored line from the last day; zero when there is none.
 func (s *Store) Newest(ctx context.Context) (time.Time, error) {
 	var ts *time.Time
-	err := s.pool.QueryRow(ctx, "SELECT max(ts) FROM log_lines WHERE ts > now() - interval '1 day'").Scan(&ts)
+	err := s.pool.QueryRow(ctx, "SELECT max(ts) FROM log_lines WHERE ts > now() - interval '1 day' AND ts <= now()").Scan(&ts)
 	if err != nil || ts == nil {
 		return time.Time{}, err
 	}

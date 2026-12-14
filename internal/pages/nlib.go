@@ -90,10 +90,17 @@ func (s *Server) handleSwitchIcon(w http.ResponseWriter, r *http.Request) {
 	}
 	resp, err := nlibHTTP.Do(req)
 	if err != nil {
-		http.Error(w, "icon unavailable", http.StatusBadGateway)
+		if r.Context().Err() != nil {
+			return
+		}
+		temporaryIcon(w, r)
 		return
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests {
+		temporaryIcon(w, r)
+		return
+	}
 	if resp.StatusCode != http.StatusOK || !strings.HasPrefix(resp.Header.Get("Content-Type"), "image/") {
 		http.NotFound(w, r)
 		return
@@ -102,4 +109,10 @@ func (s *Server) handleSwitchIcon(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "public, max-age=2592000")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	_, _ = io.Copy(w, io.LimitReader(resp.Body, 1<<20))
+}
+
+// Keep the placeholder local and short-lived so recovered artwork replaces it.
+func temporaryIcon(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "public, max-age=60")
+	http.Redirect(w, r, "/static/press/openpak-icon-512.png", http.StatusFound)
 }

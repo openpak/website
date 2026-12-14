@@ -649,7 +649,7 @@ func (s *Server) handleFriendRequest(w http.ResponseWriter, r *http.Request) {
 		// The answer is the same whether or not the address has an account,
 		// so the field cannot be used to find out who is registered.
 		if target := accounts.AccountByEmail(r.Context(), s.Moderation, typed); target != "" && target != v.AccountID {
-			if err := s.Social.RequestFriend(r.Context(), v.AccountID, target); err != nil {
+			if err := s.Social.RequestFriend(r.Context(), v.AccountID, target); err != nil && !errors.Is(err, core.ErrConflict) {
 				s.log.Error("request friend by email", "err", err)
 			}
 		}
@@ -673,6 +673,10 @@ func (s *Server) handleFriendRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.Social.RequestFriend(r.Context(), v.AccountID, target); err != nil {
+		if errors.Is(err, core.ErrConflict) {
+			http.Error(w, "Request conflicts with an existing relationship. Check your friends and incoming requests.", http.StatusConflict)
+			return
+		}
 		s.log.Error("request friend", "err", err)
 		http.Error(w, "could not send request", http.StatusInternalServerError)
 		return
