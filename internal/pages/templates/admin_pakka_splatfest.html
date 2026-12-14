@@ -1,0 +1,160 @@
+{{template "header" .}}
+{{template "adminnav" .}}
+<div class="page-head">
+  <h1>{{t .Lang "admin.pakka.splatfest"}}</h1>
+  <p>{{t .Lang "admin.pakka.splatfest.sub"}}</p>
+  <p class="mt-2"><a href="/admin/pakka">{{t .Lang "admin.pakka.back"}}</a></p>
+</div>
+
+{{if .FormError}}<p class="notice bad mb-6" role="alert">{{.FormError}}</p>{{end}}
+
+{{with .DryRun}}
+<div class="notice ok mb-6" role="status">
+  <p class="mb-1 font-semibold">Dry-run passed · {{.Game}} {{.ID}}</p>
+  <p class="mb-0 text-sm break-anywhere">{{.Message}}{{if .Bytes}} · {{.Bytes}} bytes{{end}}{{if .SHA256}} · sha256 <code>{{.SHA256}}</code>{{end}}</p>
+</div>
+{{end}}
+
+{{if .Failed}}
+<p class="notice bad mb-6" role="alert">{{t .Lang "admin.pakka.failed"}}</p>
+{{else}}
+<section aria-labelledby="sf-status-h" class="mb-9">
+  <div class="section-head">
+    <h2 id="sf-status-h">Live game status</h2>
+    {{if not .CheckedAt.IsZero}}<p class="text-sm">Checked {{.CheckedAt.UTC.Format "2 Jan 2006 15:04:05"}} UTC</p>{{end}}
+  </div>
+  <div class="grid gap-4">
+    {{range .Games}}
+    {{$g := .}}
+    <article class="card p-4">
+      <div class="mb-2 flex flex-wrap items-center gap-2">
+        <h3 class="m-0 text-base font-semibold">{{.Label}}</h3>
+        {{if not .Configured}}
+          <span class="badge warn">not configured</span>
+        {{else if .Reachable}}
+          <span class="badge ok">reachable</span>
+        {{else}}
+          <span class="badge bad">unreachable</span>
+        {{end}}
+        {{if .CanPublish}}
+          <span class="badge ok">publish supported</span>
+        {{else}}
+          <span class="badge warn">read-only</span>
+        {{end}}
+      </div>
+      {{if .PublishNote}}<p class="mb-2 text-sm text-muted break-anywhere">{{.PublishNote}}</p>{{end}}
+      {{if .Error}}<p class="notice bad mb-2 break-anywhere" role="alert">{{.Error}}</p>{{end}}
+      {{with .Current}}
+      <div class="mb-2">
+        <p class="mb-1 text-sm font-semibold">Current / Latest: {{if .Title}}{{.Title}} · {{end}}<code>{{.ID}}</code> <span class="badge ml-1">{{.Phase}}</span></p>
+        {{if .Teams}}
+        <ul class="m-0 list-none p-0 text-sm text-ink-2">
+          {{range .Teams}}
+          <li>Team {{.Index}}{{with .Name}} · <strong>{{.}}</strong>{{end}} — {{.Participants}} votes{{if .Matches}} · {{.Wins}}/{{.Matches}} wins{{end}}{{if .WinPercent}} ({{printf "%.1f" .WinPercent}}%){{end}}</li>
+          {{end}}
+        </ul>
+        {{end}}
+      </div>
+      {{else}}
+      {{if and .Configured .Reachable (eq (len .Fests) 0)}}<p class="mb-0 text-sm text-muted">No active or scheduled Splatfest.</p>{{end}}
+      {{end}}
+      {{if .Fests}}
+      <ul class="mt-3 list-none divide-y divide-line p-0 text-sm">
+        {{range .Fests}}
+        <li class="flex flex-wrap items-center gap-2 py-2">
+          <span class="min-w-0 flex-1 break-anywhere">
+            <code>{{.ID}}</code>{{with .Title}} · {{.}}{{end}}
+            <span class="badge ml-1">{{.Phase}}</span>
+            {{with .Start}}<span class="text-muted"> · {{.UTC.Format "2 Jan 2006 15:04"}}</span>{{end}}{{with .End}}<span class="text-muted"> → {{.UTC.Format "2 Jan 2006 15:04"}} UTC</span>{{end}}
+          </span>
+          {{if eq $g.Game "s3"}}
+          <form method="post" action="/admin/pakka/splatfest/s3/{{.ID}}/cancel">
+            <input type="hidden" name="csrf" value="{{$.CSRF}}">
+            <button type="submit" class="btn danger small">Cancel S3 fest</button>
+          </form>
+          {{end}}
+        </li>
+        {{end}}
+      </ul>
+      {{end}}
+    </article>
+    {{end}}
+  </div>
+</section>
+{{end}}
+
+<section aria-labelledby="sf-s1-h" class="mb-9">
+  <div class="section-head">
+    <h2 id="sf-s1-h">Schedule Splatoon 1 Splatfest (Wii U · BOSS)</h2>
+    <p>Builds a dry-run BYAML via Rotationator or queues a <code>splatfest.publish</code> draft for staff approval.</p>
+  </div>
+  <form method="post" action="/admin/pakka/splatfest/propose" class="form-stack max-w-2xl">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="hidden" name="game" value="s1">
+    <label for="s1_id">Festival ID (positive integer)</label>
+    <input id="s1_id" name="id" value="{{.S1.ID}}" inputmode="numeric" placeholder="2101" required>
+    <label for="s1_team_a">Team A (1–12 characters)</label>
+    <input id="s1_team_a" name="team_a" value="{{.S1.TeamA}}" maxlength="12" placeholder="Cats" required>
+    <label for="s1_team_b">Team B (1–12 characters)</label>
+    <input id="s1_team_b" name="team_b" value="{{.S1.TeamB}}" maxlength="12" placeholder="Dogs" required>
+    <label for="s1_stage_1">Stage 1 ID (0–15)</label>
+    <input id="s1_stage_1" name="stage_1" type="number" min="0" max="15" value="{{.S1.Stage1}}" required>
+    <label for="s1_stage_2">Stage 2 ID (0–15)</label>
+    <input id="s1_stage_2" name="stage_2" type="number" min="0" max="15" value="{{.S1.Stage2}}" required>
+    <label for="s1_stage_3">Stage 3 ID (0–15)</label>
+    <input id="s1_stage_3" name="stage_3" type="number" min="0" max="15" value="{{.S1.Stage3}}" required>
+    <label for="s1_announce">Announce (UTC, RFC3339 or YYYY-MM-DDTHH:MM)</label>
+    <input id="s1_announce" name="announce" value="{{.S1.Announce}}" placeholder="2026-12-20T00:00:00Z" required>
+    <label for="s1_start">Start (UTC)</label>
+    <input id="s1_start" name="start" value="{{.S1.Start}}" placeholder="2026-12-21T00:00:00Z" required>
+    <label for="s1_end">End (UTC)</label>
+    <input id="s1_end" name="end" value="{{.S1.End}}" placeholder="2026-12-22T00:00:00Z" required>
+    <label for="s1_result">Result (UTC)</label>
+    <input id="s1_result" name="result" value="{{.S1.Result}}" placeholder="2026-12-22T01:00:00Z" required>
+    <p class="hint">Timestamps must satisfy announce &lt; start &lt; end &lt; result.</p>
+    <button type="submit" name="mode" value="dry-run" class="btn">Dry-run S1 BYAML (no BOSS upload)</button>
+    <button type="submit" name="mode" value="propose" class="btn primary">Queue S1 Splatfest for approval</button>
+  </form>
+</section>
+
+<section aria-labelledby="sf-s3-h" class="mb-9">
+  <div class="section-head">
+    <h2 id="sf-s3-h">Schedule Splatoon 3 Splatfest (Switch · NPLN)</h2>
+    <p>Validates against NPLN without storing (dry-run) or queues a <code>splatfest.publish</code> draft for staff approval.</p>
+  </div>
+  <form method="post" action="/admin/pakka/splatfest/propose" class="form-stack max-w-2xl">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="hidden" name="game" value="s3">
+    <label for="s3_id">Festival ID</label>
+    <input id="s3_id" name="id" value="{{.S3.ID}}" placeholder="JUEA-00201" required>
+    <label for="s3_title">Display title (optional)</label>
+    <input id="s3_title" name="title" value="{{.S3.Title}}" maxlength="120" placeholder="Winter Solstice">
+    <label for="s3_team_1">Team 1</label>
+    <input id="s3_team_1" name="team_1" value="{{.S3.Team1}}" placeholder="Snow" required>
+    <label for="s3_team_2">Team 2</label>
+    <input id="s3_team_2" name="team_2" value="{{.S3.Team2}}" placeholder="Rain" required>
+    <label for="s3_team_3">Team 3 (optional)</label>
+    <input id="s3_team_3" name="team_3" value="{{.S3.Team3}}" placeholder="Sun">
+    <label for="s3_game_data">Game data path / pack</label>
+    <input id="s3_game_data" name="game_data" value="{{.S3.GameData}}" required>
+    <label for="s3_game_data_revision">Game data revision</label>
+    <input id="s3_game_data_revision" name="game_data_revision" value="{{.S3.GameDataRevision}}" required>
+    <label for="s3_regions">Regions (comma-separated)</label>
+    <input id="s3_regions" name="regions" value="{{.S3.Regions}}" placeholder="us,eu,jp">
+    <label for="s3_announce">Announce (UTC, RFC3339 or YYYY-MM-DDTHH:MM)</label>
+    <input id="s3_announce" name="announce" value="{{.S3.Announce}}" placeholder="2026-12-20T00:00:00Z" required>
+    <label for="s3_start">Start (UTC)</label>
+    <input id="s3_start" name="start" value="{{.S3.Start}}" placeholder="2026-12-21T00:00:00Z" required>
+    <label for="s3_mid">Halftime / Mid (UTC)</label>
+    <input id="s3_mid" name="mid" value="{{.S3.Mid}}" placeholder="2026-12-21T12:00:00Z" required>
+    <label for="s3_end">End (UTC)</label>
+    <input id="s3_end" name="end" value="{{.S3.End}}" placeholder="2026-12-22T00:00:00Z" required>
+    <label for="s3_close">Close (UTC)</label>
+    <input id="s3_close" name="close" value="{{.S3.Close}}" placeholder="2026-12-22T02:00:00Z" required>
+    <p class="hint">Timestamps must satisfy announce &lt; start &lt; mid &lt; end &lt; close.</p>
+    <button type="submit" name="mode" value="dry-run" class="btn">Dry-run S3 validation (no DB write)</button>
+    <button type="submit" name="mode" value="propose" class="btn primary">Queue S3 Splatfest for approval</button>
+  </form>
+</section>
+{{template "adminend"}}
+{{template "footer" .}}

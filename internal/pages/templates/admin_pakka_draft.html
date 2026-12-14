@@ -36,8 +36,22 @@
     {{end}}
     <p class="hint">{{t .Lang "admin.pakka.edit.help"}}</p>
   {{else}}
-    <p class="card p-4 break-anywhere">{{.Row.Preview}}</p>
-    {{if eq .Row.Action.Template ""}}{{else}}<p class="hint">{{t .Lang "admin.pakka.templated"}}</p>{{end}}
+    {{if and (eq .Row.Action.Tool "splatfest.publish") .Row.Action.Splatfest}}
+      {{$sf := .Row.Action.Splatfest}}
+      <div class="card p-4 break-anywhere">
+        <p class="mb-2 font-semibold">{{$.Row.Preview}}</p>
+        <p class="mb-1 text-sm text-muted">Game: <code>{{$sf.Game}}</code> · ID: <code>{{$sf.ID}}</code>{{if $sf.Title}} · {{$sf.Title}}{{end}}</p>
+        <p class="mb-1 text-sm">Teams: {{range $i, $tm := $sf.Teams}}{{if $i}} vs {{end}}<strong>{{$tm}}</strong>{{end}}</p>
+        {{if $sf.Stages}}<p class="mb-1 text-sm text-muted">Stages: {{range $i, $st := $sf.Stages}}{{if $i}}, {{end}}<code>{{$st}}</code>{{end}}</p>{{end}}
+        {{if $sf.Regions}}<p class="mb-1 text-sm text-muted">Regions: {{range $i, $rg := $sf.Regions}}{{if $i}}, {{end}}<code>{{$rg}}</code>{{end}}</p>{{end}}
+        {{if $sf.GameData}}<p class="mb-1 text-sm text-muted">Game data: <code>{{$sf.GameData}}</code> · Revision: <code>{{$sf.GameDataRevision}}</code></p>{{end}}
+        <p class="mb-0 text-sm text-muted">Announce: {{$sf.Announce.UTC.Format "2 Jan 2006 15:04"}} UTC · Start: {{$sf.Start.UTC.Format "2 Jan 2006 15:04"}} UTC{{with $sf.Mid}} · Mid: {{.UTC.Format "2 Jan 2006 15:04"}} UTC{{end}} · End: {{$sf.End.UTC.Format "2 Jan 2006 15:04"}} UTC{{with $sf.Result}} · Result: {{.UTC.Format "2 Jan 2006 15:04"}} UTC{{end}}{{with $sf.Close}} · Close: {{.UTC.Format "2 Jan 2006 15:04"}} UTC{{end}}</p>
+      </div>
+      <p class="hint">{{t .Lang "admin.pakka.splatfest.uneditable"}}</p>
+    {{else}}
+      <p class="card p-4 break-anywhere">{{.Row.Preview}}</p>
+      {{if eq .Row.Action.Template ""}}{{else}}<p class="hint">{{t .Lang "admin.pakka.templated"}}</p>{{end}}
+    {{end}}
   {{end}}
   {{if .Row.Action.ImageURL}}<p class="hint">{{t .Lang "admin.pakka.image"}}: {{.Row.Action.ImageURL}}</p>{{end}}
   <button type="submit" class="btn primary">{{t .Lang "admin.pakka.approve"}}</button>
@@ -51,8 +65,19 @@
 </form>
 {{else}}
 <div class="card mb-6 p-4 break-anywhere">
-  {{if .Row.Action.Title}}<p class="mb-2 font-semibold">{{.Row.Action.Title}}</p>{{end}}
-  <p class="mb-0 whitespace-pre-wrap">{{if .Row.Action.Body}}{{.Row.Action.Body}}{{else if .Row.Action.Description}}{{.Row.Action.Description}}{{else}}{{.Row.Preview}}{{end}}</p>
+  {{if and (eq .Row.Action.Tool "splatfest.publish") .Row.Action.Splatfest}}
+    {{$sf := .Row.Action.Splatfest}}
+    <p class="mb-2 font-semibold">{{$.Row.Preview}}</p>
+    <p class="mb-1 text-sm text-muted">Game: <code>{{$sf.Game}}</code> · ID: <code>{{$sf.ID}}</code>{{if $sf.Title}} · {{$sf.Title}}{{end}}</p>
+    <p class="mb-1 text-sm">Teams: {{range $i, $tm := $sf.Teams}}{{if $i}} vs {{end}}<strong>{{$tm}}</strong>{{end}}</p>
+    {{if $sf.Stages}}<p class="mb-1 text-sm text-muted">Stages: {{range $i, $st := $sf.Stages}}{{if $i}}, {{end}}<code>{{$st}}</code>{{end}}</p>{{end}}
+    {{if $sf.Regions}}<p class="mb-1 text-sm text-muted">Regions: {{range $i, $rg := $sf.Regions}}{{if $i}}, {{end}}<code>{{$rg}}</code>{{end}}</p>{{end}}
+    {{if $sf.GameData}}<p class="mb-1 text-sm text-muted">Game data: <code>{{$sf.GameData}}</code> · Revision: <code>{{$sf.GameDataRevision}}</code></p>{{end}}
+    <p class="mb-0 text-sm text-muted">Announce: {{$sf.Announce.UTC.Format "2 Jan 2006 15:04"}} UTC · Start: {{$sf.Start.UTC.Format "2 Jan 2006 15:04"}} UTC{{with $sf.Mid}} · Mid: {{.UTC.Format "2 Jan 2006 15:04"}} UTC{{end}} · End: {{$sf.End.UTC.Format "2 Jan 2006 15:04"}} UTC{{with $sf.Result}} · Result: {{.UTC.Format "2 Jan 2006 15:04"}} UTC{{end}}{{with $sf.Close}} · Close: {{.UTC.Format "2 Jan 2006 15:04"}} UTC{{end}}</p>
+  {{else}}
+    {{if .Row.Action.Title}}<p class="mb-2 font-semibold">{{.Row.Action.Title}}</p>{{end}}
+    <p class="mb-0 whitespace-pre-wrap">{{if .Row.Action.Body}}{{.Row.Action.Body}}{{else if .Row.Action.Description}}{{.Row.Action.Description}}{{else}}{{.Row.Preview}}{{end}}</p>
+  {{end}}
 </div>
 {{with .Row.Result}}<p class="mb-6 text-sm text-muted break-anywhere">{{t $.Lang "admin.pakka.result"}}: {{.Status}}{{with .Refs.url}} · <a href="{{.}}">{{.}}</a>{{end}}</p>{{end}}
 {{end}}

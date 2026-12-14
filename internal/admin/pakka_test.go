@@ -16,19 +16,23 @@ import (
 
 // fakePakka is just enough of Pakka's publisher admin API to drive the page.
 type fakePakka struct {
-	mu       sync.Mutex
-	killed   bool
-	drafts   map[string]*pakkaDraft
-	calls    []string
-	approver string
-	edit     pakkaEdit
-	reason   string
-	down     bool
+	mu           sync.Mutex
+	killed       bool
+	drafts       map[string]*pakkaDraft
+	order        []string
+	calls        []string
+	approver     string
+	edit         pakkaEdit
+	reason       string
+	down         bool
+	lastPlan     *pakkaSplatfestPlan
+	cancelledS3  string
+	proposeCount int
 }
 
 func newFakePakka() *fakePakka {
 	at := time.Date(2026, 11, 4, 9, 30, 0, 0, time.UTC)
-	f := &fakePakka{drafts: map[string]*pakkaDraft{}}
+	f := &fakePakka{drafts: map[string]*pakkaDraft{}, order: []string{"a1b2c3d4", "e5f6a7b8", "99887766"}}
 	post := pakkaAction{Tool: "openverse.post", Category: "highlights", Body: "Best of OpenVerse\nA <b>great</b> week for Splatoon drawings."}
 	post.Community.Name = "Announcements"
 	f.drafts["a1b2c3d4"] = &pakkaDraft{ID: "a1b2c3d4", Action: post, Preview: "post to Announcements: Best of OpenVerse A great week", CreatedBy: "model", CreatedAt: at, Status: "pending"}
@@ -59,7 +63,7 @@ func (f *fakePakka) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			AutoCategory: []string{"news_mirror", "splatfest"}, Queue: map[string]int{"pending": 3}})
 	case r.URL.Path == "/v1/publisher/drafts" && r.Method == http.MethodGet:
 		var out []*pakkaDraft
-		for _, id := range []string{"a1b2c3d4", "e5f6a7b8", "99887766"} {
+		for _, id := range f.order {
 			if d := f.drafts[id]; d.Status == "pending" || r.URL.Query().Get("status") == "all" {
 				out = append(out, d)
 			}
@@ -68,6 +72,84 @@ func (f *fakePakka) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == "/v1/publisher/kill":
 		f.killed = true
 		_ = enc.Encode(map[string]bool{"killed": true})
+	case r.URL.Path == "/v1/splatfest/status" && r.Method == http.MethodGet:
+		at := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+		end := at.Add(24 * time.Hour)
+		_ = enc.Encode(pakkaSplatfestSnapshot{
+			CheckedAt: at,
+			Games: map[string]pakkaSplatfestGame{
+				"s1": {
+					Game: "s1", Label: "Splatoon 1 (Wii U)", Configured: true, Reachable: true, CanPublish: true,
+					PublishNote: "Builds BOSS optdat2 BYAML via Rotationator.",
+					Current: &pakkaSplatfestFest{
+						Game: "s1", ID: "2001", Phase: "live", Start: &at, End: &end,
+						Teams: []pakkaSplatfestTeam{
+							{Index: 0, Name: "Cats", Participants: 12, Matches: 20, Wins: 11, WinPercent: 55.0},
+							{Index: 1, Name: "Dogs", Participants: 10, Matches: 20, Wins: 9, WinPercent: 45.0},
+						},
+					},
+				},
+				"s2": {
+					Game: "s2", Label: "Splatoon 2 (Switch)", Configured: true, Reachable: true, CanPublish: false,
+					PublishNote: "Read-only monitoring until a native fesdata/ BCAT pack generator exists.",
+				},
+				"s3": {
+					Game: "s3", Label: "Splatoon 3 (Switch)", Configured: true, Reachable: true, CanPublish: true,
+					PublishNote: "Upserts/cancels fests in NPLN Postgres (GetFestDecryptionKey and GetFestResult remain console-research gaps).",
+					Fests: []pakkaSplatfestFest{
+						{Game: "s3", ID: "JUEA-00201", Title: "Winter Solstice", Phase: "scheduled", Start: &at, End: &end},
+					},
+				},
+			},
+		})
+	case r.URL.Path == "/v1/splatfest/dry-run" && r.Method == http.MethodPost:
+		var plan pakkaSplatfestPlan
+		if err := json.NewDecoder(r.Body).Decode(&plan); err != nil {
+			http.Error(w, `{"error":"bad json"}`, http.StatusBadRequest)
+			return
+		}
+		f.lastPlan = &plan
+		_ = enc.Encode(pakkaSplatfestDryRun{
+			OK: true, Game: plan.Game, ID: plan.ID,
+			Message: "Dry-run succeeded without writing BOSS or NPLN",
+			Bytes:   4096, SHA256: "deadbeef1234", Plan: plan,
+		})
+	case r.URL.Path == "/v1/splatfest/propose" && r.Method == http.MethodPost:
+		var plan pakkaSplatfestPlan
+		if err := json.NewDecoder(r.Body).Decode(&plan); err != nil {
+			http.Error(w, `{"error":"bad json"}`, http.StatusBadRequest)
+			return
+		}
+		f.lastPlan = &plan
+		f.proposeCount++
+		id := "sf112233"
+		at := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
+		f.drafts[id] = &pakkaDraft{
+			ID: id,
+			Action: pakkaAction{
+				Tool:      "splatfest.publish",
+				Category:  "splatfest",
+				Splatfest: &plan,
+			},
+			Preview:   "Splatfest " + plan.Game + " " + plan.ID + ": " + strings.Join(plan.Teams, " vs "),
+			CreatedBy: "staff:" + f.approver,
+			CreatedAt: at,
+			Status:    "pending",
+		}
+		f.order = append(f.order, id)
+		w.WriteHeader(http.StatusAccepted)
+		_ = enc.Encode(pakkaSplatfestProposeResp{
+			Mode:    "queued",
+			DraftID: id,
+			DryRun: pakkaSplatfestDryRun{
+				OK: true, Game: plan.Game, ID: plan.ID,
+				Message: "Validated dry-run before queueing",
+				Bytes:   4096, SHA256: "deadbeef1234", Plan: plan,
+			},
+		})
+	case strings.HasPrefix(r.URL.Path, "/v1/splatfest/s3/") && r.Method == http.MethodDelete:
+		f.cancelledS3 = strings.TrimPrefix(r.URL.Path, "/v1/splatfest/s3/")
+		_ = enc.Encode(map[string]any{"deleted": true, "id": f.cancelledS3})
 	case strings.HasPrefix(r.URL.Path, "/v1/publisher/drafts/"):
 		parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/v1/publisher/drafts/"), "/")
 		d := f.drafts[parts[0]]
@@ -84,6 +166,7 @@ func (f *fakePakka) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, `{"error":"publishing is switched off (kill switch)"}`, http.StatusServiceUnavailable)
 				return
 			}
+			f.edit = pakkaEdit{}
 			_ = json.NewDecoder(r.Body).Decode(&f.edit)
 			if f.edit.Body != "" {
 				orig := d.Action
@@ -228,5 +311,121 @@ func TestAdminPakkaRejectKillAndFailure(t *testing.T) {
 	rec = get(mux, "/admin/pakka")
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "Pakka did not answer") {
 		t.Errorf("down: %d", rec.Code)
+	}
+}
+
+func TestAdminPakkaSplatfest(t *testing.T) {
+	s, mux, fp, db := pakkaAdmin(t)
+	if rec := get(mux, "/admin/pakka/splatfest"); rec.Code != http.StatusNotFound {
+		t.Fatalf("no pakka splatfest: %d", rec.Code)
+	}
+	srv := httptest.NewServer(fp)
+	defer srv.Close()
+	s.Pakka = NewPakkaAPI(srv.URL, "pk-admin")
+
+	// Queue page links to /admin/pakka/splatfest.
+	if body := get(mux, "/admin/pakka").Body.String(); !strings.Contains(body, `href="/admin/pakka/splatfest"`) {
+		t.Error("/admin/pakka lacks Splatfests link")
+	}
+
+	// Status view renders S1, S2 (read-only note), and S3 (scheduled fest + cancel form).
+	rec := get(mux, "/admin/pakka/splatfest")
+	body := rec.Body.String()
+	for _, want := range []string{
+		"Splatoon 1 (Wii U)", "Cats", "Dogs",
+		"Splatoon 2 (Switch)", "Read-only monitoring until a native fesdata/ BCAT pack generator exists.",
+		"Splatoon 3 (Switch)", "JUEA-00201", "/admin/pakka/splatfest/s3/JUEA-00201/cancel",
+	} {
+		if rec.Code != 200 || !strings.Contains(body, want) {
+			t.Errorf("splatfest page lacks %q (%d)", want, rec.Code)
+		}
+	}
+
+	// Missing CSRF is rejected.
+	if rec := pakkaPost(mux, "/admin/pakka/splatfest/propose", url.Values{"game": {"s1"}}); rec.Code != http.StatusForbidden {
+		t.Errorf("missing csrf: %d", rec.Code)
+	}
+
+	// Dry-run validates without queueing or redirecting.
+	rec = pakkaPost(mux, "/admin/pakka/splatfest/propose", url.Values{
+		"csrf":     {"tok-sess-admin"},
+		"game":     {"s1"},
+		"mode":     {"dry-run"},
+		"id":       {"2101"},
+		"team_a":   {"Coffee"},
+		"team_b":   {"Tea"},
+		"stage_1":  {"0"},
+		"stage_2":  {"1"},
+		"stage_3":  {"2"},
+		"announce": {"2026-12-20T00:00"},
+		"start":    {"2026-12-21T00:00"},
+		"end":      {"2026-12-22T00:00"},
+		"result":   {"2026-12-22T01:00"},
+	})
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "Dry-run passed") || !strings.Contains(rec.Body.String(), "deadbeef1234") || fp.proposeCount != 0 {
+		t.Fatalf("dry-run failed: code=%d proposed=%d body=%s", rec.Code, fp.proposeCount, rec.Body.String())
+	}
+
+	// Proposing queues a splatfest.publish draft, writes audit, and redirects to draft review.
+	rec = pakkaPost(mux, "/admin/pakka/splatfest/propose", url.Values{
+		"csrf":               {"tok-sess-admin"},
+		"game":               {"s3"},
+		"mode":               {"propose"},
+		"id":                 {"JUEA-00202"},
+		"title":              {"Winter Jam"},
+		"team_1":             {"Snow"},
+		"team_2":             {"Rain"},
+		"team_3":             {"Sun"},
+		"game_data":          {"v1"},
+		"game_data_revision": {"2"},
+		"regions":            {"us,eu,jp"},
+		"announce":           {"2026-12-23T00:00:00Z"},
+		"start":              {"2026-12-24T00:00:00Z"},
+		"mid":                {"2026-12-24T12:00:00Z"},
+		"end":                {"2026-12-25T00:00:00Z"},
+		"close":              {"2026-12-25T02:00:00Z"},
+	})
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/admin/pakka/sf112233" || fp.proposeCount != 1 {
+		t.Fatalf("propose: code=%d loc=%q proposed=%d", rec.Code, rec.Header().Get("Location"), fp.proposeCount)
+	}
+
+	// Draft page renders structured Splatfest fields without an editable textarea.
+	draftBody := get(mux, "/admin/pakka/sf112233").Body.String()
+	for _, want := range []string{"Splatfest publish", "Splatoon 3 JUEA-00202", "Winter Jam", "Snow", "Rain", "Sun", "JUEA-00202", "cannot be edited in place"} {
+		if !strings.Contains(draftBody, want) {
+			t.Errorf("draft page lacks %q", want)
+		}
+	}
+	if strings.Contains(draftBody, `name="body"`) {
+		t.Error("splatfest draft unexpectedly shows editable body textarea")
+	}
+
+	// Approving the splatfest draft sends an empty edit payload.
+	fp.edit = pakkaEdit{Body: "stale"}
+	rec = pakkaPost(mux, "/admin/pakka/sf112233/approve", url.Values{"csrf": {"tok-sess-admin"}, "body": {"smuggled"}})
+	if rec.Code != http.StatusSeeOther || fp.edit != (pakkaEdit{}) {
+		t.Fatalf("approve splatfest: code=%d edit=%+v", rec.Code, fp.edit)
+	}
+
+	// Cancelling S3 fest requires CSRF, deletes via Pakka, writes audit, and flashes cleanly.
+	if rec := pakkaPost(mux, "/admin/pakka/splatfest/s3/JUEA-00201/cancel", url.Values{}); rec.Code != http.StatusForbidden {
+		t.Errorf("cancel without csrf: %d", rec.Code)
+	}
+	rec = pakkaPost(mux, "/admin/pakka/splatfest/s3/JUEA-00201/cancel", url.Values{"csrf": {"tok-sess-admin"}})
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/admin/pakka/splatfest?m=cancelled" || fp.cancelledS3 != "JUEA-00201" {
+		t.Fatalf("cancel s3: code=%d loc=%q cancelled=%q", rec.Code, rec.Header().Get("Location"), fp.cancelledS3)
+	}
+	if body := get(mux, "/admin/pakka/splatfest?m=cancelled").Body.String(); !strings.Contains(body, "Scheduled Splatoon 3 Splatfest cancelled.") {
+		t.Error("cancelled flash not shown")
+	}
+
+	audit, _ := db.ListAudit(context.Background(), 20)
+	var kinds []string
+	for _, a := range audit {
+		kinds = append(kinds, a.Action)
+	}
+	joined := strings.Join(kinds, " ")
+	if !strings.Contains(joined, "pakka.splatfest.propose") || !strings.Contains(joined, "pakka.splatfest.cancel") {
+		t.Errorf("audit missing splatfest actions: %v", kinds)
 	}
 }

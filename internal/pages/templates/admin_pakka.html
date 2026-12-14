@@ -4,7 +4,10 @@
      decided yet, the kill switch, and the latest decisions. Each draft opens its own review page. */}}
 <div class="page-head"><h1>{{t .Lang "admin.pakka"}}</h1><p>{{t .Lang "admin.pakka.sub"}}</p></div>
 
-{{if fairPlayEnabled}}<a class="btn mb-4" href="/admin/fair-play">Fair play</a>{{end}}
+<div class="mb-4 flex flex-wrap gap-2">
+  <a class="btn" href="/admin/pakka/splatfest">{{t .Lang "admin.pakka.splatfest"}}</a>
+  {{if fairPlayEnabled}}<a class="btn" href="/admin/fair-play">Fair play</a>{{end}}
+</div>
 {{if .Failed}}
 <p class="notice bad mb-6" role="alert">{{t .Lang "admin.pakka.failed"}}</p>
 {{else}}

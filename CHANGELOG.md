@@ -11,6 +11,9 @@
 Written by hand for recent releases; older entries are the commit subjects of each
 release, taken from git history. `git log` stays the source of truth.
 
+## v0.127.0 - 2026-12-14
+- Admin Pakka Splatfest console (`openpak/prds#268`): added `/admin/pakka/splatfest` (live S1/S2/S3 status cards, read-only notice for Splatoon 2 until native `fesdata/` BCAT exists, S1 & S3 dry-run + approval-queued schedule forms, and S3 cancel action) plus structured `splatfest.publish` schedule review on `/admin/pakka/{id}` with audit logging.
+
 ## v0.115.5 - 2026-12-01
 - Rankings (`openpak/prds#70`): remove dead `Monster Hunter 4 Ultimate` rankings target (no Ranking protocol / no `ServeRankings` in `nex`) and wire `Tetris: Axis` (`http://openpak-tetris-axis:9090`).
 - Tests: use future dates (`2099-12-01`) in `rewardstest` upcoming shop fixture so `TestShopPreviewAndUpcoming` does not fail after 2026-12-01.

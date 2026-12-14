@@ -50,7 +50,91 @@ type pakkaAction struct {
 		TitleID string `json:"title_id"`
 		Name    string `json:"name"`
 	} `json:"community"`
-	Channels []string `json:"channels"`
+	Channels  []string            `json:"channels"`
+	Splatfest *pakkaSplatfestPlan `json:"splatfest,omitempty"`
+}
+
+type pakkaSplatfestPlan struct {
+	Game             string     `json:"game"`
+	ID               string     `json:"id"`
+	Title            string     `json:"title,omitempty"`
+	Teams            []string   `json:"teams"`
+	Stages           []int      `json:"stages,omitempty"`
+	Regions          []string   `json:"regions,omitempty"`
+	GameData         string     `json:"game_data,omitempty"`
+	GameDataRevision string     `json:"game_data_revision,omitempty"`
+	Announce         time.Time  `json:"announce"`
+	Start            time.Time  `json:"start"`
+	Mid              *time.Time `json:"mid,omitempty"`
+	End              time.Time  `json:"end"`
+	Result           *time.Time `json:"result,omitempty"`
+	Close            *time.Time `json:"close,omitempty"`
+}
+
+type pakkaSplatfestTeam struct {
+	Index        int     `json:"index"`
+	ID           string  `json:"id"`
+	Name         string  `json:"name"`
+	Participants int     `json:"participants"`
+	Matches      int     `json:"matches,omitempty"`
+	Wins         int     `json:"wins,omitempty"`
+	Score        uint64  `json:"score,omitempty"`
+	WinPercent   float64 `json:"win_percent,omitempty"`
+}
+
+type pakkaSplatfestFest struct {
+	Game              string               `json:"game"`
+	ID                string               `json:"id"`
+	Title             string               `json:"title"`
+	Phase             string               `json:"phase"`
+	Announce          *time.Time           `json:"announce,omitempty"`
+	Start             *time.Time           `json:"start,omitempty"`
+	Mid               *time.Time           `json:"mid,omitempty"`
+	End               *time.Time           `json:"end,omitempty"`
+	Result            *time.Time           `json:"result,omitempty"`
+	Close             *time.Time           `json:"close,omitempty"`
+	Stages            []int                `json:"stages,omitempty"`
+	Regions           []string             `json:"regions,omitempty"`
+	GameData          string               `json:"game_data,omitempty"`
+	GameDataRevision  string               `json:"game_data_revision,omitempty"`
+	Teams             []pakkaSplatfestTeam `json:"teams,omitempty"`
+	TotalMatches      int                  `json:"total_matches,omitempty"`
+	TotalParticipants int                  `json:"total_participants,omitempty"`
+	LeaderIndex       *int                 `json:"leader_index,omitempty"`
+	LeaderName        string               `json:"leader_name,omitempty"`
+}
+
+type pakkaSplatfestGame struct {
+	Game        string               `json:"game"`
+	Label       string               `json:"label"`
+	Configured  bool                 `json:"configured"`
+	Reachable   bool                 `json:"reachable"`
+	CanPublish  bool                 `json:"can_publish"`
+	PublishNote string               `json:"publish_note,omitempty"`
+	Error       string               `json:"error,omitempty"`
+	Current     *pakkaSplatfestFest  `json:"current,omitempty"`
+	Fests       []pakkaSplatfestFest `json:"fests"`
+}
+
+type pakkaSplatfestSnapshot struct {
+	CheckedAt time.Time                     `json:"checked_at"`
+	Games     map[string]pakkaSplatfestGame `json:"games"`
+}
+
+type pakkaSplatfestDryRun struct {
+	OK      bool               `json:"ok"`
+	Game    string             `json:"game"`
+	ID      string             `json:"id"`
+	Message string             `json:"message"`
+	Bytes   int                `json:"bytes,omitempty"`
+	SHA256  string             `json:"sha256,omitempty"`
+	Plan    pakkaSplatfestPlan `json:"plan"`
+}
+
+type pakkaSplatfestProposeResp struct {
+	Mode    string               `json:"mode"`
+	DraftID string               `json:"draft_id"`
+	DryRun  pakkaSplatfestDryRun `json:"dry_run"`
 }
 
 type pakkaResult struct {
@@ -171,6 +255,25 @@ func (p *PakkaAPI) Kill(ctx context.Context, by string) error {
 	return p.call(ctx, by, http.MethodPost, "/v1/publisher/kill", nil, nil)
 }
 
+func (p *PakkaAPI) SplatfestStatus(ctx context.Context, by string) (pakkaSplatfestSnapshot, error) {
+	var snap pakkaSplatfestSnapshot
+	return snap, p.call(ctx, by, http.MethodGet, "/v1/splatfest/status", nil, &snap)
+}
+
+func (p *PakkaAPI) SplatfestDryRun(ctx context.Context, by string, plan pakkaSplatfestPlan) (pakkaSplatfestDryRun, error) {
+	var out pakkaSplatfestDryRun
+	return out, p.call(ctx, by, http.MethodPost, "/v1/splatfest/dry-run", plan, &out)
+}
+
+func (p *PakkaAPI) SplatfestPropose(ctx context.Context, by string, plan pakkaSplatfestPlan) (pakkaSplatfestProposeResp, error) {
+	var out pakkaSplatfestProposeResp
+	return out, p.call(ctx, by, http.MethodPost, "/v1/splatfest/propose", plan, &out)
+}
+
+func (p *PakkaAPI) SplatfestCancelS3(ctx context.Context, by, id string) error {
+	return p.call(ctx, by, http.MethodDelete, "/v1/splatfest/s3/"+url.PathEscape(id), nil, nil)
+}
+
 // --- views -----------------------------------------------------------------
 
 type pakkaRow struct {
@@ -213,6 +316,8 @@ func kindLabel(a pakkaAction) string {
 		return i18n.T("en", "admin.pakka.kind.news")
 	case "boss.notify":
 		return i18n.T("en", "admin.pakka.kind.boss")
+	case "splatfest.publish":
+		return i18n.T("en", "admin.pakka.kind.splatfest")
 	}
 	return a.Tool
 }
@@ -236,6 +341,18 @@ func targetLabel(a pakkaAction) string {
 			return strings.Join(a.Channels, ", ")
 		}
 		return i18n.T("en", "admin.pakka.target.fitting")
+	case "splatfest.publish":
+		if a.Splatfest == nil {
+			return ""
+		}
+		switch a.Splatfest.Game {
+		case "s1":
+			return "Splatoon 1 #" + a.Splatfest.ID
+		case "s3":
+			return "Splatoon 3 " + a.Splatfest.ID
+		default:
+			return strings.TrimSpace(a.Splatfest.Game + " " + a.Splatfest.ID)
+		}
 	}
 	return ""
 }
@@ -259,7 +376,7 @@ func statusLabel(st string) (string, string) {
 func rowOf(d pakkaDraft) pakkaRow {
 	l, css := statusLabel(d.Status)
 	return pakkaRow{pakkaDraft: d, Kind: kindLabel(d.Action), Target: targetLabel(d.Action), Label: l, StatusCSS: css,
-		Editable: d.Action.Template == "" && d.Action.Tool != "boss.notify" && (d.Status == "pending" || d.Status == "failed")}
+		Editable: d.Action.Template == "" && d.Action.Tool != "boss.notify" && d.Action.Tool != "splatfest.publish" && (d.Status == "pending" || d.Status == "failed")}
 }
 
 // approver is who the audit log names: the staff member's name, never the admin key.
@@ -279,6 +396,8 @@ func pakkaFlash(code string) string {
 		return i18n.T("en", "admin.pakka.flash.rejected")
 	case "killed":
 		return i18n.T("en", "admin.pakka.flash.killed")
+	case "cancelled":
+		return i18n.T("en", "admin.pakka.splatfest.flash.cancelled")
 	}
 	return ""
 }
@@ -381,7 +500,7 @@ func (s *Server) handlePakkaDecide(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var e pakkaEdit
-		if cur.Action.Template == "" {
+		if cur.Action.Template == "" && cur.Action.Tool != "boss.notify" && cur.Action.Tool != "splatfest.publish" {
 			if b := strings.TrimSpace(r.PostFormValue("body")); b != "" && b != strings.TrimSpace(cur.Action.Body) {
 				e.Body = b
 			}
