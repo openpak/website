@@ -39,3 +39,17 @@ func TestPrivateFriendProfile(t *testing.T) {
 	fc.blocks = append(fc.blocks, [2]string{"peer", "acct-a@x.test"})
 	get(404)
 }
+
+func TestCommunityCardIsNotFriendAccess(t *testing.T) {
+	s, _, _ := newTestAPI(t)
+	tok := mintFor(t, s, "a@x.test", "password-A-1")
+	get := func() string { return do(t, s, "GET", "/api/v1/me/community/players/peer", tok, nil).Body.String() }
+	if strings.Contains(get(), "relationship") {
+		t.Fatal("not eligible")
+	}
+	s.Chat = &chat.Client{CommunityEligible: func(context.Context, string) bool { return true }}
+	body := get()
+	if !strings.Contains(body, `"relationship":"none"`) || !strings.Contains(body, `"handle"`) || strings.Contains(body, "recent") || strings.Contains(body, "display_name") {
+		t.Fatal(body)
+	}
+}

@@ -166,6 +166,7 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	h("/me/community/lobbies", s.auth(s.handleLobbies))
 	g("/me/friends", s.auth(s.handleFriends)) // GET /api/v1/me/friends
 	g("/me/friends/{peer}/profile", s.auth(s.handleFriendProfile))
+	g("/me/community/players/{peer}", s.auth(s.handlePlayerCard))
 	s.registerSaves(mux)
 	s.registerChat(mux)
 	s.registerVoice(mux)

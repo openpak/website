@@ -316,6 +316,15 @@ paths:
                         minutes: { type: integer }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /me/community/players/{peer}:
+    get:
+      summary: Read a Community handle, avatar and relationship with friend-only activity
+      operationId: communityPlayerCard
+      parameters:
+        - {name: peer, in: path, required: true, schema: {type: string}}
+      responses:
+        "200": {description: Player card}
+        "404": {description: Profile unavailable}
   /me/community/presence:
     post:
       summary: Refresh desktop presence or select online, away, dnd or invisible

@@ -73,6 +73,9 @@ func (s *Server) handleCommunityVerse(w http.ResponseWriter, r *http.Request, to
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Community-Key", key)
+	if input.Action == "profile" {
+		req.Header.Set("X-Community-Projection", "handle")
+	}
 	client := http.Client{Timeout: 12 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	res, err := client.Do(req)
 	if err != nil {
@@ -95,5 +98,15 @@ func (s *Server) handleCommunityVerse(w http.ResponseWriter, r *http.Request, to
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
+	if input.Action == "profile" {
+		var v struct{ Account string }
+		if json.Unmarshal(data, &v) != nil || v.Account == "" {
+			writeError(w, 404, "unavailable")
+			return
+		}
+		r.SetPathValue("peer", v.Account)
+		s.handlePlayerCard(w, r, tok)
+		return
+	}
 	w.Write(data)
 }
