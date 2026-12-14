@@ -51,3 +51,21 @@ Pakka's Splatfest control surface behind the admin session and CSRF checks:
   (filtering by minimum matches, winning team, or explicit team) and queues non-editable
   `splatfest.reward` drafts via `POST /v1/splatfest/reward/propose`.
   Every proposal, approval/rejection, and cancellation is recorded in the website's own admin audit log.
+
+## Admin Live Events console (`/admin/pakka/events`)
+
+When `PAKKA_URL` and `PAKKA_PUBLISH_ADMIN_KEY` are set, `/admin/pakka/events` exposes
+Pakka's unified live-events surface behind admin session and CSRF checks:
+
+- **Live status:** proxies `GET /v1/events/status` for all 8 kinds (`s3_big_run`, `s3_eggstra_work`,
+  `s3_challenge`, `mk8_cup`, `mk8d_cup`, `arms_party_crash`, `sv_tera_raid`, `t99_maximus_cup`),
+  showing reachability, publish capability, automated Rewards eligibility, current/upcoming events,
+  and one-click cancel actions (`POST /admin/pakka/events/{kind}/{id}/cancel`).
+- **Dry-run & approval scheduling (`POST /admin/pakka/events/propose`):** validates a backend
+  JSON payload via `POST /v1/events/dry-run` or queues a non-editable `events.publish` draft via
+  `POST /v1/events/propose` for structured review under `/admin/pakka/{id}`.
+- **OpenPak Rewards grants (`POST /admin/pakka/events/reward`):** previews eligible participants
+  via `POST /v1/events/reward/preview` (supporting minimum matches, team filters, winner-only team
+  grants, and MK8/MK8D season selection) and queues non-editable `events.reward` drafts via
+  `POST /v1/events/reward/propose`. Note `sv_tera_raid` is BCAT-only without an online participant
+  ledger and refuses automated reward grants.

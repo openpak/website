@@ -1,0 +1,147 @@
+{{template "header" .}}
+{{template "adminnav" .}}
+<div class="page-head">
+  <h1>{{t .Lang "admin.pakka.events"}}</h1>
+  <p>{{t .Lang "admin.pakka.events.sub"}}</p>
+  <p class="mt-2"><a href="/admin/pakka">{{t .Lang "admin.pakka.back"}}</a></p>
+</div>
+
+{{if .FormError}}<p class="notice bad mb-6" role="alert">{{.FormError}}</p>{{end}}
+
+{{with .DryRun}}
+<div class="notice ok mb-6" role="status">
+  <p class="mb-1 font-semibold">Dry-run passed · {{.Kind}} {{.ID}}{{with .Title}} ({{.}}){{end}}</p>
+  <p class="mb-0 text-sm break-anywhere">{{.Summary}}</p>
+</div>
+{{end}}
+
+{{with .RewardPreview}}
+<div class="notice ok mb-6" role="status">
+  <p class="mb-1 font-semibold">Reward preview · {{.Kind}} {{.EventID}}{{with .EventTitle}} ({{.}}){{end}} → <code>{{.ItemID}}</code></p>
+  <p class="mb-0 text-sm break-anywhere">{{.EligibleCount}} eligible out of {{.TotalParticipants}} linked participant(s){{if .UnlinkedCount}} ({{.UnlinkedCount}} unlinked){{end}} · min {{.MinMatches}} match(es){{if .WinnerOnly}} · winning team only{{with .WinningTeam}} ({{.}}){{end}}{{else if .Team}} · team <code>{{.Team}}</code>{{end}}{{with .Note}} · {{.}}{{end}}</p>
+</div>
+{{end}}
+
+{{if .Failed}}
+<p class="notice bad mb-6" role="alert">{{t .Lang "admin.pakka.failed"}}</p>
+{{else}}
+<section aria-labelledby="ev-status-h" class="mb-9">
+  <div class="section-head">
+    <h2 id="ev-status-h">Live event status</h2>
+    {{if not .CheckedAt.IsZero}}<p class="text-sm">Checked {{.CheckedAt.UTC.Format "2 Jan 2006 15:04:05"}} UTC</p>{{end}}
+  </div>
+  <div class="grid gap-4">
+    {{range .Kinds}}
+    {{$k := .}}
+    <article class="card p-4">
+      <div class="mb-2 flex flex-wrap items-center gap-2">
+        <h3 class="m-0 text-base font-semibold">{{.Label}}</h3>
+        <code class="text-xs">{{.Kind}}</code>
+        {{if not .Configured}}
+          <span class="badge warn">not configured</span>
+        {{else if .Reachable}}
+          <span class="badge ok">reachable</span>
+        {{else}}
+          <span class="badge bad">unreachable</span>
+        {{end}}
+        {{if .CanPublish}}<span class="badge ok">publish ready</span>{{end}}
+        {{if .CanRewards}}<span class="badge ok">rewards ready</span>{{end}}
+      </div>
+      {{if .Error}}<p class="notice bad mb-2 break-anywhere" role="alert">{{.Error}}</p>{{end}}
+      {{with .Current}}
+      <div class="mb-2">
+        <p class="mb-1 text-sm font-semibold">Current / Latest: {{with .Title}}{{.}} · {{end}}<code>{{.ID}}</code> <span class="badge ml-1">{{.Phase}}</span>{{if .Participants}} · {{.Participants}} participants{{end}}{{with .Leader}} · Leading: <strong>{{.}}</strong>{{end}}</p>
+      </div>
+      {{else}}
+      {{if and .Configured .Reachable (eq (len .Events) 0)}}<p class="mb-0 text-sm text-muted">No active or scheduled events.</p>{{end}}
+      {{end}}
+      {{if .Events}}
+      <ul class="mt-3 list-none divide-y divide-line p-0 text-sm">
+        {{range .Events}}
+        <li class="flex flex-wrap items-center gap-2 py-2">
+          <span class="min-w-0 flex-1 break-anywhere">
+            <code>{{.ID}}</code>{{with .Title}} · {{.}}{{end}}
+            <span class="badge ml-1">{{.Phase}}</span>
+            {{with .Start}}<span class="text-muted"> · {{.UTC.Format "2 Jan 2006 15:04"}}</span>{{end}}{{with .End}}<span class="text-muted"> → {{.UTC.Format "2 Jan 2006 15:04"}} UTC</span>{{end}}
+          </span>
+          {{if $k.CanPublish}}
+          <form method="post" action="/admin/pakka/events/{{$k.Kind}}/{{.ID}}/cancel">
+            <input type="hidden" name="csrf" value="{{$.CSRF}}">
+            <button type="submit" class="btn danger small">Cancel event</button>
+          </form>
+          {{end}}
+        </li>
+        {{end}}
+      </ul>
+      {{end}}
+    </article>
+    {{end}}
+  </div>
+</section>
+{{end}}
+
+<section aria-labelledby="ev-publish-h" class="mb-9">
+  <div class="section-head">
+    <h2 id="ev-publish-h">Schedule / dry-run live event</h2>
+    <p>Validates against the game backend (dry-run) or queues an approval-gated <code>events.publish</code> draft.</p>
+  </div>
+  <form method="post" action="/admin/pakka/events/propose" class="form-stack max-w-2xl">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label for="ev-kind">Event kind</label>
+    <select id="ev-kind" name="kind" required>
+      {{range .Kinds}}
+      <option value="{{.Kind}}"{{if eq .Kind $.Form.Kind}} selected{{end}}>{{.Label}} ({{.Kind}})</option>
+      {{end}}
+    </select>
+    <label for="ev-id">Event ID <span class="text-muted">(optional if inside JSON payload)</span></label>
+    <input id="ev-id" name="id" value="{{.Form.ID}}" maxlength="128">
+    <label for="ev-title">Title <span class="text-muted">(optional display override)</span></label>
+    <input id="ev-title" name="title" value="{{.Form.Title}}" maxlength="200">
+    <label for="ev-payload">Backend JSON payload</label>
+    <textarea id="ev-payload" name="payload" rows="10" class="font-mono text-sm" required>{{.Form.Payload}}</textarea>
+    <div class="flex flex-wrap gap-2">
+      <button type="submit" name="mode" value="dry-run" class="btn">Dry-run validate</button>
+      <button type="submit" name="mode" value="propose" class="btn primary">Queue event draft for approval</button>
+    </div>
+  </form>
+</section>
+
+<section aria-labelledby="ev-reward-h" class="mb-9">
+  <div class="section-head">
+    <h2 id="ev-reward-h">Grant event Rewards item / badge</h2>
+    <p>Previews verified linked participants and queues an approval-gated <code>events.reward</code> draft for OpenPak Rewards.</p>
+  </div>
+  <form method="post" action="/admin/pakka/events/reward" class="form-stack max-w-2xl">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label for="rw-kind">Event kind</label>
+    <select id="rw-kind" name="kind" required>
+      {{range .RewardKinds}}
+      <option value="{{.Kind}}"{{if eq .Kind $.Reward.Kind}} selected{{end}}>{{.Label}} ({{.Kind}})</option>
+      {{end}}
+    </select>
+    <label for="rw-event">Event ID</label>
+    <input id="rw-event" name="event_id" value="{{.Reward.EventID}}" required maxlength="128">
+    <label for="rw-season">Season <span class="text-muted">(optional · MK8 / MK8D cups only)</span></label>
+    <input id="rw-season" name="season" value="{{.Reward.Season}}" type="number" min="1">
+    <label for="rw-item">Rewards Item / Badge ID</label>
+    <input id="rw-item" name="item_id" value="{{.Reward.ItemID}}" required maxlength="128">
+    <label for="rw-type">Reward kind</label>
+    <input id="rw-type" name="reward_kind" value="{{.Reward.RewardKind}}" maxlength="64">
+    <label for="rw-min">Minimum matches / rounds</label>
+    <input id="rw-min" name="min_matches" value="{{.Reward.MinMatches}}" type="number" min="1">
+    <label for="rw-team">Team filter <span class="text-muted">(optional · e.g. red/blue or ARMS fighter name)</span></label>
+    <input id="rw-team" name="team" value="{{.Reward.Team}}" maxlength="64">
+    <label class="flex items-center gap-2">
+      <input type="checkbox" name="winner_only" value="1"{{if .Reward.WinnerOnly}} checked{{end}}>
+      <span>Winning team only (MK8 / MK8D team cups and ARMS Party Crash)</span>
+    </label>
+    <label for="rw-reason">Grant reason (logged in Rewards &amp; audit)</label>
+    <input id="rw-reason" name="reason" value="{{.Reward.Reason}}" required maxlength="200">
+    <div class="flex flex-wrap gap-2">
+      <button type="submit" name="mode" value="preview" class="btn">Preview recipients</button>
+      <button type="submit" name="mode" value="propose" class="btn primary">Queue reward grant for approval</button>
+    </div>
+  </form>
+</section>
+{{template "adminend"}}
+{{template "footer" .}}

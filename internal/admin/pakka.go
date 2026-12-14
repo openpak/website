@@ -53,6 +53,27 @@ type pakkaAction struct {
 	Channels        []string                  `json:"channels"`
 	Splatfest       *pakkaSplatfestPlan       `json:"splatfest,omitempty"`
 	SplatfestReward *pakkaSplatfestRewardPlan `json:"splatfest_reward,omitempty"`
+	LiveEvent       *pakkaEventPlan           `json:"live_event,omitempty"`
+	LiveEventReward *pakkaEventRewardPlan     `json:"live_event_reward,omitempty"`
+}
+
+type pakkaEventPlan struct {
+	Kind    string          `json:"kind"`
+	ID      string          `json:"id,omitempty"`
+	Title   string          `json:"title,omitempty"`
+	Payload json.RawMessage `json:"payload"`
+}
+
+type pakkaEventRewardPlan struct {
+	Kind       string `json:"kind"`
+	EventID    string `json:"event_id"`
+	Season     int    `json:"season,omitempty"`
+	ItemID     string `json:"item_id"`
+	RewardKind string `json:"reward_kind,omitempty"`
+	Reason     string `json:"reason"`
+	MinMatches int    `json:"min_matches,omitempty"`
+	WinnerOnly bool   `json:"winner_only,omitempty"`
+	Team       string `json:"team,omitempty"`
 }
 
 type pakkaSplatfestPlan struct {
@@ -349,13 +370,14 @@ type pakkaView struct {
 
 type pakkaDraftView struct {
 	base
-	Failed  bool
-	Row     pakkaRow
-	History []pakkaAudit
-	Text    string // the editable text
-	Title   string
-	Desc    string
-	CanAct  bool
+	Failed             bool
+	Row                pakkaRow
+	History            []pakkaAudit
+	Text               string // the editable text
+	Title              string
+	Desc               string
+	EventPayloadPretty string
+	CanAct             bool
 }
 
 func kindLabel(a pakkaAction) string {
@@ -372,6 +394,10 @@ func kindLabel(a pakkaAction) string {
 		return i18n.T("en", "admin.pakka.kind.splatfest")
 	case "splatfest.reward":
 		return i18n.T("en", "admin.pakka.kind.splatfest_reward")
+	case "events.publish":
+		return i18n.T("en", "admin.pakka.kind.event")
+	case "events.reward":
+		return i18n.T("en", "admin.pakka.kind.event_reward")
 	}
 	return a.Tool
 }
@@ -414,6 +440,20 @@ func targetLabel(a pakkaAction) string {
 			return ""
 		}
 		return strings.ToUpper(a.SplatfestReward.Game) + " " + a.SplatfestReward.FestID + " -> " + a.SplatfestReward.ItemID
+	case "events.publish":
+		if a.LiveEvent == nil {
+			return ""
+		}
+		lbl := strings.TrimSpace(a.LiveEvent.ID)
+		if a.LiveEvent.Title != "" {
+			lbl = a.LiveEvent.Title
+		}
+		return strings.TrimSpace(a.LiveEvent.Kind + " " + lbl)
+	case "events.reward":
+		if a.LiveEventReward == nil {
+			return ""
+		}
+		return a.LiveEventReward.Kind + " " + a.LiveEventReward.EventID + " -> " + a.LiveEventReward.ItemID
 	}
 	return ""
 }
@@ -435,7 +475,7 @@ func statusLabel(st string) (string, string) {
 }
 
 func isEditableAction(a pakkaAction) bool {
-	return a.Template == "" && a.Tool != "boss.notify" && a.Tool != "splatfest.publish" && a.Tool != "splatfest.reward"
+	return a.Template == "" && a.Tool != "boss.notify" && a.Tool != "splatfest.publish" && a.Tool != "splatfest.reward" && a.Tool != "events.publish" && a.Tool != "events.reward"
 }
 
 func rowOf(d pakkaDraft) pakkaRow {
@@ -463,6 +503,8 @@ func pakkaFlash(code string) string {
 		return i18n.T("en", "admin.pakka.flash.killed")
 	case "cancelled":
 		return i18n.T("en", "admin.pakka.splatfest.flash.cancelled")
+	case "event_cancelled":
+		return i18n.T("en", "admin.pakka.events.flash.cancelled")
 	}
 	return ""
 }
@@ -537,6 +579,14 @@ func (s *Server) handlePakkaDraft(w http.ResponseWriter, r *http.Request) {
 	v.Row = rowOf(d)
 	v.History = hist
 	v.Text, v.Title, v.Desc = d.Action.Body, d.Action.Title, d.Action.Description
+	if d.Action.LiveEvent != nil && len(d.Action.LiveEvent.Payload) > 0 {
+		var buf bytes.Buffer
+		if json.Indent(&buf, d.Action.LiveEvent.Payload, "", "  ") == nil {
+			v.EventPayloadPretty = buf.String()
+		} else {
+			v.EventPayloadPretty = string(d.Action.LiveEvent.Payload)
+		}
+	}
 	v.CanAct = d.Status == "pending" || d.Status == "failed"
 	v.Flash = pakkaFlash(r.URL.Query().Get("m"))
 	s.render(w, http.StatusOK, "admin_pakka_draft.html", v)

@@ -57,6 +57,23 @@
         <p class="mb-0 text-sm text-muted">Reason: {{$sr.Reason}}</p>
       </div>
       <p class="hint">{{t .Lang "admin.pakka.splatfest.reward.uneditable"}}</p>
+    {{else if and (eq .Row.Action.Tool "events.publish") .Row.Action.LiveEvent}}
+      {{$ev := .Row.Action.LiveEvent}}
+      <div class="card p-4 break-anywhere">
+        <p class="mb-2 font-semibold">{{$.Row.Preview}}</p>
+        <p class="mb-2 text-sm text-muted">Kind: <code>{{$ev.Kind}}</code>{{with $ev.ID}} · ID: <code>{{.}}</code>{{end}}{{with $ev.Title}} · {{.}}{{end}}</p>
+        {{with $.EventPayloadPretty}}<pre class="m-0 overflow-x-auto text-xs"><code>{{.}}</code></pre>{{end}}
+      </div>
+      <p class="hint">{{t .Lang "admin.pakka.events.uneditable"}}</p>
+    {{else if and (eq .Row.Action.Tool "events.reward") .Row.Action.LiveEventReward}}
+      {{$er := .Row.Action.LiveEventReward}}
+      <div class="card p-4 break-anywhere">
+        <p class="mb-2 font-semibold">{{$.Row.Preview}}</p>
+        <p class="mb-1 text-sm text-muted">Kind: <code>{{$er.Kind}}</code> · Event: <code>{{$er.EventID}}</code>{{if $er.Season}} · Season {{$er.Season}}{{end}} · Item: <code>{{$er.ItemID}}</code>{{with $er.RewardKind}} · Reward kind: <code>{{.}}</code>{{end}}</p>
+        <p class="mb-1 text-sm">Minimum matches: <strong>{{$er.MinMatches}}</strong>{{if $er.WinnerOnly}} · <strong>Winning team only</strong>{{else if $er.Team}} · Team filter: <code>{{$er.Team}}</code>{{end}}</p>
+        <p class="mb-0 text-sm text-muted">Reason: {{$er.Reason}}</p>
+      </div>
+      <p class="hint">{{t .Lang "admin.pakka.events.reward.uneditable"}}</p>
     {{else}}
       <p class="card p-4 break-anywhere">{{.Row.Preview}}</p>
       {{if eq .Row.Action.Template ""}}{{else}}<p class="hint">{{t .Lang "admin.pakka.templated"}}</p>{{end}}
@@ -89,6 +106,17 @@
     <p class="mb-1 text-sm text-muted">Game: <code>{{$sr.Game}}</code> · Festival: <code>{{$sr.FestID}}</code> · Item: <code>{{$sr.ItemID}}</code> · Kind: <code>{{$sr.Kind}}</code></p>
     <p class="mb-1 text-sm">Minimum matches: <strong>{{$sr.MinMatches}}</strong>{{if $sr.WinnerOnly}} · <strong>Winning team only</strong>{{else if $sr.Team}} · Team filter: <code>{{$sr.Team}}</code>{{end}}</p>
     <p class="mb-0 text-sm text-muted">Reason: {{$sr.Reason}}</p>
+  {{else if and (eq .Row.Action.Tool "events.publish") .Row.Action.LiveEvent}}
+    {{$ev := .Row.Action.LiveEvent}}
+    <p class="mb-2 font-semibold">{{$.Row.Preview}}</p>
+    <p class="mb-2 text-sm text-muted">Kind: <code>{{$ev.Kind}}</code>{{with $ev.ID}} · ID: <code>{{.}}</code>{{end}}{{with $ev.Title}} · {{.}}{{end}}</p>
+    {{with $.EventPayloadPretty}}<pre class="m-0 overflow-x-auto text-xs"><code>{{.}}</code></pre>{{end}}
+  {{else if and (eq .Row.Action.Tool "events.reward") .Row.Action.LiveEventReward}}
+    {{$er := .Row.Action.LiveEventReward}}
+    <p class="mb-2 font-semibold">{{$.Row.Preview}}</p>
+    <p class="mb-1 text-sm text-muted">Kind: <code>{{$er.Kind}}</code> · Event: <code>{{$er.EventID}}</code>{{if $er.Season}} · Season {{$er.Season}}{{end}} · Item: <code>{{$er.ItemID}}</code>{{with $er.RewardKind}} · Reward kind: <code>{{.}}</code>{{end}}</p>
+    <p class="mb-1 text-sm">Minimum matches: <strong>{{$er.MinMatches}}</strong>{{if $er.WinnerOnly}} · <strong>Winning team only</strong>{{else if $er.Team}} · Team filter: <code>{{$er.Team}}</code>{{end}}</p>
+    <p class="mb-0 text-sm text-muted">Reason: {{$er.Reason}}</p>
   {{else}}
     {{if .Row.Action.Title}}<p class="mb-2 font-semibold">{{.Row.Action.Title}}</p>{{end}}
     <p class="mb-0 whitespace-pre-wrap">{{if .Row.Action.Body}}{{.Row.Action.Body}}{{else if .Row.Action.Description}}{{.Row.Action.Description}}{{else}}{{.Row.Preview}}{{end}}</p>
