@@ -15,6 +15,20 @@
 {{if .Status.Killed}}<p class="notice bad mb-6" role="alert">{{t .Lang "admin.pakka.kill.on"}}</p>
 {{else if not .Status.Configured}}<p class="notice warn mb-6" role="alert">{{t .Lang "admin.pakka.kill.unconfigured"}}</p>{{end}}
 
+{{if and .Status.CommunityEnabled (not .Status.Killed)}}
+<details class="card mb-4 p-4">
+  <summary>Draft a Community announcement</summary>
+  <p>Destination · Pakka Updates. A second website administrator must approve. Use the same key and the next revision for corrections or cancellation notices.</p>
+  <form method="post" action="/admin/pakka/community" class="grid gap-2">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label>Publication key <input class="field" name="bulletin" required pattern="[a-z0-9][a-z0-9\-]{2,63}" placeholder="weekend-cup"></label>
+    <label>Revision <input class="field" name="revision" required type="number" min="1" max="1000000" value="1"></label>
+    <label>Title <input class="field" name="title" required maxlength="180"></label>
+    <label>Message <textarea class="field" name="body" required maxlength="4000"></textarea></label>
+    <button class="btn primary">Submit for review</button>
+  </form>
+</details>
+{{end}}
 <nav class="mb-4 flex flex-wrap gap-2" aria-label="{{t .Lang "admin.pakka.filter"}}">
   <a class="btn text-sm {{if not .All}}primary{{end}}" href="/admin/pakka"{{if not .All}} aria-current="page"{{end}}>{{t .Lang "admin.pakka.filter.waiting"}}{{if .Pending}} ({{.Pending}}){{end}}</a>
   <a class="btn text-sm {{if .All}}primary{{end}}" href="/admin/pakka?all=1"{{if .All}} aria-current="page"{{end}}>{{t .Lang "admin.pakka.filter.all"}}</a>

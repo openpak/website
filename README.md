@@ -89,3 +89,18 @@ client, os and works (boolean) from one supported option. The account comes
 from the session. No voter list is exposed. Erasure deletes the account's
 reports. These reports do not set staff status or request priorities.
 The optional numeric verse query selects an OpenVerse community after login.
+
+Community channel controls include search and older pages, follows, moderator
+slow mode and pending screening counts. Admins can apply category and channel
+rules, inspect effective access without reading messages and review changes.
+Deploy the matching chat backend before testing the controls.
+
+Pakka Updates can show official cups, rotations, in-app reminders and event
+rooms from chat. Retry an unconfirmed send without editing to reuse its
+nonce. To test the rendered controls offline, make playwright-core
+available to Node, set CHROMIUM to the browser executable and run
+`COMMUNITY_BROWSER_TEST=1 go test ./internal/pages -run TestCommunityBrowser -count=1`.
+
+In the Pakka staff queue, an enabled Community publisher exposes a draft
+form for Updates. A second website administrator must approve each bulletin.
+Use the same publication key and increment the revision for corrections.

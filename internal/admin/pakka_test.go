@@ -545,3 +545,26 @@ func TestAdminPakkaSplatfest(t *testing.T) {
 		t.Error("audit missing pakka.splatfest.reward.propose")
 	}
 }
+
+func TestCommunityDraft(t *testing.T) {
+	s, mux, _, _ := pakkaAdmin(t)
+	calls := 0
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		var a pakkaAction
+		if r.URL.Path != "/v1/publisher/drafts" || r.Header.Get("X-Approver") != "web:acct-admin" || json.NewDecoder(r.Body).Decode(&a) != nil || a.Tool != "community.publish" || a.Bulletin != "cup" || a.Revision != 1 {
+			t.Error("wrong proposal")
+		}
+		w.Write([]byte(`{"draft_id":"draft-id"}`))
+	}))
+	defer backend.Close()
+	s.Pakka = NewPakkaAPI(backend.URL, "pk-admin")
+	f := url.Values{"title": {"Weekend"}, "body": {"Sunday"}, "bulletin": {"cup"}, "revision": {"1"}}
+	if w := pakkaPost(mux, "/admin/pakka/community", f); w.Code != 403 {
+		t.Fatal("missing csrf accepted")
+	}
+	f.Set("csrf", "tok-sess-admin")
+	if w := pakkaPost(mux, "/admin/pakka/community", f); w.Code != 303 || w.Header().Get("Location") != "/admin/pakka/draft-id" || calls != 1 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+}

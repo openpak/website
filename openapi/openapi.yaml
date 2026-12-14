@@ -928,8 +928,16 @@ paths:
               type: object
               additionalProperties: false
               properties:
-                action: {type: string, enum: [list, queue, appeal, reverse, uphold, send, read, read_all, mute, unmute, join, leave, report, remove, dismiss, grant, revoke, pin, unpin, like, unlike, create_private, allow_role, deny_role]}
+                action: {type: string, enum: [list, queue, appeal, reverse, uphold, send, read, read_all, mute, unmute, join, leave, report, remove, dismiss, grant, revoke, pin, unpin, like, unlike, create_private, allow_role, deny_role, follow, unfollow, slow, category, override, preview, audit, remind, forget]}
                 channel: {type: string, default: updates}
+                event: {type: string, description: Official event ID for a reminder or active room}
+                before: {type: integer, format: int64, minimum: 0}
+                search: {type: string, maxLength: 120}
+                seconds: {type: integer, minimum: 0, maximum: 3600}
+                category: {type: string}
+                scope: {type: string, enum: [category, channel]}
+                capability: {type: string, enum: [view, history, send, react, manage]}
+                effect: {type: string, enum: [allow, deny, inherit]}
                 post: {type: integer, format: int64}
                 nonce: {type: string, minLength: 8, maxLength: 100}
                 capacity: {type: integer, minimum: 0, maximum: 64}
@@ -938,7 +946,7 @@ paths:
                 role: {type: string, description: Built-in or custom role slug}
       responses:
         "200":
-          description: Authorised channels and up to 50 visible posts, with priority for pins or urgent review cases
+          description: Authorised channels and up to 50 visible posts, with cursor pagination or urgent-first review
           content:
             application/json:
               schema:
@@ -949,17 +957,42 @@ paths:
                   roles: {type: array, items: {type: string}}
                   notices: {type: array, items: {$ref: "#/components/schemas/CommunityNotice"}}
                   appeals: {type: array, items: {$ref: "#/components/schemas/CommunityNotice"}}
-                  channels:
+                  older: {type: integer, format: int64}
+                  offline: {type: array, items: {type: string}}
+                  announcements:
                     type: array
                     items:
                       type: object
                       properties:
-                        name: {type: string}
-                        private: {type: boolean}
-                        write: {type: boolean}
-                        unread: {type: boolean}
-                        muted: {type: boolean}
-                        reports: {type: integer}
+                        key: {type: string}
+                        revision: {type: integer}
+                        title: {type: string}
+                        body: {type: string}
+                  audit:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        actor: {type: string}
+                        action: {type: string}
+                        subject: {type: string}
+                        at: {type: string, format: date-time}
+                  events:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: {type: string}
+                        game: {type: string}
+                        channel: {type: string}
+                        title: {type: string}
+                        detail: {type: string}
+                        code: {type: string}
+                        start: {type: string, format: date-time}
+                        end: {type: string, format: date-time}
+                        remind: {type: boolean}
+                  preview: {$ref: "#/components/schemas/CommunityChannel"}
+                  channels: {type: array, items: {$ref: "#/components/schemas/CommunityChannel"}}
                   posts:
                     type: array
                     items:
@@ -969,6 +1002,9 @@ paths:
                         author: {type: string}
                         created: {type: string, format: date-time}
                         body: {type: string}
+                        event: {type: string}
+                        expires: {type: string, format: date-time}
+                        own: {type: boolean}
                         reply: {type: integer}
                         capacity: {type: integer}
                         players: {type: integer}
@@ -3392,6 +3428,22 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
   schemas:
+    CommunityChannel:
+      type: object
+      properties:
+        name: {type: string}
+        private: {type: boolean}
+        history: {type: boolean}
+        manage: {type: boolean}
+        react: {type: boolean}
+        following: {type: boolean}
+        slow: {type: integer}
+        pending: {type: integer}
+        category: {type: string}
+        write: {type: boolean}
+        unread: {type: boolean}
+        muted: {type: boolean}
+        reports: {type: integer}
     CommunityNotice:
       type: object
       properties:

@@ -27,7 +27,7 @@
     <label for="description">{{t .Lang "admin.pakka.description"}}</label>
     <textarea id="description" name="description" rows="6" maxlength="2000" required>{{.Desc}}</textarea>
     {{else}}
-    {{if eq .Row.Action.Tool "news.publish"}}
+    {{if eq .Row.Action.Tool "news.publish" "community.publish"}}
     <label for="title">{{t .Lang "admin.pakka.title"}}</label>
     <input id="title" name="title" value="{{.Title}}" maxlength="200" required>
     {{end}}

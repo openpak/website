@@ -12,6 +12,8 @@
     node.onclick = fn;
     return node;
   }
+  let retrySend=false;
+  let before = 0, search = '', eventID = '';
   let channel = 'updates', reviewing = false, busy = false, reply = 0, nonce, previous;
   const device = $('device'), results = $('results');
   let options = [], saving = false;
@@ -58,59 +60,122 @@
   const compose = $('compose');
   const draft = compose.querySelector('input');
   function reset() {
-    reply = 0;
+    reply = 0; eventID=''; retrySend=false;
     nonce = null;
     compose.reset();
     $('cancel').hidden = true;
   }
   $('cancel').onclick = reset;
-  compose.oninput = () => { nonce = null; };
+  compose.oninput = () => { nonce = null; retrySend=false; if(compose.querySelector('select').value==='0')eventID=''; };
   async function run(action = 'list', data = {}) {
     if (busy) return;
     busy = true;
     const target = data.channel || channel;
+    let transient=true;
+    if(target!==channel || action==='queue' || action==='send') {
+      before=0;search='';$('find-post').reset();
+    }
+    if(!['queue','audit','preview'].includes(action)) data={before,search,...data};
     if (action === 'list' && reviewing && !data.channel) action = 'queue';
     try {
       const response = await fetch('/account/community', {
         method: 'POST', redirect: 'error',
         body: new URLSearchParams({csrf, command: JSON.stringify({channel,action,...data})}),
       });
+      transient=response.status>=500;
       if (!response.ok) throw new Error(response.status === 403 ?
         'Community pilot access or this action is unavailable.' : 'Community unavailable. Retrying…');
       const snapshot = await response.json();
-      if (target !== channel || action === 'send') reset();
+      if(action==='preview'||action==='audit'){
+        const v=snapshot.preview;
+        $('inspection').textContent=v ? (v.name ? 'Can view · '+['history','write','react','manage'].filter(k=>v[k]).join(' · ') : 'Hidden') :
+          (snapshot.audit||[]).map(a=>new Date(a.at).toLocaleString()+' · '+a.actor+' · '+a.action+' '+(a.subject||'')).join('\n')||'No changes';
+        return;
+      }
+      if(target!==channel || action==='override' || action==='category'){
+        $('inspection').textContent=''; $('exception').reset(); $('policy').open=false;
+      }
+      if (target !== channel || (action === 'send' && nonce===data.nonce) || !snapshot.channels.find(c=>c.name===target)?.write) reset();
       channel = target;
       reviewing = action === 'queue';
-      const signature = JSON.stringify([snapshot,reviewing]);
+      const signature = JSON.stringify([snapshot,reviewing,search,before,(snapshot.events||[]).map(ev=>Date.parse(ev.start)<=Date.now()&&Date.parse(ev.end)>Date.now())]);
       if (signature !== previous) render(snapshot);
       previous = signature;
-      if (!['list','queue'].includes(action) || $('feedback').dataset.error) {
+      if(retrySend) {
+        $('feedback').textContent='Delivery unconfirmed. Select Send to retry.';
+      } else if (!['list','queue'].includes(action) || $('feedback').dataset.error) {
         $('feedback').textContent = ['list','queue'].includes(action) ? '' : 'Saved · '+action;
         delete $('feedback').dataset.error;
       }
     } catch (e) {
       previous = null;
+      $('inspection').textContent='';$('policy').open=false;
+      $('exception').reset();$('find-post').reset();before=0;search='';
       $('channel').hidden = $('permissions').hidden = $('access').hidden = true;
+      $('events').replaceChildren();
       $('posts').replaceChildren();
       $('notices').replaceChildren();
       $('channels').replaceChildren();
       $('feed').hidden = false;
       delete $('community').dataset.unread;
-      channel = 'updates'; reviewing = false;
-      reset();
+      reviewing = false;
+      retrySend=Boolean(transient && nonce && (retrySend||action==='send'));
+      if(!retrySend){ channel='updates';reset(); }
       $('feedback').dataset.error = 'true';
       $('feedback').textContent = e.message;
     } finally { busy = false; }
   }
   function render(s) {
     const here = s.channels.find(c => c.name === channel);
-    const mod = s.roles.some(r => r === 'admin' || r === 'moderator');
+    const mod = here.manage === true;
+    $('policy').hidden=!s.roles.includes('admin');
+    if($('policy').hidden) { $('inspection').textContent='';$('exception').reset(); }
+    $('category').elements.category.placeholder=here.category;
+    $('slow').hidden=!mod;
+    $('slow').elements.seconds.placeholder=String(here.slow||0);
+    $('pending').textContent=mod ? (here.pending||0)+' awaiting Pakka' : '';
+    $('older').hidden=!s.older || reviewing;
+    $('older').onclick=()=>{before=s.older;run();};
+    $('latest').hidden=!(before || search);
+    $('latest').onclick=()=>{before=0;search='';$('find-post').reset();run();};
+    $('follow').textContent=here.following?'Unfollow':'Follow';
+    $('follow').onclick=()=>run(here.following?'unfollow':'follow');
+    $('find-post').hidden=reviewing||here.history===false;
     $('community').dataset.unread = s.channels.filter(c => c.unread && !c.muted).length;
     $('permissions').hidden = $('access').hidden = !s.roles.includes('admin');
     $('feed').hidden = channel !== 'updates';
+    $('events').replaceChildren();
+    if(channel==='updates') for(const game of s.offline||[]) {
+      $('events').append(make('p',game+' · schedule unavailable'));
+    }
+    if(channel==='updates') for(const a of s.announcements||[]){
+      const card=make('article','');
+      card.append(make('strong','Pakka · '+a.title),make('p',a.body),make('small',a.key+' · revision '+a.revision));
+      $('events').append(card);
+    }
+    const now=Date.now();
+    for(const ev of s.events||[]){
+      const start=Date.parse(ev.start), end=Date.parse(ev.end);
+      const live=start<=now && now<end;
+      const due=ev.remind && live && !s.channels.find(c=>c.name===ev.channel)?.muted;
+      if(channel!=='updates' && channel!==ev.channel && !due)continue;
+      const card=make('article','');
+      card.append(make('strong',(due?'Reminder · ':'')+ev.game+' · '+ev.title),
+        make('p',(live?'Live':now<start?'Upcoming':'Ended')+' · '+new Date(start).toLocaleString()+' – '+new Date(end).toLocaleString()));
+      if(ev.detail)card.append(make('p',ev.detail));
+      if(ev.code && now<end)card.append(make('code',ev.code));
+      if(now<end)card.append(button(ev.remind?'Remove reminder':'Remind me',()=>run(ev.remind?'forget':'remind',{event:ev.id})));
+      card.append(button('Find players',()=>run('list',{channel:ev.channel})));
+      if(channel===ev.channel && here.write && !reviewing && live)card.append(button('Plan a room',()=>{
+        reset();eventID=ev.id;draft.value=ev.title;compose.querySelector('select').value='4';
+        $('cancel').hidden=false;$('cancel').textContent='Cancel event room';draft.focus();
+      }));
+      $('events').append(card);
+    }
+    if(eventID && !(s.events||[]).some(ev=>ev.id===eventID&&Date.parse(ev.end)>now))reset();
     $('channels').replaceChildren(...s.channels.map(c => {
       const label = c.name === 'updates' ? 'Pakka Updates' : (c.private ? '🔒 ' : '# ') + c.name;
-      const node = button(label + (c.reports ? ' · '+c.reports+' reports' : '') + (c.unread && !c.muted ? ' •' : ''), () => run('list',{channel:c.name}));
+      const node = button((c.following?'★ ':'') + label + (c.reports ? ' · '+c.reports+' reports' : '') + (c.unread && !c.muted ? ' •' : ''), () => run('list',{channel:c.name}));
       node.setAttribute('aria-current', String(c.name === channel));
       return node;
     }));
@@ -131,7 +196,7 @@
       $('notices').append(row);
     }
     $('channel').hidden = false;
-    $('topic').textContent = (here.private ? 'Private · ' : '# ') + channel;
+    $('topic').textContent = (here.private ? 'Private · ' : '# ') + channel + ' · '+here.category+(here.slow?' · '+here.slow+'s slow mode':'');
     $('queue').hidden = !mod;
     $('queue').textContent = reviewing ? 'Back to chat' : 'Review reports';
     $('queue').onclick = () => run(reviewing ? 'list' : 'queue',{channel});
@@ -149,7 +214,7 @@
       el.append(make('p',p.body));
       const control = (label, action) => button(label, () => run(action,{post:p.id}));
       if (p.capacity) {
-        el.append(make('b',p.players+'/'+p.capacity+' players · 2h room '));
+        el.append(make('b',p.players+'/'+p.capacity+' players · '+(p.expires?'until '+new Date(p.expires).toLocaleTimeString():'2h room')+' '));
         if (p.joined) el.append(control(p.own ? 'Close room' : 'Leave','leave'));
         else if (p.players < p.capacity && here.write) el.append(control('Join room','join'));
       }
@@ -160,7 +225,7 @@
         $('cancel').textContent = 'Cancel reply to #'+reply;
         draft.focus();
       }));
-      if (here.write) el.append(control((p.liked?'♥ ':'♡ ')+(p.likes||0),p.liked?'unlike':'like'));
+      if (here.react) el.append(control((p.liked?'♥ ':'♡ ')+(p.likes||0),p.liked?'unlike':'like'));
       if (mod) el.append(control(p.pinned?'Unpin':'Pin',p.pinned?'unpin':'pin'));
       if (p.author !== user) el.append(control('Report','report'));
       if (p.author === user || mod) el.append(control('Remove','remove'));
@@ -174,8 +239,17 @@
   compose.onsubmit = e => {
     e.preventDefault();
     nonce ||= crypto.randomUUID();
-    run('send',{body:draft.value, capacity:Number(compose.querySelector('select').value),nonce,post:reply});
+    run('send',{body:draft.value, event:eventID, capacity:Number(compose.querySelector('select').value),nonce,post:reply});
   };
+  $('audit').onclick=()=>run('audit');
+  $('exception').onsubmit=e=>{
+    e.preventDefault();
+    const f=e.currentTarget.elements;
+    run(e.submitter.value,{[f.kind.value]:f.who.value.trim(),scope:f.scope.value,capability:f.capability.value,effect:f.effect.value});
+  };
+  $('category').onsubmit=e=>{e.preventDefault();run('category',{category:e.currentTarget.elements.category.value.trim()});};
+  $('slow').onsubmit=e=>{e.preventDefault();run('slow',{seconds:Number(e.currentTarget.elements.seconds.value)});};
+  $('find-post').onsubmit=e=>{e.preventDefault();before=0;search=e.currentTarget.elements.term.value.trim();run();};
   $('permissions').onsubmit = e => {
     e.preventDefault();
     const fields = e.currentTarget.elements;

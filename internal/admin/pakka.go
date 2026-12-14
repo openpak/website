@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -36,6 +37,8 @@ func NewPakkaAPI(baseURL, key string) *PakkaAPI {
 }
 
 type pakkaAction struct {
+	Bulletin    string `json:"bulletin,omitempty"`
+	Revision    int    `json:"revision,omitempty"`
 	Tool        string `json:"tool"`
 	Category    string `json:"category"`
 	Body        string `json:"body"`
@@ -233,11 +236,12 @@ type pakkaAudit struct {
 }
 
 type pakkaStatus struct {
-	Killed       bool           `json:"killed"`
-	Configured   bool           `json:"configured"`
-	CategoriesOn []string       `json:"categories_on"`
-	AutoCategory []string       `json:"auto_categories"`
-	Queue        map[string]int `json:"queue"`
+	CommunityEnabled bool           `json:"community_enabled"`
+	Killed           bool           `json:"killed"`
+	Configured       bool           `json:"configured"`
+	CategoriesOn     []string       `json:"categories_on"`
+	AutoCategory     []string       `json:"auto_categories"`
+	Queue            map[string]int `json:"queue"`
 }
 
 func (p *PakkaAPI) call(ctx context.Context, by, method, path string, in, out any) error {
@@ -381,6 +385,9 @@ type pakkaDraftView struct {
 }
 
 func kindLabel(a pakkaAction) string {
+	if a.Tool == "community.publish" {
+		return "Community announcement"
+	}
 	switch a.Tool {
 	case "openverse.post":
 		return i18n.T("en", "admin.pakka.kind.post")
@@ -403,6 +410,9 @@ func kindLabel(a pakkaAction) string {
 }
 
 func targetLabel(a pakkaAction) string {
+	if a.Tool == "community.publish" {
+		return fmt.Sprintf("Pakka Updates · %s · revision %d", a.Bulletin, a.Revision)
+	}
 	switch a.Tool {
 	case "openverse.post":
 		t := a.Community.Name
@@ -614,6 +624,9 @@ func (s *Server) handlePakkaDecide(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Pakka did not answer", http.StatusBadGateway)
 			return
 		}
+		if cur.Action.Tool == "community.publish" {
+			by = "web:" + ws.AccountID
+		}
 		var e pakkaEdit
 		if isEditableAction(cur.Action) {
 			if b := strings.TrimSpace(r.PostFormValue("body")); b != "" && b != strings.TrimSpace(cur.Action.Body) {
@@ -694,4 +707,30 @@ func (s *Server) handlePakkaKill(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = s.DB.AddAudit(r.Context(), ws.AccountID, "pakka.kill", "kill switch engaged")
 	http.Redirect(w, r, "/admin/pakka?m=killed", http.StatusSeeOther)
+}
+
+func (s *Server) handleCommunityDraft(w http.ResponseWriter, r *http.Request) {
+	ws, ok := s.authorizePost(w, r)
+	if !ok {
+		return
+	}
+	if s.Pakka == nil {
+		http.NotFound(w, r)
+		return
+	}
+	revision, err := strconv.Atoi(r.PostFormValue("revision"))
+	if err != nil || revision < 1 {
+		http.Error(w, "Invalid revision", 400)
+		return
+	}
+	a := pakkaAction{Tool: "community.publish", Category: "announcement", Bulletin: strings.TrimSpace(r.PostFormValue("bulletin")), Revision: revision, Title: strings.TrimSpace(r.PostFormValue("title")), Body: strings.TrimSpace(r.PostFormValue("body"))}
+	var out struct {
+		ID string `json:"draft_id"`
+	}
+	if err = s.Pakka.call(r.Context(), "web:"+ws.AccountID, "POST", "/v1/publisher/drafts", a, &out); err != nil || out.ID == "" {
+		http.Error(w, "Draft unavailable. Check the destination configuration, key and text.", 502)
+		return
+	}
+	_ = s.DB.AddAudit(r.Context(), ws.AccountID, "pakka.community.draft", "draft="+out.ID)
+	http.Redirect(w, r, "/admin/pakka/"+url.PathEscape(out.ID), http.StatusSeeOther)
 }

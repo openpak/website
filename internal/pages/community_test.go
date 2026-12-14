@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"os/exec"
 	"strings"
 	"testing"
 
@@ -104,5 +106,21 @@ func TestCommunityVotes(t *testing.T) {
 	vote(raw, 403)
 	if linkNext("/account/community?verse=123&other=abc") != "/account/community?verse=123" {
 		t.Fatal("lost game")
+	}
+}
+
+func TestCommunityBrowser(t *testing.T) {
+	if os.Getenv("COMMUNITY_BROWSER_TEST") != "1" {
+		t.Skip("requires Playwright and Chromium")
+	}
+	s, fc, _ := newTestServer(t)
+	email, _ := seedTwoAccounts(fc)
+	a := login(t, s, email, "password-A-1")
+	rec := authedRequest(s, a, "GET", "/account/community", nil)
+	cmd := exec.CommandContext(t.Context(), "node", "scripts/community-test.cjs")
+	cmd.Dir = "../.."
+	cmd.Stdin = rec.Body
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
 	}
 }

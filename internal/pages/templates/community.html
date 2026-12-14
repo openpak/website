@@ -44,6 +44,7 @@
       <p id="counts" role="status"></p>
       <button id="works" disabled>Worked</button> <button id="broken" disabled>Didn’t work</button>
     </details>
+    <section id="events" aria-label="Pakka game schedule"></section>
     <section id="notices" aria-label="Private notices"></section>
     <section id="feed">
       <div class="sites">
@@ -59,6 +60,25 @@
     <section id="channel" hidden>
       <div class="tools"><h2 id="topic"></h2><button id="queue" hidden>Review</button><button id="mute"></button><button id="read">Mark read</button></div>
       <p class="sub">Pakka screens community posts for staff review. Never post credentials or private details.</p>
+      <div class="tools">
+        <button id="follow">Follow</button><button id="older" hidden>Older messages</button><button id="latest" hidden>Latest</button>
+        <span id="pending"></span>
+      </div>
+      <form class="tools" id="find-post"><input name="term" aria-label="Search current channel" maxlength="120" placeholder="Search channel"><button>Search</button></form>
+      <form class="tools" id="slow" hidden><label>Slow mode (seconds) <input name="seconds" type="number" min="0" max="3600" required></label><button>Apply</button></form>
+      <details id="policy" hidden>
+        <summary>Channel permissions and audit</summary>
+        <form class="tools" id="category"><input name="category" aria-label="Category name" required placeholder="Category slug"><button>Move channel</button></form>
+        <form class="tools" id="exception">
+          <select name="kind" aria-label="Applies to"><option value="role">Role</option><option value="target">Member ID</option></select>
+          <input name="who" aria-label="Role or account ID" placeholder="Role or account ID" required>
+          <select name="scope" aria-label="Scope"><option value="channel">Channel</option><option value="category">Whole category</option></select>
+          <select name="capability" aria-label="Permission"><option value="view">View</option><option value="history">Read history</option><option value="send">Send</option><option value="react">React</option><option value="manage">Moderate (staff only)</option></select>
+          <select name="effect" aria-label="Decision"><option value="inherit">Inherit</option><option value="deny">Deny</option><option value="allow">Allow</option></select>
+          <button value="preview">Check current access</button><button value="override">Save rule</button>
+        </form>
+        <button id="audit">Recent changes</button><output id="inspection" aria-live="polite"></output>
+      </details>
       <div id="posts"></div>
       <form id="compose" hidden>
         <input aria-label="Message" maxlength="1000" placeholder="Write a message" required>

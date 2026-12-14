@@ -24,3 +24,8 @@
  #community aside h1{position:absolute;clip-path:inset(100%)}
 }
 #community #results{min-width:0;margin:1rem 0}#device{max-width:100%}#results summary{cursor:pointer;font-weight:600}
+#community #inspection{display:block;white-space:pre-wrap;overflow-wrap:anywhere;max-height:14rem;overflow:auto}
+#community .tools{flex-wrap:wrap;margin:.5rem 0}
+#community .tools>*{max-width:100%}
+#community #slow input{width:7rem}
+#community #policy{margin:1rem 0}
