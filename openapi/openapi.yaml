@@ -919,7 +919,7 @@ paths:
   /me/community:
     post:
       summary: Read or update the signed-in member's Community channels
-      description: Pilot only. Omit action for a snapshot. Role changes target enrolled members. Send requires a stable nonce.
+      description: Pilot only. Omit action for a snapshot. Role changes target enrolled members. Send requires a stable nonce. Use download with channel and post to retrieve an authorised file.
       requestBody:
         required: true
         content:
@@ -928,7 +928,7 @@ paths:
               type: object
               additionalProperties: false
               properties:
-                action: {type: string, enum: [list, queue, appeal, reverse, uphold, send, read, read_all, mute, unmute, join, leave, report, remove, dismiss, grant, revoke, pin, unpin, like, unlike, create_private, allow_role, deny_role, follow, unfollow, slow, category, override, preview, audit, remind, forget]}
+                action: {type: string, enum: [list, queue, appeal, reverse, uphold, send, download, read, read_all, mute, unmute, join, leave, report, remove, dismiss, grant, revoke, pin, unpin, like, unlike, create_private, allow_role, deny_role, follow, unfollow, slow, category, override, preview, audit, remind, forget]}
                 channel: {type: string, default: updates}
                 event: {type: string, description: Official event ID for a reminder or active room}
                 before: {type: integer, format: int64, minimum: 0}
@@ -942,11 +942,13 @@ paths:
                 nonce: {type: string, minLength: 8, maxLength: 100}
                 capacity: {type: integer, minimum: 0, maximum: 64}
                 body: {type: string}
+                filename: {type: string, maxLength: 96, description: "PNG, JPEG, TXT or LOG for an ordinary send"}
+                attachment: {type: string, format: byte, description: "Base64 data, up to 1 MiB decoded"}
                 target: {type: string, format: uuid}
                 role: {type: string, description: Built-in or custom role slug}
       responses:
         "200":
-          description: Authorised channels and up to 50 visible posts, with cursor pagination or urgent-first review
+          description: An authorised file download or up to 50 visible posts with cursor pagination or urgent-first review
           content:
             application/json:
               schema:
@@ -954,7 +956,9 @@ paths:
                 required: [channel, channels, roles, posts]
                 properties:
                   channel: {type: string}
-                  roles: {type: array, items: {type: string}}
+                  filename: {type: string, description: File name for a download}
+                  attachment: {type: string, format: byte, description: Base64 file for a download}
+                  roles: {type: [array, "null"], items: {type: string}}
                   notices: {type: array, items: {$ref: "#/components/schemas/CommunityNotice"}}
                   appeals: {type: array, items: {$ref: "#/components/schemas/CommunityNotice"}}
                   older: {type: integer, format: int64}
@@ -992,13 +996,15 @@ paths:
                         end: {type: string, format: date-time}
                         remind: {type: boolean}
                   preview: {$ref: "#/components/schemas/CommunityChannel"}
-                  channels: {type: array, items: {$ref: "#/components/schemas/CommunityChannel"}}
+                  channels: {type: [array, "null"], items: {$ref: "#/components/schemas/CommunityChannel"}}
                   posts:
-                    type: array
+                    type: [array, "null"]
                     items:
                       type: object
                       properties:
                         id: {type: integer, format: int64}
+                        filename: {type: string}
+                        size: {type: integer, description: Stored attachment bytes}
                         author: {type: string}
                         created: {type: string, format: date-time}
                         body: {type: string}

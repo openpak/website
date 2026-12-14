@@ -70,10 +70,8 @@ The signed-in /account/community page and POST /api/v1/me/community use
 the configured chat service. The pilot requires an enrolled, active,
 unsupervised adult account with a known birthday. Unavailable eligibility
 checks deny channel access. Game links and News remain available independently.
-Use a matching chat build with its private Pakka monitor configured. The
-optional Ask Pakka panel uses the existing Pakka player bridge, separate
-consent and per-request account grants. The panel and channel interactions
-require JavaScript. See [the mobile API contract](openapi/openapi.yaml).
+Use a matching chat build with its private Pakka monitor configured. Channel
+interactions require JavaScript. The private assistant is separate from the Community screen. See [the mobile API contract](openapi/openapi.yaml).
 
 Native reports and appeals are scoped to channel staff. The staff tools
 links use existing website operator checks. A Community role does not
