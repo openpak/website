@@ -588,10 +588,8 @@ func run(log *slog.Logger) error {
 
 	select {
 	case <-ctx.Done():
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		_ = metricsSrv.Shutdown(shutdownCtx)
-		return srv.Shutdown(shutdownCtx)
+		drain(6*time.Second, metricsSrv, srv)
+		return nil
 	case err := <-errCh:
 		if errors.Is(err, http.ErrServerClosed) {
 			return nil

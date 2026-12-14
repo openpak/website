@@ -251,3 +251,9 @@ system face. All UI copy lives in `internal/i18n`, and the render CSP is
 in CI. The register/verify/login/friend-code/link-revoke, invitation and block
 journeys are covered end to end in `internal/pages/journey_test.go` and
 `internal/api/api_test.go` against contract-faithful fakes.
+
+## Process termination
+
+Send `SIGTERM` or `SIGINT` and allow at least ten seconds before forcing a stop.
+Allow active requests up to six seconds to finish. Long-lived connections can close at the deadline.
+Check the service logs before retrying interrupted writes.

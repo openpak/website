@@ -11,6 +11,10 @@
 Written by hand for recent releases; older entries are the commit subjects of each
 release, taken from git history. `git log` stays the source of truth.
 
+## v0.130.1 — 2026-12-14
+
+- Handle termination during service restarts. Allow active requests up to six seconds to finish. Long-lived connections can close at the deadline.
+
 ## v0.130.0 - 2026-12-14
 
 - Admin Pakka Live Events console (`openpak/prds#372`): added `/admin/pakka/events` (live status across all 8 event kinds for Splatoon 3, Mario Kart 8 / 8 Deluxe Weekend Cups, ARMS Party Crash, Pokémon SV Tera Raids, and Tetris 99 Maximus Cups; dry-run validation and approval-queued `events.publish` scheduling; event cancellation; and OpenPak Rewards participant grant preview/propose `events.reward`), plus structured non-editable draft review on `/admin/pakka/{id}` with admin audit logging.
