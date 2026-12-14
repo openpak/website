@@ -42,14 +42,14 @@ func TestCommunityRequiresCompletedChallenge(t *testing.T) {
 	s, fc, _ := newTestServer(t)
 	email, _ := seedTwoAccounts(fc)
 	fc.twoFactor[email] = true
-	const next = "/account/community"
+	const next = "/account/community?verse=123"
 	rec := loginNext(s, email, "password-A-1", next)
-	if len(rec.Result().Cookies()) != 0 || !strings.Contains(rec.Body.String(), `name="next" value="/account/community"`) {
+	if len(rec.Result().Cookies()) != 0 || !strings.Contains(rec.Body.String(), `name="next" value="/account/community?verse=123"`) {
 		t.Fatal("missing challenge")
 	}
 	rec = httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, httptest.NewRequest("GET", next, nil))
-	if rec.Code != 303 || rec.Header().Get("Location") != "/login?next=%2Faccount%2Fcommunity" {
+	if rec.Code != 303 || rec.Header().Get("Location") != "/login?next=%2Faccount%2Fcommunity%3Fverse%3D123" {
 		t.Fatal("unauthenticated community", rec.Code)
 	}
 	rec = httptest.NewRecorder()
@@ -64,7 +64,7 @@ func TestCommunityRequiresCompletedChallenge(t *testing.T) {
 
 func TestCommunityVotes(t *testing.T) {
 	s, fc, _ := newTestServer(t)
-	email, _ := seedTwoAccounts(fc)
+	email, other := seedTwoAccounts(fc)
 	a := login(t, s, email, "password-A-1")
 	game, e := s.DB.CreateRequest(t.Context(), store.Request{Kind: "title", Console: "Switch", Status: "live", Name: "Race"}, "admin")
 	if e != nil {
@@ -87,6 +87,17 @@ func TestCommunityVotes(t *testing.T) {
 	vote(`{"account":"someone-else"}`, 400)
 	counts, e := s.DB.ListCompat(t.Context())
 	if e != nil || len(counts) != 1 || counts[0].Works != 0 || counts[0].Broken != 1 {
+		t.Fatal(counts, e)
+	}
+	a = login(t, s, other, "password-B-1")
+	vote(raw, 200)
+	counts, e = s.DB.ListCompat(t.Context())
+	if e != nil || len(counts) != 1 || counts[0].Works != 1 || counts[0].Broken != 1 {
+		t.Fatal(counts, e)
+	}
+	vote(fmt.Sprintf(`{"game":%d,"client":"Harbor","os":"Linux","works":true}`, game.ID), 200)
+	counts, e = s.DB.ListCompat(t.Context())
+	if e != nil || len(counts) != 2 {
 		t.Fatal(counts, e)
 	}
 	s.Chat.CommunityEligible = func(context.Context, string) bool { return false }
