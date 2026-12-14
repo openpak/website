@@ -56,3 +56,10 @@ Unit and template tests run standalone without production secrets or a live `acc
 ## Licence
 
 AGPL-3.0-only. See [LICENSE](LICENSE).
+
+## Rewards requests
+
+The companion API returns HTTP 429 with code `rate_limited` when the rewards
+service throttles a request. Respect `Retry-After` before refreshing. Never
+automatically resubmit a claim. A throttled component stops the rest of the
+rewards page fetch so clients can keep their previous view.

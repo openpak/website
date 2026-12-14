@@ -2576,6 +2576,7 @@ paths:
               schema: { $ref: "#/components/schemas/Rewards" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "502": { description: "The rewards service did not answer (code rewards_unavailable)." }
+        "429": { $ref: "#/components/responses/RewardsThrottle" }
         "503": { description: "Rewards are not available on this deployment (code rewards_unavailable)." }
   /me/rewards/theme:
     get:
@@ -2628,6 +2629,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { description: "The account is frozen (code rewards_frozen)." }
         "409": { description: Already claimed. }
+        "429": { $ref: "#/components/responses/RewardsThrottle" }
         "503": { description: Rewards are not available. }
   /me/rewards/redeem:
     post:
@@ -2648,6 +2650,7 @@ paths:
         "402": { description: "Not enough points (code not_enough_points)." }
         "403": { description: "The account is frozen (code rewards_frozen)." }
         "409": { description: "Already owned (code already_owned)." }
+        "429": { $ref: "#/components/responses/RewardsThrottle" }
         "503": { description: Rewards are not available. }
   /me/rewards/equip:
     post:
@@ -2666,6 +2669,7 @@ paths:
         "200": { description: Done. }
         "400": { description: slot is missing. }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/RewardsThrottle" }
         "503": { description: Rewards are not available. }
   /me/rewards/settings:
     post:
@@ -2682,6 +2686,7 @@ paths:
       responses:
         "200": { description: Saved. }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/RewardsThrottle" }
         "503": { description: Rewards are not available. }
   /me/discord:
     get:
@@ -3262,6 +3267,15 @@ components:
           schema: { $ref: "#/components/schemas/Error" }
     NotFound:
       description: Not found
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    RewardsThrottle:
+      description: Too many rewards requests (code rate_limited). Wait before refreshing or retrying.
+      headers:
+        Retry-After:
+          description: Seconds to wait before another request.
+          schema: { type: integer, minimum: 0 }
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }

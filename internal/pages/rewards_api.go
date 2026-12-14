@@ -251,6 +251,8 @@ func RewardsFailure(err error) (status int, code string) {
 	var re *rewards.Error
 	if errors.As(err, &re) {
 		switch re.Status {
+		case http.StatusTooManyRequests:
+			return re.Status, "rate_limited"
 		case http.StatusPaymentRequired:
 			return http.StatusPaymentRequired, "not_enough_points"
 		case http.StatusConflict:

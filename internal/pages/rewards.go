@@ -215,9 +215,18 @@ func (s *Server) buildRewards(ctx context.Context, lang, sid, kindWant string, w
 		return err
 	}
 	page.Me = me
-	ms, _ := s.Rewards.Missions(ctx, sid)
-	catalog, _ := s.Rewards.Catalog(ctx, sid)
-	inventory, _ := s.Rewards.Inventory(ctx, sid)
+	ms, err := s.Rewards.Missions(ctx, sid)
+	if status, _ := RewardsFailure(err); status == http.StatusTooManyRequests {
+		return err
+	}
+	catalog, err := s.Rewards.Catalog(ctx, sid)
+	if status, _ := RewardsFailure(err); status == http.StatusTooManyRequests {
+		return err
+	}
+	inventory, err := s.Rewards.Inventory(ctx, sid)
+	if status, _ := RewardsFailure(err); status == http.StatusTooManyRequests {
+		return err
+	}
 
 	names := map[string]string{} // item and mission names, for messages and the points history
 	for _, m := range ms {
@@ -302,7 +311,11 @@ func (s *Server) buildRewards(ctx context.Context, lang, sid, kindWant string, w
 		}
 	}
 	page.ShopGroups = shelvesOf(lang, page.Shop)
-	if up, err := s.Rewards.Upcoming(ctx, sid); err == nil {
+	up, err := s.Rewards.Upcoming(ctx, sid)
+	if status, _ := RewardsFailure(err); status == http.StatusTooManyRequests {
+		return err
+	}
+	if err == nil {
 		now := time.Now()
 		for _, it := range up {
 			// Only items dated ahead, priced, not owned and not already closed; the rest is not this card's business.
@@ -335,7 +348,10 @@ func (s *Server) buildRewards(ctx context.Context, lang, sid, kindWant string, w
 	}
 
 	if withLedger {
-		led, _ := s.Rewards.Ledger(ctx, sid, 10)
+		led, err := s.Rewards.Ledger(ctx, sid, 10)
+		if status, _ := RewardsFailure(err); status == http.StatusTooManyRequests {
+			return err
+		}
 		imgs := map[string]string{}
 		for _, m := range ms {
 			imgs[m.ID] = missionImg(m)

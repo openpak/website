@@ -3,11 +3,13 @@ package api
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"net/http"
 	"strings"
 
 	"github.com/openpak/website/internal/i18n"
 	"github.com/openpak/website/internal/pages"
+	"github.com/openpak/website/internal/rewards"
 	"github.com/openpak/website/internal/store"
 )
 
@@ -53,6 +55,10 @@ func (s *Server) rewardsOff(w http.ResponseWriter) bool {
 
 func (s *Server) rewardsFailed(w http.ResponseWriter, what string, err error) {
 	status, code := pages.RewardsFailure(err)
+	var re *rewards.Error
+	if status == http.StatusTooManyRequests && errors.As(err, &re) && re.RetryAfter != "" {
+		w.Header().Set("Retry-After", re.RetryAfter)
+	}
 	if status == http.StatusBadGateway {
 		s.log.Error("api: rewards "+what, "err", err)
 	}

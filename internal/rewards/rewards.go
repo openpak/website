@@ -43,8 +43,9 @@ var ErrUnavailable = errors.New("rewards: not configured")
 
 // Error is a non-2xx answer from the service, with its message.
 type Error struct {
-	Status  int
-	Message string
+	Status     int
+	Message    string
+	RetryAfter string
 }
 
 func (e *Error) Error() string { return fmt.Sprintf("rewards: %d %s", e.Status, e.Message) }
@@ -188,7 +189,7 @@ func (c *Client) do(ctx context.Context, method, path string, hdr map[string]str
 			Error string `json:"error"`
 		}
 		_ = json.Unmarshal(raw, &e)
-		return &Error{Status: resp.StatusCode, Message: e.Error}
+		return &Error{Status: resp.StatusCode, Message: e.Error, RetryAfter: resp.Header.Get("Retry-After")}
 	}
 	if out != nil && len(raw) > 0 {
 		return json.Unmarshal(raw, out)

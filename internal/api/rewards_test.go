@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/openpak/website/internal/core"
 	"github.com/openpak/website/internal/media"
 	"github.com/openpak/website/internal/pages"
+	"github.com/openpak/website/internal/rewards"
 	"github.com/openpak/website/internal/rewards/rewardstest"
 	"github.com/openpak/website/internal/store"
 )
@@ -222,5 +224,32 @@ func TestEveryTitleCarriesArtURL(t *testing.T) {
 	}
 	if _, ok := requestJSON(store.Request{Kind: "feature", Name: "Chat"})["art_url"]; ok {
 		t.Fatal("features have no art")
+	}
+}
+
+func TestRewardsThrottle(t *testing.T) {
+	s, _, _ := newTestAPI(t)
+	tok := mintFor(t, s, "a@x.test", "password-A-1")
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/me" {
+			_, _ = w.Write([]byte("{}"))
+			return
+		}
+		if !strings.HasSuffix(r.URL.Path, "/claim") && r.URL.Path != "/v1/me/missions" {
+			t.Errorf("unexpected follow-up call %s", r.URL.Path)
+		}
+		w.Header().Set("Retry-After", "17")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer upstream.Close()
+	cli := rewards.New(upstream.URL, "internal", "admin")
+	s.Rewards, s.Pages = cli, &pages.Server{Rewards: cli}
+	for _, rec := range []*httptest.ResponseRecorder{
+		do(t, s, http.MethodPost, "/api/v1/me/rewards/claim", tok, map[string]string{"mission": "test", "period": "once"}),
+		do(t, s, http.MethodGet, "/api/v1/me/rewards", tok, nil),
+	} {
+		if rec.Code != 429 || rec.Header().Get("Retry-After") != "17" || !strings.Contains(rec.Body.String(), "rate_limited") {
+			t.Fatalf("got %d %v %s", rec.Code, rec.Header(), rec.Body.String())
+		}
 	}
 }
