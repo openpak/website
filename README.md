@@ -104,3 +104,8 @@ available to Node, set CHROMIUM to the browser executable and run
 In the Pakka staff queue, an enabled Community publisher exposes a draft
 form for Updates. A second website administrator must approve each bulletin.
 Use the same publication key and increment the revision for corrections.
+
+Community event cards offer an OpenVerse composer for matching live or
+beta games. Enable the matching OpenVerse build first. The handoff sends
+only the community ID and typed public event reference with no referrer.
+It never forwards a room code, roster, message or user draft.

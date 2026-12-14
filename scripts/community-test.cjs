@@ -11,7 +11,7 @@ const assert = require('node:assert/strict');
     const page = await browser.newPage();
     const errors = [], commands = [];
     let revoked = false, saving = false, failed = false;
-    const event = {id:'cup',title:'Weekend Cup',game:'Switch',channel:'mario-kart',
+    const event = {id:'Mario Kart 8 Deluxe · Switch/73',title:'Weekend Cup',game:'Mario Kart 8 Deluxe · Switch',channel:'mario-kart',
       start:new Date(Date.now()-60000),end:new Date(Date.now()+3600000),code:'1234'};
     page.on('pageerror',err=>errors.push(err.message));
     await page.route('**/*',async r=>{
@@ -39,8 +39,11 @@ const assert = require('node:assert/strict');
     });
     await page.goto('https://openpak.org/account/community');
     const click=label=>page.getByRole('button',{name:label,exact:true}).click();
+    await page.getByText('Share to OpenVerse').click();
+    const composer=await page.getByRole('link',{name:'Open composer'}).getAttribute('href');
+    assert.match(composer,/^https:\/\/verse\.openpak\.org\/new\?community=\d+&event=mk8d-73$/);
     await click('Remind me');
-    await page.getByText('Reminder · Switch',{exact:false}).waitFor();
+    await page.getByText('Reminder · Mario Kart',{exact:false}).waitFor();
     await click('Find players');
     await click('Plan a room');
     await click('Send');
@@ -49,7 +52,7 @@ const assert = require('node:assert/strict');
     await page.getByText('Delivery unconfirmed.',{exact:false}).waitFor();
     await click('Send');
     await page.waitForFunction(()=>document.querySelector('#feedback').textContent.includes('send'));
-    assert(commands.some(c=>c.action==='send'&&c.event==='cup'&&c.capacity===4&&c.channel==='mario-kart'));
+    assert(commands.some(c=>c.action==='send'&&c.event===event.id&&c.capacity===4&&c.channel==='mario-kart'));
     const sends=commands.filter(c=>c.action==='send');assert.equal(sends.length,2);assert.equal(sends[0].nonce,sends[1].nonce);
     assert.equal(await page.locator('#posts img').count(),0);
     await page.locator('#policy summary').click();

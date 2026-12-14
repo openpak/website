@@ -116,6 +116,9 @@ func TestCommunityBrowser(t *testing.T) {
 	s, fc, _ := newTestServer(t)
 	email, _ := seedTwoAccounts(fc)
 	a := login(t, s, email, "password-A-1")
+	if _, err := s.DB.CreateRequest(t.Context(), store.Request{Kind: "title", Console: "Switch", Status: "live", Name: "Mario Kart 8 Deluxe"}, "admin"); err != nil {
+		t.Fatal(err)
+	}
 	rec := authedRequest(s, a, "GET", "/account/community", nil)
 	cmd := exec.CommandContext(t.Context(), "node", "scripts/community-test.cjs")
 	cmd.Dir = "../.."

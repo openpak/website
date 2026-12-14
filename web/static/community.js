@@ -12,6 +12,30 @@
     node.onclick = fn;
     return node;
   }
+  // Construct a fresh composer URL from the public schedule only. Never
+  // forward location.search, draft content, a room identifier or a roster.
+  function eventDiscussion(card,ev) {
+    const source = new Map([
+      ['Mario Kart 8 · Wii U',['Mario Kart 8','mk8']],
+      ['Mario Kart 8 Deluxe · Switch',['Mario Kart 8 Deluxe','mk8d']],
+      ['Splatoon 3',['Splatoon 3','s3']],
+    ]).get(ev.game);
+    if(!source) return;
+    const [game,kind]=source;
+    const prefix=(kind==='s3'?kind:ev.game)+'/';
+    if(!ev.id.startsWith(prefix))return;
+    const id=ev.id.slice(prefix.length);
+    if(!/^[1-9][0-9]{0,9}$/.test(id))return;
+    const site=[...document.querySelectorAll('[data-verse-game]')].find(a=>a.dataset.verseGame===game);
+    const community=site?.pathname.match(/^\/communities\/([0-9]+)$/)?.[1];
+    if(!community)return;
+    const preview=make('details','');
+    const link=make('a','Open composer');
+    link.href='https://verse.openpak.org/new?'+new URLSearchParams({community,event:kind+'-'+id});
+    link.referrerPolicy='no-referrer';
+    preview.append(make('summary','Share to OpenVerse'),make('p','Public · '+game+' · Review the event link and write a new post. Chat and room details stay here.'),link);
+    card.append(preview);
+  }
   let retrySend=false;
   let before = 0, search = '', eventID = '';
   let channel = 'updates', reviewing = false, busy = false, reply = 0, nonce, previous;
@@ -164,6 +188,7 @@
         make('p',(live?'Live':now<start?'Upcoming':'Ended')+' · '+new Date(start).toLocaleString()+' – '+new Date(end).toLocaleString()));
       if(ev.detail)card.append(make('p',ev.detail));
       if(ev.code && now<end)card.append(make('code',ev.code));
+      eventDiscussion(card,ev);
       if(now<end)card.append(button(ev.remind?'Remove reminder':'Remind me',()=>run(ev.remind?'forget':'remind',{event:ev.id})));
       card.append(button('Find players',()=>run('list',{channel:ev.channel})));
       if(channel===ev.channel && here.write && !reviewing && live)card.append(button('Plan a room',()=>{
