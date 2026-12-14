@@ -3021,6 +3021,13 @@ paths:
         "200": { description: Sent; the application is back in review. }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { description: No such application. }
+  /me/community/staff/tickets:
+    post:
+      summary: Manage support tickets with both site administrator and private ticket channel access
+      operationId: communityStaffTickets
+      responses:
+        "200": {description: Queue, thread, action confirmation or editable draft}
+        "403": {description: Staff access required}
   /me/tickets:
     get:
       summary: Your help tickets, newest activity first

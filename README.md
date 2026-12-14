@@ -140,3 +140,7 @@ body, date (ISO 8601) and optional image (numeric attachment ID plus
 .jpg or .png). Use only previously published Pakka announcements and
 their images. Leave unset for an empty archive. This is separate from
 the approval workflow for new announcements.
+
+### Community support desk
+
+POST /api/v1/me/community/staff/tickets requires a site administrator with active pilot access and live manage and history permissions for the private tickets channel. Use list with open, waiting or closed status, then view, reply, note, close or reopen by ID. The draft and t3 actions invoke the existing authenticated Pakka bridge. A draft is private until a staff member sends it.

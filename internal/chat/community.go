@@ -49,3 +49,39 @@ func (c *Client) ForwardCommunity(w http.ResponseWriter, ctx context.Context, ac
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	_, _ = io.Copy(w, io.LimitReader(res.Body, 2<<20))
 }
+
+// Ticket access follows the live channel policy, including pilot eligibility.
+func (c *Client) CanManageTickets(ctx context.Context, account string) bool {
+	if c == nil || c.CommunityEligible == nil || !c.CommunityEligible(ctx, account) {
+		return false
+	}
+	if c.CommunityBackend != nil {
+		c = c.CommunityBackend
+	}
+	req, err := http.NewRequestWithContext(ctx, "POST", c.BaseURL+"/internal/accounts/"+url.PathEscape(account)+"/community", strings.NewReader(`{"action":"list","channel":"tickets"}`))
+	if err != nil {
+		return false
+	}
+	req.Header.Set("X-Internal-Key", c.Key)
+	req.Header.Set("Content-Type", "application/json")
+	res, err := c.HTTP.Do(req)
+	if err != nil {
+		return false
+	}
+	defer res.Body.Close()
+	var access struct {
+		Channels []struct {
+			Name                     string
+			Private, History, Manage bool
+		}
+	}
+	if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 2<<20)).Decode(&access) != nil {
+		return false
+	}
+	for _, ch := range access.Channels {
+		if ch.Name == "tickets" && ch.Private && ch.History && ch.Manage {
+			return true
+		}
+	}
+	return false
+}

@@ -150,3 +150,28 @@ func (b *PakkaBridge) SendTicketEvent(ctx context.Context, ev TicketEvent) error
 	}
 	return nil
 }
+
+func (p *PakkaBridge) Assist(ctx context.Context, id int64, actor, action string) (string, error) {
+	unavailable := fmt.Errorf("ticket assistance unavailable")
+	if p == nil || p.Key == "" {
+		return "", unavailable
+	}
+	data, _ := json.Marshal(map[string]any{"id": id, "actor": actor, "action": action})
+	req, err := http.NewRequestWithContext(ctx, "POST", strings.TrimRight(p.BaseURL, "/")+"/v1/tickets/assist", bytes.NewReader(data))
+	if err != nil {
+		return "", unavailable
+	}
+	req.Header.Set("Authorization", "Bearer "+p.Key)
+	req.Header.Set("Content-Type", "application/json")
+	client := http.Client{Timeout: 80 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	res, err := client.Do(req)
+	if err != nil {
+		return "", unavailable
+	}
+	defer res.Body.Close()
+	var v struct{ Result string }
+	if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 64<<10)).Decode(&v) != nil || v.Result == "" {
+		return "", unavailable
+	}
+	return v.Result, nil
+}
