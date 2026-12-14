@@ -1,0 +1,32 @@
+package chat
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+)
+
+func TestCommunityPrincipal(t *testing.T) {
+	calls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if r.URL.Path != "/internal/accounts/member/community" || r.Header.Get("X-Internal-Key") != "secret" {
+			t.Error("wrong principal or key")
+		}
+		w.Write([]byte("{}"))
+	}))
+	defer server.Close()
+	c := New(server.URL, "secret")
+	for _, ok := range []bool{false, true} {
+		c.CommunityEligible = func(context.Context, string) bool { return ok }
+		rec := httptest.NewRecorder()
+		c.ForwardCommunity(rec, context.Background(), "member", "{}")
+		if (rec.Code == 200) != ok {
+			t.Fatal(rec.Code)
+		}
+	}
+	if calls != 1 {
+		t.Fatal(calls)
+	}
+}

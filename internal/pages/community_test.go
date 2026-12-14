@@ -1,0 +1,61 @@
+package pages
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+
+	"github.com/openpak/website/internal/chat"
+)
+
+func TestCommunitySession(t *testing.T) {
+	s, fc, _ := newTestServer(t)
+	email, _ := seedTwoAccounts(fc)
+	a := login(t, s, email, "password-A-1")
+	const path = "/account/community"
+	rec := authedRequest(s, a, http.MethodGet, path, nil)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "Pakka · Official") || strings.Contains(rec.Body.String(), `id="ask"`) {
+		t.Fatalf("community page status %d: %s", rec.Code, rec.Body.String())
+	}
+	var principal string
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/internal/accounts/"+principal+"/community" {
+			t.Errorf("principal mismatch")
+		}
+		w.Write([]byte(`{"channel":"updates"}`))
+	}))
+	defer backend.Close()
+	s.Chat = chat.New(backend.URL, "test")
+	s.Chat.CommunityEligible = func(_ context.Context, id string) bool { principal = id; return true }
+	rec = authedRequest(s, a, http.MethodPost, path, &url.Values{"command": {`{"action":"list"}`}})
+	if rec.Code != 200 || principal == "" || !strings.Contains(rec.Body.String(), "updates") {
+		t.Fatal(rec.Code, rec.Body.String())
+	}
+}
+
+func TestCommunityRequiresCompletedChallenge(t *testing.T) {
+	s, fc, _ := newTestServer(t)
+	email, _ := seedTwoAccounts(fc)
+	fc.twoFactor[email] = true
+	const next = "/account/community"
+	rec := loginNext(s, email, "password-A-1", next)
+	if len(rec.Result().Cookies()) != 0 || !strings.Contains(rec.Body.String(), `name="next" value="/account/community"`) {
+		t.Fatal("missing challenge")
+	}
+	rec = httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, httptest.NewRequest("GET", next, nil))
+	if rec.Code != 303 || rec.Header().Get("Location") != "/login?next=%2Faccount%2Fcommunity" {
+		t.Fatal("unauthenticated community", rec.Code)
+	}
+	rec = httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, post("/login/2fa", url.Values{"challenge": {"ch-" + email}, "code": {fakeTOTP}, "next": {next}}))
+	if rec.Code != 303 || rec.Header().Get("Location") != next {
+		t.Fatal("lost destination")
+	}
+	if linkNext("//other.example/account/community") != "" {
+		t.Fatal("external return accepted")
+	}
+}

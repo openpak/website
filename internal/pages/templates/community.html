@@ -1,0 +1,74 @@
+{{template "header" .}}
+<link rel="stylesheet" href="/static/community.css?v={{.Asset}}">
+<section id="community" data-csrf="{{.CSRF}}" data-user="{{.User.ID}}">
+  <aside>
+    <h1>Community</h1>
+    <nav id="channels" aria-label="Channels"></nav>
+    <a href="/account/chat">Friend messages</a>
+    <a href="/account#security">Account &amp; 2FA</a>
+    <a href="/help">Help &amp; appeals</a>
+    <a href="/status">Service status</a>
+    {{if .Admin}}
+    <h2>Staff tools</h2>
+    <a href="/admin/pakka">Pakka approvals</a>
+    <a href="/admin/pakka/events">Live events</a>
+    <a href="/admin/pakka/splatfest">Splatfests</a>
+    <a href="/admin/rewards">Rewards</a>
+    <a href="/admin/tickets">Ticket queue</a>
+    <a href="/admin/network">Network</a>
+    <a href="/admin/monitor">Monitoring</a>
+    {{end}}
+  </aside>
+  <div class="stream">
+    <div class="host">
+      <img src="/static/pakka.png" alt="" width="68" height="68">
+      <div><h2>Pakka · Official</h2><p>Updates, events and community support</p></div>
+      {{if .Assistant}}<button id="ask">Ask Pakka</button>{{end}}
+    </div>
+    {{if .Assistant}}
+    <section id="assistant" hidden>
+      <h2>Private conversation</h2>
+      <p id="assistant-status" role="status"></p>
+      <div id="consent" hidden>{{template "pakka_privacy" .}}<button id="accept">Accept and start</button></div>
+      <div id="session" hidden>
+        <div id="answers" aria-live="polite"></div>
+        <form id="question"><input aria-label="Private question" placeholder="Ask Pakka privately" required maxlength="2000"><button>Send</button></form>
+        <button id="erase">Delete conversation</button><button id="withdraw">Withdraw consent</button>
+      </div>
+    </section>
+    {{end}}
+    <section id="notices" aria-label="Private notices"></section>
+    <section id="feed">
+      <div class="sites">
+        <a href="https://kart.openpak.org/cups">OpenKart · Cups</a>
+        <a href="https://splat.openpak.org/">OpenSplat · Stages</a>
+        <a href="https://maker.openpak.org/">OpenMaker · Courses</a>
+        <a href="https://verse.openpak.org/">OpenVerse · Discuss</a>
+      </div>
+      {{if .Games}}<details><summary>OpenVerse game communities</summary>
+      <div class="sites">{{range $name,$url := .Games}}<a href="{{$url}}">{{$name}}</a>{{end}}</div></details>{{end}}
+      {{range .Articles}}<article><time>{{date $.Lang .Published.UTC}}</time><h3>{{.Title}}</h3><p>{{.Summary}}</p></article>{{end}}
+    </section>
+    <section id="channel" hidden>
+      <div class="tools"><h2 id="topic"></h2><button id="queue" hidden>Review</button><button id="mute"></button><button id="read">Mark read</button></div>
+      <p class="sub">Pakka screens community posts for staff review. Never post credentials or private details.</p>
+      <div id="posts"></div>
+      <form id="compose" hidden>
+        <input aria-label="Message" maxlength="1000" placeholder="Write a message" required>
+        <select aria-label="Room size"><option value="0">Message</option><option value="2">2 players</option><option value="4">4 players</option><option value="8">8 players</option><option value="12">12 players</option></select>
+        <button>Send</button>
+      </form>
+      <button id="cancel" hidden>Cancel reply</button>
+    </section>
+    <p id="feedback" role="status">Connecting to Community…</p>
+    <form id="access" hidden><input required aria-label="Member account ID" placeholder="Member account ID"><input name="role" required aria-label="Role" placeholder="Role" pattern="[a-z][a-z0-9\-]{1,28}" list="roles"><datalist id="roles"><option>tester</option><option>developer</option><option>moderator</option><option>publisher</option></datalist><button value="grant">Grant</button><button value="revoke">Revoke</button></form>
+    <form id="permissions" hidden>
+      <input name="room" required aria-label="Private channel" placeholder="Private channel">
+      <input name="role" required aria-label="Audience role" list="roles" placeholder="Audience role">
+      <button value="create_private">Create private channel</button>
+      <button value="allow_role">Allow role</button><button value="deny_role">Remove role</button>
+    </form>
+  </div>
+</section>
+<script src="/static/community.js?v={{.Asset}}" defer></script>
+{{template "footer" .}}

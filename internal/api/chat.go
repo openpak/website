@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -25,6 +26,14 @@ func (s *Server) registerChat(mux *http.ServeMux) {
 	g("/me/chat", s.auth(s.handleChatConversations))
 	g("/me/chat/{peer}", s.auth(s.handleChatHistory))
 	h("/me/chat/{peer}", s.auth(s.handleChatSend))
+	h("/me/community", s.auth(func(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
+		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 16384))
+		if err != nil {
+			http.Error(w, "Invalid command", 400)
+			return
+		}
+		s.Chat.ForwardCommunity(w, r.Context(), tok.AccountID, string(data))
+	}))
 }
 
 func chatErr(w http.ResponseWriter, err error) {

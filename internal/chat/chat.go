@@ -17,10 +17,11 @@ import (
 )
 
 type Client struct {
-	OnDelivered func(recipient string)
-	BaseURL     string // e.g. http://openpak-chat:20130
-	Key         string
-	HTTP        *http.Client
+	CommunityEligible func(context.Context, string) bool
+	OnDelivered       func(recipient string)
+	BaseURL           string // e.g. http://openpak-chat:20130
+	Key               string
+	HTTP              *http.Client
 }
 
 // New returns nil when the service is not configured; every method on a nil

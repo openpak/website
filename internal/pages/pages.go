@@ -37,6 +37,7 @@ import (
 	"github.com/openpak/website/internal/media"
 	"github.com/openpak/website/internal/netmap"
 	"github.com/openpak/website/internal/news"
+	"github.com/openpak/website/internal/pakkachat"
 	"github.com/openpak/website/internal/pctl"
 	"github.com/openpak/website/internal/profilecache"
 	"github.com/openpak/website/internal/ratelimit"
@@ -104,8 +105,9 @@ type Server struct {
 	// parent-controlled OpenVerse level; nil = not configured (the section is hidden).
 	Supervision *supervision.Client
 	// Chat is the neutral chat service; nil renders the page as "not available".
-	Chat *chat.Client
-	live liveState // the /status overview, cached a few seconds
+	Chat           *chat.Client
+	CommunityPakka *pakkachat.Bridge
+	live           liveState // the /status overview, cached a few seconds
 
 	// StatusAPI is status.openpak.org/api/status, the checks run from another host; empty hides that part of /status.
 	StatusAPI string
@@ -458,6 +460,7 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /account/invitations", s.handleInvitations)
 	mux.HandleFunc("POST /account/invitations/decline", s.handleDeclineInvitation)
 	mux.HandleFunc("GET /account/chat", s.handleChat)
+	s.registerCommunity(mux)
 	mux.HandleFunc("POST /account/chat/send", s.handleChatSend)
 	mux.HandleFunc("GET /account/saves", s.handleSaves)
 	mux.HandleFunc("GET /account/parental", s.handleParental)

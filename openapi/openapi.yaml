@@ -894,6 +894,72 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "429": { $ref: "#/components/responses/RateLimited" }
+  /me/community:
+    post:
+      summary: Read or update the signed-in member's Community channels
+      description: Pilot only. Omit action for a snapshot. Role changes target enrolled members. Send requires a stable nonce.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                action: {type: string, enum: [list, queue, appeal, reverse, uphold, send, read, read_all, mute, unmute, join, leave, report, remove, dismiss, grant, revoke, pin, unpin, like, unlike, create_private, allow_role, deny_role]}
+                channel: {type: string, default: updates}
+                post: {type: integer, format: int64}
+                nonce: {type: string, minLength: 8, maxLength: 100}
+                capacity: {type: integer, minimum: 0, maximum: 64}
+                body: {type: string}
+                target: {type: string, format: uuid}
+                role: {type: string, description: Built-in or custom role slug}
+      responses:
+        "200":
+          description: Authorised channels and up to 50 visible posts, with priority for pins or urgent review cases
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [channel, channels, roles, posts]
+                properties:
+                  channel: {type: string}
+                  roles: {type: array, items: {type: string}}
+                  notices: {type: array, items: {$ref: "#/components/schemas/CommunityNotice"}}
+                  appeals: {type: array, items: {$ref: "#/components/schemas/CommunityNotice"}}
+                  channels:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name: {type: string}
+                        private: {type: boolean}
+                        write: {type: boolean}
+                        unread: {type: boolean}
+                        muted: {type: boolean}
+                        reports: {type: integer}
+                  posts:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: {type: integer, format: int64}
+                        author: {type: string}
+                        created: {type: string, format: date-time}
+                        body: {type: string}
+                        reply: {type: integer}
+                        capacity: {type: integer}
+                        players: {type: integer}
+                        joined: {type: boolean}
+                        reported: {type: boolean}
+                        pinned: {type: boolean}
+                        likes: {type: integer}
+                        liked: {type: boolean}
+                        review: {type: string}
+        "400": {description: Invalid command}
+        "401": {description: Sign-in required}
+        "403": {description: Membership or action unavailable}
+        "503": {description: Community unavailable}
   /me/chat:
     get:
       summary: Conversations, newest message first
@@ -3304,6 +3370,15 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
   schemas:
+    CommunityNotice:
+      type: object
+      properties:
+        post: {type: integer, format: int64}
+        issued: {type: string, format: date-time}
+        category: {type: string}
+        count: {type: integer}
+        until: {type: string, format: date-time}
+        status: {type: string, enum: [issued, appealed, upheld, reversed]}
     Rewards:
       type: object
       description: The Rewards screens; see GET /me/rewards. Tiles, groups and entries carry worded text and site-path pictures.

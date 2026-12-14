@@ -157,6 +157,9 @@ func run(log *slog.Logger) error {
 		log.Info("chat: CHAT_URL not set; the chat page says so and the API answers 503")
 	}
 	pageSrv.Chat = chatCli
+	if chatCli != nil {
+		chatCli.CommunityEligible = pageSrv.PakkaEligible
+	}
 
 	// The neutral leaderboards core: only its health (/healthz/leaderboards) and account erasure
 	// concern the site; the rankings it shows come through the rankings contract.
@@ -389,6 +392,7 @@ func run(log *slog.Logger) error {
 	log.Info("erasure: finaliser started", "every", cfg.ErasureInterval)
 	if pakkaBridge != nil {
 		apiSrv.Pakka = pakkaBridge
+		pageSrv.CommunityPakka = pakkaBridge
 		log.Info("pakka app bridge enabled")
 	}
 	pageSrv.Support = supportSvc
