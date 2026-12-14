@@ -2,10 +2,12 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -73,9 +75,7 @@ func (s *Server) handleCommunityVerse(w http.ResponseWriter, r *http.Request, to
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Community-Key", key)
-	if input.Action == "profile" {
-		req.Header.Set("X-Community-Projection", "handle")
-	}
+	req.Header.Set("X-Community-Projection", "cards-v2")
 	client := http.Client{Timeout: 12 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	res, err := client.Do(req)
 	if err != nil {
@@ -99,14 +99,77 @@ func (s *Server) handleCommunityVerse(w http.ResponseWriter, r *http.Request, to
 	}
 	w.Header().Set("Content-Type", "application/json")
 	if input.Action == "profile" {
-		var v struct{ Account string }
-		if json.Unmarshal(data, &v) != nil || v.Account == "" {
+		var binding verseBinding
+		if json.Unmarshal(data, &binding) != nil {
+			writeError(w, 503, "unavailable")
+			return
+		}
+		if binding.Service == "pakka" {
+			writeJSON(w, 200, map[string]string{"handle": "pakka", "relationship": "official"})
+			return
+		}
+		peer := s.versePeer(ctx, binding)
+		if peer == "" {
 			writeError(w, 404, "unavailable")
 			return
 		}
-		r.SetPathValue("peer", v.Account)
+		r.SetPathValue("peer", peer)
 		s.handlePlayerCard(w, r, tok)
 		return
 	}
-	w.Write(data)
+	var result map[string]json.RawMessage
+	var posts []map[string]any
+	var bindings map[string]verseBinding
+	if json.Unmarshal(data, &result) != nil || json.Unmarshal(result["bindings"], &bindings) != nil || json.Unmarshal(result["posts"], &posts) != nil {
+		writeError(w, 503, "unavailable")
+		return
+	}
+	delete(result, "bindings")
+	visible := posts[:0]
+	handles := map[string]string{}
+	for _, p := range posts {
+		postID, _ := p["id"].(string)
+		b := bindings[postID]
+		if b.Service == "pakka" {
+			p["author"] = "@pakka"
+		} else {
+			peer := s.versePeer(ctx, b)
+			if peer == "" {
+				continue
+			}
+			handle, seen := handles[peer]
+			if !seen {
+				a, e := s.Identity.GetAccount(ctx, peer)
+				if e == nil && a.Status == "active" && a.ID == peer {
+					handle = strings.TrimSpace(a.Handle)
+				}
+				handles[peer] = handle
+			}
+			if handle == "" {
+				continue
+			}
+			p["author"] = "@" + strings.TrimPrefix(handle, "@")
+		}
+		visible = append(visible, p)
+	}
+	result["posts"], _ = json.Marshal(visible)
+	result["unavailable"], _ = json.Marshal(len(posts) - len(visible))
+	writeJSON(w, 200, result)
+}
+
+type verseBinding struct{ Account, Console, Service string }
+
+func (s *Server) versePeer(ctx context.Context, b verseBinding) string {
+	if b.Console == "" {
+		return b.Account
+	}
+	pid, err := strconv.ParseInt(b.Console, 10, 64)
+	if err != nil || pid < 1 || pid >= 1800000000 {
+		return ""
+	}
+	peer, err := s.Links.AccountBySubject(ctx, "wiiu", b.Console)
+	if err != nil {
+		return ""
+	}
+	return peer
 }

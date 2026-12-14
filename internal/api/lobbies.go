@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -58,18 +59,28 @@ func (s *Server) handleLobbies(w http.ResponseWriter, r *http.Request, tok store
 		writeError(w, 503, "game directory unavailable")
 		return
 	}
-	titles := map[string]string{"mario-kart-8-deluxe": "Mario Kart 8 Deluxe", "arms": "ARMS", "splatoon-2": "Splatoon 2"}
-	var wg sync.WaitGroup
-	matched := make([]lobbyGame, 3)
-	for i, slug := range []string{"mario-kart-8-deluxe", "splatoon-2", "arms"} {
-		if urls[slug] == "" {
-			continue
+	slugs := make([]string, 0, len(urls))
+	for slug, base := range urls {
+		if slug != "" && base != "" {
+			slugs = append(slugs, slug)
 		}
+	}
+	sort.Strings(slugs)
+	var wg sync.WaitGroup
+	matched := make([]lobbyGame, len(slugs))
+	slots := make(chan struct{}, 10)
+	for i, slug := range slugs {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			title := lobbyTitles[slug]
+			if title == "" {
+				title = strings.ReplaceAll(slug, "-", " ")
+			}
 			rooms, ok := fetchGame(ctx, slug, urls[slug], os.Getenv("NX_INTERNAL_KEY"))
-			matched[i] = lobbyGame{titles[slug], ok, rooms}
+			matched[i] = lobbyGame{title, ok, rooms}
 		}()
 	}
 	friends, e := s.Social.ListFriends(ctx, tok.AccountID)
@@ -104,4 +115,37 @@ func (s *Server) handleLobbies(w http.ResponseWriter, r *http.Request, tok store
 		games = append(games, game)
 	}
 	writeJSON(w, 200, map[string]any{"games": games})
+}
+
+var lobbyTitles = map[string]string{
+	"rivals-of-aether": "Rivals of Aether", "astroneer": "ASTRONEER", "speedrunners": "SpeedRunners", "gang-beasts": "Gang Beasts", "tmnt-shredders-revenge": "TMNT: Shredder’s Revenge", "pac-man-99": "PAC-MAN 99", "tetris-99": "Tetris 99", "lethal-league-blaze": "Lethal League Blaze", "nidhogg-2": "Nidhogg 2",
+	"animal-crossing-new-horizons":      "Animal Crossing: New Horizons",
+	"arms":                              "ARMS",
+	"castle-crashers-remastered":        "Castle Crashers Remastered",
+	"clubhouse-games-51":                "Clubhouse Games: 51 Worldwide Classics",
+	"dont-starve-together":              "Don't Starve Together",
+	"duck-game":                         "Duck Game",
+	"full-metal-furies":                 "Full Metal Furies",
+	"heroes-of-hammerwatch":             "Heroes of Hammerwatch",
+	"kirbys-dream-buffet":               "Kirby's Dream Buffet",
+	"luigis-mansion-3":                  "Luigi's Mansion 3",
+	"mario-golf-super-rush":             "Mario Golf: Super Rush",
+	"mario-kart-8-deluxe":               "Mario Kart 8 Deluxe",
+	"mario-party-superstars":            "Mario Party Superstars",
+	"mario-strikers-battle-league":      "Mario Strikers: Battle League",
+	"mario-tennis-aces":                 "Mario Tennis Aces",
+	"minecraft":                         "Minecraft: Nintendo Switch Edition",
+	"monopoly":                          "Monopoly for Nintendo Switch",
+	"nobody-saves-the-world":            "Nobody Saves the World",
+	"pico-park":                         "Pico Park",
+	"risk-of-rain":                      "Risk of Rain",
+	"risk-of-rain-2":                    "Risk of Rain 2",
+	"risk-of-rain-returns":              "Risk of Rain Returns",
+	"splatoon-2":                        "Splatoon 2",
+	"streets-of-rage-4":                 "Streets of Rage 4",
+	"super-mario-3d-world-bowsers-fury": "Super Mario 3D World + Bowser's Fury",
+	"super-mario-bros-35":               "Super Mario Bros. 35",
+	"super-mario-maker-2":               "Super Mario Maker 2",
+	"super-mario-odyssey":               "Super Mario Odyssey",
+	"super-smash-bros-ultimate":         "Super Smash Bros. Ultimate",
 }
