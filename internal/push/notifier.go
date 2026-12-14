@@ -104,7 +104,16 @@ func (n *Notifier) notify(ctx context.Context, e core.Event) error {
 	if title == "" {
 		return nil // not a notifiable event
 	}
-	tokens, err := n.DB.PushTokensForAccount(ctx, e.AccountID)
+	return n.deliver(ctx, e.AccountID, title, body, data)
+}
+
+// Chat alerts never carry the sender or message text outside OpenPak.
+func (n *Notifier) Chat(ctx context.Context, recipient string) error {
+	return n.deliver(ctx, recipient, "OpenPak", "You have a new message", map[string]string{"type": "message"})
+}
+
+func (n *Notifier) deliver(ctx context.Context, account, title, body string, data map[string]string) error {
+	tokens, err := n.DB.PushTokensForAccount(ctx, account)
 	if err != nil {
 		return err
 	}

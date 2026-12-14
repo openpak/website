@@ -199,3 +199,20 @@ type senderFunc func() error
 func (f senderFunc) Send(context.Context, string, string, string, map[string]string) error {
 	return f()
 }
+
+func TestChatAlertOnlyReachesRecipient(t *testing.T) {
+	ctx := context.Background()
+	sender := &fakeSender{}
+	n, db := newNotifier(t, &fakeEvents{}, &fakeInvites{}, sender)
+	for _, user := range []string{"recipient", "other"} {
+		if err := db.SavePushToken(ctx, user, "device-"+user, "fcm"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := n.Chat(ctx, "recipient"); err != nil {
+		t.Fatal(err)
+	}
+	if len(sender.sent) != 1 || sender.sent[0] != (sent{"device-recipient", "OpenPak", "You have a new message"}) {
+		t.Fatalf("unexpected alerts: %+v", sender.sent)
+	}
+}

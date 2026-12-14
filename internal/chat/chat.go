@@ -17,9 +17,10 @@ import (
 )
 
 type Client struct {
-	BaseURL string // e.g. http://openpak-chat:20130
-	Key     string
-	HTTP    *http.Client
+	OnDelivered func(recipient string)
+	BaseURL     string // e.g. http://openpak-chat:20130
+	Key         string
+	HTTP        *http.Client
 }
 
 // New returns nil when the service is not configured; every method on a nil
@@ -130,6 +131,9 @@ func (c *Client) Send(ctx context.Context, account, peer, body, dedup string) (M
 	}
 	if err := c.call(ctx, http.MethodPost, "/internal/accounts/"+account+"/messages/"+peer, bytes.NewReader(payload), &wire); err != nil {
 		return Message{}, err
+	}
+	if c.OnDelivered != nil && wire.Message.ID > 0 && wire.Message.To == peer {
+		c.OnDelivered(peer)
 	}
 	return wire.Message, nil
 }

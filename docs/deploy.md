@@ -74,7 +74,11 @@ Set `FCM_CREDENTIALS_FILE` to a Firebase service-account JSON and the notifier
 starts with the site; leave it unset and the site runs normally with
 notifications disabled (the app can still register a token — nothing is
 delivered). The notifier polls the account core's event stream, so it sends on
-`friend_requested` and `invitation_sent` and on nothing else.
+`friend_requested`, `friend_accepted` and `invitation_sent`. Successful chat
+sends through the website or mobile API also queue a generic notification for
+the recipient. The alert excludes the message and sender name. The in-memory
+queue holds 128 alerts and drops excess alerts without failing the chat send.
+Support replies can also trigger a notification.
 
 Its first run on a fresh database skips to the present rather than treating the
 whole event history as unread. The read position lives in `push_cursor`, so a

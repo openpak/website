@@ -284,6 +284,32 @@ func run(log *slog.Logger) error {
 	} else {
 		notifier := push.NewNotifier(coreGRPC, coreGRPC, coreGRPC, db, fcm, log)
 		go notifier.Run(ctx)
+		if chatCli != nil {
+			// A slow provider must never block message delivery or spawn unlimited workers.
+			queue := make(chan string, 128)
+			chatCli.OnDelivered = func(recipient string) {
+				select {
+				case queue <- recipient:
+				default:
+					log.Warn("push: chat alert queue full")
+				}
+			}
+			go func() {
+				for {
+					select {
+					case <-ctx.Done():
+						return
+					case recipient := <-queue:
+						sendCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+						err := notifier.Chat(sendCtx, recipient)
+						cancel()
+						if err != nil {
+							log.Error("push: chat alert", "err", err)
+						}
+					}
+				}
+			}()
+		}
 		pushOn = true
 		pushSender = fcm
 		log.Info("push: notifier started")
