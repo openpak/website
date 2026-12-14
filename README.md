@@ -78,3 +78,14 @@ require JavaScript. See [the mobile API contract](openapi/openapi.yaml).
 Native reports and appeals are scoped to channel staff. The staff tools
 links use existing website operator checks. A Community role does not
 grant access to the site administration panel.
+
+### Community compatibility pilot
+
+Eligible accounts can report whether online play worked for a live or beta
+title. The Community web form and POST /api/v1/me/community/results use
+the same title_reports ledger as the catalogue. Send {} for supported setups
+and aggregate counts. To replace a vote send game (numeric catalogue ID),
+client, os and works (boolean) from one supported option. The account comes
+from the session. No voter list is exposed. Erasure deletes the account's
+reports. These reports do not set staff status or request priorities.
+The optional numeric verse query selects an OpenVerse community after login.

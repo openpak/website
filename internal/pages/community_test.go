@@ -2,6 +2,8 @@ package pages
 
 import (
 	"context"
+	"fmt"
+	"github.com/openpak/website/internal/store"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -57,5 +59,39 @@ func TestCommunityRequiresCompletedChallenge(t *testing.T) {
 	}
 	if linkNext("//other.example/account/community") != "" {
 		t.Fatal("external return accepted")
+	}
+}
+
+func TestCommunityVotes(t *testing.T) {
+	s, fc, _ := newTestServer(t)
+	email, _ := seedTwoAccounts(fc)
+	a := login(t, s, email, "password-A-1")
+	game, e := s.DB.CreateRequest(t.Context(), store.Request{Kind: "title", Console: "Switch", Status: "live", Name: "Race"}, "admin")
+	if e != nil {
+		t.Fatal(e)
+	}
+	s.Chat = chat.New("http://unused", "test")
+	s.Chat.CommunityEligible = func(context.Context, string) bool { return true }
+	vote := func(raw string, code int) {
+		t.Helper()
+		rec := authedRequest(s, a, "POST", "/account/community/results", &url.Values{"result": {raw}})
+		if rec.Code != code {
+			t.Fatalf("%d: %s", rec.Code, rec.Body.String())
+		}
+	}
+	raw := fmt.Sprintf(`{"game":%d,"client":"Switch","os":"hardware","works":true}`, game.ID)
+	vote(raw, 200)
+	vote(raw, 200)
+	vote(strings.Replace(raw, "true", "false", 1), 200)
+	vote(strings.Replace(raw, "Switch", "PS3", 1), 400)
+	vote(`{"account":"someone-else"}`, 400)
+	counts, e := s.DB.ListCompat(t.Context())
+	if e != nil || len(counts) != 1 || counts[0].Works != 0 || counts[0].Broken != 1 {
+		t.Fatal(counts, e)
+	}
+	s.Chat.CommunityEligible = func(context.Context, string) bool { return false }
+	vote(raw, 403)
+	if linkNext("/account/community?verse=123&other=abc") != "/account/community?verse=123" {
+		t.Fatal("lost game")
 	}
 }

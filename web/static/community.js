@@ -13,6 +13,48 @@
     return node;
   }
   let channel = 'updates', reviewing = false, busy = false, reply = 0, nonce, previous;
+  const device = $('device'), results = $('results');
+  let options = [], saving = false;
+  function showCounts(saved = false) {
+    const row = options[device.value];
+    $('works').disabled = $('broken').disabled = !row || saving;
+    $('counts').textContent = (saved ? 'Result saved. ' : '') + (row ?
+      row.works+' worked · '+row.broken+' didn’t work' : 'Choose the setup you tested.');
+  }
+  async function loadResults(works) {
+    if (saving) return;
+    const row = options[device.value], data = {};
+    if (works !== undefined) {
+      if (!row) return;
+      Object.assign(data,{game:row.game,client:row.client,os:row.os,works});
+    }
+    saving = true;
+    device.disabled = $('works').disabled = $('broken').disabled = true;
+    $('counts').textContent = 'Checking results…';
+    try {
+      const res = await fetch('/account/community/results',{method:'POST',redirect:'error',
+        body:new URLSearchParams({csrf,result:JSON.stringify(data)})});
+      if(!res.ok) throw Error();
+      const verse = new URLSearchParams(location.search).get('verse');
+      options = (await res.json()).options || [];
+      options.sort((a,b)=>Number(b.verse===verse)-Number(a.verse===verse)||a.name.localeCompare(b.name));
+      device.length = 1;
+      options.forEach((v,i)=>device.add(new Option(v.name+' ('+v.console+') · '+v.client+' / '+v.os,String(i))));
+      const index = options.findIndex(v=>row ? v.game===row.game && v.client===row.client && v.os===row.os : v.verse===verse);
+      device.value = index<0 ? '' : String(index);
+      saving = false;
+      device.disabled = false;
+      showCounts(works!==undefined);
+    } catch {
+      saving = false;
+      $('counts').textContent = 'Results unavailable. Reopen this panel to retry.';
+    }
+  }
+  device.onchange = () => showCounts();
+  $('works').onclick = () => loadResults(true);
+  $('broken').onclick = () => loadResults(false);
+  results.ontoggle = () => { if(results.open) loadResults(); };
+  if(new URLSearchParams(location.search).has('verse')) results.open=true;
   const compose = $('compose');
   const draft = compose.querySelector('input');
   function reset() {

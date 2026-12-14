@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -78,6 +79,9 @@ func linkNext(raw string) string {
 		return "/account/sso/authorize?" + u.RawQuery
 	}
 	if u.Path == "/account/community" {
+		if id, err := strconv.ParseUint(u.Query().Get("verse"), 10, 64); err == nil && id > 0 {
+			return "/account/community?verse=" + strconv.FormatUint(id, 10)
+		}
 		return "/account/community"
 	}
 	if u.Path == "/account/saves" {

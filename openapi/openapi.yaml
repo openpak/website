@@ -894,6 +894,28 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "429": { $ref: "#/components/responses/RateLimited" }
+  /me/community/results:
+    post:
+      summary: List supported online play tests or replace your own compatibility report
+      description: Send an empty object to list devices. Send all four fields to report a result. Returns aggregate counts by catalogue ID, client and OS.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                game: {type: integer, format: int64}
+                client: {type: string}
+                os: {type: string}
+                works: {type: boolean}
+      responses:
+        '200': {description: Supported options with works and broken counts}
+        '400': {description: Invalid result or unsupported device}
+        '401': {description: Sign in required}
+        '403': {description: Ineligible account}
+        '503': {description: Results unavailable}
   /me/community:
     post:
       summary: Read or update the signed-in member's Community channels

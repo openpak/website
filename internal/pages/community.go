@@ -2,6 +2,7 @@ package pages
 
 import (
 	"net/http"
+	"net/url"
 
 	"github.com/openpak/website/internal/news"
 	"github.com/openpak/website/internal/pakkachat"
@@ -18,7 +19,7 @@ func (s *Server) registerCommunity(mux *http.ServeMux) {
 	mux.HandleFunc("GET /account/community", func(w http.ResponseWriter, r *http.Request) {
 		v := s.viewerOf(w, r)
 		if v == nil {
-			http.Redirect(w, r, "/login?next=%2Faccount%2Fcommunity", http.StatusSeeOther)
+			http.Redirect(w, r, "/login?next="+url.QueryEscape(linkNext(r.URL.RequestURI())), http.StatusSeeOther)
 			return
 		}
 		w.Header().Set("Cache-Control", "private, no-store")
@@ -38,6 +39,18 @@ func (s *Server) registerCommunity(mux *http.ServeMux) {
 			return
 		}
 		s.Chat.ForwardCommunity(w, r.Context(), v.AccountID, r.PostFormValue("command"))
+	})
+	mux.HandleFunc("POST /account/community/results", func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, 8192)
+		v, ok := s.postGuard(w, r)
+		if !ok {
+			return
+		}
+		if s.Chat == nil || s.Chat.CommunityEligible == nil || !s.Chat.CommunityEligible(r.Context(), v.AccountID) {
+			http.Error(w, "Unavailable", 403)
+			return
+		}
+		CommunityResults(w, r, s.DB, v.AccountID, r.PostFormValue("result"))
 	})
 	for _, route := range pakkachat.Routes {
 		mux.HandleFunc(route.Method+" /account/community/pakka"+route.Pattern, func(w http.ResponseWriter, r *http.Request) {

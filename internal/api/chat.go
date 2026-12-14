@@ -10,6 +10,7 @@ import (
 
 	"github.com/openpak/website/internal/chat"
 	"github.com/openpak/website/internal/core"
+	"github.com/openpak/website/internal/pages"
 	"github.com/openpak/website/internal/store"
 )
 
@@ -26,6 +27,18 @@ func (s *Server) registerChat(mux *http.ServeMux) {
 	g("/me/chat", s.auth(s.handleChatConversations))
 	g("/me/chat/{peer}", s.auth(s.handleChatHistory))
 	h("/me/chat/{peer}", s.auth(s.handleChatSend))
+	h("/me/community/results", s.auth(func(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
+		if s.Chat == nil || s.Chat.CommunityEligible == nil || !s.Chat.CommunityEligible(r.Context(), tok.AccountID) {
+			writeError(w, 403, "unavailable")
+			return
+		}
+		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1024))
+		if err != nil {
+			writeError(w, 400, "invalid result")
+			return
+		}
+		pages.CommunityResults(w, r, s.DB, tok.AccountID, string(data))
+	}))
 	h("/me/community", s.auth(func(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
 		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 16384))
 		if err != nil {

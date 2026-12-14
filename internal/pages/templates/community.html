@@ -37,6 +37,13 @@
       </div>
     </section>
     {{end}}
+    <details id="results">
+      <summary>Did online play work?</summary>
+      <p>Report your latest test. Voting again replaces your result for this game and device. Player reports are separate from verification.</p>
+      <select aria-label="Game and device" id="device"><option value="">Choose game and device</option></select>
+      <p id="counts" role="status"></p>
+      <button id="works" disabled>Worked</button> <button id="broken" disabled>Didn’t work</button>
+    </details>
     <section id="notices" aria-label="Private notices"></section>
     <section id="feed">
       <div class="sites">
