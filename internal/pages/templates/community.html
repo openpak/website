@@ -4,7 +4,7 @@
   <aside>
     <h1>Community</h1>
     <nav id="channels" aria-label="Channels"></nav>
-    <a href="/account/chat">Friend messages</a>
+    <a href="/account/chat">DMs</a>
     <a href="/account#security">Account &amp; 2FA</a>
     <a href="/help">Help &amp; appeals</a>
     <a href="/status">Service status</a>
@@ -20,23 +20,6 @@
     {{end}}
   </aside>
   <div class="stream">
-    <div class="host">
-      <img src="/static/pakka.png" alt="" width="68" height="68">
-      <div><h2>Pakka · Official</h2><p>Updates, events and community support</p></div>
-      {{if .Assistant}}<button id="ask">Ask Pakka</button>{{end}}
-    </div>
-    {{if .Assistant}}
-    <section id="assistant" hidden>
-      <h2>Private conversation</h2>
-      <p id="assistant-status" role="status"></p>
-      <div id="consent" hidden>{{template "pakka_privacy" .}}<button id="accept">Accept and start</button></div>
-      <div id="session" hidden>
-        <div id="answers" aria-live="polite"></div>
-        <form id="question"><input aria-label="Private question" placeholder="Ask Pakka privately" required maxlength="2000"><button>Send</button></form>
-        <button id="erase">Delete conversation</button><button id="withdraw">Withdraw consent</button>
-      </div>
-    </section>
-    {{end}}
     <details id="results">
       <summary>Did online play work?</summary>
       <p>Report your latest test. Voting again replaces your result for this game and device. Player reports are separate from verification.</p>
@@ -59,7 +42,7 @@
     </section>
     <section id="channel" hidden>
       <div class="tools"><h2 id="topic"></h2><button id="queue" hidden>Review</button><button id="mute"></button><button id="read">Mark read</button></div>
-      <p class="sub">Pakka screens community posts for staff review. Never post credentials or private details.</p>
+      <p class="sub">Never post credentials or private details.</p>
       <div class="tools">
         <button id="follow">Follow</button><button id="older" hidden>Older messages</button><button id="latest" hidden>Latest</button>
         <span id="pending"></span>
@@ -81,7 +64,8 @@
       </details>
       <div id="posts"></div>
       <form id="compose" hidden>
-        <input aria-label="Message" maxlength="1000" placeholder="Write a message" required>
+        <input aria-label="Message" maxlength="1000" placeholder="Write a message">
+        <label>Attach file (1 MiB)<input type="file" id="attachment" accept=".png,.jpg,.jpeg,.txt,.log"></label>
         <select aria-label="Room size"><option value="0">Message</option><option value="2">2 players</option><option value="4">4 players</option><option value="8">8 players</option><option value="12">12 players</option></select>
         <button>Send</button>
       </form>

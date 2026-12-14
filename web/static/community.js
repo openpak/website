@@ -110,6 +110,15 @@
       if (!response.ok) throw new Error(response.status === 403 ?
         'Community pilot access or this action is unavailable.' : 'Community unavailable. Retrying…');
       const snapshot = await response.json();
+      if(action==='download'){
+        const bytes=Uint8Array.from(atob(snapshot.attachment),ch=>ch.charCodeAt(0));
+        const link=document.createElement('a');
+        link.href=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}));
+        link.download=snapshot.filename;
+        link.click();
+        setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+        return;
+      }
       if(action==='preview'||action==='audit'){
         const v=snapshot.preview;
         $('inspection').textContent=v ? (v.name ? 'Can view · '+['history','write','react','manage'].filter(k=>v[k]).join(' · ') : 'Hidden') :
@@ -199,7 +208,7 @@
     }
     if(eventID && !(s.events||[]).some(ev=>ev.id===eventID&&Date.parse(ev.end)>now))reset();
     $('channels').replaceChildren(...s.channels.map(c => {
-      const label = c.name === 'updates' ? 'Pakka Updates' : (c.private ? '🔒 ' : '# ') + c.name;
+      const label = c.name === 'updates' ? 'Updates' : (c.private ? '🔒 ' : '# ') + c.name;
       const node = button((c.following?'★ ':'') + label + (c.reports ? ' · '+c.reports+' reports' : '') + (c.unread && !c.muted ? ' •' : ''), () => run('list',{channel:c.name}));
       node.setAttribute('aria-current', String(c.name === channel));
       return node;
@@ -250,6 +259,7 @@
         $('cancel').textContent = 'Cancel reply to #'+reply;
         draft.focus();
       }));
+      if(p.filename) el.append(button('Download '+p.filename+' · '+Math.ceil(p.size/1024)+' KB',()=>run('download',{post:p.id})));
       if (here.react) el.append(control((p.liked?'♥ ':'♡ ')+(p.likes||0),p.liked?'unlike':'like'));
       if (mod) el.append(control(p.pinned?'Unpin':'Pin',p.pinned?'unpin':'pin'));
       if (p.author !== user) el.append(control('Report','report'));
@@ -264,7 +274,17 @@
   compose.onsubmit = e => {
     e.preventDefault();
     nonce ||= crypto.randomUUID();
-    run('send',{body:draft.value, event:eventID, capacity:Number(compose.querySelector('select').value),nonce,post:reply});
+    const file=$('attachment').files[0];
+    const command={body:draft.value.trim(),event:eventID,capacity:Number(compose.querySelector('select').value),nonce,post:reply};
+    if (!file) { if(command.body) run('send',command); return; }
+    if (!file.size || file.size>1048576 || command.capacity || !/^[a-z0-9][a-z0-9_. ()-]{0,95}$/i.test(file.name)) {
+      $('feedback').textContent='Use a regular message and a file up to 1 MiB with a simple filename.';
+      return;
+    }
+    const reader=new FileReader();
+    reader.onload=()=>{if(command.nonce===nonce)run('send',{...command,body:command.body||'Attachment',filename:file.name,attachment:reader.result.split(',')[1]});};
+    reader.onerror=()=>{$('feedback').textContent='Could not read the file.';};
+    reader.readAsDataURL(file);
   };
   $('audit').onclick=()=>run('audit');
   $('exception').onsubmit=e=>{
@@ -290,56 +310,4 @@
   document.addEventListener("community-refresh", () => {if (document.hidden) run();});
   setInterval(() => { if (!document.hidden) run(); },6000);
   document.addEventListener('visibilitychange',() => { if (!document.hidden) run(); });
-  if (!$('ask')) return;
-  let conversation;
-  async function assistant(path,method='GET',body) {
-    const res = await fetch('/account/community/pakka/'+path,{method,redirect:'error',
-      headers:{'X-CSRF-Token':csrf,'Content-Type':'application/json'},body:JSON.stringify(body)});
-    if (!res.ok) throw new Error('Assistant unavailable');
-    return res;
-  }
-  let waiting = false;
-  async function task(fn) {
-    if (waiting) return;
-    waiting = true;
-    $('assistant-status').textContent = 'Connecting…';
-    try { await fn(); $('assistant-status').textContent = ''; }
-    catch { $('assistant-status').textContent = 'Pakka could not complete this request. Try again or contact support.'; }
-    finally { waiting = false; }
-  }
-  async function state() {
-    const s = await (await assistant('state')).json();
-    if (!s.available || !s.eligible) throw new Error();
-    $('consent').hidden = s.consent;
-    $('session').hidden = !s.consent;
-  }
-  $('ask').onclick = () => {
-    $('assistant').hidden = !$('assistant').hidden;
-    if (!$('assistant').hidden) task(state);
-  };
-  $('accept').onclick = () => task(async()=>{ await assistant('consent','POST',{}); await state(); });
-  for (const id of ['erase','withdraw']) $(id).onclick = () => task(async()=>{
-    if (id === 'withdraw') await assistant('consent','DELETE');
-    else if (conversation) await assistant('conversations/'+conversation,'DELETE');
-    conversation = null;
-    $('answers').replaceChildren();
-    await state();
-  });
-  $('question').onsubmit = e => {
-    e.preventDefault();
-    task(async()=>{
-      conversation ||= (await (await assistant('conversations','POST',{})).json()).id;
-      const input = $('question').querySelector('input');
-      const text = input.value;
-      const response = await assistant('conversations/'+conversation+'/messages','POST',{text});
-      const answer = make('p','');
-      $('answers').append(make('b',text),answer);
-      input.value = '';
-      for (const block of (await response.text()).split(/\r?\n\r?\n/)) {
-        if (/^event: *error/m.test(block)) throw new Error();
-        if (/^event: *delta/m.test(block)) answer.textContent += JSON.parse(block.match(/^data: *(.*)/m)[1]).text;
-      }
-      if (!answer.textContent) throw new Error();
-    });
-  };
 })();

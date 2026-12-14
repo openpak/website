@@ -40,7 +40,7 @@ func (s *Server) registerChat(mux *http.ServeMux) {
 		pages.CommunityResults(w, r, s.DB, tok.AccountID, string(data))
 	}))
 	h("/me/community", s.auth(func(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
-		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 16384))
+		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1500000))
 		if err != nil {
 			http.Error(w, "Invalid command", 400)
 			return

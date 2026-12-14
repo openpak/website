@@ -17,7 +17,7 @@ func (c *Client) ForwardCommunity(w http.ResponseWriter, ctx context.Context, ac
 		http.Error(w, "Community unavailable", 403)
 		return
 	}
-	if len(cmd) > 16384 || !json.Valid([]byte(cmd)) {
+	if len(cmd) > 1500000 || !json.Valid([]byte(cmd)) {
 		http.Error(w, "Invalid command", 400)
 		return
 	}

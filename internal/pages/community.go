@@ -10,9 +10,9 @@ import (
 
 type communityPage struct {
 	baseData
-	Articles  []news.Article
-	Assistant bool
-	Games     map[string]string
+	Articles []news.Article
+
+	Games map[string]string
 }
 
 func (s *Server) registerCommunity(mux *http.ServeMux) {
@@ -34,10 +34,10 @@ func (s *Server) registerCommunity(mux *http.ServeMux) {
 				games[title.Name] = link
 			}
 		}
-		s.render(w, 200, "community.html", communityPage{baseData: s.data(r, v, "Community"), Articles: s.News.Latest(r.Context(), 4), Assistant: s.CommunityPakka != nil, Games: games})
+		s.render(w, 200, "community.html", communityPage{baseData: s.data(r, v, "Community"), Articles: s.News.Latest(r.Context(), 4), Games: games})
 	})
 	mux.HandleFunc("POST /account/community", func(w http.ResponseWriter, r *http.Request) {
-		r.Body = http.MaxBytesReader(w, r.Body, 65536)
+		r.Body = http.MaxBytesReader(w, r.Body, 4500000)
 		v, ok := s.postGuard(w, r)
 		if !ok {
 			return

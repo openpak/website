@@ -95,7 +95,7 @@ slow mode and pending screening counts. Admins can apply category and channel
 rules, inspect effective access without reading messages and review changes.
 Deploy the matching chat backend before testing the controls.
 
-Pakka Updates can show official cups, rotations, in-app reminders and event
+Updates can show official cups, rotations, in-app reminders and event
 rooms from chat. Retry an unconfirmed send without editing to reuse its
 nonce. To test the rendered controls offline, make playwright-core
 available to Node, set CHROMIUM to the browser executable and run
@@ -121,3 +121,7 @@ While the separate backend is configured, /healthz/community monitors it and
 the account erasure worker deletes data from both chat databases. Removing a
 pilot invitation does not skip erasure. Keep the backend configured while it
 retains data, including after invitations are closed.
+
+Community forwards attachment sends and downloads to chat under the current
+account. Allow 1,500,000 bytes for JSON and 4,500,000 for URL-encoded forms.
+No public attachment URL is issued. Channel moderation runs in the background.
