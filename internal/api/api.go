@@ -162,6 +162,8 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	d("/me", s.auth(s.handleDeleteAccount))     // DELETE /api/v1/me {"password"}
 	g("/me/sessions", s.auth(s.handleSessions)) // GET /api/v1/me/sessions
 	d("/me/sessions/{id}", s.auth(s.handleRevokeSession))
+	h("/me/community/presence", s.auth(s.handlePresence))
+	h("/me/community/lobbies", s.auth(s.handleLobbies))
 	g("/me/friends", s.auth(s.handleFriends)) // GET /api/v1/me/friends
 	g("/me/friends/{peer}/profile", s.auth(s.handleFriendProfile))
 	s.registerSaves(mux)
@@ -645,6 +647,8 @@ func (s *Server) handleFriends(w http.ResponseWriter, r *http.Request, tok store
 	}
 	// Presence is best-effort: a friends list that loads without it beats an
 	// error page, so a presence failure is logged and the list still renders.
+	w.Header().Set("Cache-Control", "private, no-store")
+	statuses, statusErr := s.DB.CommunityStatuses(r.Context(), ids)
 	presence, err := s.Invites.Presence(r.Context(), ids)
 	if err != nil {
 		s.log.Error("presence", "err", err)
@@ -657,6 +661,15 @@ func (s *Server) handleFriends(w http.ResponseWriter, r *http.Request, tok store
 	out := make([]map[string]any, 0, len(friends))
 	for _, f := range friends {
 		row := map[string]any{"account_id": f.AccountID, "display_name": f.DisplayName, "online": false, "avatar_url": s.avatarURL(r.Context(), f.AccountID)}
+		status := statuses[f.AccountID]
+		if statusErr != nil || status == "invisible" {
+			out = append(out, row)
+			continue
+		}
+		if status != "" {
+			row["status"] = status
+			row["online"] = true
+		}
 		if p, ok := presence[f.AccountID]; ok {
 			row["online"] = true
 			pj := s.presenceJSON(r.Context(), catalogue, p)

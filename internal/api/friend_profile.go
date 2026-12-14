@@ -26,7 +26,8 @@ func (s *Server) handleFriendProfile(w http.ResponseWriter, r *http.Request, tok
 		Minutes int64  `json:"minutes"`
 	}
 	out := map[string]any{"handle": acct.Handle, "avatar_url": s.avatarURL(ctx, peer)}
-	if s.Chat != nil && s.Chat.CommunityEligible != nil && s.Companion != nil && s.Chat.CommunityEligible(ctx, viewer) && s.Chat.CommunityEligible(ctx, peer) {
+	statuses, statusErr := s.DB.CommunityStatuses(ctx, []string{peer})
+	if statusErr == nil && statuses[peer] != "invisible" && s.Chat != nil && s.Chat.CommunityEligible != nil && s.Companion != nil && s.Chat.CommunityEligible(ctx, viewer) && s.Chat.CommunityEligible(ctx, peer) {
 		if activity, err := s.Companion.Activity(ctx, peer); err == nil {
 			titles := []recentGame{}
 			for _, t := range activity.Titles {

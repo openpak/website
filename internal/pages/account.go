@@ -595,6 +595,7 @@ func (s *Server) loadFriends(ctx context.Context, accountID string) friendsData 
 	for _, f := range friends {
 		ids = append(ids, f.AccountID)
 	}
+	statuses, statusErr := s.DB.CommunityStatuses(ctx, ids)
 	presence, err := s.Invites.Presence(ctx, ids)
 	if err != nil {
 		s.log.Error("presence", "err", err)
@@ -605,6 +606,11 @@ func (s *Server) loadFriends(ctx context.Context, accountID string) friendsData 
 	d.Friends = make([]friendCard, len(friends))
 	for i, f := range friends {
 		row := friendCard{Friend: f}
+		if statusErr != nil || statuses[f.AccountID] == "invisible" {
+			d.Friends[i] = row
+			continue
+		}
+		row.Online = statuses[f.AccountID] != ""
 		if p, ok := presence[f.AccountID]; ok {
 			row.Online = true
 			row.Platform = platformLabel(p.Namespace)

@@ -144,3 +144,9 @@ the approval workflow for new announcements.
 ### Community support desk
 
 POST /api/v1/me/community/staff/tickets requires a site administrator with active pilot access and live manage and history permissions for the private tickets channel. Use list with open, waiting or closed status, then view, reply, note, close or reopen by ID. The draft and t3 actions invoke the existing authenticated Pakka bridge. A draft is private until a staff member sends it.
+
+## Desktop availability and game servers
+
+POST /api/v1/me/community/presence refreshes an eligible player's 90-second presence lease. Omitting mode preserves the chosen setting. Invisible continues hiding game activity from friend views when the lease expires. Migration 0029 stores only the latest mode, idle flag and expiry per account. Erasure deletes this row.
+
+POST /api/v1/me/community/lobbies reads configured Switch NEX feeds in parallel. Set COMMUNITY_LOBBY_URLS to a JSON object mapping mario-kart-8-deluxe, splatoon-2 and arms to trusted internal base URLs. The service uses NX_INTERNAL_KEY, rejects redirects, distinguishes unavailable feeds and returns anonymous slots except for self and visible friends.

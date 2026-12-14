@@ -48,6 +48,7 @@ func (s *PG) EraseAccount(ctx context.Context, accountID string) error {
 	defer tx.Rollback(ctx)
 	for _, q := range []string{
 		`DELETE FROM web_sessions WHERE account_id=$1`,
+		`DELETE FROM community_presence WHERE account_id=$1`,
 		`DELETE FROM api_tokens WHERE account_id=$1`,
 		`DELETE FROM media WHERE account_id=$1`,
 		`DELETE FROM push_tokens WHERE account_id=$1`,
@@ -111,6 +112,7 @@ func (m *Memory) EraseAccount(_ context.Context, accountID string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	delete(m.discord, accountID)
+	delete(m.presence, accountID)
 	for k, ws := range m.webSessions {
 		if ws.AccountID == accountID {
 			delete(m.webSessions, k)

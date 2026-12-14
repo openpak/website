@@ -60,6 +60,8 @@ type WebSession struct {
 
 // Store is the interface handlers depend on (faked in tests).
 type Store interface {
+	SetCommunityPresence(context.Context, string, string, bool) (CommunityPresence, error)
+	CommunityStatuses(context.Context, []string) (map[string]string, error)
 	PutWebSession(ctx context.Context, s WebSession) error
 	GetWebSession(ctx context.Context, coreSessionID string) (WebSession, error)
 	DeleteWebSession(ctx context.Context, coreSessionID string) error

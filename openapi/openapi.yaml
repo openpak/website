@@ -316,6 +316,28 @@ paths:
                         minutes: { type: integer }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /me/community/presence:
+    post:
+      summary: Refresh desktop presence or select online, away, dnd or invisible
+      operationId: setCommunityPresence
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                mode: {type: string, enum: [online, away, dnd, invisible]}
+                idle: {type: boolean}
+      responses:
+        "200": {description: Selected mode and effective status}
+        "403": {description: Community unavailable}
+  /me/community/lobbies:
+    post:
+      summary: Read public matchmaking groups from configured game servers
+      operationId: listCommunityLobbies
+      responses:
+        "200": {description: Game availability and public lobbies with filtered rosters}
+        "403": {description: Community unavailable}
   /me/friends:
     get:
       summary: Accepted friends
@@ -4076,12 +4098,12 @@ components:
         account_id: { type: string }
         display_name: { type: string }
         avatar_url: { type: string, description: "The account's picture, a site path (/media/avatars/<id>/256?v=...). Every account has one." }
+        status: {type: string, enum: [online, away, dnd]}
         online:
           type: boolean
           description: |
-            Whether this friend holds a live session right now. Presence is
-            derived from that session's lease, so it cannot drift out of step
-            with it. The remaining fields are present only when `online` is
+            Active game session or Community presence unless hidden by the player.
+            The remaining fields are present only when `online` is
             true; presence is best-effort, and a friends list still loads with
             everyone shown offline if presence cannot be read.
         title_id:
