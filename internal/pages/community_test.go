@@ -27,7 +27,7 @@ func TestCommunitySession(t *testing.T) {
 	s.Chat = chat.New("http://unused", "secret")
 	s.Chat.CommunityEligible = func(context.Context, string) bool { return true }
 	rec = authedRequest(s, a, http.MethodGet, path, nil)
-	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "Pakka · Official") || strings.Contains(rec.Body.String(), `id="ask"`) {
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `id="attachment"`) || strings.Contains(rec.Body.String(), "Pakka · Official") || strings.Contains(rec.Body.String(), `id="ask"`) {
 		t.Fatalf("community page status %d: %s", rec.Code, rec.Body.String())
 	}
 	var principal string
