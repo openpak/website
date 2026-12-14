@@ -15,6 +15,13 @@
 </div>
 {{end}}
 
+{{with .RewardPreview}}
+<div class="notice ok mb-6" role="status">
+  <p class="mb-1 font-semibold">Reward preview · {{.Game}} {{.FestID}}{{with .FestTitle}} ({{.}}){{end}} → <code>{{.ItemID}}</code></p>
+  <p class="mb-0 text-sm break-anywhere">{{.EligibleCount}} eligible out of {{.TotalParticipants}} linked participant(s){{if .UnlinkedCount}} ({{.UnlinkedCount}} unlinked){{end}} · min {{.MinMatches}} match(es){{if .WinnerOnly}} · winning team only{{with .WinningTeam}} ({{.}}){{end}}{{else if .Team}} · team <code>{{.Team}}</code>{{end}}{{if not .CanGrant}} · Rewards grant API not configured{{end}}</p>
+</div>
+{{end}}
+
 {{if .Failed}}
 <p class="notice bad mb-6" role="alert">{{t .Lang "admin.pakka.failed"}}</p>
 {{else}}
@@ -41,6 +48,7 @@
         {{else}}
           <span class="badge warn">read-only</span>
         {{end}}
+        {{if .CanReadParticipants}}<span class="badge ok">participants export</span>{{end}}
       </div>
       {{if .PublishNote}}<p class="mb-2 text-sm text-muted break-anywhere">{{.PublishNote}}</p>{{end}}
       {{if .Error}}<p class="notice bad mb-2 break-anywhere" role="alert">{{.Error}}</p>{{end}}
@@ -117,6 +125,40 @@
   </form>
 </section>
 
+<section aria-labelledby="sf-s2-h" class="mb-9">
+  <div class="section-head">
+    <h2 id="sf-s2-h">Schedule Splatoon 2 Splatfest (Switch · BCAT)</h2>
+    <p>Builds a dry-run <code>fesdata/Festival.byaml</code> via <code>openpak-bcat</code> or queues a <code>splatfest.publish</code> draft for staff approval.</p>
+  </div>
+  <form method="post" action="/admin/pakka/splatfest/propose" class="form-stack max-w-2xl">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="hidden" name="game" value="s2">
+    <label for="s2_id">Festival ID (positive integer)</label>
+    <input id="s2_id" name="id" value="{{.S2.ID}}" inputmode="numeric" placeholder="9" required>
+    <label for="s2_team_a">Team A (1–12 characters)</label>
+    <input id="s2_team_a" name="team_a" value="{{.S2.TeamA}}" maxlength="12" placeholder="Ketchup" required>
+    <label for="s2_team_b">Team B (1–12 characters)</label>
+    <input id="s2_team_b" name="team_b" value="{{.S2.TeamB}}" maxlength="12" placeholder="Mayo" required>
+    <label for="s2_color_a">Team A color (#RRGGBB, optional)</label>
+    <input id="s2_color_a" name="color_a" value="{{.S2.ColorA}}" placeholder="#e63946">
+    <label for="s2_color_b">Team B color (#RRGGBB, optional)</label>
+    <input id="s2_color_b" name="color_b" value="{{.S2.ColorB}}" placeholder="#f1faee">
+    <label for="s2_special_stage">Shifty Station ID (optional integer)</label>
+    <input id="s2_special_stage" name="special_stage" type="number" min="0" value="{{.S2.SpecialStage}}">
+    <label for="s2_announce">Announce (UTC, RFC3339 or YYYY-MM-DDTHH:MM)</label>
+    <input id="s2_announce" name="announce" value="{{.S2.Announce}}" placeholder="2026-12-20T00:00:00Z" required>
+    <label for="s2_start">Start (UTC)</label>
+    <input id="s2_start" name="start" value="{{.S2.Start}}" placeholder="2026-12-21T00:00:00Z" required>
+    <label for="s2_end">End (UTC)</label>
+    <input id="s2_end" name="end" value="{{.S2.End}}" placeholder="2026-12-22T00:00:00Z" required>
+    <label for="s2_result">Result (UTC)</label>
+    <input id="s2_result" name="result" value="{{.S2.Result}}" placeholder="2026-12-22T01:00:00Z" required>
+    <p class="hint">Timestamps must satisfy announce &lt; start &lt; end &lt; result.</p>
+    <button type="submit" name="mode" value="dry-run" class="btn">Dry-run S2 BYAML (no write)</button>
+    <button type="submit" name="mode" value="propose" class="btn primary">Queue S2 Splatfest for approval</button>
+  </form>
+</section>
+
 <section aria-labelledby="sf-s3-h" class="mb-9">
   <div class="section-head">
     <h2 id="sf-s3-h">Schedule Splatoon 3 Splatfest (Switch · NPLN)</h2>
@@ -154,6 +196,41 @@
     <p class="hint">Timestamps must satisfy announce &lt; start &lt; mid &lt; end &lt; close.</p>
     <button type="submit" name="mode" value="dry-run" class="btn">Dry-run S3 validation (no DB write)</button>
     <button type="submit" name="mode" value="propose" class="btn primary">Queue S3 Splatfest for approval</button>
+  </form>
+</section>
+
+<section aria-labelledby="sf-reward-h" class="mb-9">
+  <div class="section-head">
+    <h2 id="sf-reward-h">Grant Splatfest OpenPak Rewards badge</h2>
+    <p>Previews eligible participants from Judd (S1), switch-nex (S2), or NPLN (S3) or queues a <code>splatfest.reward</code> draft for staff approval.</p>
+  </div>
+  {{if not .CanGrantRewards}}<p class="notice warn mb-4">Pakka Rewards admin grant API is not configured.</p>{{end}}
+  <form method="post" action="/admin/pakka/splatfest/reward" class="form-stack max-w-2xl">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label for="rw_game">Game</label>
+    <select id="rw_game" name="game">
+      <option value="s1"{{if eq .Reward.Game "s1"}} selected{{end}}>Splatoon (Wii U)</option>
+      <option value="s2"{{if eq .Reward.Game "s2"}} selected{{end}}>Splatoon 2 (Switch)</option>
+      <option value="s3"{{if eq .Reward.Game "s3"}} selected{{end}}>Splatoon 3 (Switch)</option>
+    </select>
+    <label for="rw_fest_id">Festival ID</label>
+    <input id="rw_fest_id" name="fest_id" value="{{.Reward.FestID}}" placeholder="2101 or JUEA-00201" required>
+    <label for="rw_item_id">Rewards Item ID</label>
+    <input id="rw_item_id" name="item_id" value="{{.Reward.ItemID}}" placeholder="badge-event-first-splatfest" required>
+    <label for="rw_kind">Grant kind</label>
+    <select id="rw_kind" name="kind">
+      <option value="event"{{if eq .Reward.Kind "event"}} selected{{end}}>event</option>
+      <option value="supporter"{{if eq .Reward.Kind "supporter"}} selected{{end}}>supporter</option>
+    </select>
+    <label for="rw_min_matches">Minimum Splatfest matches</label>
+    <input id="rw_min_matches" name="min_matches" type="number" min="1" value="{{.Reward.MinMatches}}" required>
+    <label for="rw_team">Filter to team ID/name (optional, leave empty for all teams)</label>
+    <input id="rw_team" name="team" value="{{.Reward.Team}}" placeholder="alpha or 0">
+    <label class="flex items-center gap-2"><input type="checkbox" name="winner_only" value="1"{{if .Reward.WinnerOnly}} checked{{end}}> Winning team only</label>
+    <label for="rw_reason">Audit reason</label>
+    <input id="rw_reason" name="reason" value="{{.Reward.Reason}}" placeholder="Participated in Splatoon Splatfest #2101" required>
+    <button type="submit" name="mode" value="preview" class="btn">Preview eligible players</button>
+    <button type="submit" name="mode" value="propose" class="btn primary">Queue reward grant for approval</button>
   </form>
 </section>
 {{template "adminend"}}

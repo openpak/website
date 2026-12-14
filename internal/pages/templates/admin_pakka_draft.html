@@ -48,6 +48,15 @@
         <p class="mb-0 text-sm text-muted">Announce: {{$sf.Announce.UTC.Format "2 Jan 2006 15:04"}} UTC · Start: {{$sf.Start.UTC.Format "2 Jan 2006 15:04"}} UTC{{with $sf.Mid}} · Mid: {{.UTC.Format "2 Jan 2006 15:04"}} UTC{{end}} · End: {{$sf.End.UTC.Format "2 Jan 2006 15:04"}} UTC{{with $sf.Result}} · Result: {{.UTC.Format "2 Jan 2006 15:04"}} UTC{{end}}{{with $sf.Close}} · Close: {{.UTC.Format "2 Jan 2006 15:04"}} UTC{{end}}</p>
       </div>
       <p class="hint">{{t .Lang "admin.pakka.splatfest.uneditable"}}</p>
+    {{else if and (eq .Row.Action.Tool "splatfest.reward") .Row.Action.SplatfestReward}}
+      {{$sr := .Row.Action.SplatfestReward}}
+      <div class="card p-4 break-anywhere">
+        <p class="mb-2 font-semibold">{{$.Row.Preview}}</p>
+        <p class="mb-1 text-sm text-muted">Game: <code>{{$sr.Game}}</code> · Festival: <code>{{$sr.FestID}}</code> · Item: <code>{{$sr.ItemID}}</code> · Kind: <code>{{$sr.Kind}}</code></p>
+        <p class="mb-1 text-sm">Minimum matches: <strong>{{$sr.MinMatches}}</strong>{{if $sr.WinnerOnly}} · <strong>Winning team only</strong>{{else if $sr.Team}} · Team filter: <code>{{$sr.Team}}</code>{{end}}</p>
+        <p class="mb-0 text-sm text-muted">Reason: {{$sr.Reason}}</p>
+      </div>
+      <p class="hint">{{t .Lang "admin.pakka.splatfest.reward.uneditable"}}</p>
     {{else}}
       <p class="card p-4 break-anywhere">{{.Row.Preview}}</p>
       {{if eq .Row.Action.Template ""}}{{else}}<p class="hint">{{t .Lang "admin.pakka.templated"}}</p>{{end}}
@@ -74,6 +83,12 @@
     {{if $sf.Regions}}<p class="mb-1 text-sm text-muted">Regions: {{range $i, $rg := $sf.Regions}}{{if $i}}, {{end}}<code>{{$rg}}</code>{{end}}</p>{{end}}
     {{if $sf.GameData}}<p class="mb-1 text-sm text-muted">Game data: <code>{{$sf.GameData}}</code> · Revision: <code>{{$sf.GameDataRevision}}</code></p>{{end}}
     <p class="mb-0 text-sm text-muted">Announce: {{$sf.Announce.UTC.Format "2 Jan 2006 15:04"}} UTC · Start: {{$sf.Start.UTC.Format "2 Jan 2006 15:04"}} UTC{{with $sf.Mid}} · Mid: {{.UTC.Format "2 Jan 2006 15:04"}} UTC{{end}} · End: {{$sf.End.UTC.Format "2 Jan 2006 15:04"}} UTC{{with $sf.Result}} · Result: {{.UTC.Format "2 Jan 2006 15:04"}} UTC{{end}}{{with $sf.Close}} · Close: {{.UTC.Format "2 Jan 2006 15:04"}} UTC{{end}}</p>
+  {{else if and (eq .Row.Action.Tool "splatfest.reward") .Row.Action.SplatfestReward}}
+    {{$sr := .Row.Action.SplatfestReward}}
+    <p class="mb-2 font-semibold">{{$.Row.Preview}}</p>
+    <p class="mb-1 text-sm text-muted">Game: <code>{{$sr.Game}}</code> · Festival: <code>{{$sr.FestID}}</code> · Item: <code>{{$sr.ItemID}}</code> · Kind: <code>{{$sr.Kind}}</code></p>
+    <p class="mb-1 text-sm">Minimum matches: <strong>{{$sr.MinMatches}}</strong>{{if $sr.WinnerOnly}} · <strong>Winning team only</strong>{{else if $sr.Team}} · Team filter: <code>{{$sr.Team}}</code>{{end}}</p>
+    <p class="mb-0 text-sm text-muted">Reason: {{$sr.Reason}}</p>
   {{else}}
     {{if .Row.Action.Title}}<p class="mb-2 font-semibold">{{.Row.Action.Title}}</p>{{end}}
     <p class="mb-0 whitespace-pre-wrap">{{if .Row.Action.Body}}{{.Row.Action.Body}}{{else if .Row.Action.Description}}{{.Row.Action.Description}}{{else}}{{.Row.Preview}}{{end}}</p>

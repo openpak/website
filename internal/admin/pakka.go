@@ -50,25 +50,65 @@ type pakkaAction struct {
 		TitleID string `json:"title_id"`
 		Name    string `json:"name"`
 	} `json:"community"`
-	Channels  []string            `json:"channels"`
-	Splatfest *pakkaSplatfestPlan `json:"splatfest,omitempty"`
+	Channels        []string                  `json:"channels"`
+	Splatfest       *pakkaSplatfestPlan       `json:"splatfest,omitempty"`
+	SplatfestReward *pakkaSplatfestRewardPlan `json:"splatfest_reward,omitempty"`
 }
 
 type pakkaSplatfestPlan struct {
-	Game             string     `json:"game"`
-	ID               string     `json:"id"`
-	Title            string     `json:"title,omitempty"`
-	Teams            []string   `json:"teams"`
-	Stages           []int      `json:"stages,omitempty"`
-	Regions          []string   `json:"regions,omitempty"`
-	GameData         string     `json:"game_data,omitempty"`
-	GameDataRevision string     `json:"game_data_revision,omitempty"`
-	Announce         time.Time  `json:"announce"`
-	Start            time.Time  `json:"start"`
-	Mid              *time.Time `json:"mid,omitempty"`
-	End              time.Time  `json:"end"`
-	Result           *time.Time `json:"result,omitempty"`
-	Close            *time.Time `json:"close,omitempty"`
+	Game             string       `json:"game"`
+	ID               string       `json:"id"`
+	Title            string       `json:"title,omitempty"`
+	Teams            []string     `json:"teams"`
+	Colors           [][4]float32 `json:"colors,omitempty"`
+	SpecialStage     *int         `json:"special_stage,omitempty"`
+	Stages           []int        `json:"stages,omitempty"`
+	Regions          []string     `json:"regions,omitempty"`
+	GameData         string       `json:"game_data,omitempty"`
+	GameDataRevision string       `json:"game_data_revision,omitempty"`
+	Announce         time.Time    `json:"announce"`
+	Start            time.Time    `json:"start"`
+	Mid              *time.Time   `json:"mid,omitempty"`
+	End              time.Time    `json:"end"`
+	Result           *time.Time   `json:"result,omitempty"`
+	Close            *time.Time   `json:"close,omitempty"`
+}
+
+type pakkaSplatfestRewardPlan struct {
+	Game       string `json:"game"`
+	FestID     string `json:"fest_id"`
+	ItemID     string `json:"item_id"`
+	Kind       string `json:"kind,omitempty"`
+	Reason     string `json:"reason"`
+	MinMatches int    `json:"min_matches,omitempty"`
+	WinnerOnly bool   `json:"winner_only,omitempty"`
+	Team       string `json:"team,omitempty"`
+}
+
+type pakkaSplatfestRewardPreview struct {
+	OK                bool                     `json:"ok"`
+	Game              string                   `json:"game"`
+	FestID            string                   `json:"fest_id"`
+	FestTitle         string                   `json:"fest_title,omitempty"`
+	ItemID            string                   `json:"item_id"`
+	Kind              string                   `json:"kind"`
+	Reason            string                   `json:"reason"`
+	MinMatches        int                      `json:"min_matches"`
+	WinnerOnly        bool                     `json:"winner_only,omitempty"`
+	Team              string                   `json:"team,omitempty"`
+	WinningTeam       string                   `json:"winning_team,omitempty"`
+	TotalParticipants int                      `json:"total_participants"`
+	EligibleCount     int                      `json:"eligible_count"`
+	UnlinkedCount     int                      `json:"unlinked_count"`
+	CanGrant          bool                     `json:"can_grant"`
+	Note              string                   `json:"note,omitempty"`
+	Plan              pakkaSplatfestRewardPlan `json:"plan"`
+}
+
+type pakkaSplatfestRewardProposeResp struct {
+	Mode    string                      `json:"mode"`
+	DraftID string                      `json:"draft_id"`
+	Preview pakkaSplatfestRewardPreview `json:"preview"`
 }
 
 type pakkaSplatfestTeam struct {
@@ -105,20 +145,22 @@ type pakkaSplatfestFest struct {
 }
 
 type pakkaSplatfestGame struct {
-	Game        string               `json:"game"`
-	Label       string               `json:"label"`
-	Configured  bool                 `json:"configured"`
-	Reachable   bool                 `json:"reachable"`
-	CanPublish  bool                 `json:"can_publish"`
-	PublishNote string               `json:"publish_note,omitempty"`
-	Error       string               `json:"error,omitempty"`
-	Current     *pakkaSplatfestFest  `json:"current,omitempty"`
-	Fests       []pakkaSplatfestFest `json:"fests"`
+	Game                string               `json:"game"`
+	Label               string               `json:"label"`
+	Configured          bool                 `json:"configured"`
+	Reachable           bool                 `json:"reachable"`
+	CanPublish          bool                 `json:"can_publish"`
+	CanReadParticipants bool                 `json:"can_read_participants"`
+	PublishNote         string               `json:"publish_note,omitempty"`
+	Error               string               `json:"error,omitempty"`
+	Current             *pakkaSplatfestFest  `json:"current,omitempty"`
+	Fests               []pakkaSplatfestFest `json:"fests"`
 }
 
 type pakkaSplatfestSnapshot struct {
-	CheckedAt time.Time                     `json:"checked_at"`
-	Games     map[string]pakkaSplatfestGame `json:"games"`
+	CheckedAt       time.Time                     `json:"checked_at"`
+	CanGrantRewards bool                          `json:"can_grant_rewards"`
+	Games           map[string]pakkaSplatfestGame `json:"games"`
 }
 
 type pakkaSplatfestDryRun struct {
@@ -270,6 +312,16 @@ func (p *PakkaAPI) SplatfestPropose(ctx context.Context, by string, plan pakkaSp
 	return out, p.call(ctx, by, http.MethodPost, "/v1/splatfest/propose", plan, &out)
 }
 
+func (p *PakkaAPI) SplatfestRewardPreview(ctx context.Context, by string, plan pakkaSplatfestRewardPlan) (pakkaSplatfestRewardPreview, error) {
+	var out pakkaSplatfestRewardPreview
+	return out, p.call(ctx, by, http.MethodPost, "/v1/splatfest/reward/preview", plan, &out)
+}
+
+func (p *PakkaAPI) SplatfestRewardPropose(ctx context.Context, by string, plan pakkaSplatfestRewardPlan) (pakkaSplatfestRewardProposeResp, error) {
+	var out pakkaSplatfestRewardProposeResp
+	return out, p.call(ctx, by, http.MethodPost, "/v1/splatfest/reward/propose", plan, &out)
+}
+
 func (p *PakkaAPI) SplatfestCancelS3(ctx context.Context, by, id string) error {
 	return p.call(ctx, by, http.MethodDelete, "/v1/splatfest/s3/"+url.PathEscape(id), nil, nil)
 }
@@ -318,6 +370,8 @@ func kindLabel(a pakkaAction) string {
 		return i18n.T("en", "admin.pakka.kind.boss")
 	case "splatfest.publish":
 		return i18n.T("en", "admin.pakka.kind.splatfest")
+	case "splatfest.reward":
+		return i18n.T("en", "admin.pakka.kind.splatfest_reward")
 	}
 	return a.Tool
 }
@@ -348,11 +402,18 @@ func targetLabel(a pakkaAction) string {
 		switch a.Splatfest.Game {
 		case "s1":
 			return "Splatoon 1 #" + a.Splatfest.ID
+		case "s2":
+			return "Splatoon 2 #" + a.Splatfest.ID
 		case "s3":
 			return "Splatoon 3 " + a.Splatfest.ID
 		default:
 			return strings.TrimSpace(a.Splatfest.Game + " " + a.Splatfest.ID)
 		}
+	case "splatfest.reward":
+		if a.SplatfestReward == nil {
+			return ""
+		}
+		return strings.ToUpper(a.SplatfestReward.Game) + " " + a.SplatfestReward.FestID + " -> " + a.SplatfestReward.ItemID
 	}
 	return ""
 }
@@ -373,10 +434,14 @@ func statusLabel(st string) (string, string) {
 	return st, ""
 }
 
+func isEditableAction(a pakkaAction) bool {
+	return a.Template == "" && a.Tool != "boss.notify" && a.Tool != "splatfest.publish" && a.Tool != "splatfest.reward"
+}
+
 func rowOf(d pakkaDraft) pakkaRow {
 	l, css := statusLabel(d.Status)
 	return pakkaRow{pakkaDraft: d, Kind: kindLabel(d.Action), Target: targetLabel(d.Action), Label: l, StatusCSS: css,
-		Editable: d.Action.Template == "" && d.Action.Tool != "boss.notify" && d.Action.Tool != "splatfest.publish" && (d.Status == "pending" || d.Status == "failed")}
+		Editable: isEditableAction(d.Action) && (d.Status == "pending" || d.Status == "failed")}
 }
 
 // approver is who the audit log names: the staff member's name, never the admin key.
@@ -500,7 +565,7 @@ func (s *Server) handlePakkaDecide(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var e pakkaEdit
-		if cur.Action.Template == "" && cur.Action.Tool != "boss.notify" && cur.Action.Tool != "splatfest.publish" {
+		if isEditableAction(cur.Action) {
 			if b := strings.TrimSpace(r.PostFormValue("body")); b != "" && b != strings.TrimSpace(cur.Action.Body) {
 				e.Body = b
 			}

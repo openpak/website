@@ -11,6 +11,9 @@
 Written by hand for recent releases; older entries are the commit subjects of each
 release, taken from git history. `git log` stays the source of truth.
 
+## v0.128.0 - 2026-12-14
+- Admin Pakka Splatfest S2 publishing & Rewards grants (`openpak/prds#274`): added the Splatoon 2 (`bcatserve` `fesdata/Festival.byaml`) dry-run/propose form and OpenPak Rewards badge grant preview/propose form (`POST /admin/pakka/splatfest/reward`) to `/admin/pakka/splatfest`, plus structured `splatfest.reward` draft review on `/admin/pakka/{id}`.
+
 ## v0.127.0 - 2026-12-14
 - Admin Pakka Splatfest console (`openpak/prds#268`): added `/admin/pakka/splatfest` (live S1/S2/S3 status cards, read-only notice for Splatoon 2 until native `fesdata/` BCAT exists, S1 & S3 dry-run + approval-queued schedule forms, and S3 cancel action) plus structured `splatfest.publish` schedule review on `/admin/pakka/{id}` with audit logging.
 

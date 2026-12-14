@@ -42,15 +42,43 @@ type pakkaS3Form struct {
 	Close            string
 }
 
+type pakkaS2Form struct {
+	ID           string
+	TeamA        string
+	TeamB        string
+	ColorA       string
+	ColorB       string
+	SpecialStage string
+	Announce     string
+	Start        string
+	End          string
+	Result       string
+}
+
+type pakkaRewardForm struct {
+	Game       string
+	FestID     string
+	ItemID     string
+	Kind       string
+	Reason     string
+	MinMatches string
+	WinnerOnly bool
+	Team       string
+}
+
 type pakkaSplatfestView struct {
 	base
-	Failed    bool
-	CheckedAt time.Time
-	Games     []pakkaSplatfestGame
-	S1        pakkaS1Form
-	S3        pakkaS3Form
-	DryRun    *pakkaSplatfestDryRun
-	FormError string
+	Failed          bool
+	CheckedAt       time.Time
+	CanGrantRewards bool
+	Games           []pakkaSplatfestGame
+	S1              pakkaS1Form
+	S2              pakkaS2Form
+	S3              pakkaS3Form
+	Reward          pakkaRewardForm
+	DryRun          *pakkaSplatfestDryRun
+	RewardPreview   *pakkaSplatfestRewardPreview
+	FormError       string
 }
 
 func defaultS1Form() pakkaS1Form {
@@ -79,10 +107,18 @@ func orderedSplatfestGames(snap pakkaSplatfestSnapshot) []pakkaSplatfestGame {
 }
 
 func (s *Server) buildSplatfestView(ctx context.Context, r *http.Request, ws store.WebSession, by string) pakkaSplatfestView {
+	s1Def := defaultS1Form()
 	v := pakkaSplatfestView{
 		base: s.page(r, ws, i18n.T("en", "admin.pakka.splatfest")),
-		S1:   defaultS1Form(),
-		S3:   defaultS3Form(),
+		S1:   s1Def,
+		S2: pakkaS2Form{
+			Announce: s1Def.Announce,
+			Start:    s1Def.Start,
+			End:      s1Def.End,
+			Result:   s1Def.Result,
+		},
+		S3:     defaultS3Form(),
+		Reward: pakkaRewardForm{Game: "s1", ItemID: "badge-event-first-splatfest", Kind: "event", MinMatches: "1"},
 	}
 	v.Path = "/admin/pakka"
 	v.Flash = pakkaFlash(r.URL.Query().Get("m"))
@@ -93,6 +129,7 @@ func (s *Server) buildSplatfestView(ctx context.Context, r *http.Request, ws sto
 		return v
 	}
 	v.CheckedAt = snap.CheckedAt
+	v.CanGrantRewards = snap.CanGrantRewards
 	v.Games = orderedSplatfestGames(snap)
 	return v
 }
@@ -295,6 +332,139 @@ func (s *Server) handlePakkaSplatfest(w http.ResponseWriter, r *http.Request) {
 	s.render(w, http.StatusOK, "admin_pakka_splatfest.html", v)
 }
 
+func parseHexRGBAColor(raw string) ([4]float32, error) {
+	s := strings.TrimPrefix(strings.TrimSpace(raw), "#")
+	if len(s) != 6 {
+		return [4]float32{}, fmt.Errorf("color %q must be #RRGGBB hex", raw)
+	}
+	v, err := strconv.ParseUint(s, 16, 32)
+	if err != nil {
+		return [4]float32{}, fmt.Errorf("color %q must be #RRGGBB hex", raw)
+	}
+	return [4]float32{
+		float32((v>>16)&0xff) / 255.0,
+		float32((v>>8)&0xff) / 255.0,
+		float32(v&0xff) / 255.0,
+		1.0,
+	}, nil
+}
+
+func parseS2SplatfestForm(r *http.Request) (pakkaSplatfestPlan, pakkaS2Form, error) {
+	f := pakkaS2Form{
+		ID:           strings.TrimSpace(r.PostFormValue("id")),
+		TeamA:        strings.TrimSpace(r.PostFormValue("team_a")),
+		TeamB:        strings.TrimSpace(r.PostFormValue("team_b")),
+		ColorA:       strings.TrimSpace(r.PostFormValue("color_a")),
+		ColorB:       strings.TrimSpace(r.PostFormValue("color_b")),
+		SpecialStage: strings.TrimSpace(r.PostFormValue("special_stage")),
+		Announce:     strings.TrimSpace(r.PostFormValue("announce")),
+		Start:        strings.TrimSpace(r.PostFormValue("start")),
+		End:          strings.TrimSpace(r.PostFormValue("end")),
+		Result:       strings.TrimSpace(r.PostFormValue("result")),
+	}
+	if f.ID == "" {
+		return pakkaSplatfestPlan{}, f, fmt.Errorf("s2 festival id is required")
+	}
+	if f.TeamA == "" || f.TeamB == "" {
+		return pakkaSplatfestPlan{}, f, fmt.Errorf("both team names are required")
+	}
+	var colors [][4]float32
+	if f.ColorA != "" || f.ColorB != "" {
+		if f.ColorA == "" || f.ColorB == "" {
+			return pakkaSplatfestPlan{}, f, fmt.Errorf("provide both team colors or leave both blank")
+		}
+		ca, err := parseHexRGBAColor(f.ColorA)
+		if err != nil {
+			return pakkaSplatfestPlan{}, f, err
+		}
+		cb, err := parseHexRGBAColor(f.ColorB)
+		if err != nil {
+			return pakkaSplatfestPlan{}, f, err
+		}
+		colors = [][4]float32{ca, cb}
+	}
+	var specialStage *int
+	if f.SpecialStage != "" {
+		st, err := strconv.Atoi(f.SpecialStage)
+		if err != nil || st < 0 {
+			return pakkaSplatfestPlan{}, f, fmt.Errorf("invalid special_stage %q", f.SpecialStage)
+		}
+		specialStage = &st
+	}
+	announce, err := parseSplatfestTime("announce", f.Announce)
+	if err != nil {
+		return pakkaSplatfestPlan{}, f, err
+	}
+	start, err := parseSplatfestTime("start", f.Start)
+	if err != nil {
+		return pakkaSplatfestPlan{}, f, err
+	}
+	end, err := parseSplatfestTime("end", f.End)
+	if err != nil {
+		return pakkaSplatfestPlan{}, f, err
+	}
+	result, err := parseSplatfestTime("result", f.Result)
+	if err != nil {
+		return pakkaSplatfestPlan{}, f, err
+	}
+	return pakkaSplatfestPlan{
+		Game:         "s2",
+		ID:           f.ID,
+		Teams:        []string{f.TeamA, f.TeamB},
+		Colors:       colors,
+		SpecialStage: specialStage,
+		Announce:     announce,
+		Start:        start,
+		End:          end,
+		Result:       &result,
+	}, f, nil
+}
+
+func parseSplatfestRewardForm(r *http.Request) (pakkaSplatfestRewardPlan, pakkaRewardForm, error) {
+	f := pakkaRewardForm{
+		Game:       strings.ToLower(strings.TrimSpace(r.PostFormValue("game"))),
+		FestID:     strings.TrimSpace(r.PostFormValue("fest_id")),
+		ItemID:     strings.TrimSpace(r.PostFormValue("item_id")),
+		Kind:       strings.ToLower(strings.TrimSpace(r.PostFormValue("kind"))),
+		Reason:     strings.TrimSpace(r.PostFormValue("reason")),
+		MinMatches: strings.TrimSpace(r.PostFormValue("min_matches")),
+		WinnerOnly: r.PostFormValue("winner_only") != "",
+		Team:       strings.TrimSpace(r.PostFormValue("team")),
+	}
+	if f.Kind == "" {
+		f.Kind = "event"
+	}
+	if f.MinMatches == "" {
+		f.MinMatches = "1"
+	}
+	minM, err := strconv.Atoi(f.MinMatches)
+	if err != nil || minM < 0 {
+		return pakkaSplatfestRewardPlan{}, f, fmt.Errorf("min_matches must be a non-negative integer")
+	}
+	if minM == 0 {
+		minM = 1
+	}
+	if f.Game != "s1" && f.Game != "s2" && f.Game != "s3" {
+		return pakkaSplatfestRewardPlan{}, f, fmt.Errorf("select game s1, s2, or s3")
+	}
+	if f.FestID == "" || f.ItemID == "" || f.Reason == "" {
+		return pakkaSplatfestRewardPlan{}, f, fmt.Errorf("fest id, reward item id, and reason are required")
+	}
+	if f.WinnerOnly && f.Team != "" {
+		return pakkaSplatfestRewardPlan{}, f, fmt.Errorf("winner only and team filter cannot both be set")
+	}
+	return pakkaSplatfestRewardPlan{
+		Game:       f.Game,
+		FestID:     f.FestID,
+		ItemID:     f.ItemID,
+		Kind:       f.Kind,
+		Reason:     f.Reason,
+		MinMatches: minM,
+		WinnerOnly: f.WinnerOnly,
+		Team:       f.Team,
+	}, f, nil
+}
+
 func (s *Server) handlePakkaSplatfestSubmit(w http.ResponseWriter, r *http.Request) {
 	ws, ok := s.authorizePost(w, r)
 	if !ok {
@@ -315,12 +485,16 @@ func (s *Server) handlePakkaSplatfestSubmit(w http.ResponseWriter, r *http.Reque
 		var f pakkaS1Form
 		plan, f, err = parseS1SplatfestForm(r)
 		v.S1 = f
+	case "s2":
+		var f pakkaS2Form
+		plan, f, err = parseS2SplatfestForm(r)
+		v.S2 = f
 	case "s3":
 		var f pakkaS3Form
 		plan, f, err = parseS3SplatfestForm(r)
 		v.S3 = f
 	default:
-		err = fmt.Errorf("select game s1 or s3 (Splatoon 2 Splatfest publishing is not supported yet)")
+		err = fmt.Errorf("select game s1, s2, or s3")
 	}
 	if err != nil {
 		v.FormError = err.Error()
@@ -351,6 +525,50 @@ func (s *Server) handlePakkaSplatfestSubmit(w http.ResponseWriter, r *http.Reque
 	}
 	_ = s.DB.AddAudit(r.Context(), ws.AccountID, "pakka.splatfest.propose",
 		fmt.Sprintf("game=%s id=%s draft=%s", plan.Game, plan.ID, resp.DraftID))
+	http.Redirect(w, r, "/admin/pakka/"+url.PathEscape(resp.DraftID), http.StatusSeeOther)
+}
+
+func (s *Server) handlePakkaSplatfestRewardSubmit(w http.ResponseWriter, r *http.Request) {
+	ws, ok := s.authorizePost(w, r)
+	if !ok {
+		return
+	}
+	if s.Pakka == nil {
+		http.NotFound(w, r)
+		return
+	}
+	by := approverName(s.adminUser(r, ws).DisplayName, ws.AccountID)
+	v := s.buildSplatfestView(r.Context(), r, ws, by)
+
+	plan, form, err := parseSplatfestRewardForm(r)
+	v.Reward = form
+	if err != nil {
+		v.FormError = err.Error()
+		s.render(w, http.StatusOK, "admin_pakka_splatfest.html", v)
+		return
+	}
+	mode := strings.ToLower(strings.TrimSpace(r.PostFormValue("mode")))
+	if mode == "" || mode == "preview" {
+		prev, err := s.Pakka.SplatfestRewardPreview(r.Context(), by, plan)
+		if err != nil {
+			s.log.Warn("pakka splatfest reward preview", "game", plan.Game, "fest", plan.FestID, "err", err)
+			v.FormError = err.Error()
+			s.render(w, http.StatusOK, "admin_pakka_splatfest.html", v)
+			return
+		}
+		v.RewardPreview = &prev
+		s.render(w, http.StatusOK, "admin_pakka_splatfest.html", v)
+		return
+	}
+	resp, err := s.Pakka.SplatfestRewardPropose(r.Context(), by, plan)
+	if err != nil {
+		s.log.Warn("pakka splatfest reward propose", "game", plan.Game, "fest", plan.FestID, "err", err)
+		v.FormError = err.Error()
+		s.render(w, http.StatusOK, "admin_pakka_splatfest.html", v)
+		return
+	}
+	_ = s.DB.AddAudit(r.Context(), ws.AccountID, "pakka.splatfest.reward.propose",
+		fmt.Sprintf("game=%s fest=%s item=%s draft=%s", plan.Game, plan.FestID, plan.ItemID, resp.DraftID))
 	http.Redirect(w, r, "/admin/pakka/"+url.PathEscape(resp.DraftID), http.StatusSeeOther)
 }
 

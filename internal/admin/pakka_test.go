@@ -76,7 +76,8 @@ func (f *fakePakka) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		at := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
 		end := at.Add(24 * time.Hour)
 		_ = enc.Encode(pakkaSplatfestSnapshot{
-			CheckedAt: at,
+			CheckedAt:       at,
+			CanGrantRewards: true,
 			Games: map[string]pakkaSplatfestGame{
 				"s1": {
 					Game: "s1", Label: "Splatoon 1 (Wii U)", Configured: true, Reachable: true, CanPublish: true,
@@ -145,6 +146,50 @@ func (f *fakePakka) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				OK: true, Game: plan.Game, ID: plan.ID,
 				Message: "Validated dry-run before queueing",
 				Bytes:   4096, SHA256: "deadbeef1234", Plan: plan,
+			},
+		})
+	case r.URL.Path == "/v1/splatfest/reward/preview" && r.Method == http.MethodPost:
+		var plan pakkaSplatfestRewardPlan
+		if err := json.NewDecoder(r.Body).Decode(&plan); err != nil {
+			http.Error(w, `{"error":"bad json"}`, http.StatusBadRequest)
+			return
+		}
+		_ = enc.Encode(pakkaSplatfestRewardPreview{
+			OK: true, Game: plan.Game, FestID: plan.FestID, FestTitle: "Cats vs Dogs",
+			ItemID: plan.ItemID, Kind: plan.Kind, Reason: plan.Reason,
+			MinMatches: plan.MinMatches, WinnerOnly: plan.WinnerOnly, Team: plan.Team,
+			WinningTeam: "Cats", TotalParticipants: 12, EligibleCount: 10, UnlinkedCount: 2,
+			CanGrant: true, Plan: plan,
+		})
+	case r.URL.Path == "/v1/splatfest/reward/propose" && r.Method == http.MethodPost:
+		var plan pakkaSplatfestRewardPlan
+		if err := json.NewDecoder(r.Body).Decode(&plan); err != nil {
+			http.Error(w, `{"error":"bad json"}`, http.StatusBadRequest)
+			return
+		}
+		f.proposeCount++
+		id := "rw112233"
+		at := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
+		f.drafts[id] = &pakkaDraft{
+			ID: id,
+			Action: pakkaAction{
+				Tool:            "splatfest.reward",
+				Category:        "splatfest",
+				SplatfestReward: &plan,
+			},
+			Preview:   "grant " + plan.Kind + " reward " + plan.ItemID + " for " + plan.Game + " Splatfest " + plan.FestID,
+			CreatedBy: "staff:" + f.approver,
+			CreatedAt: at,
+			Status:    "pending",
+		}
+		f.order = append(f.order, id)
+		w.WriteHeader(http.StatusAccepted)
+		_ = enc.Encode(pakkaSplatfestRewardProposeResp{
+			Mode: "queued", DraftID: id,
+			Preview: pakkaSplatfestRewardPreview{
+				OK: true, Game: plan.Game, FestID: plan.FestID, ItemID: plan.ItemID,
+				Kind: plan.Kind, Reason: plan.Reason, MinMatches: plan.MinMatches,
+				TotalParticipants: 12, EligibleCount: 10, CanGrant: true, Plan: plan,
 			},
 		})
 	case strings.HasPrefix(r.URL.Path, "/v1/splatfest/s3/") && r.Method == http.MethodDelete:
@@ -427,5 +472,76 @@ func TestAdminPakkaSplatfest(t *testing.T) {
 	joined := strings.Join(kinds, " ")
 	if !strings.Contains(joined, "pakka.splatfest.propose") || !strings.Contains(joined, "pakka.splatfest.cancel") {
 		t.Errorf("audit missing splatfest actions: %v", kinds)
+	}
+
+	// S2 dry-run form parses teams, hex colors, and special_stage.
+	rec = pakkaPost(mux, "/admin/pakka/splatfest/propose", url.Values{
+		"csrf":          {"tok-sess-admin"},
+		"game":          {"s2"},
+		"mode":          {"dry-run"},
+		"id":            {"15"},
+		"team_a":        {"Ketchup"},
+		"team_b":        {"Mayo"},
+		"color_a":       {"#ff0000"},
+		"color_b":       {"#ffffff"},
+		"special_stage": {"2"},
+		"announce":      {"2026-12-20T00:00:00Z"},
+		"start":         {"2026-12-21T00:00:00Z"},
+		"end":           {"2026-12-22T00:00:00Z"},
+		"result":        {"2026-12-22T01:00:00Z"},
+	})
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "Dry-run passed") || fp.lastPlan == nil || fp.lastPlan.Game != "s2" || len(fp.lastPlan.Colors) != 2 || fp.lastPlan.SpecialStage == nil || *fp.lastPlan.SpecialStage != 2 {
+		t.Fatalf("s2 dry-run: code=%d plan=%+v", rec.Code, fp.lastPlan)
+	}
+
+	// Rewards preview renders eligible counts without proposing.
+	beforePropose := fp.proposeCount
+	rec = pakkaPost(mux, "/admin/pakka/splatfest/reward", url.Values{
+		"csrf":        {"tok-sess-admin"},
+		"mode":        {"preview"},
+		"game":        {"s1"},
+		"fest_id":     {"2001"},
+		"item_id":     {"badge-event-first-splatfest"},
+		"kind":        {"event"},
+		"min_matches": {"2"},
+		"winner_only": {"1"},
+		"reason":      {"Splatfest #2001 winners"},
+	})
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "10 eligible out of 12 linked participant(s)") || fp.proposeCount != beforePropose {
+		t.Fatalf("reward preview: code=%d proposed=%d body=%s", rec.Code, fp.proposeCount, rec.Body.String())
+	}
+
+	// Rewards propose queues splatfest.reward draft, writes audit, and renders non-editable review page.
+	rec = pakkaPost(mux, "/admin/pakka/splatfest/reward", url.Values{
+		"csrf":        {"tok-sess-admin"},
+		"mode":        {"propose"},
+		"game":        {"s1"},
+		"fest_id":     {"2001"},
+		"item_id":     {"badge-event-first-splatfest"},
+		"kind":        {"event"},
+		"min_matches": {"1"},
+		"reason":      {"Splatfest #2001 badge"},
+	})
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/admin/pakka/rw112233" || fp.proposeCount != beforePropose+1 {
+		t.Fatalf("reward propose: code=%d loc=%q", rec.Code, rec.Header().Get("Location"))
+	}
+	rwBody := get(mux, "/admin/pakka/rw112233").Body.String()
+	for _, want := range []string{"Splatfest reward grant", "badge-event-first-splatfest", "Splatfest #2001 badge", "cannot be edited in place"} {
+		if !strings.Contains(rwBody, want) {
+			t.Errorf("reward draft page lacks %q", want)
+		}
+	}
+	if strings.Contains(rwBody, "<textarea id=\"body\"") {
+		t.Error("reward draft unexpectedly shows editable body textarea")
+	}
+	audit2, _ := db.ListAudit(context.Background(), 20)
+	foundRewardAudit := false
+	for _, a := range audit2 {
+		if a.Action == "pakka.splatfest.reward.propose" {
+			foundRewardAudit = true
+		}
+	}
+	if !foundRewardAudit {
+		t.Error("audit missing pakka.splatfest.reward.propose")
 	}
 }

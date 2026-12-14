@@ -313,6 +313,7 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /admin/pakka/kill", s.handlePakkaKill)
 	mux.HandleFunc("GET /admin/pakka/splatfest", s.handlePakkaSplatfest)
 	mux.HandleFunc("POST /admin/pakka/splatfest/propose", s.handlePakkaSplatfestSubmit)
+	mux.HandleFunc("POST /admin/pakka/splatfest/reward", s.handlePakkaSplatfestRewardSubmit)
 	mux.HandleFunc("POST /admin/pakka/splatfest/s3/{id}/cancel", s.handlePakkaSplatfestCancelS3)
 	mux.HandleFunc("GET /admin/pakka/{id}", s.handlePakkaDraft)
 	mux.HandleFunc("POST /admin/pakka/{id}/{action}", s.handlePakkaDecide)
