@@ -93,11 +93,15 @@ registry service (below).
 OpenPak is and what a client should send it, generated from the routing this
 server actually runs (PRD `prds/network-profile-service-prd.md`): the Traefik dynamic
 config mounted read-only at `NETPROFILE_TRAEFIK_FILE` provides the names,
-`internal/netprofile/platforms.yml` is the only authored input, and the
+the platform map (embedded `internal/netprofile/platforms.yml` or `NETPROFILE_PLATFORM_MAP`) supplies the rules, and the
 console DNS universe (`internal/netprofile/families.go`) is the ceiling no
 family may leave. One conditional GET per launch: ETag in, 304 out.
 `GET /api/v1/network/ca.pem` serves the CA the profile's `ca.sha256` pins.
 
+- Keep `web-lp1.share.srv.nintendo.net` in the Switch `exact` list when using a
+  custom map. Switch Patcher and the boot updater split the Nintendo domain
+  into selected services to preserve NAT checks. The exact rule sends the
+  sharing applet to nx-share for Album and in-game posts.
 - A routed name no platform claims is omitted and logged loudly;
   `internal/netprofile`'s drift test fails the build when the shipped map
   stops covering the live routing (refresh `testdata/traefik.yml` from the

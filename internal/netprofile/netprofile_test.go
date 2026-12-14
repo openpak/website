@@ -78,10 +78,9 @@ func TestSwitchProfileIsGeneratedFromTheLiveRouting(t *testing.T) {
 	if contains(p.Redirect.Suffixes, ".gamespy.com") || contains(p.Redirect.Suffixes, ".openpak.org") {
 		t.Errorf("switch is told about a family it never resolves: %v", p.Redirect.Suffixes)
 	}
-	// A family covers every name this platform claims now, so exact is empty --
-	// the matchmakers moved under .among.us rather than being listed one by one.
-	if len(p.Redirect.Exact) != 0 {
-		t.Errorf("exact repeats names a family already covers: %v", p.Redirect.Exact)
+	// The console splits .nintendo.net into selected services before writing hosts.
+	if strings.Join(p.Redirect.Exact, ",") != "web-lp1.share.srv.nintendo.net" {
+		t.Errorf("unexpected Switch exact rules: %v", p.Redirect.Exact)
 	}
 	for _, name := range []string{"matchmaker.among.us", "matchmaker-eu.among.us", "matchmaker-as.among.us"} {
 		if !coveredByAny(name, p.Redirect.Suffixes) {

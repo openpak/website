@@ -76,7 +76,9 @@ platforms:
       # Dungeons log in there. Nothing of ours serves it yet; nx-baas answers every call with
       # PlayFab's own ServiceUnavailable (playfab.go), so the console never reaches Microsoft.
       - ".playfabapi.com"
-    exact: []                  # every name this platform claims is inside a family above
+    # Both Switch clients split .nintendo.net to spare NAT checks. Route the sharing applet explicitly.
+    exact:
+      - "web-lp1.share.srv.nintendo.net"
     overrides:
       # The NAT check probes two addresses from one socket and decides the
       # console's NAT type from what each of them saw. Both probes collapsing
