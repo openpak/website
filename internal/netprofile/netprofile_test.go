@@ -79,7 +79,7 @@ func TestSwitchProfileIsGeneratedFromTheLiveRouting(t *testing.T) {
 		t.Errorf("switch is told about a family it never resolves: %v", p.Redirect.Suffixes)
 	}
 	// The console splits .nintendo.net into selected services before writing hosts.
-	if strings.Join(p.Redirect.Exact, ",") != "web-lp1.share.srv.nintendo.net" {
+	if strings.Join(p.Redirect.Exact, ",") != "news-lp1.pokemon-home.com,web-lp1.share.srv.nintendo.net" {
 		t.Errorf("unexpected Switch exact rules: %v", p.Redirect.Exact)
 	}
 	for _, name := range []string{"matchmaker.among.us", "matchmaker-eu.among.us", "matchmaker-as.among.us"} {
@@ -145,6 +145,14 @@ func TestUnionProfile(t *testing.T) {
 		t.Fatalf("platform: %s", p.Platform)
 	}
 	for _, f := range Universe {
+		if f == ".news-lp1.pokemon-home.com" {
+			// This host is an exact Switch rule behind the default router.
+			// The union takes its exact names from explicit SNI routes.
+			if coveredByAny(f[1:], p.Redirect.Suffixes) {
+				t.Errorf("union widened Pokémon news to a wildcard")
+			}
+			continue
+		}
 		if !contains(p.Redirect.Suffixes, f) {
 			t.Errorf("union lacks family %s: %v", f, p.Redirect.Suffixes)
 		}

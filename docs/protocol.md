@@ -98,6 +98,9 @@ console DNS universe (`internal/netprofile/families.go`) is the ceiling no
 family may leave. One conditional GET per launch: ETag in, 304 out.
 `GET /api/v1/network/ca.pem` serves the CA the profile's `ca.sha256` pins.
 
+- For Scarlet and Violet, use `news-lp1.pokemon-home.com` as a Switch exact rule
+  with signed ceiling v19 or newer. The nx-baas news page handles this one host.
+  Leave the rest of the Pokémon HOME domain outside the rule.
 - Keep `web-lp1.share.srv.nintendo.net` in the Switch `exact` list when using a
   custom map. Switch Patcher and the boot updater split the Nintendo domain
   into selected services to preserve NAT checks. The exact rule sends the

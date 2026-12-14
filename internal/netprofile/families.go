@@ -51,4 +51,5 @@ var Universe = []string{
 	".microsoft.com",
 	".klei.com",
 	".kleientertainment.com",
+	".news-lp1.pokemon-home.com", // Only the Scarlet and Violet news page.
 }

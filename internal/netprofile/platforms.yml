@@ -78,6 +78,7 @@ platforms:
       - ".playfabapi.com"
     # Both Switch clients split .nintendo.net to spare NAT checks. Route the sharing applet explicitly.
     exact:
+      - "news-lp1.pokemon-home.com"
       - "web-lp1.share.srv.nintendo.net"
     overrides:
       # The NAT check probes two addresses from one socket and decides the
