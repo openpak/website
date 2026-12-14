@@ -15,6 +15,7 @@ import (
 )
 
 type lobbyRoom struct {
+	Private  bool     `json:"private,omitempty"`
 	Capacity int      `json:"capacity"`
 	Players  []string `json:"players"`
 }
@@ -24,7 +25,10 @@ type lobbyGame struct {
 	Rooms     []lobbyRoom `json:"rooms"`
 }
 
-func fetchGame(ctx context.Context, slug, base, key string) ([]lobbyRoom, bool) {
+func pilotCounts(account string) bool {
+	return account != "" && os.Getenv("COMMUNITY_PILOT_COUNTS") == "1" && strings.TrimSpace(os.Getenv("COMMUNITY_ACCOUNT_IDS")) == account
+}
+func fetchGame(ctx context.Context, slug, base, key string, pilot bool) ([]lobbyRoom, bool) {
 	if key == "" || base == "" {
 		return nil, false
 	}
@@ -43,7 +47,17 @@ func fetchGame(ctx context.Context, slug, base, key string) ([]lobbyRoom, bool) 
 	if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&games) != nil || games[slug] == nil {
 		return nil, false
 	}
-	return games[slug], true
+	rooms := games[slug][:0]
+	for _, room := range games[slug] {
+		if room.Private {
+			if !pilot {
+				continue
+			}
+			clear(room.Players)
+		}
+		rooms = append(rooms, room)
+	}
+	return rooms, true
 }
 
 func (s *Server) handleLobbies(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
@@ -53,6 +67,7 @@ func (s *Server) handleLobbies(w http.ResponseWriter, r *http.Request, tok store
 		writeError(w, 403, "Community unavailable")
 		return
 	}
+	pilot := pilotCounts(tok.AccountID)
 	games := []lobbyGame{}
 	var urls map[string]string
 	if json.Unmarshal([]byte(os.Getenv("COMMUNITY_LOBBY_URLS")), &urls) != nil {
@@ -79,7 +94,7 @@ func (s *Server) handleLobbies(w http.ResponseWriter, r *http.Request, tok store
 			if title == "" {
 				title = strings.ReplaceAll(slug, "-", " ")
 			}
-			rooms, ok := fetchGame(ctx, slug, urls[slug], os.Getenv("NX_INTERNAL_KEY"))
+			rooms, ok := fetchGame(ctx, slug, urls[slug], os.Getenv("NX_INTERNAL_KEY"), pilot)
 			matched[i] = lobbyGame{title, ok, rooms}
 		}()
 	}

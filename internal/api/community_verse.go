@@ -26,27 +26,37 @@ func (s *Server) handleCommunityVerse(w http.ResponseWriter, r *http.Request, to
 		return
 	}
 	var input struct {
-		Game               int64
-		Action, Post, Body string
-		Spoiler            bool
-		Page               int
+		Game                        int64
+		Action, Post, Body, Channel string
+		Spoiler                     bool
+		Page                        int
 	}
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
 	dec.DisallowUnknownFields()
-	if dec.Decode(&input) != nil || dec.Decode(&struct{}{}) != io.EOF || input.Game < 1 {
+	if dec.Decode(&input) != nil || dec.Decode(&struct{}{}) != io.EOF || (input.Channel == "" && input.Game < 1) || (input.Channel != "" && input.Game != 0) {
 		writeError(w, 400, "invalid request")
 		return
 	}
-	titles, err := s.DB.ListRequests(ctx, "title", "")
-	if err != nil {
-		writeError(w, 503, "unavailable")
-		return
-	}
 	var id string
-	for _, t := range titles {
-		if t.ID == input.Game {
-			id, _ = strings.CutPrefix(pages.VerseURL(t), "https://verse.openpak.org/communities/")
-			break
+	canWrite := true
+	if input.Channel != "" {
+		id, canWrite = s.Chat.VerseRoom(ctx, tok.AccountID, input.Channel)
+		if !canWrite && (input.Action == "post" || input.Action == "reply") {
+			writeError(w, 403, "Read only")
+			return
+		}
+	} else {
+		titles, err := s.DB.ListRequests(ctx, "title", "")
+		if err != nil {
+			writeError(w, 503, "unavailable")
+			return
+		}
+
+		for _, t := range titles {
+			if t.ID == input.Game {
+				id, _ = strings.CutPrefix(pages.VerseURL(t), "https://verse.openpak.org/communities/")
+				break
+			}
 		}
 	}
 	if id == "" {
@@ -151,6 +161,9 @@ func (s *Server) handleCommunityVerse(w http.ResponseWriter, r *http.Request, to
 			p["author"] = "@" + strings.TrimPrefix(handle, "@")
 		}
 		visible = append(visible, p)
+	}
+	if !canWrite {
+		result["writable"] = json.RawMessage("false")
 	}
 	result["posts"], _ = json.Marshal(visible)
 	result["unavailable"], _ = json.Marshal(len(posts) - len(visible))

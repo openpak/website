@@ -36,8 +36,30 @@ func TestAdditionalGameFeed(t *testing.T) {
 		slug, key string
 		ok        bool
 	}{{"new-title", "test", true}, {"other", "test", false}, {"new-title", "wrong", false}} {
-		if _, ok := fetchGame(context.Background(), tc.slug, h.URL, tc.key); ok != tc.ok {
+		if _, ok := fetchGame(context.Background(), tc.slug, h.URL, tc.key, false); ok != tc.ok {
 			t.Fatal(tc)
+		}
+	}
+}
+
+func TestPilotCounts(t *testing.T) {
+	t.Setenv("COMMUNITY_ACCOUNT_IDS", "owner")
+	t.Setenv("COMMUNITY_PILOT_COUNTS", "1")
+	if !pilotCounts("owner") || pilotCounts("stranger") {
+		t.Fatal("owner gate")
+	}
+	t.Setenv("COMMUNITY_ACCOUNT_IDS", "owner,another")
+	if pilotCounts("owner") {
+		t.Fatal("enrollment must disable private counts")
+	}
+	h := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"test":[{"private":true,"capacity":2,"players":["secret"]}]}`))
+	}))
+	defer h.Close()
+	for _, pilot := range []bool{false, true} {
+		rooms, ok := fetchGame(context.Background(), "test", h.URL, "key", pilot)
+		if !ok || (!pilot && len(rooms) != 0) || (pilot && (len(rooms) != 1 || rooms[0].Players[0] != "")) {
+			t.Fatal(rooms)
 		}
 	}
 }

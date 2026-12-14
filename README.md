@@ -154,3 +154,7 @@ POST /api/v1/me/community/lobbies reads configured Switch NEX feeds in parallel.
 Eligible clients can read a handle and avatar through GET /api/v1/me/community/players/{peer}. The OpenVerse profile action first verifies the selected game's post with the internal bridge and returns this same player projection. Blocked requests receive no card. Only accepted friends get message access or eligible recent games.
 
 The cards-v2 OpenVerse projection is required for native feeds. Deploy the bridge first. The website removes internal bindings, replaces author labels with account handles and counts unresolved posts without returning them. Console authors use active Wii U links.
+
+COMMUNITY_VERSE_ROOMS maps supported public channel slugs to decimal OpenVerse olive community IDs as JSON strings. Seed the general rooms first. Verify destinations before enabling them. Clients send either a channel slug or a catalogue game ID. The server checks channel visibility and write access on each request. Earlier chat stays readable and legacy sends are refused. Welcome, rules and updates remain read-only.
+
+COMMUNITY_PILOT_COUNTS=1 requests anonymous private occupancy only for a single eligible account matching the complete COMMUNITY_ACCOUNT_IDS value. Omit the flag for public deployments. Expanding enrollment disables this view. The website ignores private rows outside the pilot and removes player identifiers even if a source supplies them.

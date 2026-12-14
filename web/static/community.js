@@ -269,6 +269,11 @@
       return el;
     }));
     if (reviewing && !s.posts.length) $('posts').append(make('p','No open reports.'));
+    if (!reviewing && here.verse_url) {
+      const room=make('a','Open #'+channel+' on OpenVerse');
+      room.href=here.verse_url;
+      $('posts').prepend(room,make('p','Earlier messages · Read only'));
+    }
     if (!reviewing && !s.posts.length && here.write) $('posts').append(make('p','No messages yet. Start the conversation.'));
   }
   compose.onsubmit = e => {
