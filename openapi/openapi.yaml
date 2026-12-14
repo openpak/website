@@ -287,6 +287,35 @@ paths:
         "200": { description: Session revoked }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /me/friends/{peer}/profile:
+    get:
+      summary: Friend handle and optional recent game summary
+      parameters:
+        - name: peer
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: A current friend. Recent games require both accounts to qualify for Community.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  handle: { type: string }
+                  avatar_url: { type: string }
+                  recent:
+                    type: array
+                    maxItems: 5
+                    items:
+                      type: object
+                      properties:
+                        game: { type: string }
+                        network: { type: string }
+                        minutes: { type: integer }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /me/friends:
     get:
       summary: Accepted friends

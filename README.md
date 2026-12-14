@@ -128,3 +128,8 @@ For the native OpenVerse feed configure COMMUNITY_VERSE_URL on the private
 network and a separate COMMUNITY_VERSE_KEY shared with OpenVerse. The
 website verifies membership and resolves the game and account before
 forwarding requests. Game and account IDs are never taken from a discussion URL.
+
+GET /api/v1/me/friends/{peer}/profile rechecks permission to message the
+peer before returning their handle and avatar. A recent game summary is
+available only when both friends qualify for Community. Responses are
+uncached and omit real names, session timestamps and contact details.

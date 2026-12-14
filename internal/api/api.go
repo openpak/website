@@ -163,6 +163,7 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	g("/me/sessions", s.auth(s.handleSessions)) // GET /api/v1/me/sessions
 	d("/me/sessions/{id}", s.auth(s.handleRevokeSession))
 	g("/me/friends", s.auth(s.handleFriends)) // GET /api/v1/me/friends
+	g("/me/friends/{peer}/profile", s.auth(s.handleFriendProfile))
 	s.registerSaves(mux)
 	s.registerChat(mux)
 	s.registerVoice(mux)
