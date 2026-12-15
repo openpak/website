@@ -102,10 +102,12 @@ family may leave. One conditional GET per launch: ETag in, 304 out.
   custom map. Switch Patcher and the boot updater split the Nintendo domain
   into selected services to preserve NAT checks. The exact rule sends the
   sharing applet to nx-share for Album and in-game posts.
-- A routed name no platform claims is omitted and logged loudly;
-  `internal/netprofile`'s drift test fails the build when the shipped map
-  stops covering the live routing (refresh `testdata/traefik.yml` from the
-  box in the same PR as the map change).
+- A routed name no platform claims is omitted and logged loudly when the
+  unclaimed set first appears or changes (Traefik catch-all regexes such as
+  ``HostSNIRegexp(`^.+$`)`` and literal IP `Host(...)` routes are ignored as
+  non-DNS routes); `internal/netprofile`'s drift test fails the build when the
+  shipped map stops covering the live routing (refresh `testdata/traefik.yml`
+  from the box in the same PR as the map change).
 - The server may narrow, never widen: every emitted family is inside what
   the console's clients already compile in.
 - `nn-sssl-dns` reads the same map (NP-4), so the real-console resolver and

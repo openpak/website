@@ -147,9 +147,12 @@ type Service struct {
 	opts Options
 	m    *PlatformMap
 
-	mu    sync.Mutex
-	built map[string]built
-	ca    *caCache
+	mu           sync.Mutex
+	built        map[string]built
+	ca           *caCache
+	loggedDrift  bool
+	lastDriftKey string
+	lastDropKey  map[string]string
 }
 
 type built struct {
@@ -454,13 +457,26 @@ func (s *Service) build(ctx context.Context, platform string) (built, error) {
 		}
 		return built{}, fmt.Errorf("netprofile: parse traefik config: %w", err)
 	}
-	for _, name := range Drift(s.m, routes) {
-		s.opts.Log.Error("netprofile: routed name no platform claims; omitting it from every profile", "name", name)
+	drift := Drift(s.m, routes)
+	driftKey := strings.Join(drift, "\x00")
+	if !s.loggedDrift || driftKey != s.lastDriftKey {
+		for _, name := range drift {
+			s.opts.Log.Error("netprofile: routed name no platform claims; omitting it from every profile", "name", name)
+		}
+		s.loggedDrift = true
+		s.lastDriftKey = driftKey
 	}
 
 	prof, dropped := s.m.generate(platform, routes, s.opts.Ceiling.Effective())
-	for _, d := range dropped {
-		s.opts.Log.Warn("netprofile: outside the redirect ceiling; dropped from the profile", "platform", prof.Platform, "entry", d)
+	dropKey := strings.Join(dropped, "\x00")
+	if s.lastDropKey == nil {
+		s.lastDropKey = map[string]string{}
+	}
+	if prevDrop, seen := s.lastDropKey[prof.Platform]; !seen || dropKey != prevDrop {
+		for _, d := range dropped {
+			s.opts.Log.Warn("netprofile: outside the redirect ceiling; dropped from the profile", "platform", prof.Platform, "entry", d)
+		}
+		s.lastDropKey[prof.Platform] = dropKey
 	}
 	prof.RecheckAfter = s.m.RecheckAfter
 	// Best-effort and cached: a CA that cannot be fetched right now leaves

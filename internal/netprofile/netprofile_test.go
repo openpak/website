@@ -1,6 +1,7 @@
 package netprofile
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -554,5 +555,105 @@ func TestSwitchOverridesCarrySecondNatAddress(t *testing.T) {
 	got := p.Redirect.Overrides["nncs2-lp1.n.n.srv.nintendo.net"]
 	if got == "" || got == p.Server.Address {
 		t.Fatalf("nncs2 must have an address of its own, not the server's: %q", got)
+	}
+}
+
+func TestParseRoutesSkipsCatchAllRegexAndLiteralIP(t *testing.T) {
+	raw := `
+tcp:
+  routers:
+    adapter:
+      entryPoints: [console]
+      rule: "HostSNIRegexp(` + "`^.+$`" + `) || HostSNI(` + "`t-9f607adf-lp1.lp1.t.npln.srv.nintendo.net`" + `)"
+      service: nx-baas
+    any:
+      entryPoints: [console]
+      rule: "HostSNIRegexp(` + "`^.*$`" + `)"
+      service: nx-baas
+    real-pattern:
+      entryPoints: [console]
+      rule: HostSNIRegexp(` + "`^g[0-9a-f]+-lp1\\.s\\.n\\.srv\\.nintendo\\.net$`" + `)
+      service: nex
+http:
+  routers:
+    wiiu-cdn:
+      entryPoints: [web]
+      rule: "Host(` + "`ccs.cdn.wup.shop.openpak.org`" + `) || Host(` + "`145.241.199.19`" + `)"
+      service: wiiu
+`
+	routes, err := ParseRoutes([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range routes.Names {
+		if n == "145.241.199.19" {
+			t.Fatalf("literal IP should not be extracted as a DNS name: %v", routes.Names)
+		}
+	}
+	if !contains(routes.Names, "ccs.cdn.wup.shop.openpak.org") || !contains(routes.Names, "t-9f607adf-lp1.lp1.t.npln.srv.nintendo.net") {
+		t.Fatalf("expected real hostnames preserved, got %v", routes.Names)
+	}
+	if len(routes.Patterns) != 1 || routes.Patterns[0] != `^g[0-9a-f]+-lp1\.s\.n\.srv\.nintendo\.net$` {
+		t.Fatalf("expected only real regex pattern (catch-alls skipped), got %v", routes.Patterns)
+	}
+}
+
+func TestBuildLogsDriftAndDropsOnlyOnChange(t *testing.T) {
+	dir := t.TempDir()
+	traefik := filepath.Join(dir, "dynamic.yml")
+	routing1 := `
+tcp:
+  routers:
+    unclaimed:
+      entryPoints: [console]
+      rule: "HostSNI(` + "`notice.xbox.com`" + `)"
+      service: x360
+`
+	if err := os.WriteFile(traefik, []byte(routing1), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	s, err := New(Options{
+		TraefikFile: traefik,
+		Log:         slog.New(slog.NewTextHandler(&buf, nil)),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// First build logs unclaimed route once.
+	if _, _, err := s.Profile(context.Background(), "switch"); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Count(buf.String(), "notice.xbox.com"); got != 1 {
+		t.Fatalf("first build expected 1 drift log, got %d in:\n%s", got, buf.String())
+	}
+
+	// Second build after cache expiry with unchanged Traefik file must NOT re-log.
+	buf.Reset()
+	s.expire()
+	if _, _, err := s.Profile(context.Background(), "switch"); err != nil {
+		t.Fatal(err)
+	}
+	if buf.Len() != 0 {
+		t.Fatalf("unchanged rebuild logged noise:\n%s", buf.String())
+	}
+
+	// Changing Traefik routing to add a new unclaimed host logs immediately.
+	routing2 := routing1 + `
+    unclaimed2:
+      entryPoints: [console]
+      rule: "HostSNI(` + "`nexus.passport.com`" + `)"
+      service: x360
+`
+	if err := os.WriteFile(traefik, []byte(routing2), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s.expire()
+	if _, _, err := s.Profile(context.Background(), "switch"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(buf.String(), "nexus.passport.com") {
+		t.Fatalf("expected updated drift log after routing change, got:\n%s", buf.String())
 	}
 }
