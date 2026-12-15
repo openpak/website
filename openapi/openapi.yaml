@@ -1229,7 +1229,7 @@ paths:
                 filename: { type: string, description: One PNG/JPEG/TXT/LOG file on send }
                 attachment: { type: string, format: byte, description: Base64 up to 1 MiB decoded }
                 reply_to: { type: integer, format: int64, minimum: 1 }
-                emoji: { type: string, enum: ["👍", "❤️", "😂", "🎉", "😢", "👀"] }
+                emoji: { type: string, description: One fully qualified Unicode Emoji 17.0 sequence }
                 pins: { type: boolean, description: Only pinned messages in history }
                 query: { type: string, maxLength: 120, description: Case-insensitive literal text filter for history }
                 invite: { type: array, minItems: 2, maxItems: 9, uniqueItems: true, items: { type: string, format: uuid } }
@@ -1309,8 +1309,8 @@ paths:
               type: object
               required: [action]
               properties:
-                action: { type: string, enum: [edit, delete, react, pin, unpin] }
-                value: { type: string, description: New text or one supported reaction. Empty clears your reaction. }
+                action: { type: string, enum: [edit, delete, react, react_add, react_remove, pin, unpin] }
+                value: { type: string, description: New text or one fully qualified Unicode Emoji 17.0 sequence. Use react_add or react_remove for independent choices. Legacy react replaces your set or clears it when empty. }
       responses:
         "200":
           description: Updated message
@@ -4302,6 +4302,8 @@ components:
         revision: { type: integer, format: int64 }
         edited: { type: boolean }
         deleted: { type: boolean }
+        sender_reactions: { type: array, maxItems: 20, uniqueItems: true, items: { type: string } }
+        recipient_reactions: { type: array, maxItems: 20, uniqueItems: true, items: { type: string } }
         sender_reaction: { type: string }
         recipient_reaction: { type: string }
         id: { type: integer, format: int64 }

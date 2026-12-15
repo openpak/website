@@ -49,7 +49,7 @@ func TestChatChange(t *testing.T) {
 			t.Error("wrong change target")
 		}
 		called++
-		w.Write([]byte(`{"id":9,"revision":45,"edited":true,"body":"new"}`))
+		w.Write([]byte(`{"id":9,"revision":45,"sender_reactions":["👩🏽‍💻","🎮"],"edited":true,"body":"new"}`))
 	}))
 	defer svc.Close()
 	s.Chat = chat.New(svc.URL, "k")
@@ -58,17 +58,21 @@ func TestChatChange(t *testing.T) {
 	path := "/api/v1/me/chat/acct-b@x.test/messages/9"
 	submit := func(action string, want int) {
 		rec := do(t, s, "POST", path, tok, map[string]string{"action": action, "value": "new", "from": "acct-other"})
-		if rec.Code != want || want == 200 && !strings.Contains(rec.Body.String(), `"revision":45`) {
+		if rec.Code != want || want == 200 && (!strings.Contains(rec.Body.String(), `"revision":45`) || !strings.Contains(rec.Body.String(), `"sender_reactions":["👩🏽‍💻","🎮"]`)) {
 			t.Fatal(rec.Code, rec.Body.String())
 		}
 	}
 	submit("edit", 200)
+	submit("react_add", 200)
+	submit("react_remove", 200)
 	submit("unknown", 400)
 	fc.blocks = [][2]string{{"acct-b@x.test", "acct-a@x.test"}}
 	submit("react", 403)
+	submit("react_add", 403)
+	submit("react_remove", 403)
 	submit("edit", 403)
 	submit("delete", 200)
-	if called != 2 || changes != 2 {
+	if called != 4 || changes != 4 {
 		t.Fatal(called, changes)
 	}
 }

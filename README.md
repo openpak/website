@@ -219,3 +219,7 @@ Group conversation actions require chat support for linked replies, pins, emoji 
 ### Private message attachments
 
 DM and group sends accept an optional filename and base64 attachment (one PNG, JPEG, UTF-8 TXT or LOG up to 1 MiB). Images are re-encoded. A blank caption defaults to the filename. History exposes the filename only. Use the authenticated group command `download` with room and message or `download_dm` with peer account in target and message. Only these responses include bytes. Each download rechecks interaction permissions and message scope, including the group join boundary. Caption edits retain the file. Deleting a message clears its attachment.
+
+### Private reactions
+
+Deploy the chat version supporting `react_add` and `react_remove` first. The gateway applies the same messaging permission checks as edits. DM responses include optional `sender_reactions` and `recipient_reactions` arrays alongside their singular compatibility fields. Web forms accept one fully qualified Unicode Emoji 17.0 sequence per request. Group messages continue using `react` and `unreact`. The chat service enforces the limit of 20 distinct emoji per private message. No new configuration is required.

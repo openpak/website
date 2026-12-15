@@ -45,20 +45,22 @@ var ErrUnavailable = fmt.Errorf("chat service not configured")
 type Message struct {
 	Filename string `json:"filename,omitempty"`
 
-	ReplyTo           int64  `json:"reply_to,omitempty"`
-	Pinned            bool   `json:"pinned,omitempty"`
-	Unread            bool   `json:"unread,omitempty"`
-	Revision          int64  `json:"revision,omitempty"`
-	Edited            bool   `json:"edited,omitempty"`
-	Deleted           bool   `json:"deleted,omitempty"`
-	SenderReaction    string `json:"sender_reaction,omitempty"`
-	RecipientReaction string `json:"recipient_reaction,omitempty"`
-	ID                int64  `json:"id"`
-	From              string `json:"from_account"`
-	To                string `json:"to_account"`
-	Kind              string `json:"kind"`
-	Body              string `json:"body"`
-	SentAtUnix        int64  `json:"sent_at_unix"`
+	ReplyTo            int64    `json:"reply_to,omitempty"`
+	Pinned             bool     `json:"pinned,omitempty"`
+	Unread             bool     `json:"unread,omitempty"`
+	Revision           int64    `json:"revision,omitempty"`
+	Edited             bool     `json:"edited,omitempty"`
+	Deleted            bool     `json:"deleted,omitempty"`
+	SenderReactions    []string `json:"sender_reactions,omitempty"`
+	RecipientReactions []string `json:"recipient_reactions,omitempty"`
+	SenderReaction     string   `json:"sender_reaction,omitempty"`
+	RecipientReaction  string   `json:"recipient_reaction,omitempty"`
+	ID                 int64    `json:"id"`
+	From               string   `json:"from_account"`
+	To                 string   `json:"to_account"`
+	Kind               string   `json:"kind"`
+	Body               string   `json:"body"`
+	SentAtUnix         int64    `json:"sent_at_unix"`
 }
 
 func (m Message) SentAt() time.Time { return time.Unix(m.SentAtUnix, 0) }

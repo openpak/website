@@ -27,7 +27,7 @@
         <input type="hidden" name="id" value="{{.Message.ID}}">
         <button class="btn" name="action" value="download">Download {{.Message.Filename}}</button>
       </form>{{end}}
-          <div class="text-xs text-neutral-400 mt-1">{{if .Outgoing}}{{t $.Lang "chat.you"}} · {{end}}{{.When}}{{if .Message.Pinned}} · pinned{{end}}{{if .Message.Edited}} · edited{{end}} {{.Message.SenderReaction}} {{.Message.RecipientReaction}}</div>
+          <div class="text-xs text-neutral-400 mt-1">{{if .Outgoing}}{{t $.Lang "chat.you"}} · {{end}}{{.When}}{{if .Message.Pinned}} · pinned{{end}}{{if .Message.Edited}} · edited{{end}} {{range .Message.SenderReactions}}{{.}} {{else}}{{.Message.SenderReaction}}{{end}} {{range .Message.RecipientReactions}}{{.}} {{else}}{{.Message.RecipientReaction}}{{end}}</div>
           {{if and (not .Message.Deleted) (eq .Message.Kind "text")}}
           <details class="text-xs mt-1">
             <summary class="cursor-pointer">Message actions</summary>
@@ -35,12 +35,26 @@
               <input type="hidden" name="csrf" value="{{$.CSRF}}">
               <input type="hidden" name="peer" value="{{$.With.AccountID}}">
               <input type="hidden" name="id" value="{{.Message.ID}}">
-              <input type="hidden" name="action" value="react">
-              <button name="body" value="👍">👍</button><button name="body" value="❤️">❤️</button>
-              <button name="body" value="😂">😂</button><button name="body" value="🎉">🎉</button>
-              <button name="body" value="😢">😢</button><button name="body" value="👀">👀</button>
-              <button name="body" value="">Remove reaction</button>
+              <input type="hidden" name="action" value="react_add">
+              {{range arr "👍" "❤️" "😂" "🎉" "😢" "👀"}}<button class="btn" name="body" value="{{.}}" aria-label="React {{.}}">{{.}}</button>{{end}}
             </form>
+            <form method="post" action="/account/chat/send" class="mt-2 flex gap-2 flex-wrap">
+              <input type="hidden" name="csrf" value="{{$.CSRF}}">
+              <input type="hidden" name="peer" value="{{$.With.AccountID}}">
+              <input type="hidden" name="id" value="{{.Message.ID}}">
+              <input type="hidden" name="action" value="react_add">
+              <input name="body" aria-label="Emoji reaction" placeholder="Paste an emoji" required maxlength="32" class="input w-36">
+              <button class="btn">Add reaction</button>
+            </form>
+            {{$mine := .Message.RecipientReactions}}{{if .Outgoing}}{{$mine = .Message.SenderReactions}}{{end}}
+            {{if $mine}}
+            <form method="post" action="/account/chat/send" class="mt-2 flex gap-2 flex-wrap">
+              <input type="hidden" name="csrf" value="{{$.CSRF}}">
+              <input type="hidden" name="peer" value="{{$.With.AccountID}}">
+              <input type="hidden" name="id" value="{{.Message.ID}}">
+              <input type="hidden" name="action" value="react_remove">
+              {{range $mine}}<button class="btn" name="body" value="{{.}}">Remove {{.}}</button>{{end}}
+            </form>{{end}}
             <form method="post" action="/account/chat/send" class="mt-2 flex gap-2">
               <input type="hidden" name="csrf" value="{{$.CSRF}}">
               <input type="hidden" name="peer" value="{{$.With.AccountID}}">

@@ -95,6 +95,14 @@
           <input type="hidden" name="action" value="react">
           {{range arr "👍" "❤️" "😂" "🎉" "😢" "👀"}}<button class="btn" name="emoji" value="{{.}}" aria-label="React {{.}}">{{.}}</button>{{end}}
         </form>
+        <form method="post" class="flex flex-wrap gap-2">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}">
+          <input type="hidden" name="room" value="{{$.Active.ID}}">
+          <input type="hidden" name="message" value="{{.ID}}">
+          <input type="hidden" name="action" value="react">
+          <input name="emoji" aria-label="Emoji reaction" placeholder="Paste an emoji" required maxlength="32" class="input w-36">
+          <button class="btn">Add reaction</button>
+        </form>
         {{if .Mine}}<form method="post">
           <input type="hidden" name="csrf" value="{{$.CSRF}}">
           <input type="hidden" name="room" value="{{$.Active.ID}}">

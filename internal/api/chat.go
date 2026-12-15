@@ -187,7 +187,7 @@ func (s *Server) handleChatChange(w http.ResponseWriter, r *http.Request, tok st
 		return
 	}
 	switch in.Action {
-	case "edit", "react", "pin", "unpin":
+	case "edit", "react", "react_add", "react_remove", "pin", "unpin":
 		if s.Social.CanMessage(r.Context(), tok.AccountID, peer) != nil {
 			writeError(w, 403, "cannot message this account")
 			return
