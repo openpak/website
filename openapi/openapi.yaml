@@ -1187,10 +1187,15 @@ paths:
               type: object
               required: [action]
               properties:
-                action: { type: string, enum: [list, create, join, decline, leave, history, send, read, mute, close, rename, invite, revoke, remove, transfer] }
+                action: { type: string, enum: [list, create, join, decline, leave, history, send, read, mute, close, rename, invite, revoke, remove, transfer, edit, delete, react, unreact, pin, unpin] }
                 room: { type: string, format: uuid }
                 title: { type: string, maxLength: 60 }
                 target: { type: string, format: uuid, description: Friend account for invite or revoke or joined member for remove or transfer }
+                message: { type: integer, format: int64, minimum: 1, description: Visible group message for changes }
+                reply_to: { type: integer, format: int64, minimum: 1 }
+                emoji: { type: string, enum: ["👍", "❤️", "😂", "🎉", "😢", "👀"] }
+                pins: { type: boolean, description: Only pinned messages in history }
+                query: { type: string, maxLength: 120, description: Case-insensitive literal text filter for history }
                 invite: { type: array, minItems: 2, maxItems: 9, uniqueItems: true, items: { type: string, format: uuid } }
                 body: { type: string, description: Up to 8192 UTF-8 bytes }
                 nonce: { type: string, pattern: "^[0-9a-fA-F]{32}$" }

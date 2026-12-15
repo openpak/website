@@ -10,6 +10,11 @@ import (
 )
 
 type GroupCommand struct {
+	Message int64    `json:"message,omitempty"`
+	ReplyTo int64    `json:"reply_to,omitempty"`
+	Emoji   string   `json:"emoji,omitempty"`
+	Pins    bool     `json:"pins,omitempty"`
+	Query   string   `json:"query,omitempty"`
 	Target  string   `json:"target,omitempty"`
 	Action  string   `json:"action"`
 	Room    string   `json:"room"`
@@ -33,10 +38,17 @@ type GroupSummary struct {
 	Unavailable bool   `json:"unavailable,omitempty"`
 }
 type GroupLine struct {
-	ID     int64     `json:"id"`
-	Author string    `json:"author"`
-	Body   string    `json:"body"`
-	At     time.Time `json:"at"`
+	Edited    bool           `json:"edited,omitempty"`
+	Deleted   bool           `json:"deleted,omitempty"`
+	Pinned    bool           `json:"pinned,omitempty"`
+	ReplyTo   int64          `json:"reply_to,omitempty"`
+	Preview   string         `json:"preview,omitempty"`
+	Reactions map[string]int `json:"reactions,omitempty"`
+	Mine      []string       `json:"mine,omitempty"`
+	ID        int64          `json:"id"`
+	Author    string         `json:"author"`
+	Body      string         `json:"body"`
+	At        time.Time      `json:"at"`
 }
 
 // Only the authenticated internal caller may see Notify. The gateway strips

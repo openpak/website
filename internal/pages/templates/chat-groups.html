@@ -56,12 +56,73 @@
     {{end}}{{end}}
   </details>
   {{end}}
-  {{if $.Earlier}}<a href="?room={{.ID}}&amp;before={{$.Earlier}}">Earlier messages</a>{{end}}
+  <form method="post" action="?room={{.ID}}{{if $.Pins}}&amp;pins=1{{end}}" class="mt-3 flex gap-2">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <input type="search" name="query" aria-label="Search group" value="{{$.Query}}" maxlength="120" placeholder="Search messages" class="min-w-0 flex-1 bg-neutral-900 rounded p-2">
+    <button class="btn" name="action" value="search">Search</button>
+    {{if $.Pins}}<a class="btn" href="?room={{.ID}}">All messages</a>{{else}}<a class="btn" href="?room={{.ID}}&amp;pins=1">Pins</a>{{end}}
+  </form>
+  {{if $.Pins}}<h3>Pinned messages</h3>{{end}}
+  {{if $.Earlier}}
+  <form method="post" action="?room={{.ID}}{{if $.Pins}}&amp;pins=1{{end}}">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <input type="hidden" name="query" value="{{$.Query}}">
+    <input type="hidden" name="before" value="{{$.Earlier}}">
+    <button class="btn" name="action" value="search">Earlier messages</button>
+  </form>{{end}}
   {{range $.History.Messages}}
-    <article class="mt-3"><strong>{{index $.Names .Author}}</strong> <time class="text-xs">{{.At.UTC.Format "Jan 2 15:04 UTC"}}</time>
+    <article class="mt-3">
+    {{if .Deleted}}<p class="sub">Message deleted</p>{{else}}
+      <strong>{{or (index $.Names .Author) "Member"}}</strong>
+      <time class="text-xs">{{.At.UTC.Format "Jan 2 15:04 UTC"}}</time>
+      {{if .Edited}}<span class="sub">edited</span>{{end}}
+      {{if .Pinned}}<span class="sub">Pinned</span>{{end}}
+      {{if .ReplyTo}}<blockquote class="sub break-words">↳ {{or .Preview "Message deleted"}}</blockquote>{{end}}
       <p class="whitespace-pre-wrap break-words">{{.Body}}</p>
+      {{range $emoji,$count := .Reactions}}<span class="mr-2">{{$emoji}} {{$count}}</span>{{end}}
+      <details>
+        <summary class="cursor-pointer sub">Message actions</summary>
+        <form method="post">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}">
+          <input type="hidden" name="room" value="{{$.Active.ID}}">
+          <input type="hidden" name="message" value="{{.ID}}">
+          <input type="hidden" name="action" value="react">
+          {{range arr "👍" "❤️" "😂" "🎉" "😢" "👀"}}<button class="btn" name="emoji" value="{{.}}" aria-label="React {{.}}">{{.}}</button>{{end}}
+        </form>
+        {{if .Mine}}<form method="post">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}">
+          <input type="hidden" name="room" value="{{$.Active.ID}}">
+          <input type="hidden" name="message" value="{{.ID}}">
+          <input type="hidden" name="action" value="unreact">
+          {{range .Mine}}<button class="btn" name="emoji" value="{{.}}">Remove {{.}}</button>{{end}}
+        </form>{{end}}
+        <form method="post">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}">
+          <input type="hidden" name="room" value="{{$.Active.ID}}">
+          <input type="hidden" name="message" value="{{.ID}}">
+          <button class="btn" name="action" value="{{if .Pinned}}unpin{{else}}pin{{end}}">{{if .Pinned}}Unpin{{else}}Pin{{end}}</button>
+          {{if eq .Author $.Self}}
+          <details><summary class="cursor-pointer">Edit message</summary>
+            <textarea name="body" aria-label="Edit message" class="w-full bg-neutral-900 rounded p-2">{{.Body}}</textarea>
+            <button class="btn" name="action" value="edit">Save changes</button>
+          </details>
+          <details><summary class="cursor-pointer">Delete message</summary>
+            <button class="btn" name="action" value="delete">Delete for everyone</button>
+          </details>{{end}}
+        </form>
+        {{if gt (len $.History.Members) 1}}
+        <form method="post" class="flex gap-2">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}">
+          <input type="hidden" name="room" value="{{$.Active.ID}}">
+          <input type="hidden" name="nonce" value="{{index $.ReplyNonces .ID}}">
+          <input type="hidden" name="reply_to" value="{{.ID}}">
+          <input name="body" placeholder="Write a reply" aria-label="Reply" required maxlength="2000" class="min-w-0 flex-1 bg-neutral-900 rounded p-2">
+          <button class="btn" name="action" value="send">Reply</button>
+        </form>{{end}}
+      </details>
+    {{end}}
     </article>
-  {{else}}<p class="sub">No messages here yet.</p>{{end}}
+  {{else}}<p class="sub">{{if $.Query}}No matching messages.{{else if $.Pins}}No pinned messages.{{else}}No messages here yet.{{end}}</p>{{end}}
   <a class="btn" href="?room={{.ID}}">Latest messages</a>
   {{if $.Latest}}<form method="post">
     <input type="hidden" name="csrf" value="{{$.CSRF}}">

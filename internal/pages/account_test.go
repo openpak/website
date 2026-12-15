@@ -246,16 +246,26 @@ func TestGroupInbox(t *testing.T) {
 			w.Write([]byte(`{"room":"one"}`))
 			return
 		}
-		w.Write([]byte(`{"groups":[{"id":"one","mine":true,"joined":true,"title":"Our group"}],"owner":"` + me + `","title":"Our group","members":["` + me + `","` + peer + `"]}`))
+		if cmd.Action == "history" && cmd.Pins && cmd.Query != "night" {
+			t.Error("missing search term")
+		}
+		w.Write([]byte(`{"groups":[{"id":"one","mine":true,"joined":true,"title":"Our group"}],"owner":"` + me + `","title":"Our group","members":["` + me + `","` + peer + `"],"messages":[{"id":44,"author":"` + me + `","body":"night","reply_to":3,"preview":"<script>original</script>","reactions":{"👍":2},"mine":["👍"],"pinned":true},{"id":3,"author":"` + peer + `","body":"hello"}]}`))
 	}))
 	defer ownerSvc.Close()
 	s.Chat = chat.New(ownerSvc.URL, "k")
 	rec = authedRequest(s, loginA, "GET", "/account/chat/groups?room=one", nil)
 	html = rec.Body.String()
-	for _, want := range []string{"Manage group", "Confirm transfer", "Remove and delete messages", `value="close"`, `value="rename"`} {
+	for _, want := range []string{"Remove 👍", "Save changes", "Unpin", "Write a reply", "Manage group", "Confirm transfer", "Remove and delete messages", `value="close"`, `value="rename"`} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("missing owner control %q", want)
 		}
+	}
+	if strings.Count(html, "Delete for everyone") != 1 || strings.Contains(html, "<script>original</script>") {
+		t.Fatal("unsafe message actions")
+	}
+	rec = authedRequest(s, loginA, "POST", groupPath+"?room=one&pins=1", &url.Values{"action": {"search"}, "query": {"night"}})
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "Pinned messages") || strings.Contains(rec.Body.String(), "Mark as read") {
+		t.Fatal("filtered view allowed clearing unread")
 	}
 	rec = authedRequest(s, loginA, "POST", groupPath, &url.Values{"action": {"transfer"}, "room": {"one"}, "target": {peer}})
 	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != groupPath+"?room=one" {
