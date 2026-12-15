@@ -57,10 +57,12 @@ var hashUnit = regexp.MustCompile(`^[0-9a-f]{40,}`)
 func isHashUnit(s string) bool { return hashUnit.MatchString(s) }
 
 var (
-	reErr  = regexp.MustCompile(`\b(ERROR|ERR|FATAL|PANIC|CRITICAL)\b|level=(error|fatal|panic)|"level":\s*"(error|fatal|panic)"|\[(error|fatal)\]|^panic:|\bgoroutine \d+ \[`)
-	reWarn = regexp.MustCompile(`\b(WARN|WARNING)\b|level=warn|"level":\s*"warn|\[warn(ing)?\]`)
-	reDbg  = regexp.MustCompile(`\bDEBUG\b|level=debug|"level":\s*"debug"|\[debug\]`)
-	reLow  = regexp.MustCompile(`(?i)\b(error|failed|failure|refused|timeout|timed out)\b`)
+	reAnomalyErr  = regexp.MustCompile(`\[ANOMALY\][^\n]*\bsev=error\b`)
+	reAnomalyWarn = regexp.MustCompile(`\[ANOMALY\][^\n]*\bsev=warn\b`)
+	reErr         = regexp.MustCompile(`\b(ERROR|ERR|FATAL|PANIC|CRITICAL)\b|level=(error|fatal|panic)|"level":\s*"(error|fatal|panic)"|\[(error|fatal)\]|^panic:|\bgoroutine \d+ \[`)
+	reWarn        = regexp.MustCompile(`\b(WARN|WARNING)\b|level=warn|"level":\s*"warn|\[warn(ing)?\]|\[WRN\]`)
+	reDbg         = regexp.MustCompile(`\bDEBUG\b|level=debug|"level":\s*"debug"|\[debug\]|\[DBG\]`)
+	reLow         = regexp.MustCompile(`(?i)\b(error|failed|failure|refused|timeout|timed out)\b`)
 )
 
 // classify guesses a level from the text. Go's log package writes everything
@@ -68,6 +70,10 @@ var (
 // priority is not usable.
 func classify(msg string) int {
 	switch {
+	case reAnomalyErr.MatchString(msg):
+		return levelError
+	case reAnomalyWarn.MatchString(msg):
+		return levelWarn
 	case reErr.MatchString(msg):
 		return levelError
 	case reWarn.MatchString(msg):

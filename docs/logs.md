@@ -71,6 +71,41 @@ Website: `LOGS_DATABASE_URL` (database `logs`; unset hides `/admin/logs`) and
 One line per request or command: method, path or command, status or result, duration. Never
 secrets, passwords, tokens, cookies, certificates, bodies, or query strings on auth endpoints.
 
+## Structured server anomalies (`[ANOMALY]`)
+
+Servers may emit closed-vocabulary operational anomalies into stdout/stderr for aggregation
+into Community **Staff → Logs** (Activity) while keeping the full raw line in the main logs:
+
+```text
+[ANOMALY] code=<enum> sev=<warn|error> audience=<dev|admin>
+```
+
+Rules enforced by `internal/logstore` and `internal/api/staff_logs.go`:
+
+- The line must contain **only** those three fields after stripping a known server logger
+  envelope (Go `log`/`slog`, C# `OpenPak.Server.Core.Log`, RFC3339/level prefix). No optional
+  fields, free text, IDs, player data or addresses are permitted.
+- Service identity and timestamp are derived strictly from trusted `openpak-logd` ingestion
+  metadata, never from the log body.
+- A closed registry keyed by `(service, code)` owns the display service name, human label,
+  permitted severities and minimum audience:
+  - `openpak-monster-hunter-generations-ultimate` / `mhgu_health_bridge_refused` (`error`, min `dev`)
+  - `openpak-splatoon-3` / `splat3_ugc_commit_rejected` (`warn|error`, min `dev`)
+  - `openpak-photon` / `photon_bridge_reset` (`warn|error`, min `dev`)
+  - `openpak-photon` / `photon_presence_bad_request` (`warn|error`, min `dev`)
+  - `openpak-account` / `account_heartbeat_not_found_spike` (`warn|error`, min `admin`)
+- Unknown, mismatched, extra, duplicate or malformed `[ANOMALY]` lines are rejected from
+  Community and excluded from generic `ServiceError` counts so restricted occurrences cannot
+  leak or double-count.
+- A log line can escalate `dev` to `admin` but can never downgrade a registry `admin` minimum
+  audience.
+- Valid anomalies are parsed before the `Error`-level gate so `warn` severities survive,
+  deduplicated across replayed ingest batches, aggregated per `(service, code, severity,
+  effective audience, UTC minute)` with separate bounded rings per audience, and projected into
+  `POST /api/v1/me/community/staff/logs` (`kind: "service"` for `warn`, `kind: "error"` for
+  `error`) after checking caller permissions (`services` or verified `admin` for `dev`; both
+  `admin` scope and `AdminIDs` membership for `admin`).
+
 ## Freshness check
 
 The logs health endpoint uses the newest timestamp from successfully committed

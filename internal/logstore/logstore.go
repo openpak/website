@@ -60,11 +60,23 @@ type Store struct {
 	signals  []Signal
 	expires  time.Time
 	pool     *pgxpool.Pool
-	mu       sync.Mutex
-	parts    map[string]bool
-	latest   time.Time
-	errors   []ServiceError
+	mu             sync.Mutex
+	parts          map[string]bool
+	latest         time.Time
+	errors         []ServiceError
+	devAnomalies   []ServiceAnomaly
+	adminAnomalies []ServiceAnomaly
+	seenLines      map[seenLineKey]int
+	seenOrder      []seenLineKey
 }
+
+type seenLineKey struct {
+	service string
+	tsNano  int64
+	msg     string
+}
+
+const maxSeenReplayKeys = 4096
 
 // Open connects, creates the table and the next days' partitions.
 func Open(ctx context.Context, url string) (*Store, error) {
@@ -318,31 +330,108 @@ type ServiceError struct {
 func (s *Store) rememberErrors(lines []Line) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	batchCounts := make(map[seenLineKey]int, len(lines))
 	for _, l := range lines {
+		ts := l.TS.UTC()
+		key := seenLineKey{service: l.Service, tsNano: ts.UnixNano(), msg: l.Msg}
+		batchCounts[key]++
+		if batchCounts[key] <= s.seenLines[key] {
+			continue
+		}
+		if isAnomalyMarker(l.Msg) {
+			if anom, ok := ParseAnomaly(l.Service, l.Msg); ok {
+				s.addAnomalyLocked(anom, ts)
+			}
+			continue
+		}
 		if l.Level < Error {
 			continue
 		}
-		i := len(s.errors) - 1
-		for ; i >= 0; i-- {
-			e := &s.errors[i]
-			if e.Service == l.Service && e.At.Truncate(time.Minute).Equal(l.TS.Truncate(time.Minute)) {
-				e.Count++
-				if l.TS.After(e.At) {
-					e.At = l.TS
-				}
-				break
-			}
-		}
-		if i < 0 {
-			s.errors = append(s.errors, ServiceError{l.Service, l.TS, 1})
-			if len(s.errors) > 100 {
-				s.errors = s.errors[1:]
-			}
+		s.addErrorLocked(l.Service, ts)
+	}
+	for key, n := range batchCounts {
+		if n > s.seenLines[key] {
+			s.recordSeenLocked(key, n)
 		}
 	}
 }
+
+func (s *Store) recordSeenLocked(key seenLineKey, count int) {
+	if s.seenLines == nil {
+		s.seenLines = make(map[seenLineKey]int)
+	}
+	if _, exists := s.seenLines[key]; !exists {
+		if len(s.seenOrder) >= maxSeenReplayKeys {
+			evict := s.seenOrder[0]
+			s.seenOrder = s.seenOrder[1:]
+			delete(s.seenLines, evict)
+		}
+		s.seenOrder = append(s.seenOrder, key)
+	}
+	s.seenLines[key] = count
+}
+
+func (s *Store) addErrorLocked(service string, ts time.Time) {
+	minute := ts.UTC().Truncate(time.Minute)
+	i := len(s.errors) - 1
+	for ; i >= 0; i-- {
+		e := &s.errors[i]
+		if e.Service == service && e.At.UTC().Truncate(time.Minute).Equal(minute) {
+			e.Count++
+			if ts.After(e.At) {
+				e.At = ts
+			}
+			return
+		}
+	}
+	s.errors = append(s.errors, ServiceError{Service: service, At: ts, Count: 1})
+	if len(s.errors) > 100 {
+		s.errors = s.errors[1:]
+	}
+}
+
+func (s *Store) addAnomalyLocked(anom ServiceAnomaly, ts time.Time) {
+	dst := &s.devAnomalies
+	if anom.Audience == AudienceAdmin {
+		dst = &s.adminAnomalies
+	}
+	minute := ts.UTC().Truncate(time.Minute)
+	for i := len(*dst) - 1; i >= 0; i-- {
+		b := &(*dst)[i]
+		if b.Service == anom.Service && b.Code == anom.Code && b.Severity == anom.Severity && b.Audience == anom.Audience &&
+			b.At.UTC().Truncate(time.Minute).Equal(minute) {
+			b.Count++
+			if ts.After(b.At) {
+				b.At = ts
+			}
+			return
+		}
+	}
+	anom.At = ts
+	anom.Count = 1
+	*dst = append(*dst, anom)
+	if len(*dst) > maxAnomalyBucketsPerAudience {
+		*dst = (*dst)[1:]
+	}
+}
+
 func (s *Store) RecentErrors() []ServiceError {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]ServiceError(nil), s.errors...)
+}
+
+func (s *Store) RecentAnomalies(includeAdmin bool) []ServiceAnomaly {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := len(s.devAnomalies)
+	if includeAdmin {
+		n += len(s.adminAnomalies)
+	}
+	out := make([]ServiceAnomaly, 0, n)
+	out = append(out, s.devAnomalies...)
+	if includeAdmin {
+		out = append(out, s.adminAnomalies...)
+	}
+	return out
 }

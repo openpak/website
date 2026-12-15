@@ -15,6 +15,7 @@ import (
 
 type staffLogSource interface {
 	RecentErrors() []logstore.ServiceError
+	RecentAnomalies(includeAdmin bool) []logstore.ServiceAnomaly
 }
 type activityRow struct {
 	At      time.Time `json:"at"`
@@ -48,6 +49,34 @@ func (s *Server) handleStaffLogs(w http.ResponseWriter, r *http.Request, tok sto
 		if s.StaffLogs == nil {
 			missing = append(missing, "Server errors")
 		} else {
+			for _, anom := range s.StaffLogs.RecentAnomalies(admin) {
+				if anom.Audience == logstore.AudienceAdmin && !admin {
+					continue
+				}
+				if anom.DisplayService == "" || anom.Label == "" || anom.Count <= 0 {
+					continue
+				}
+				var kind, sevWord string
+				switch anom.Severity {
+				case logstore.SeverityError:
+					kind = "error"
+					sevWord = "Error"
+				case logstore.SeverityWarn:
+					kind = "service"
+					sevWord = "Warning"
+				default:
+					continue
+				}
+				occ := "1 occurrence"
+				if anom.Count > 1 {
+					occ = fmt.Sprintf("%d occurrences", anom.Count)
+				}
+				rows = append(rows, activityRow{
+					At:      anom.At,
+					Kind:    kind,
+					Message: fmt.Sprintf("%s · %s · %s · %s", sevWord, anom.DisplayService, anom.Label, occ),
+				})
+			}
 			for _, e := range s.StaffLogs.RecentErrors() {
 				if !serviceName.MatchString(e.Service) {
 					continue

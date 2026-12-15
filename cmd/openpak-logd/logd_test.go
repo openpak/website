@@ -35,8 +35,13 @@ func TestClassify(t *testing.T) {
 		"level=warn msg=slow":            levelWarn,
 		"dial tcp: connection refused":   levelWarn,
 		"[nx-baas] TLS hello sni=x":      levelInfo,
-		`{"level":"error","msg":"x"}`:    levelError,
-		"GET /a -> 500 3ms":              levelInfo,
+		`{"level":"error","msg":"x"}`:                                                            levelError,
+		"GET /a -> 500 3ms":                                                                      levelInfo,
+		"2026/12/15 09:30:01 [ANOMALY] code=mhgu_health_bridge_refused sev=error audience=dev":   levelError,
+		"05:50:33.061 [WRN] [Account] [t6] [ANOMALY] code=photon_presence_bad_request sev=warn audience=dev": levelWarn,
+		"2026/12/15 09:30:01 [ANOMALY] code=splat3_ugc_commit_rejected sev=warn audience=dev":    levelWarn,
+		"05:50:33.061 [WRN] [Account] [t6] Room presence publish failed: HTTP 400":               levelWarn,
+		"05:50:33.061 [DBG] [MasterServer] [t6] ping":                                            levelDebug,
 	} {
 		if got := classify(in); got != want {
 			t.Errorf("classify(%q) = %d, want %d", in, got, want)
