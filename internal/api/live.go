@@ -116,6 +116,8 @@ func (s *Server) handleLive(w http.ResponseWriter, r *http.Request, tok store.AP
 		defer cancel()
 		return ws.Write(deadline, websocket.MessageText, []byte(text))
 	}
+	// A stop hint only carries an ID already disclosed to this socket.
+	ringing := map[string]time.Time{}
 	if write("ready") != nil {
 		return
 	}
@@ -147,6 +149,17 @@ func (s *Server) handleLive(w http.ResponseWriter, r *http.Request, tok store.AP
 			allow = s.Chat != nil && s.Chat.CommunityEligible != nil && s.Chat.CommunityEligible(check, tok.AccountID)
 		case "call":
 			allow = s.allowRing(check, tok.AccountID, e.target)
+			for id, until := range ringing {
+				if time.Now().After(until) {
+					delete(ringing, id)
+				}
+			}
+			if allow {
+				ringing[e.target] = time.Now().Add(time.Minute)
+			}
+		case "call-stop":
+			allow = time.Now().Before(ringing[e.target])
+			delete(ringing, e.target)
 		case "typing":
 			states, x := s.DB.CommunityStatuses(check, []string{e.target})
 			allow = x == nil && states[e.target].Status() != "invisible" && s.Social.CanMessage(check, e.target, tok.AccountID) == nil
@@ -163,7 +176,7 @@ func (s *Server) handleLive(w http.ResponseWriter, r *http.Request, tok store.AP
 			continue
 		}
 		text := e.kind
-		if e.kind == "typing" || e.kind == "call" {
+		if e.kind == "typing" || e.kind == "call" || e.kind == "call-stop" {
 			text += ":" + e.target
 		}
 		if write(text) != nil {

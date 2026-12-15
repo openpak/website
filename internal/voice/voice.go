@@ -139,6 +139,8 @@ type room struct {
 	Room
 	peers      map[string]*conn
 	emptySince time.Time
+	invited    map[string]bool
+	ringUntil  time.Time
 }
 
 type conn struct {
@@ -344,15 +346,53 @@ func (r *room) broadcast(except string, b []byte) {
 // leaves. The same account joining again (a second phone, or the app
 // reconnecting before the old socket timed out) replaces the first.
 func (h *Hub) Join(ctx context.Context, code string, p Peer, ws *websocket.Conn) error {
-	return h.JoinRoom(ctx, Room{Code: code}, p, ws, nil)
+	return h.JoinRoom(ctx, Room{Code: code}, p, ws, CallEvents{})
 }
 
-func (h *Hub) JoinRoom(ctx context.Context, expected Room, p Peer, ws *websocket.Conn, started func()) error {
+// CallEvents applies only to conversation rooms. Callbacks run outside the hub lock.
+type CallEvents struct {
+	Members  []string
+	Answer   bool
+	Started  func()
+	Resolved func(string)
+}
+
+func (r *room) ringing(account string) bool {
+	return r != nil && r.invited[account] && time.Now().Before(r.ringUntil)
+}
+
+func (h *Hub) Ringing(code, account string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.rooms[code].ringing(account)
+}
+
+// Decline competes with Answer under the same lock. A stale response must
+// never disconnect an accepted call or affect another group member.
+func (h *Hub) Decline(code, account string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	r := h.rooms[code]
+	if !r.ringing(account) {
+		return false
+	}
+	delete(r.invited, account)
+	if r.Conversation.Group == "" {
+		delete(h.rooms, code)
+		for _, caller := range r.peers {
+			caller.send(mustJSON(map[string]string{"type": "declined"}))
+			caller.send(nil) // close after sending the terminal frame
+		}
+	}
+	return true
+}
+
+func (h *Hub) JoinRoom(ctx context.Context, expected Room, p Peer, ws *websocket.Conn, events CallEvents) error {
 	code := expected.Code
 	c := &conn{peer: p, out: make(chan []byte, 64), done: make(chan struct{})}
 	h.mu.Lock()
 	r, ok := h.rooms[NormalizeCode(code)]
-	if !ok || r.Conversation != expected.Conversation {
+	if !ok || r.Conversation != expected.Conversation || (events.Answer && !r.ringing(p.ID)) {
 		h.mu.Unlock()
 		return ErrUnknownRoom
 	}
@@ -370,9 +410,23 @@ func (h *Hub) JoinRoom(ctx context.Context, expected Room, p Peer, ws *websocket
 		"peers": r.peerList(""), "ice_servers": h.ICEServers(p.ID, time.Now())}))
 	r.broadcast(p.ID, mustJSON(map[string]any{"type": "join", "peer": p}))
 	r.peers[p.ID] = c
+	if first && r.Kind == "conversation" {
+		r.invited = map[string]bool{}
+		for _, id := range events.Members {
+			if id != p.ID {
+				r.invited[id] = true
+			}
+		}
+		r.ringUntil = time.Now().Add(45 * time.Second)
+	}
+	resolved := r.invited[p.ID]
+	delete(r.invited, p.ID)
 	h.mu.Unlock()
-	if first && started != nil {
-		started()
+	if first && events.Started != nil {
+		events.Started()
+	}
+	if resolved && events.Resolved != nil {
+		events.Resolved(p.ID)
 	}
 
 	ctx, cancel := context.WithCancel(ctx)
@@ -385,6 +439,9 @@ func (h *Hub) JoinRoom(ctx context.Context, expected Room, p Peer, ws *websocket
 			var b []byte
 			select {
 			case b = <-c.out:
+				if b == nil {
+					return
+				}
 			case <-tick.C:
 				b = []byte(`{"type":"ping"}`)
 			case <-c.done:
@@ -417,18 +474,27 @@ func (h *Hub) JoinRoom(ctx context.Context, expected Room, p Peer, ws *websocket
 		h.handle(r, c, b)
 	}
 
+	var stopped []string
 	h.mu.Lock()
 	if r.peers[p.ID] == c {
 		delete(r.peers, p.ID)
 		r.broadcast(p.ID, mustJSON(map[string]any{"type": "leave", "id": p.ID}))
 		if len(r.peers) == 0 {
 			r.emptySince = time.Now()
-			if r.Kind == "conversation" {
+			if r.Kind == "conversation" && h.rooms[r.Code] == r {
+				for id := range r.invited {
+					stopped = append(stopped, id)
+				}
 				delete(h.rooms, r.Code)
 			}
 		}
 	}
 	h.mu.Unlock()
+	if events.Resolved != nil {
+		for _, id := range stopped {
+			events.Resolved(id)
+		}
+	}
 	c.close()
 	return nil
 }

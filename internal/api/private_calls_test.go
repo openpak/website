@@ -134,6 +134,12 @@ func TestPrivateGroupCall(t *testing.T) {
 }
 
 func TestPrivateCallLiveAnswer(t *testing.T) {
+	for _, action := range []string{"answer", "decline", "cancel"} {
+		t.Run(action, func(t *testing.T) { exercisePrivateResponse(t, action) })
+	}
+}
+
+func exercisePrivateResponse(t *testing.T, action string) {
 	s, fc, _ := newTestAPI(t)
 	fc.accounts["b@x.test"], fc.verified["b@x.test"] = "password-B-1", true
 	a := signIn(t, s)
@@ -159,6 +165,11 @@ func TestPrivateCallLiveAnswer(t *testing.T) {
 		}
 		return string(msg)
 	}
+	other := dial("live", b)
+	defer other.CloseNow()
+	if read(other) != "ready" {
+		t.Fatal("second device")
+	}
 	live := dial("live", b)
 	defer live.CloseNow()
 	if read(live) != "ready" {
@@ -178,14 +189,56 @@ func TestPrivateCallLiveAnswer(t *testing.T) {
 	if !strings.Contains(read(first), "welcome") || read(live) != "call:"+room.Code {
 		t.Fatal("ring missing")
 	}
+	if read(other) != "call:"+room.Code {
+		t.Fatal("missing second ring")
+	}
+	checkStop := func() {
+		for _, client := range []*websocket.Conn{live, other} {
+			if msg := read(client); msg != "call-stop:"+room.Code {
+				t.Fatalf("expected stop, got %q", msg)
+			}
+		}
+	}
+	path := "/api/v1/me/voice/rooms/" + room.Code
+	decline := func(token string) int { return do(t, s, "POST", path+"/decline", token, nil).Code }
+	if decline(a) != 404 || !strings.Contains(do(t, s, "GET", path, b, nil).Body.String(), `"ringing":true`) {
+		t.Fatal("caller declined own invitation")
+	}
+	if action == "decline" {
+		if decline(b) != 200 || decline(b) != 404 {
+			t.Fatal("decline or replay")
+		}
+		checkStop()
+		if !strings.Contains(read(first), "declined") {
+			t.Fatal("no caller feedback")
+		}
+		if _, _, ok := s.Voice.Lookup(room.Code); ok {
+			t.Fatal("declined room remained")
+		}
+		return
+	}
+	if action == "cancel" {
+		first.Close(websocket.StatusNormalClosure, "")
+		checkStop()
+		return
+	}
 	active := call(b, "acct-a@x.test", false)
 	if active.Code != room.Code || len(active.Members) != 1 || active.Title != "dm" {
 		t.Fatal(active)
 	}
-	second := dial("voice/ws?code="+active.Code, b)
+	second := dial("voice/ws?answer=1&code="+active.Code, b)
 	defer second.CloseNow()
 	if !strings.Contains(read(second), "welcome") || !strings.Contains(read(first), "join") {
 		t.Fatal("answer missing")
+	}
+	checkStop()
+	if decline(b) != 404 || !strings.Contains(do(t, s, "GET", path, b, nil).Body.String(), `"ringing":false`) {
+		t.Fatal("stale decline")
+	}
+	late := dial("voice/ws?answer=1&code="+active.Code, b)
+	defer late.CloseNow()
+	if !strings.Contains(read(late), "voice_room_unknown") {
+		t.Fatal("late answer stole session")
 	}
 	second.Close(websocket.StatusNormalClosure, "")
 	if !strings.Contains(read(first), "leave") {

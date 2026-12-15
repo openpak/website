@@ -34,6 +34,7 @@ func (s *Server) registerVoice(mux *http.ServeMux) {
 	g := func(pattern string, h http.HandlerFunc) { mux.HandleFunc("GET /api/v1"+pattern, h) }
 	g("/me/voice", s.auth(s.handleVoiceCurrent))
 	g("/me/voice/rooms", s.auth(s.handleVoiceDirectory))
+	h("/me/voice/rooms/{code}/decline", s.auth(s.handleDeclineCall))
 	h("/me/voice/call", s.auth(s.handleConversationCall))
 	h("/me/voice/rooms", s.auth(s.handleVoiceCreate))
 	g("/me/voice/rooms/{code}", s.auth(s.handleVoiceRoom))
@@ -165,7 +166,7 @@ func (s *Server) handleVoiceRoom(w http.ResponseWriter, r *http.Request, tok sto
 		writeError(w, http.StatusNotFound, "no voice room has that code")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"room": s.describeRoom(room, nil)})
+	writeJSON(w, http.StatusOK, map[string]any{"room": s.describeRoom(room, nil), "ringing": s.Voice.Ringing(room.Code, tok.AccountID)})
 }
 
 // bearerFromSubprotocol lets a browser, which cannot set headers on a
@@ -220,7 +221,7 @@ func (s *Server) handleVoiceSocket(w http.ResponseWriter, r *http.Request, tok s
 	defer ws.CloseNow()
 	// The request context ends with the handler; the socket outlives neither.
 	ctx := r.Context()
-	var started func()
+	var events voice.CallEvents
 	if room.Kind == "conversation" {
 		members, allowed := s.participants(ctx, tok.AccountID, room.Conversation)
 		if !allowed {
@@ -230,9 +231,13 @@ func (s *Server) handleVoiceSocket(w http.ResponseWriter, r *http.Request, tok s
 		defer cancel()
 		ctx = watched
 		go s.monitorCall(ctx, cancel, tok, s.Sessions.HashToken(session.BearerFromRequest(r)), room)
-		started = func() { s.ring(tok.AccountID, room.Code, members) }
+		events = voice.CallEvents{
+			Members: members, Answer: r.URL.Query().Get("answer") == "1",
+			Started:  func() { s.ring(tok.AccountID, room.Code, members) },
+			Resolved: func(id string) { s.stopRinging(id, room.Code) },
+		}
 	}
-	err = s.Voice.JoinRoom(ctx, room, voice.Peer{ID: tok.AccountID, Name: name}, ws, started)
+	err = s.Voice.JoinRoom(ctx, room, voice.Peer{ID: tok.AccountID, Name: name}, ws, events)
 	if err != nil {
 		code := "voice_room_unknown"
 		if errors.Is(err, voice.ErrRoomFull) {

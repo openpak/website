@@ -301,3 +301,23 @@ func TestDirectoryOnlyListsOccupiedPublicRooms(t *testing.T) {
 		t.Fatal("stale room")
 	}
 }
+
+func TestGroupDeclineIsPerRecipient(t *testing.T) {
+	h := New(Config{})
+	key := Conversation{Group: "group"}
+	call := h.ConversationRoom(key, true)
+	r := h.rooms[call.Code]
+	r.invited = map[string]bool{"b": true, "c": true}
+	r.ringUntil = time.Now().Add(time.Minute)
+	r.peers["a"] = &conn{}
+	if h.Decline(call.Code, "outsider") || !h.Decline(call.Code, "b") || h.Decline(call.Code, "b") {
+		t.Fatal("decline audience")
+	}
+	if h.Ringing(call.Code, "b") || !h.Ringing(call.Code, "c") || h.ConversationRoom(key, false) != call {
+		t.Fatal("decline interfered with group")
+	}
+	r.ringUntil = time.Now().Add(-time.Minute)
+	if h.Decline(call.Code, "c") || h.Ringing(call.Code, "c") {
+		t.Fatal("expired invitation")
+	}
+}

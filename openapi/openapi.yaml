@@ -1162,7 +1162,7 @@ paths:
     get:
       operationId: liveChanges
       summary: Bearer-authenticated WebSocket for native client refresh hints
-      description: Text frames ready, dm, groups, channel, verse, typing followed by a colon and the sending friend ID, or call followed by a colon and a conversation call ID. Recheck the room before answering. Refresh through the authorized HTTP routes on ready and after reconnect.
+      description: Text frames ready, dm, groups, channel, verse, typing followed by a colon and the sending friend ID, or call and call-stop followed by a colon and a conversation call ID. Recheck the room before answering. Refresh through the authorized HTTP routes on ready and after reconnect.
       responses:
         "101": {description: WebSocket upgrade}
         "401": {description: Invalid session}
@@ -1416,11 +1416,21 @@ paths:
                 properties:
                   room: { $ref: "#/components/schemas/VoiceRoom" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+  /me/voice/rooms/{code}/decline:
+    post:
+      summary: Decline a pending conversation call across the recipient's devices
+      parameters:
+        - { name: code, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": {description: Declined for this account}
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": {description: No authorized pending invitation}
   /me/voice/rooms/{code}:
     parameters:
       - { name: code, in: path, required: true, schema: { type: string }, description: Room code or private call identifier. }
     get:
       summary: A room and who is connected to it
+      description: The ringing flag is true only while this account has a pending invitation.
       responses:
         "200":
           description: OK
@@ -1429,6 +1439,7 @@ paths:
               schema:
                 type: object
                 properties:
+                  ringing: { type: boolean }
                   room: { $ref: "#/components/schemas/VoiceRoom" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { description: No room has that code (voice_room_unknown). }
@@ -1441,7 +1452,7 @@ paths:
         subprotocol `bearer.<token>` (never echoed back). Frames are JSON text:
 
         - server: `welcome` {self, name, room, peers, ice_servers}, `join` {peer}, `leave` {id},
-          `signal` {from, data}, `state` {id, muted, speaking}, `ping`, `error` {code, message}
+          `signal` {from, data}, `state` {id, muted, speaking}, `ping`, `declined` (DM only), `error` {code, message}
         - client: `signal` {to, data} (relayed to that peer only), `state` {muted, speaking}
 
         The newcomer sends a WebRTC offer to every peer in its welcome; the others only answer.
@@ -1449,6 +1460,7 @@ paths:
         (full mesh); one account joining again replaces its earlier socket.
       parameters:
         - { name: code, in: query, required: true, schema: { type: string } }
+        - { name: answer, in: query, schema: { type: integer, enum: [1] }, description: Require and consume a pending invitation on join. }
       responses:
         "101": { description: Switching protocols. }
         "401": { $ref: "#/components/responses/Unauthorized" }

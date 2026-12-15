@@ -89,7 +89,7 @@ func (s *Server) ring(a, code string, members []string) {
 
 func (s *Server) allowRing(ctx context.Context, a, code string) bool {
 	room, peers, ok := s.Voice.Lookup(code)
-	if !ok || room.Kind != "conversation" || len(peers) == 0 || !s.allowCall(ctx, a, room) {
+	if !ok || room.Kind != "conversation" || !s.Voice.Ringing(code, a) || len(peers) == 0 || !s.allowCall(ctx, a, room) {
 		return false
 	}
 	for _, p := range peers {
@@ -137,4 +137,25 @@ func (s *Server) monitorCall(ctx context.Context, cancel context.CancelFunc, tok
 			return
 		}
 	}
+}
+
+func (s *Server) stopRinging(a, code string) {
+	s.live.mu.Lock()
+	defer s.live.mu.Unlock()
+	for c := range s.live.clients {
+		if c.account == a {
+			c.offer(liveEvent{"call-stop", code})
+		}
+	}
+}
+
+func (s *Server) handleDeclineCall(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	room, _, ok := s.Voice.Lookup(r.PathValue("code"))
+	if !ok || room.Kind != "conversation" || !s.allowCall(r.Context(), tok.AccountID, room) || !s.Voice.Decline(room.Code, tok.AccountID) {
+		writeError(w, 404, "no pending invitation")
+		return
+	}
+	s.stopRinging(tok.AccountID, room.Code)
+	writeJSON(w, 200, map[string]bool{"declined": true})
 }
