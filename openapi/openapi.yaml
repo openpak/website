@@ -1227,7 +1227,7 @@ paths:
               type: object
               required: [action]
               properties:
-                action: { type: string, enum: [edit, delete, react] }
+                action: { type: string, enum: [edit, delete, react, pin, unpin] }
                 value: { type: string, description: New text or one supported reaction. Empty clears your reaction. }
       responses:
         "200":
@@ -1274,6 +1274,7 @@ paths:
               required: [body]
               properties:
                 body: { type: string }
+                reply_to: { type: integer, format: int64, minimum: 1 }
                 nonce: { type: string, pattern: "^[0-9a-fA-F]{32}$", description: Reuse the same nonce for a retry of the same direct message }
       responses:
         "201":
@@ -4139,6 +4140,8 @@ components:
     ChatMessage:
       type: object
       properties:
+        reply_to: { type: integer, format: int64 }
+        pinned: { type: boolean }
         unread: { type: boolean, description: Only on incoming messages in history }
         revision: { type: integer, format: int64 }
         edited: { type: boolean }

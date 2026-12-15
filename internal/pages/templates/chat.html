@@ -11,12 +11,16 @@
   {{if .With}}
   <section class="card p-4 mt-4">
     <h2>{{.With.DisplayName}}</h2>
+    {{if .Pins}}<details class="mt-2"><summary class="cursor-pointer">Pinned on this page ({{len .Pins}})</summary>
+      {{range .Pins}}<a href="#dm-{{.ID}}" class="block truncate">{{.Body}}</a>{{end}}
+    </details>{{end}}
     <div class="mt-3 flex flex-col gap-2">
       {{if not .Messages}}<p class="sub">{{t .Lang "chat.none"}}</p>{{end}}
       {{range .Messages}}
-        <div class="max-w-md px-3 py-2 rounded {{if .Outgoing}}ml-auto bg-emerald-700/30{{else}}bg-neutral-800{{end}}">
+        <div id="dm-{{.Message.ID}}" class="max-w-md px-3 py-2 rounded {{if .Outgoing}}ml-auto bg-emerald-700/30{{else}}bg-neutral-800{{end}}">
+          {{if .Message.ReplyTo}}{{if .Parent}}<a class="block text-xs truncate" href="#dm-{{.Message.ReplyTo}}">↪ {{.Parent}}</a>{{else}}<span class="text-xs">Original unavailable on this page</span>{{end}}{{end}}
           <div class="text-sm whitespace-pre-wrap break-words">{{.Body}}</div>
-          <div class="text-xs text-neutral-400 mt-1">{{if .Outgoing}}{{t $.Lang "chat.you"}} · {{end}}{{.When}}{{if .Message.Edited}} · edited{{end}} {{.Message.SenderReaction}} {{.Message.RecipientReaction}}</div>
+          <div class="text-xs text-neutral-400 mt-1">{{if .Outgoing}}{{t $.Lang "chat.you"}} · {{end}}{{.When}}{{if .Message.Pinned}} · pinned{{end}}{{if .Message.Edited}} · edited{{end}} {{.Message.SenderReaction}} {{.Message.RecipientReaction}}</div>
           {{if and (not .Message.Deleted) (eq .Message.Kind "text")}}
           <details class="text-xs mt-1">
             <summary class="cursor-pointer">Message actions</summary>
@@ -29,6 +33,19 @@
               <button name="body" value="😂">😂</button><button name="body" value="🎉">🎉</button>
               <button name="body" value="😢">😢</button><button name="body" value="👀">👀</button>
               <button name="body" value="">Remove reaction</button>
+            </form>
+            <form method="post" action="/account/chat/send" class="mt-2 flex gap-2">
+              <input type="hidden" name="csrf" value="{{$.CSRF}}">
+              <input type="hidden" name="peer" value="{{$.With.AccountID}}">
+              <input type="hidden" name="id" value="{{.Message.ID}}">
+              {{if .Message.Pinned}}<button name="action" value="unpin" formnovalidate>Unpin</button>{{else}}<button name="action" value="pin" formnovalidate>Pin</button>{{end}}
+            </form>
+            <form method="post" action="/account/chat/send" class="mt-2 flex gap-2">
+              <input type="hidden" name="csrf" value="{{$.CSRF}}">
+              <input type="hidden" name="peer" value="{{$.With.AccountID}}">
+              <input type="hidden" name="reply_to" value="{{.Message.ID}}">
+              <input type="text" name="body" aria-label="Reply" placeholder="Reply" maxlength="2000" class="min-w-0 flex-1 bg-neutral-900 rounded p-2" required>
+              <button type="submit" class="btn">Reply</button>
             </form>
             {{if .Outgoing}}
             <form method="post" action="/account/chat/send" class="mt-2">
@@ -47,6 +64,7 @@
         </div>
       {{end}}
     </div>
+    {{if .Next}}<a href="/account/chat?with={{.With.AccountID}}&amp;after={{.Next}}">Newer messages</a>{{end}}
     <form method="post" action="/account/chat/send" class="mt-4 flex gap-2">
       <input type="hidden" name="csrf" value="{{.CSRF}}">
       <input type="hidden" name="peer" value="{{.With.AccountID}}">

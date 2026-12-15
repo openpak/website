@@ -38,6 +38,8 @@ func New(baseURL, key string) *Client {
 var ErrUnavailable = fmt.Errorf("chat service not configured")
 
 type Message struct {
+	ReplyTo           int64  `json:"reply_to,omitempty"`
+	Pinned            bool   `json:"pinned,omitempty"`
 	Unread            bool   `json:"unread,omitempty"`
 	Revision          int64  `json:"revision,omitempty"`
 	Edited            bool   `json:"edited,omitempty"`
@@ -140,10 +142,18 @@ func (c *Client) EraseAccount(ctx context.Context, account string) error {
 // adapters. dedup may be empty from the website (a form post is its own
 // dedup); adapters supply one.
 func (c *Client) Send(ctx context.Context, account, peer, body, dedup string) (Message, error) {
+	return c.SendReply(ctx, account, peer, body, dedup, 0)
+}
+
+func (c *Client) SendReply(ctx context.Context, account, peer, body, dedup string, replyTo int64) (Message, error) {
 	if c == nil {
 		return Message{}, ErrUnavailable
 	}
-	payload, _ := json.Marshal(map[string]string{"body": body, "dedup_key": dedup})
+	data := map[string]any{"body": body, "dedup_key": dedup}
+	if replyTo > 0 {
+		data["reply_to"] = replyTo
+	}
+	payload, _ := json.Marshal(data)
 	var wire struct {
 		Message   Message `json:"message"`
 		Duplicate bool    `json:"duplicate"`

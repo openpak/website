@@ -18,6 +18,8 @@ import (
 // no script: a conversation is a form post away.
 
 type chatView struct {
+	Pins []chat.Message
+	Next int64
 	baseData
 	Available bool
 	Peers     []chatPeer        // friends who could join a conversation
@@ -43,6 +45,7 @@ type chatThread struct {
 }
 
 type chatLine struct {
+	Parent   string
 	Message  chat.Message
 	Body     string
 	When     string
@@ -105,13 +108,28 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if view.With != nil {
-		ms, err := s.Chat.History(ctx, v.AccountID, with, 0)
+		after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
+		ms, err := s.Chat.History(ctx, v.AccountID, with, max(after, 0))
 		if err != nil {
 			s.log.Error("chat: history", "err", err)
 		}
+		if len(ms) == 200 {
+			view.Next = ms[len(ms)-1].ID
+		}
+		byID := map[int64]chat.Message{}
 		for _, m := range ms {
+			if m.Pinned && !m.Deleted {
+				view.Pins = append(view.Pins, m)
+			}
+			byID[m.ID] = m
+		}
+		for _, m := range ms {
+			parent := ""
+			if original, ok := byID[m.ReplyTo]; m.ReplyTo != 0 && ok {
+				parent = lineBody(original)
+			}
 			view.Messages = append(view.Messages, chatLine{
-				Message: m, Body: lineBody(m),
+				Message: m, Body: lineBody(m), Parent: parent,
 				When:     m.SentAt().UTC().Format("2006-01-02 15:04"),
 				Outgoing: m.From == v.AccountID,
 			})
@@ -185,7 +203,16 @@ func (s *Server) handleChatSend(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, back+"&m=The+message+could+not+be+sent", http.StatusSeeOther)
 		return
 	}
-	if _, err := s.Chat.Send(r.Context(), v.AccountID, peer, body, ""); err != nil {
+	var replyTo int64
+	if raw := r.PostFormValue("reply_to"); raw != "" {
+		id, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || id < 1 {
+			http.Redirect(w, r, back+"&m=Message+unavailable", http.StatusSeeOther)
+			return
+		}
+		replyTo = id
+	}
+	if _, err := s.Chat.SendReply(r.Context(), v.AccountID, peer, body, "", replyTo); err != nil {
 		s.log.Error("chat send", "err", err)
 		http.Redirect(w, r, back+"&m=The+message+could+not+be+sent", http.StatusSeeOther)
 		return

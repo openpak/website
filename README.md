@@ -188,3 +188,5 @@ Token and core session checks run before delivery and every 30 seconds. Private 
 Deploy the chat service with revision support before upgrading the gateway. Native clients request GET /api/v1/me/chat/{peer}?sync=1&after={revision} and POST /api/v1/me/chat/{peer}/messages/{id} with action and value. Edits and reactions require permission to message the peer. The chat store verifies authorship and permits removal of your own text after a block. The account chat page exposes the same controls with guarded forms. Website users refresh to see remote changes.
 
 The conversation list includes incoming unread counts. POST /api/v1/me/chat/{peer}/read accepts a through ID. Only the authenticated recipient can clear their unread messages. This produces no sender notification.
+
+A direct message send accepts reply_to for a same-conversation text. Both friends can use pin and unpin. Reply links and the pin list on the website use the current 200-message page. Refresh after a remote edit or deletion. The API also returns reply_to and pinned for the native thread view.

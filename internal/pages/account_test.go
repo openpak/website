@@ -196,12 +196,15 @@ func TestChatActionsPage(t *testing.T) {
 			w.Write([]byte(`{"conversations":[]}`))
 			return
 		}
-		w.Write([]byte(`{"messages":[{"id":3,"from_account":"` + me + `","kind":"text","body":"</textarea><script>alert(1)</script>","edited":true},{"id":4,"from_account":"` + peer + `","kind":"text","body":"other"},{"id":5,"from_account":"` + me + `","kind":"text","deleted":true}]}`))
+		w.Write([]byte(`{"messages":[{"id":3,"from_account":"` + me + `","kind":"text","body":"</textarea><script>alert(1)</script>","edited":true,"pinned":true},{"id":4,"reply_to":3,"from_account":"` + peer + `","kind":"text","body":"other"},{"id":5,"from_account":"` + me + `","kind":"text","deleted":true}]}`))
 	}))
 	defer svc.Close()
 	s.Chat = chat.New(svc.URL, "k")
 	rec := authedRequest(s, loginA, "GET", "/account/chat?with="+url.QueryEscape(peer), nil)
 	html := rec.Body.String()
+	if !strings.Contains(html, "Pinned on this page (1)") || strings.Count(html, `href="#dm-3"`) != 2 {
+		t.Fatal("missing pin or reply link")
+	}
 	if rec.Code != 200 || strings.Count(html, "Message actions") != 2 || strings.Count(html, "Save edit") != 1 || strings.Contains(html, "<script>alert(1)") || !strings.Contains(html, "Message deleted") {
 		t.Fatalf("invalid DM actions (%d), actions=%d", rec.Code, strings.Count(html, "Message actions"))
 	}

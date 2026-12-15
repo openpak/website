@@ -118,11 +118,16 @@ func (s *Server) handleChatHistory(w http.ResponseWriter, r *http.Request, tok s
 
 func (s *Server) handleChatSend(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
 	var in struct {
-		Body  string `json:"body"`
-		Nonce string `json:"nonce"`
+		Body    string `json:"body"`
+		Nonce   string `json:"nonce"`
+		ReplyTo int64  `json:"reply_to"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&in); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid JSON")
+		return
+	}
+	if in.ReplyTo < 0 {
+		writeError(w, 400, "invalid reply")
 		return
 	}
 	if strings.TrimSpace(in.Body) == "" {
@@ -152,7 +157,7 @@ func (s *Server) handleChatSend(w http.ResponseWriter, r *http.Request, tok stor
 		digest := sha256.Sum256([]byte(r.PathValue("peer") + "\x00" + in.Nonce))
 		key = "native-" + hex.EncodeToString(digest[:])
 	}
-	m, err := s.Chat.Send(r.Context(), tok.AccountID, r.PathValue("peer"), in.Body, key)
+	m, err := s.Chat.SendReply(r.Context(), tok.AccountID, r.PathValue("peer"), in.Body, key, in.ReplyTo)
 	if err != nil {
 		chatErr(w, err)
 		return
@@ -170,7 +175,7 @@ func (s *Server) handleChatChange(w http.ResponseWriter, r *http.Request, tok st
 		return
 	}
 	switch in.Action {
-	case "edit", "react":
+	case "edit", "react", "pin", "unpin":
 		if s.Social.CanMessage(r.Context(), tok.AccountID, peer) != nil {
 			writeError(w, 403, "cannot message this account")
 			return
