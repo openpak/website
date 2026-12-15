@@ -59,6 +59,7 @@ type GroupLine struct {
 // Only the authenticated internal caller may see Notify. The gateway strips
 // it before responding. Never return other invitees to a pending participant.
 type GroupResult struct {
+	Stored     int64  `json:"stored,omitempty"`
 	Filename   string `json:"filename,omitempty"`
 	Attachment []byte `json:"attachment,omitempty"`
 
@@ -84,6 +85,14 @@ func (c *Client) Group(ctx context.Context, a string, in GroupCommand) (GroupRes
 	if err = c.call(ctx, http.MethodPost, "/internal/accounts/"+url.PathEscape(a)+"/groups", bytes.NewReader(data), &out); err != nil {
 		return GroupResult{}, err
 	}
+	if c.OnPrivateMessage != nil && len(out.Notify) > 0 && out.Room != "" && out.Room == in.Room {
+		if in.Action == "send" && out.Stored > 0 {
+			c.OnPrivateMessage(ctx, a, out.Room, out.Stored, in.Body, out.Notify)
+		} else if in.Action == "edit" && in.Message > 0 {
+			c.OnPrivateMessage(ctx, a, out.Room, in.Message, in.Body, out.Notify)
+		}
+	}
+	out.Stored = 0
 	if c.OnGroup != nil && len(out.Notify) > 0 {
 		c.OnGroup(a, out.Notify)
 	}

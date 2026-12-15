@@ -108,3 +108,92 @@ func TestMentionInbox(t *testing.T) {
 		check(b, token == a)
 	}
 }
+
+func TestPrivateMentionInbox(t *testing.T) {
+	s, fc, _ := newTestAPI(t)
+	const author = "acct-a@x.test"
+	const recipient = "acct-b@x.test"
+	fc.accounts["b@x.test"], fc.verified["b@x.test"] = "password-B-1", true
+	fc.friends[author] = []string{recipient}
+	a := signIn(t, s)
+	b := mintFor(t, s, "b@x.test", "password-B-1")
+	s.Identity = mentionIdentity{&handleIdentity{Identity: s.Identity}}
+	var left, removed, edited atomic.Bool
+	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		text := "Hello @AUTHOR1"
+		if edited.Load() {
+			text = "untagged"
+		}
+		enc := json.NewEncoder(w)
+		if strings.HasSuffix(r.URL.Path, "/groups") {
+			var cmd chat.GroupCommand
+			json.NewDecoder(r.Body).Decode(&cmd)
+			if cmd.Action == "send" {
+				enc.Encode(chat.GroupResult{Room: "private", Stored: 9, Notify: []string{author, recipient}})
+				return
+			}
+			if left.Load() || cmd.Before != 10 || cmd.Action != "history" {
+				w.WriteHeader(403)
+				return
+			}
+			enc.Encode(chat.GroupResult{Room: "private", Title: "Game night", Members: []string{author, recipient}, Messages: []chat.GroupLine{{ID: 9, Author: author, Body: text, Deleted: removed.Load()}}})
+			return
+		}
+		msg := chat.Message{From: author, To: recipient, ID: 9, Body: text, Deleted: removed.Load()}
+		if r.Method == "POST" {
+			enc.Encode(map[string]any{"message": msg})
+			return
+		}
+		if r.URL.Query().Get("limit") != "1" || r.URL.Query().Get("after") != "8" {
+			w.WriteHeader(400)
+			return
+		}
+		enc.Encode(map[string]any{"messages": []chat.Message{msg}})
+	}))
+	defer mock.Close()
+	s.Chat = chat.New(mock.URL, "test")
+	s.Chat.CommunityEligible = func(context.Context, string) bool { return true }
+	s.Chat.OnPrivateMessage = s.PrivateMentions
+	ctx := t.Context()
+	if _, err := s.Chat.Send(ctx, author, recipient, "Hello @AUTHOR1", ""); err != nil {
+		t.Fatal(err)
+	}
+	g, err := s.Chat.Group(ctx, author, chat.GroupCommand{Action: "send", Room: "private", Body: "Hello @AUTHOR1"})
+	if err != nil || g.Stored != 0 || len(g.Notify) != 0 {
+		t.Fatal(g, err)
+	}
+	const url = "/api/v1/me/community/mentions"
+	check := func(token, query string, dm, group bool) {
+		t.Helper()
+		res := do(t, s, "GET", url+query, token, nil)
+		text := res.Body.String()
+		if res.Code != 200 || strings.Contains(text, "dm:9") != dm || strings.Contains(text, "group:9") != group || strings.Contains(text, "Game night") != group || strings.Contains(text, "untagged") {
+			t.Fatal(res.Code, text)
+		}
+	}
+	check(a, "?private=1", false, false)
+	check(b, "", false, false)
+	check(b, "?private=1", true, true)
+	removed.Store(true)
+	check(b, "?private=1", false, false)
+	removed.Store(false)
+	edited.Store(true)
+	check(b, "?private=1", false, false)
+	edited.Store(false)
+	left.Store(true)
+	check(b, "?private=1", true, false)
+	left.Store(false)
+	s.Social = mentionSocial{fc, true}
+	check(b, "?private=1", false, false)
+	s.Social = fc
+	fc.friends[author] = nil
+	if do(t, s, "GET", "/api/v1/me/chat/"+author+"?from_mention=1", b, nil).Code != 403 {
+		t.Fatal("mention jump bypassed access")
+	}
+	check(b, "?private=1", false, true)
+	fc.friends[author] = []string{recipient}
+	if do(t, s, "POST", url+"/read", b, map[string]any{"posts": []string{"dm:9"}}).Code != 200 {
+		t.Fatal("read")
+	}
+	check(b, "?private=1&unread=1", false, true)
+}

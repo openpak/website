@@ -122,7 +122,7 @@ func (s *Server) handleMentions(w http.ResponseWriter, r *http.Request, tok stor
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 	base, key := os.Getenv("COMMUNITY_VERSE_URL"), os.Getenv("COMMUNITY_VERSE_KEY")
-	if base == "" || key == "" || s.Chat == nil || s.Chat.CommunityEligible == nil || !s.Chat.CommunityEligible(ctx, owner) {
+	if s.Chat == nil || s.Chat.CommunityEligible == nil || !s.Chat.CommunityEligible(ctx, owner) {
 		writeError(w, 403, "unavailable")
 		return
 	}
@@ -132,7 +132,7 @@ func (s *Server) handleMentions(w http.ResponseWriter, r *http.Request, tok stor
 		writeError(w, 400, "invalid offset")
 		return
 	}
-	rows, err := s.DB.Mentions(ctx, owner, offset, q.Get("unread") == "1")
+	rows, err := s.DB.Mentions(ctx, owner, offset, q.Get("unread") == "1", q.Get("private") == "1")
 	if err != nil {
 		writeError(w, 503, "unavailable")
 		return
@@ -145,13 +145,27 @@ func (s *Server) handleMentions(w http.ResponseWriter, r *http.Request, tok stor
 			writeError(w, 403, "unavailable")
 			return
 		}
-		pid := versePID(ctx, owner)
+		var pid *int64
+		var resolved bool
 		rooms := map[string]string{}
 		var games map[int64]store.Request
 		threads := map[string]mentionThread{}
 		for _, ref := range rows[:min(len(rows), store.MentionPage)] {
 			if !s.canMention(ctx, owner, ref.Author) {
 				continue
+			}
+			if ref.Source != "" {
+				if item := s.privateMention(ctx, ref, acct.Handle); item != nil {
+					items = append(items, item)
+				}
+				continue
+			}
+			if base == "" || key == "" {
+				continue
+			}
+			if !resolved {
+				pid = versePID(ctx, owner)
+				resolved = true
 			}
 			name := "#" + ref.Channel
 			if ref.Channel != "" {

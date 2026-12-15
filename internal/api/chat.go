@@ -99,6 +99,13 @@ func (s *Server) handleChatConversations(w http.ResponseWriter, r *http.Request,
 }
 
 func (s *Server) handleChatHistory(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
+	if r.URL.Query().Get("from_mention") == "1" {
+		peer := r.PathValue("peer")
+		if !s.canMention(r.Context(), tok.AccountID, peer) || s.Social.CanMessage(r.Context(), tok.AccountID, peer) != nil || s.Social.CanMessage(r.Context(), peer, tok.AccountID) != nil {
+			writeError(w, 403, "conversation unavailable")
+			return
+		}
+	}
 	after := int64(0)
 	if v := r.URL.Query().Get("after"); v != "" {
 		var perr error

@@ -18,6 +18,8 @@ import (
 )
 
 type Client struct {
+	OnPrivateMessage func(ctx context.Context, author, room string, id int64, body string, members []string)
+
 	OnGroup           func(string, []string)
 	CommunityBackend  *Client
 	CommunityEligible func(context.Context, string) bool
@@ -118,6 +120,21 @@ func (c *Client) Conversations(ctx context.Context, account string) ([]Conversat
 func (c *Client) History(ctx context.Context, account, peer string, after int64) ([]Message, error) {
 	return c.HistoryMode(ctx, account, peer, after, false)
 }
+func (c *Client) DirectLine(ctx context.Context, owner, peer string, id int64) (Message, bool) {
+	var out struct {
+		Messages []Message `json:"messages"`
+	}
+	if id < 1 || c == nil {
+		return Message{}, false
+	}
+	path := "/internal/accounts/" + url.PathEscape(owner) + "/messages/" + url.PathEscape(peer) + "?limit=1&after=" + strconv.FormatInt(id-1, 10)
+	if c.call(ctx, http.MethodGet, path, nil, &out) != nil || len(out.Messages) == 0 {
+		return Message{}, false
+	}
+	m := out.Messages[0]
+	return m, m.ID == id && m.From == peer && m.To == owner && !m.Deleted
+}
+
 func (c *Client) HistoryMode(ctx context.Context, account, peer string, after int64, sync bool) ([]Message, error) {
 	suffix := ""
 	if sync {
@@ -180,6 +197,9 @@ func (c *Client) SendFile(ctx context.Context, account, peer, body, dedup string
 		if c.OnStored != nil {
 			c.OnStored(account, peer)
 		}
+		if c.OnPrivateMessage != nil && wire.Message.From == account && !wire.Message.Deleted {
+			c.OnPrivateMessage(ctx, account, "", wire.Message.ID, wire.Message.Body, []string{peer})
+		}
 		if c.OnDelivered != nil {
 			c.OnDelivered(peer)
 		}
@@ -226,6 +246,9 @@ func (c *Client) Change(ctx context.Context, account, peer string, id int64, act
 	path := "/internal/accounts/" + url.PathEscape(account) + "/messages/" + url.PathEscape(peer) + "/" + strconv.FormatInt(id, 10)
 	if err = c.call(ctx, http.MethodPost, path, bytes.NewReader(data), &m); err != nil {
 		return Message{}, err
+	}
+	if action == "edit" && c.OnPrivateMessage != nil && m.From == account && m.To == peer && m.ID == id && !m.Deleted {
+		c.OnPrivateMessage(ctx, account, "", id, m.Body, []string{peer})
 	}
 	if c.OnStored != nil {
 		c.OnStored(account, peer)

@@ -970,12 +970,16 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
   /me/community/mentions:
     get:
-      summary: Read the signed-in member's recent OpenVerse mentions
+      summary: Read the signed-in member's recent mentions
       description: Returns up to ten currently accessible previews per page. Advance offset by ten while more is true. Spoilers have an empty preview.
       parameters:
         - in: query
           name: offset
           schema: { type: integer, minimum: 0, maximum: 100000 }
+        - in: query
+          name: private
+          description: Set to 1 to include authorized direct and group messages with source, peer, room and message fields instead of OpenVerse thread fields.
+          schema: { type: integer, enum: [0, 1] }
         - in: query
           name: unread
           schema: { type: integer, enum: [0, 1] }
@@ -1325,6 +1329,7 @@ paths:
     get:
       summary: History with one peer, oldest first
       parameters:
+        - { name: from_mention, in: query, schema: { type: integer, enum: [1] }, description: Recheck mutual messaging access for a private mention jump. }
         - { name: sync, in: query, schema: { type: integer, enum: [1] }, description: Use revision order and interpret after as a revision. Merge by message ID. }
         - { name: after, in: query, required: false, schema: { type: integer, format: int64 }, description: Only messages with a greater id. }
       responses:

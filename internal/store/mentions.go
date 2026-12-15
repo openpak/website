@@ -7,6 +7,8 @@ import (
 )
 
 func init() {
+	migrations["0033_private_mentions"] = `ALTER TABLE verse_mentions ADD COLUMN source text NOT NULL DEFAULT '' CHECK (source IN ('','dm','group'));`
+
 	migrations["0032_verse_mentions"] = `
  CREATE TABLE verse_mentions (
  seq bigserial PRIMARY KEY, owner text NOT NULL,author text NOT NULL,
@@ -21,20 +23,20 @@ func init() {
 
 // No text, media or handle snapshots. A reference is never proof of access.
 type Mention struct {
-	Owner, Author, Community, Channel, Root, Post string
-	Game                                          int64
-	Seen                                          bool
-	Created                                       time.Time
+	Owner, Author, Community, Channel, Root, Post, Source string
+	Game                                                  int64
+	Seen                                                  bool
+	Created                                               time.Time
 }
 
 const MentionPage = 10
 
 func (s *PG) AddMention(ctx context.Context, r Mention) error {
-	_, err := s.pool.Exec(ctx, `INSERT INTO verse_mentions(owner,author,community,channel,game,root,post) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(owner,post) DO NOTHING`, r.Owner, r.Author, r.Community, r.Channel, r.Game, r.Root, r.Post)
+	_, err := s.pool.Exec(ctx, `INSERT INTO verse_mentions(owner,author,community,channel,game,root,post,source) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(owner,post) DO NOTHING`, r.Owner, r.Author, r.Community, r.Channel, r.Game, r.Root, r.Post, r.Source)
 	return err
 }
-func (s *PG) Mentions(ctx context.Context, id string, offset int, unread bool) ([]Mention, error) {
-	rows, err := s.pool.Query(ctx, `SELECT author,community,channel,game,root,post,seen,created FROM verse_mentions WHERE owner=$1 AND created>now()-interval '720 hours' AND (NOT $2 OR NOT seen) ORDER BY seq DESC OFFSET $3 LIMIT $4`, id, unread, offset, MentionPage+1)
+func (s *PG) Mentions(ctx context.Context, id string, offset int, unread, private bool) ([]Mention, error) {
+	rows, err := s.pool.Query(ctx, `SELECT author,community,channel,game,root,post,seen,created,source FROM verse_mentions WHERE owner=$1 AND created>now()-interval '720 hours' AND (NOT $2 OR NOT seen) AND ($5 OR source='') ORDER BY seq DESC OFFSET $3 LIMIT $4`, id, unread, offset, MentionPage+1, private)
 	if err != nil {
 		return nil, err
 	}
@@ -42,7 +44,7 @@ func (s *PG) Mentions(ctx context.Context, id string, offset int, unread bool) (
 	var out []Mention
 	for rows.Next() {
 		r := Mention{Owner: id}
-		if err := rows.Scan(&r.Author, &r.Community, &r.Channel, &r.Game, &r.Root, &r.Post, &r.Seen, &r.Created); err != nil {
+		if err := rows.Scan(&r.Author, &r.Community, &r.Channel, &r.Game, &r.Root, &r.Post, &r.Seen, &r.Created, &r.Source); err != nil {
 			return nil, err
 		}
 		out = append(out, r)
@@ -69,13 +71,13 @@ func (m *Memory) AddMention(_ context.Context, r Mention) error {
 	m.mentions = append(m.mentions, r)
 	return nil
 }
-func (m *Memory) Mentions(_ context.Context, id string, offset int, unread bool) ([]Mention, error) {
+func (m *Memory) Mentions(_ context.Context, id string, offset int, unread, private bool) ([]Mention, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var out []Mention
 	for i := len(m.mentions) - 1; i >= 0 && len(out) <= MentionPage; i-- {
 		r := m.mentions[i]
-		if r.Owner != id || unread && r.Seen || time.Since(r.Created) >= 720*time.Hour {
+		if (!private && r.Source != "") || r.Owner != id || unread && r.Seen || time.Since(r.Created) >= 720*time.Hour {
 			continue
 		}
 		if offset > 0 {

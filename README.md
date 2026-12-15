@@ -133,6 +133,10 @@ The website migration `0032_verse_mentions` stores account-scoped post reference
 
 GET `/api/v1/me/community/mentions` reads ten references at a time with optional `offset` and `unread=1`. Recheck current public channel or catalogue access, thread visibility, blocks and author binding before returning a preview. POST `/api/v1/me/community/mentions/read` accepts a posts array of up to ten IDs and updates only the authenticated account. Native publishing checks up to five handles. Indexing failure does not undo a successful post.
 
+Apply the chat update before the website migration `0033_private_mentions`. The chat response includes a new group message ID only on a fresh send. Test with two eligible accounts. Mention a joined member and verify that leaving and rejoining does not recover the old preview. No separate private message text store is needed.
+
+Pass `private=1` on the mentions endpoint to include private entries. For these, use the opaque post key for acknowledgements and the numeric message field for navigation. Request DM history with `from_mention=1` to recheck messaging access. Group history checks join boundaries. The gateway strips internal delivery receipts before replying to clients.
+
 GET /api/v1/me/friends/{peer}/profile rechecks permission to message the
 peer before returning their handle and avatar. A recent game summary is
 available only when both friends qualify for Community. Responses are

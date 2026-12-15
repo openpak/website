@@ -267,6 +267,7 @@ func run(log *slog.Logger) error {
 	apiSrv.Chat = chatCli
 	if chatCli != nil {
 		chatCli.OnStored = apiSrv.MessageStored
+		chatCli.OnPrivateMessage = apiSrv.PrivateMentions
 		chatCli.OnGroup = apiSrv.GroupChanged
 	}
 	apiSrv.AdminIDs = cfg.AdminAccountIDs
