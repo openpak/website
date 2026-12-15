@@ -14,14 +14,14 @@ const groupPath = "/account/chat/groups"
 
 type groupView struct {
 	baseData
-	Names           map[string]string
-	Friends         []chatPeer
-	Groups          []chat.GroupSummary
-	Active          *chat.GroupSummary
-	History         chat.GroupResult
-	Nonce           string
-	Earlier, Latest int64
-	Failed          bool
+	Names               map[string]string
+	Friends, Candidates []chatPeer
+	Groups              []chat.GroupSummary
+	Active              *chat.GroupSummary
+	History             chat.GroupResult
+	Nonce               string
+	Earlier, Latest     int64
+	Failed              bool
 }
 
 func (s *Server) handleGroupPage(w http.ResponseWriter, r *http.Request) {
@@ -55,6 +55,18 @@ func (s *Server) handleGroupPage(w http.ResponseWriter, r *http.Request) {
 			view.Failed = true
 			break
 		}
+		if h.Owner != "" {
+			g.Mine = h.Owner == v.AccountID
+			g.Owner = h.Owner
+			g.Title = h.Title
+		}
+		if g.Mine && len(h.Members)+len(h.Pending) < 10 {
+			for _, f := range view.Friends {
+				if !slices.Contains(h.Members, f.AccountID) && !slices.Contains(h.Pending, f.AccountID) {
+					view.Candidates = append(view.Candidates, f)
+				}
+			}
+		}
 		view.Active = &g
 		if len(h.Messages) > 0 {
 			view.Latest = h.Messages[0].ID
@@ -77,12 +89,12 @@ func (s *Server) handleGroupAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	through, _ := strconv.ParseInt(r.PostFormValue("through"), 10, 64)
-	cmd := chat.GroupCommand{Action: r.PostFormValue("action"), Room: r.PostFormValue("room"), Title: r.PostFormValue("title"), Invite: r.PostForm["invite"], Body: r.PostFormValue("body"), Nonce: r.PostFormValue("nonce"), Muted: r.PostFormValue("muted") == "true", Through: through}
+	cmd := chat.GroupCommand{Target: r.PostFormValue("target"), Action: r.PostFormValue("action"), Room: r.PostFormValue("room"), Title: r.PostFormValue("title"), Invite: r.PostForm["invite"], Body: r.PostFormValue("body"), Nonce: r.PostFormValue("nonce"), Muted: r.PostFormValue("muted") == "true", Through: through}
 	out, err := s.Chat.Group(r.Context(), v.AccountID, cmd)
 	target := groupPath
 	if err != nil {
 		target += "?failed=1"
-	} else if out.Room != "" && cmd.Action != "leave" {
+	} else if out.Room != "" && cmd.Action != "leave" && cmd.Action != "close" {
 		target += "?room=" + url.QueryEscape(out.Room)
 	}
 	http.Redirect(w, r, target, http.StatusSeeOther)

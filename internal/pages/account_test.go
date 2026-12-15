@@ -3,6 +3,7 @@ package pages
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -230,4 +231,35 @@ func TestGroupInbox(t *testing.T) {
 	if rec.Code != 200 || !strings.Contains(html, "New invite") || !strings.Contains(html, "Mark as read") || strings.Contains(html, "<script>test</script>") {
 		t.Fatal("group inbox invalid", rec.Code)
 	}
+	if strings.Contains(html, "Manage group") {
+		t.Fatal("owner controls visible to member")
+	}
+	ownerSvc := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var cmd chat.GroupCommand
+		if err := json.NewDecoder(r.Body).Decode(&cmd); err != nil {
+			t.Error(err)
+		}
+		if cmd.Action == "transfer" {
+			if cmd.Target != peer || cmd.Room != "one" {
+				t.Error("wrong group target")
+			}
+			w.Write([]byte(`{"room":"one"}`))
+			return
+		}
+		w.Write([]byte(`{"groups":[{"id":"one","mine":true,"joined":true,"title":"Our group"}],"owner":"` + me + `","title":"Our group","members":["` + me + `","` + peer + `"]}`))
+	}))
+	defer ownerSvc.Close()
+	s.Chat = chat.New(ownerSvc.URL, "k")
+	rec = authedRequest(s, loginA, "GET", "/account/chat/groups?room=one", nil)
+	html = rec.Body.String()
+	for _, want := range []string{"Manage group", "Confirm transfer", "Remove and delete messages", `value="close"`, `value="rename"`} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("missing owner control %q", want)
+		}
+	}
+	rec = authedRequest(s, loginA, "POST", groupPath, &url.Values{"action": {"transfer"}, "room": {"one"}, "target": {peer}})
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != groupPath+"?room=one" {
+		t.Fatal("owner form did not reach service", rec.Code)
+	}
+
 }

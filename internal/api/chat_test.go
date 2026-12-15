@@ -95,13 +95,15 @@ func TestGroupAuthority(t *testing.T) {
 		{"", map[string]string{"action": "list"}, 401},
 		{tok, map[string]string{"action": "history", "account": "someone"}, 400},
 		{tok, map[string]string{"action": "send", "room": "my-room"}, 200},
+		{tok, map[string]string{"action": "transfer", "room": "my-room", "target": "friend"}, 200},
+		{tok, map[string]string{"action": "transfer", "room": "my-room", "owner": "friend"}, 400},
 	} {
 		rec := do(t, s, "POST", path, tc.token, tc.input)
 		if rec.Code != tc.code || strings.Contains(rec.Body.String(), "private-id") {
 			t.Fatal(rec.Code, rec.Body.String())
 		}
 	}
-	if requests != 1 {
+	if requests != 2 {
 		t.Fatal(requests)
 	}
 }

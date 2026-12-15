@@ -194,3 +194,5 @@ A direct message send accepts reply_to for a same-conversation text. Both friend
 ### Private groups
 
 Deploy chat with group support first. The web inbox at /account/chat/groups and the authenticated POST /api/v1/me/chat-groups use the existing chat authority. The caller identity comes from the session or bearer token. Membership and messaging policy are checked by chat. The gateway strips internal notification recipients and sends a content-free groups refresh hint. The app also refreshes the open conversation periodically.
+
+Owners manage group titles, invitations, membership and ownership in the conversation. The gateway forwards a target account for membership changes. Deploy the chat service with distinct close, decline and leave commands before this gateway. Older clients must update or use the website to decline invitations and close groups. A removal deletes the member’s messages and a transfer keeps the previous owner in the group.

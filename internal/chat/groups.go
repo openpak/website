@@ -10,6 +10,7 @@ import (
 )
 
 type GroupCommand struct {
+	Target  string   `json:"target,omitempty"`
 	Action  string   `json:"action"`
 	Room    string   `json:"room"`
 	Title   string   `json:"title"`
@@ -41,6 +42,9 @@ type GroupLine struct {
 // Only the authenticated internal caller may see Notify. The gateway strips
 // it before responding. Never return other invitees to a pending participant.
 type GroupResult struct {
+	Owner    string         `json:"owner,omitempty"`
+	Title    string         `json:"title,omitempty"`
+	Pending  []string       `json:"pending,omitempty"`
 	Room     string         `json:"room,omitempty"`
 	Groups   []GroupSummary `json:"groups,omitempty"`
 	Members  []string       `json:"members,omitempty"`

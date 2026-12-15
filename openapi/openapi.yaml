@@ -1187,9 +1187,10 @@ paths:
               type: object
               required: [action]
               properties:
-                action: { type: string, enum: [list, create, join, leave, history, send, read, mute] }
+                action: { type: string, enum: [list, create, join, decline, leave, history, send, read, mute, close, rename, invite, revoke, remove, transfer] }
                 room: { type: string, format: uuid }
                 title: { type: string, maxLength: 60 }
+                target: { type: string, format: uuid, description: Friend account for invite or revoke or joined member for remove or transfer }
                 invite: { type: array, minItems: 2, maxItems: 9, uniqueItems: true, items: { type: string, format: uuid } }
                 body: { type: string, description: Up to 8192 UTF-8 bytes }
                 nonce: { type: string, pattern: "^[0-9a-fA-F]{32}$" }
@@ -1205,6 +1206,9 @@ paths:
                 type: object
                 properties:
                   room: { type: string }
+                  owner: { type: string, format: uuid }
+                  title: { type: string }
+                  pending: { type: array, description: Only the owner sees outstanding invitations, items: { type: string, format: uuid } }
                   groups: { type: array, items: { type: object } }
                   members: { type: array, items: { type: string } }
                   messages: { type: array, items: { type: object } }

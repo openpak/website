@@ -8,6 +8,54 @@
 <section class="card p-4 mt-4">
   <h2>{{.Title}}</h2>
   <div class="sub">{{range $.History.Members}}<span class="mr-2">{{index $.Names .}}</span>{{end}}</div>
+  {{if .Mine}}
+  <details class="mt-3"><summary class="cursor-pointer">Manage group · {{len $.History.Members}} joined · {{len $.History.Pending}} invited</summary>
+    <form method="post" class="mt-3 flex gap-2">
+      <input type="hidden" name="csrf" value="{{$.CSRF}}">
+      <input type="hidden" name="room" value="{{.ID}}">
+      <input name="title" value="{{.Title}}" maxlength="60" aria-label="Group name" required class="flex-1 min-w-0 bg-neutral-900 rounded p-2">
+      <button class="btn" name="action" value="rename">Rename</button>
+    </form>
+    {{if $.Candidates}}
+    <form method="post" class="mt-3 flex gap-2">
+      <input type="hidden" name="csrf" value="{{$.CSRF}}">
+      <input type="hidden" name="room" value="{{.ID}}">
+      <select class="flex-1 min-w-0 bg-neutral-900 rounded p-2" name="target" aria-label="Choose a friend" required>
+        <option value="">Choose a friend</option>
+        {{range $.Candidates}}<option value="{{.AccountID}}">{{.DisplayName}}</option>{{end}}
+      </select>
+      <button class="btn" name="action" value="invite">Invite</button>
+    </form>
+    {{end}}
+    {{if $.History.Pending}}<p class="sub mt-3">Resolve pending invitations before transferring ownership.</p>{{end}}
+    {{range $.History.Pending}}
+    <form method="post" class="mt-2">
+      <input type="hidden" name="csrf" value="{{$.CSRF}}">
+      <input type="hidden" name="room" value="{{$.Active.ID}}">
+      <input type="hidden" name="target" value="{{.}}">
+      {{or (index $.Names .) "Invited friend"}} <button class="btn" name="action" value="revoke">Cancel invitation</button>
+    </form>
+    {{end}}
+    {{range $.History.Members}}{{if ne . $.History.Owner}}
+    <form method="post" class="mt-3">
+      <input type="hidden" name="csrf" value="{{$.CSRF}}">
+      <input type="hidden" name="room" value="{{$.Active.ID}}">
+      <input type="hidden" name="target" value="{{.}}">
+      <strong>{{or (index $.Names .) "Group member"}}</strong>
+      <details><summary class="cursor-pointer">Remove member</summary>
+        <p>They will lose access and their messages will be deleted for everyone.</p>
+        <button class="btn" name="action" value="remove">Remove and delete messages</button>
+      </details>
+      {{if not $.History.Pending}}
+      <details><summary class="cursor-pointer">Transfer ownership</summary>
+        <p>You will remain a member. The new owner can remove members or close the group for everyone.</p>
+        <button class="btn" name="action" value="transfer">Confirm transfer</button>
+      </details>
+      {{end}}
+    </form>
+    {{end}}{{end}}
+  </details>
+  {{end}}
   {{if $.Earlier}}<a href="?room={{.ID}}&amp;before={{$.Earlier}}">Earlier messages</a>{{end}}
   {{range $.History.Messages}}
     <article class="mt-3"><strong>{{index $.Names .Author}}</strong> <time class="text-xs">{{.At.UTC.Format "Jan 2 15:04 UTC"}}</time>
@@ -47,8 +95,8 @@
         {{else}}<button class="btn primary" name="action" value="join">Accept</button>{{end}}
       {{end}}
       {{if .Joined}}<details><summary class="cursor-pointer">{{if .Mine}}Close group{{else}}Leave group{{end}}</summary>
-        <button class="btn" name="action" value="leave">{{if .Mine}}Delete this group and its messages for everyone{{else}}Leave and delete my messages{{end}}</button>
-      </details>{{else}}<button class="btn" name="action" value="leave">Decline</button>{{end}}
+        <button class="btn" name="action" value="{{if .Mine}}close{{else}}leave{{end}}">{{if .Mine}}Delete this group and its messages for everyone{{else}}Leave and delete my messages{{end}}</button>
+      </details>{{else}}<button class="btn" name="action" value="decline">Decline</button>{{end}}
     </form>
   </div>
 {{else}}<p class="sub">No groups or invitations yet.</p>{{end}}
