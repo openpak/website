@@ -20,6 +20,7 @@ type Client struct {
 	CommunityBackend  *Client
 	CommunityEligible func(context.Context, string) bool
 	OnDelivered       func(recipient string)
+	OnStored          func(from, to string)
 	BaseURL           string // e.g. http://openpak-chat:20130
 	Key               string
 	HTTP              *http.Client
@@ -129,13 +130,19 @@ func (c *Client) Send(ctx context.Context, account, peer, body, dedup string) (M
 	}
 	payload, _ := json.Marshal(map[string]string{"body": body, "dedup_key": dedup})
 	var wire struct {
-		Message Message `json:"message"`
+		Message   Message `json:"message"`
+		Duplicate bool    `json:"duplicate"`
 	}
 	if err := c.call(ctx, http.MethodPost, "/internal/accounts/"+account+"/messages/"+peer, bytes.NewReader(payload), &wire); err != nil {
 		return Message{}, err
 	}
-	if c.OnDelivered != nil && wire.Message.ID > 0 && wire.Message.To == peer {
-		c.OnDelivered(peer)
+	if !wire.Duplicate && wire.Message.ID > 0 && wire.Message.To == peer {
+		if c.OnStored != nil {
+			c.OnStored(account, peer)
+		}
+		if c.OnDelivered != nil {
+			c.OnDelivered(peer)
+		}
 	}
 	return wire.Message, nil
 }

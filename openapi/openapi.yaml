@@ -1158,6 +1158,23 @@ paths:
         "401": {description: Sign-in required}
         "403": {description: Membership or action unavailable}
         "503": {description: Community unavailable}
+  /me/live:
+    get:
+      operationId: liveChanges
+      summary: Bearer-authenticated WebSocket for native client refresh hints
+      description: Text frames ready, dm, channel, verse or typing followed by a colon and the sending friend ID. Refresh through the authorized HTTP routes on ready and after reconnect.
+      responses:
+        "101": {description: WebSocket upgrade}
+        "401": {description: Invalid session}
+        "429": {description: Connection limit}
+  /me/chat/{peer}/typing:
+    post:
+      operationId: typingHint
+      summary: Send an ephemeral typing indication to a permitted friend
+      parameters:
+        - {name: peer, in: path, required: true, schema: {type: string}}
+      responses:
+        "204": {description: Processed without disclosing delivery}
   /me/chat:
     get:
       summary: Conversations, newest message first
@@ -1210,6 +1227,7 @@ paths:
               required: [body]
               properties:
                 body: { type: string }
+                nonce: { type: string, pattern: "^[0-9a-fA-F]{32}$", description: Reuse the same nonce for a retry of the same direct message }
       responses:
         "201":
           description: Sent

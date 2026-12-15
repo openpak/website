@@ -248,6 +248,9 @@ func run(log *slog.Logger) error {
 	pageSrv.Companion = comp
 	apiSrv.Companion = comp
 	apiSrv.Chat = chatCli
+	if chatCli != nil {
+		chatCli.OnStored = apiSrv.MessageStored
+	}
 	apiSrv.AdminIDs = cfg.AdminAccountIDs
 	apiSrv.MailLimit = pageSrv.MailLimit // one mail budget per address across site and app
 	apiSrv.MinAge = cfg.MinAge

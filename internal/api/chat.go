@@ -1,6 +1,8 @@
 package api
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -26,6 +28,8 @@ func (s *Server) registerChat(mux *http.ServeMux) {
 	h := func(pattern string, hh http.HandlerFunc) { mux.HandleFunc("POST /api/v1"+pattern, hh) }
 	g("/me/community/news", s.auth(s.handleCommunityNews))
 	h("/me/community/verse", s.auth(s.handleCommunityVerse))
+	g("/me/live", s.auth(s.handleLive))
+	h("/me/chat/{peer}/typing", s.auth(s.handleTyping))
 	g("/me/chat", s.auth(s.handleChatConversations))
 	g("/me/chat/{peer}", s.auth(s.handleChatHistory))
 	h("/me/chat/{peer}", s.auth(s.handleChatSend))
@@ -47,7 +51,20 @@ func (s *Server) registerChat(mux *http.ServeMux) {
 			http.Error(w, "Invalid command", 400)
 			return
 		}
-		s.Chat.ForwardCommunity(w, r.Context(), tok.AccountID, string(data))
+		if s.Chat.ForwardCommunity(w, r.Context(), tok.AccountID, string(data)) {
+			var cmd struct{ Action, Channel string }
+			if json.Unmarshal(data, &cmd) == nil {
+				if cmd.Channel == "" {
+					cmd.Channel = "updates"
+				}
+				switch cmd.Action {
+				case "", "list":
+					s.live.room(tok.ID, "channel", cmd.Channel, false)
+				case "send", "remove", "pin", "unpin", "like", "unlike", "join", "leave":
+					s.live.room(tok.ID, "channel", cmd.Channel, true)
+				}
+			}
+		}
 	}))
 }
 
@@ -99,7 +116,8 @@ func (s *Server) handleChatHistory(w http.ResponseWriter, r *http.Request, tok s
 
 func (s *Server) handleChatSend(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
 	var in struct {
-		Body string `json:"body"`
+		Body  string `json:"body"`
+		Nonce string `json:"nonce"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&in); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid JSON")
@@ -123,10 +141,20 @@ func (s *Server) handleChatSend(w http.ResponseWriter, r *http.Request, tok stor
 		writeError(w, http.StatusBadGateway, "could not check who may be messaged")
 		return
 	}
-	m, err := s.Chat.Send(r.Context(), tok.AccountID, r.PathValue("peer"), in.Body, "")
+	key := ""
+	if in.Nonce != "" {
+		if _, err := hex.DecodeString(in.Nonce); len(in.Nonce) != 32 || err != nil {
+			writeError(w, 400, "invalid nonce")
+			return
+		}
+		digest := sha256.Sum256([]byte(r.PathValue("peer") + "\x00" + in.Nonce))
+		key = "native-" + hex.EncodeToString(digest[:])
+	}
+	m, err := s.Chat.Send(r.Context(), tok.AccountID, r.PathValue("peer"), in.Body, key)
 	if err != nil {
 		chatErr(w, err)
 		return
 	}
+
 	writeJSON(w, http.StatusCreated, map[string]any{"message": m})
 }

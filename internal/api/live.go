@@ -1,0 +1,168 @@
+package api
+
+import (
+	"context"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/coder/websocket"
+	"github.com/openpak/website/internal/session"
+	"github.com/openpak/website/internal/store"
+)
+
+// Only invalidations travel here. History, media and cursors stay behind the
+// normal authorization checks. One pilot website process owns all connections.
+type liveHub struct {
+	mu      sync.Mutex
+	clients map[*liveClient]struct{}
+}
+type liveClient struct {
+	token, account string
+	rooms          map[string]string
+	pending        chan liveEvent
+}
+type liveEvent struct{ kind, target string }
+
+func (h *liveHub) add(tok store.APIToken) *liveClient {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.clients == nil {
+		h.clients = make(map[*liveClient]struct{})
+	}
+	n := 0
+	for c := range h.clients {
+		if c.token == tok.ID {
+			n++
+		}
+	}
+	if n >= 4 {
+		return nil
+	}
+	c := &liveClient{tok.ID, tok.AccountID, map[string]string{}, make(chan liveEvent, 32)}
+	h.clients[c] = struct{}{}
+	return c
+}
+func (h *liveHub) remove(c *liveClient) { h.mu.Lock(); defer h.mu.Unlock(); delete(h.clients, c) }
+
+// A successful HTTP read establishes interest, never a socket subscription
+// supplied by another account. Slow clients recover dropped hints via cursor refresh.
+func (h *liveHub) room(token, kind, target string, changed bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for c := range h.clients {
+		if c.token == token {
+			c.rooms[kind] = target
+			continue
+		}
+		if changed && target != "" && c.rooms[kind] == target {
+			c.offer(liveEvent{kind, target})
+		}
+	}
+}
+func (c *liveClient) offer(e liveEvent) {
+	select {
+	case c.pending <- e:
+	default:
+	}
+}
+func (h *liveHub) direct(from, to string, typing bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for c := range h.clients {
+		if c.account == to {
+			kind := "dm"
+			if typing {
+				kind = "typing"
+			}
+			c.offer(liveEvent{kind, from})
+		} else if !typing && c.account == from {
+			c.offer(liveEvent{"dm", to})
+		}
+	}
+}
+
+// MessageStored also covers sends from the website using the shared chat client.
+func (s *Server) MessageStored(from, to string) { s.live.direct(from, to, false) }
+
+func (s *Server) handleTyping(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
+	peer := r.PathValue("peer")
+	if s.Social.CanMessage(r.Context(), tok.AccountID, peer) == nil {
+		s.live.direct(tok.AccountID, peer, true)
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleLive(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
+	c := s.live.add(tok)
+	if c == nil {
+		writeError(w, 429, "too many connections")
+		return
+	}
+	defer s.live.remove(c)
+	ws, err := websocket.Accept(w, r, nil)
+	if err != nil {
+		return
+	}
+	defer ws.CloseNow()
+	ctx := ws.CloseRead(r.Context())
+	raw := session.BearerFromRequest(r)
+	hash := s.Sessions.HashToken(raw)
+	tick := time.NewTicker(30 * time.Second)
+	defer tick.Stop()
+	write := func(text string) error {
+		deadline, cancel := context.WithTimeout(ctx, 4*time.Second)
+		defer cancel()
+		return ws.Write(deadline, websocket.MessageText, []byte(text))
+	}
+	if write("ready") != nil {
+		return
+	}
+	for {
+		var e liveEvent
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		case e = <-c.pending:
+		}
+		check, cancel := context.WithTimeout(ctx, 5*time.Second)
+		current, err := s.DB.APITokenByHash(check, hash)
+		if err != nil || current.ID != tok.ID || current.AccountID != tok.AccountID {
+			cancel()
+			return
+		}
+		if _, err = s.Core.ListSessions(check, tok.CoreSessionID); err != nil {
+			cancel()
+			return
+		}
+		allow := true
+		switch e.kind {
+		case "":
+			err = ws.Ping(check)
+		case "channel":
+			allow = s.Chat.CanReadChannel(check, tok.AccountID, e.target)
+		case "verse":
+			allow = s.Chat != nil && s.Chat.CommunityEligible != nil && s.Chat.CommunityEligible(check, tok.AccountID)
+		case "typing":
+			states, x := s.DB.CommunityStatuses(check, []string{e.target})
+			allow = x == nil && states[e.target].Status() != "invisible" && s.Social.CanMessage(check, e.target, tok.AccountID) == nil
+		case "dm":
+			allow = s.Social.CanMessage(check, tok.AccountID, e.target) == nil
+		}
+		cancel()
+		if err != nil {
+			return
+		}
+		if !allow || e.kind == "" {
+			continue
+		}
+		text := e.kind
+		if e.kind == "typing" {
+			text += ":" + e.target
+		}
+		if write(text) != nil {
+			return
+		}
+	}
+}

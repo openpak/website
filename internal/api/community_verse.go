@@ -195,6 +195,12 @@ func (s *Server) handleCommunityVerse(w http.ResponseWriter, r *http.Request, to
 	}
 	result["posts"], _ = json.Marshal(visible)
 	result["unavailable"], _ = json.Marshal(len(posts) - len(visible))
+	switch input.Action {
+	case "post", "reply", "yeah", "unyeah":
+		s.live.room(tok.ID, "verse", id, true)
+	case "fresh", "popular", "thread":
+		s.live.room(tok.ID, "verse", id, false)
+	}
 	writeJSON(w, 200, result)
 }
 
