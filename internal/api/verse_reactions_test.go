@@ -60,3 +60,58 @@ func TestVerseReactionAuthority(t *testing.T) {
 		t.Fatal(writes.Load())
 	}
 }
+
+func TestVerseDeletionAuthority(t *testing.T) {
+	s, _, _ := newTestAPI(t)
+	token := signIn(t, s)
+	var writes atomic.Int32
+	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/internal/community/verse" {
+			w.Write([]byte(`{"channels":[{"name":"english","history":true,"private":false,"write":true},{"name":"updates","history":true,"private":false,"write":false}]}`))
+			return
+		}
+		var in struct{ Action, Post, Account, Community string }
+		json.NewDecoder(r.Body).Decode(&in)
+		if in.Account != "acct-a@x.test" || in.Community != "123" {
+			t.Error("wrong target")
+			w.WriteHeader(403)
+			return
+		}
+		if in.Action == "profile" {
+			switch in.Post {
+			case "other":
+				w.Write([]byte(`{"account":"acct-b@x.test"}`))
+			case "official":
+				w.Write([]byte(`{"service":"pakka"}`))
+			default:
+				w.Write([]byte(`{"account":"acct-a@x.test"}`))
+			}
+			return
+		}
+		if in.Action != "delete" {
+			t.Error("wrong action")
+		}
+		writes.Add(1)
+		w.Write([]byte(`{"deleted":"mine","account":"secret"}`))
+	}))
+	defer mock.Close()
+	t.Setenv("COMMUNITY_VERSE_ROOMS", `{"english":"123","updates":"124"}`)
+	t.Setenv("COMMUNITY_VERSE_URL", mock.URL)
+	t.Setenv("COMMUNITY_VERSE_KEY", "test")
+	s.Chat = chat.New(mock.URL, "test")
+	s.Chat.CommunityEligible = func(context.Context, string) bool { return true }
+	for _, c := range []struct {
+		channel, post string
+		code          int
+	}{
+		{"english", "mine", 200}, {"english", "other", 404}, {"english", "official", 404}, {"english", "", 400}, {"updates", "mine", 403}, {"english", "mismatch", 503},
+	} {
+		res := do(t, s, "POST", "/api/v1/me/community/verse", token, map[string]any{"action": "delete", "post": c.post, "channel": c.channel})
+		if res.Code != c.code || strings.Contains(res.Body.String(), "secret") {
+			t.Fatal(c, res.Code, res.Body.String())
+		}
+	}
+	if writes.Load() != 2 {
+		t.Fatal(writes.Load())
+	}
+}

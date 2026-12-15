@@ -61,7 +61,7 @@ func (s *Server) handleCommunityVerse(w http.ResponseWriter, r *http.Request, to
 	canWrite := true
 	if input.Channel != "" {
 		id, canWrite = s.Chat.VerseRoom(ctx, tok.AccountID, input.Channel)
-		if !canWrite && (input.Action == "post" || input.Action == "reply") {
+		if !canWrite && (input.Action == "post" || input.Action == "reply" || input.Action == "delete") {
 			writeError(w, 403, "Read only")
 			return
 		}
@@ -90,9 +90,10 @@ func (s *Server) handleCommunityVerse(w http.ResponseWriter, r *http.Request, to
 	}
 	pid := versePID(ctx, tok.AccountID)
 	payload := map[string]any{"account": tok.AccountID, "name": acct.DisplayName, "pid": pid, "community": id, "action": input.Action, "post": input.Post, "body": input.Body, "spoiler": input.Spoiler, "page": input.Page}
-	if input.Action == "react" || input.Action == "unreact" {
-		if input.Post == "" || input.Emoji == "" || len(input.Emoji) > 64 {
-			writeError(w, 400, "Invalid reaction")
+	deleting := input.Action == "delete"
+	if deleting || input.Action == "react" || input.Action == "unreact" {
+		if input.Post == "" || (!deleting && (input.Emoji == "" || len(input.Emoji) > 64)) {
+			writeError(w, 400, "Invalid post action")
 			return
 		}
 		// Resolve the visible author before writing. Filtering the returned
@@ -104,14 +105,21 @@ func (s *Server) handleCommunityVerse(w http.ResponseWriter, r *http.Request, to
 			writeError(w, 404, "Post unavailable")
 			return
 		}
-		if binding.Service != "pakka" {
+		if deleting {
+			if binding.Service != "" || s.versePeer(ctx, binding) != tok.AccountID {
+				writeError(w, 404, "Post unavailable")
+				return
+			}
+		} else if binding.Service != "pakka" {
 			peer := s.versePeer(ctx, binding)
 			if peer == "" || peer != tok.AccountID && !s.canMention(ctx, tok.AccountID, peer) {
 				writeError(w, 404, "Post unavailable")
 				return
 			}
 		}
-		payload["emoji"] = input.Emoji
+		if !deleting {
+			payload["emoji"] = input.Emoji
+		}
 	}
 	body, _ := json.Marshal(payload)
 	var media *http.Request
@@ -129,6 +137,16 @@ func (s *Server) handleCommunityVerse(w http.ResponseWriter, r *http.Request, to
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
+	if deleting {
+		var ack struct{ Deleted string }
+		if json.Unmarshal(data, &ack) != nil || ack.Deleted != input.Post {
+			writeError(w, 503, "Removal unconfirmed")
+			return
+		}
+		s.live.room(tok.ID, "verse", id, true)
+		writeJSON(w, 200, map[string]string{"deleted": ack.Deleted})
+		return
+	}
 	if input.Action == "profile" {
 		var binding verseBinding
 		if json.Unmarshal(data, &binding) != nil {
@@ -162,6 +180,7 @@ func (s *Server) handleCommunityVerse(w http.ResponseWriter, r *http.Request, to
 		postID, _ := p["id"].(string)
 		b := bindings[postID]
 		if b.Service == "pakka" {
+			delete(p, "canDelete")
 			p["author"] = "@pakka"
 		} else {
 			peer := s.versePeer(ctx, b)
@@ -178,6 +197,9 @@ func (s *Server) handleCommunityVerse(w http.ResponseWriter, r *http.Request, to
 			}
 			if handle == "" {
 				continue
+			}
+			if !canWrite || peer != tok.AccountID {
+				delete(p, "canDelete")
 			}
 			p["author"] = "@" + strings.TrimPrefix(handle, "@")
 		}

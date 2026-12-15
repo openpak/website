@@ -223,3 +223,7 @@ DM and group sends accept an optional filename and base64 attachment (one PNG, J
 ### Private reactions
 
 Deploy the chat version supporting `react_add` and `react_remove` first. The gateway applies the same messaging permission checks as edits. DM responses include optional `sender_reactions` and `recipient_reactions` arrays alongside their singular compatibility fields. Web forms accept one fully qualified Unicode Emoji 17.0 sequence per request. Group messages continue using `react` and `unreact`. The chat service enforces the limit of 20 distinct emoji per private message. No new configuration is required.
+
+### Community author deletion
+
+Deploy OpenVerse with native author deletion first. The authenticated Community verse endpoint accepts action `delete` with a post ID and one game or channel. It verifies write access, checks the current account binding, forwards only the authenticated identity and requires the same post ID in the acknowledgement. Other clients receive a verse refresh signal. No migration or new secrets are needed.
