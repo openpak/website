@@ -196,6 +196,10 @@ Community presence accepts an optional roster request and a persistent game audi
 
 ### Native live updates
 
+Install an account build supporting Social/DeclineFriend before upgrading the website. Decline and cancel only affect pending requests. Handle lookup accepts a single leading @.
+
+The website polls account events every four seconds. A `friends` hint tells both participants’ connected apps to fetch friends and incoming and outgoing requests again. It contains no identity or relationship data. This works without phone push credentials.
+
 Forward WebSocket upgrades and bearer headers for GET /api/v1/me/live. The single-process pilot allows four sockets per token. On ready, clients fetch their current authorized views. DM writes through the shared website chat client notify both participants. Successful Community and OpenVerse bridge requests establish one current interest of each kind per token. Writes through those routes send refresh hints to other interested sessions. No message bodies or room names travel on this socket. Typing frames contain the sending friend's account ID and expire on the client. POST /api/v1/me/chat/{peer}/typing accepts no draft text.
 
 Token and core session checks run before delivery and every 30 seconds. Private channel access and direct-message eligibility are checked again. Queues are bounded. The socket is advisory, with cursor catch-up, periodic reconciliation and reconnect after restart. Direct server writes and other gateway replicas require polling until shared event distribution is available. The optional 32-hex-character DM nonce scopes retry deduplication to the sender and recipient using the chat store. Retry the same body with the same nonce.
@@ -259,3 +263,7 @@ optional leading `@`, when paired with a handle-aware account service. Use email
 for password recovery and account restoration. The same two-step check applies
 to both identifiers. [OpenID Connect for Fluxer](docs/sso.md#openid-connect-for-fluxer)
 describes the optional single-client provider, setup and session limitations.
+
+### Fluxer friendship experiment
+
+The in-process FriendBridge prototype is disabled. There is no public relationship write endpoint or running Fluxer connector. Its test fixture requires a separate disclosure during sign-in, binds only redeemed OpenPak subjects and forgets the bindings on restart. Never pass client-supplied subjects to the bridge. A server adapter must resolve authenticated Fluxer identities, check local restrictions and blocks, and reconcile both devices from fresh account snapshots.

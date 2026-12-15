@@ -252,7 +252,8 @@ type Erasure interface {
 type Social interface {
 	RequestFriend(ctx context.Context, requesterID, addresseeID string) error
 	AcceptFriend(ctx context.Context, addresseeID, requesterID string) error
-	RemoveFriend(ctx context.Context, accountID, otherID string) error // also declines pending
+	DeclineFriend(ctx context.Context, accountID, otherID string) error
+	RemoveFriend(ctx context.Context, accountID, otherID string) error
 	ListFriends(ctx context.Context, accountID string) ([]Friend, error)
 	ListIncoming(ctx context.Context, accountID string) ([]Friend, error)
 	ListOutgoing(ctx context.Context, accountID string) ([]Friend, error)

@@ -727,8 +727,7 @@ func (s *Server) handleFriendDecline(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	// Decline = remove the pending row (RemoveFriend covers pending).
-	if err := s.Social.RemoveFriend(r.Context(), v.AccountID, r.PostFormValue("account_id")); err != nil {
+	if err := s.Social.DeclineFriend(r.Context(), v.AccountID, r.PostFormValue("account_id")); err != nil && !errors.Is(err, core.ErrConflict) {
 		s.log.Error("decline friend", "err", err)
 		http.Error(w, "could not decline request", http.StatusInternalServerError)
 		return

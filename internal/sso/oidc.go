@@ -25,6 +25,7 @@ import (
 // Provider is a confidential, single-client authorization-code provider.
 // Its codes and profile tokens never enter the legacy subsite code store.
 type Provider struct {
+	Friends               *FriendBridge
 	issuer, callback, kid string
 	client                Client
 	subjectKey            []byte
@@ -128,6 +129,7 @@ var approvalPage = template.Must(template.New("consent").Parse(`<!doctype html><
  <p class="text-sm text-muted">OpenPak Community</p>
  <h1>Sign in to Fluxer?</h1>
  <p class="mt-6">Share your OpenPak handle <strong>@{{.Handle}}</strong> and a unique account identifier with <strong>{{.Host}}</strong>.</p>
+ {{if .Friends}}<p>Sync your OpenPak friends and pending requests with other linked users on this instance. Adding, accepting, declining or removing a friend changes your OpenPak account across linked devices.</p>{{end}}
  <p class="mt-6">Your email and password stay with OpenPak. Continue only if you started sign-in on this device.</p>
  <form method="post" class="form-stack mt-6">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
@@ -167,11 +169,14 @@ func (p *Provider) Authorize(w http.ResponseWriter, r *http.Request, sid, csrf s
 	}
 	mac := hmac.New(sha256.New, []byte(csrf))
 	mac.Write([]byte(r.URL.RawQuery))
+	if p.Friends != nil {
+		mac.Write([]byte("\x00friends-v1"))
+	}
 	proof := b64(mac.Sum(nil))
 	if r.Method == "GET" {
 		u, _ := url.Parse(p.callback)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_ = approvalPage.Execute(w, fields{"Handle": a.Handle, "Host": u.Host, "CSRF": proof})
+		_ = approvalPage.Execute(w, fields{"Handle": a.Handle, "Host": u.Host, "CSRF": proof, "Friends": p.Friends != nil})
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 2048)
@@ -239,6 +244,9 @@ func (p *Provider) token(w http.ResponseWriter, r *http.Request, resolve Resolve
 	if err != nil {
 		respond(w, 500, fields{"error": "server_error"})
 		return
+	}
+	if p.Friends != nil {
+		p.Friends.bind(claims["sub"].(string), a.ID)
 	}
 	token := p.profiles.issue(Grant{Client: client, AccountID: a.ID, SessionID: g.SessionID})
 	respond(w, 200, fields{"token_type": "Bearer", "access_token": token, "expires_in": 60, "scope": "openid profile", "id_token": unsigned + "." + b64(sig)})

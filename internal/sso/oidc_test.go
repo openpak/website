@@ -133,4 +133,22 @@ func TestFluxerOIDC(t *testing.T) {
 		t.Fatal("profile mismatch")
 	}
 	request("/oidc/userinfo", nil, access, 401)
+
+	// Consent for sign-in alone must not authorize the optional friend trial.
+	p.Friends = &FriendBridge{Eligible: func(context.Context, string) bool { return true }}
+	request(target, approval, "", 403)
+	form := request(target, nil, "", 200)
+	if !strings.Contains(form, "pending requests") {
+		t.Fatal("missing disclosure")
+	}
+	approval.Set("csrf", regexp.MustCompile(`name="csrf" value="([^"]+)"`).FindStringSubmatch(form)[1])
+	grant := issue()
+	subjectID := claims["sub"].(string)
+	if p.Friends.account(context.Background(), subjectID) != "" {
+		t.Fatal("linked before token exchange")
+	}
+	request("/oidc/token", grant, secret, 200)
+	if p.Friends.account(context.Background(), subjectID) != a.ID {
+		t.Fatal("approved subject was not bound")
+	}
 }

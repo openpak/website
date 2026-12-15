@@ -769,9 +769,7 @@ func (s *Server) handleAccept(w http.ResponseWriter, r *http.Request, tok store.
 	writeJSON(w, http.StatusOK, map[string]string{"message": "friend added"})
 }
 
-// handleDecline: POST /api/v1/me/friends/requests/decline {"account_id"}. As on the website,
-// declining removes the pending row; /me/friends/remove does the same, and this is the name a
-// client looking for "decline" finds.
+// Decline or cancel only a pending request, even if another device just accepted it.
 func (s *Server) handleDecline(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
 	var req struct {
 		AccountID string `json:"account_id"`
@@ -779,7 +777,7 @@ func (s *Server) handleDecline(w http.ResponseWriter, r *http.Request, tok store
 	if !decodeSmall(w, r, &req) {
 		return
 	}
-	if err := s.Social.RemoveFriend(r.Context(), tok.AccountID, req.AccountID); err != nil {
+	if err := s.Social.DeclineFriend(r.Context(), tok.AccountID, req.AccountID); err != nil && !errors.Is(err, core.ErrConflict) {
 		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}

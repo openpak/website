@@ -555,6 +555,7 @@ func run(log *slog.Logger) error {
 	}
 	pageSrv.RegisterRoutes(mux)
 	apiSrv.RegisterRoutes(mux)
+	go apiSrv.FollowFriends(ctx, coreGRPC)
 	adminSrv.RegisterRoutes(mux)
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServer(http.Dir("web/static"))))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {

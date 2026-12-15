@@ -235,6 +235,13 @@ func (g *GRPC) AcceptFriend(ctx context.Context, addresseeID, requesterID string
 	return mapGRPC(err)
 }
 
+// Use the dedicated pending-only method even when building with the older
+// account-api package. Never fall back to removing an accepted friendship.
+func (g *GRPC) DeclineFriend(ctx context.Context, accountID, otherID string) error {
+	return mapGRPC(g.conn.Invoke(ctx, "/openpak.account.v1.Social/DeclineFriend",
+		&accountv1.RemoveFriendRequest{AccountId: accountID, OtherId: otherID}, &accountv1.RemoveFriendResponse{}))
+}
+
 func (g *GRPC) RemoveFriend(ctx context.Context, accountID, otherID string) error {
 	c := accountv1.NewSocialClient(g.conn)
 	_, err := c.RemoveFriend(ctx, &accountv1.RemoveFriendRequest{AccountId: accountID, OtherId: otherID})
