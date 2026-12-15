@@ -37,6 +37,9 @@ func fetchGame(ctx context.Context, slug, base, key string, pilot bool) ([]lobby
 		return nil, false
 	}
 	req.Header.Set("X-Internal-Key", key)
+	if pilot {
+		req.Header.Set("X-Community-Scope", "pilot-counts")
+	}
 	client := http.Client{Timeout: 2500 * time.Millisecond, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	res, e := client.Do(req)
 	if e != nil {

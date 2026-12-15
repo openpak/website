@@ -172,3 +172,5 @@ The authenticated Community bridge accepts captioned post and reply uploads as v
 The same endpoint accepts image/gif, image/jpeg and image/png with the same metadata header. OpenVerse enforces an 8 MiB image limit and re-encodes images before publication.
 
 OpenVerse hearts are shared between the app and website. Eligible readers can add or remove a heart independently of posting permission. Read-only feeds in the app only offer a discussion link when replies already exist.
+
+Game presence counts are independent of room discovery. The lobby aggregator requests anonymous restricted-room counts with X-Community-Scope set to pilot-counts only when COMMUNITY_PILOT_COUNTS=1 and the requester is the sole COMMUNITY_ACCOUNT_IDS entry. It drops private rooms for everyone else and strips private participant identities even if a source supplies them.

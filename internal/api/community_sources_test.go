@@ -53,6 +53,10 @@ func TestPilotCounts(t *testing.T) {
 		t.Fatal("enrollment must disable private counts")
 	}
 	h := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Community-Scope") != "pilot-counts" {
+			w.Write([]byte(`{"test":[]}`))
+			return
+		}
 		w.Write([]byte(`{"test":[{"private":true,"capacity":2,"players":["secret"]}]}`))
 	}))
 	defer h.Close()
@@ -61,5 +65,19 @@ func TestPilotCounts(t *testing.T) {
 		if !ok || (!pilot && len(rooms) != 0) || (pilot && (len(rooms) != 1 || rooms[0].Players[0] != "")) {
 			t.Fatal(rooms)
 		}
+	}
+}
+
+func TestPublicLobbyRequestDoesNotForwardPilotScope(t *testing.T) {
+	h := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Community-Scope") != "" {
+			t.Error("unexpected pilot scope")
+		}
+		w.Write([]byte(`{"test":[{"private":true,"capacity":2,"players":["secret"]}]}`))
+	}))
+	defer h.Close()
+	rooms, ok := fetchGame(context.Background(), "test", h.URL, "key", false)
+	if !ok || len(rooms) != 0 {
+		t.Fatal("private lobby exposed")
 	}
 }
