@@ -60,6 +60,9 @@ type WebSession struct {
 
 // Store is the interface handlers depend on (faked in tests).
 type Store interface {
+	AddMention(context.Context, Mention) error
+	Mentions(context.Context, string, int, bool) ([]Mention, error)
+	ReadMentions(context.Context, string, []string) error
 	RecordCalls(context.Context, []CallRecord) error
 	RecentCalls(context.Context, string) ([]CallRecord, error)
 	ClearCalls(context.Context, string) error

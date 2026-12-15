@@ -86,6 +86,9 @@ func run(log *slog.Logger) error {
 		tick := time.NewTicker(time.Hour)
 		defer tick.Stop()
 		for {
+			if err := db.PurgeMentions(ctx); err != nil && ctx.Err() == nil {
+				log.Warn("mention cleanup failed")
+			}
 			if err := db.PurgeCalls(ctx); err != nil && ctx.Err() == nil {
 				log.Warn("private call history cleanup failed")
 			}

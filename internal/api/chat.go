@@ -27,6 +27,8 @@ func (s *Server) registerChat(mux *http.ServeMux) {
 	g := func(pattern string, h http.HandlerFunc) { mux.HandleFunc("GET /api/v1"+pattern, h) }
 	h := func(pattern string, hh http.HandlerFunc) { mux.HandleFunc("POST /api/v1"+pattern, hh) }
 	g("/me/community/news", s.auth(s.handleCommunityNews))
+	g("/me/community/mentions", s.auth(s.handleMentions))
+	h("/me/community/mentions/read", s.auth(s.handleReadMentions))
 	h("/me/community/verse", s.auth(s.handleCommunityVerse))
 	g("/me/live", s.auth(s.handleLive))
 	h("/me/chat/{peer}/read", s.auth(s.handleChatRead))

@@ -968,6 +968,36 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { description: Community unavailable }
         "404": { $ref: "#/components/responses/NotFound" }
+  /me/community/mentions:
+    get:
+      summary: Read the signed-in member's recent OpenVerse mentions
+      description: Returns up to ten currently accessible previews per page. Advance offset by ten while more is true. Spoilers have an empty preview.
+      parameters:
+        - in: query
+          name: offset
+          schema: { type: integer, minimum: 0, maximum: 100000 }
+        - in: query
+          name: unread
+          schema: { type: integer, enum: [0, 1] }
+      responses:
+        "200": { description: Mentions array and more flag }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: Community unavailable }
+  /me/community/mentions/read:
+    post:
+      summary: Mark selected mentions read for the authenticated account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [posts]
+              properties:
+                posts: { type: array, items: { type: string }, minItems: 1, maxItems: 10 }
+      responses:
+        "200": { description: Selection processed }
+        "401": { $ref: "#/components/responses/Unauthorized" }
   /me/community/verse:
     post:
       summary: Read or publish in the OpenVerse community of a catalogue game

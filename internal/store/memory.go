@@ -13,6 +13,7 @@ import (
 // development runs. It implements the same contract as PG.
 type Memory struct {
 	calls       []CallRecord
+	mentions    []Mention
 	presence    map[string]CommunityPresence
 	mu          sync.Mutex
 	cfg         SiteConfig

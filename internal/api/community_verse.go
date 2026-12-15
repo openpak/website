@@ -88,51 +88,20 @@ func (s *Server) handleCommunityVerse(w http.ResponseWriter, r *http.Request, to
 		writeError(w, 403, "unavailable")
 		return
 	}
-	var pid *int64
-	if adapter := nnAdapter(); adapter != nil {
-		if info, e := adapter.Console(ctx, "wiiu", tok.AccountID); e == nil {
-			if f, ok := info["pid"].(float64); ok && f > 0 {
-				v := int64(f)
-				pid = &v
-			}
-		}
-	}
+	pid := versePID(ctx, tok.AccountID)
 	body, _ := json.Marshal(map[string]any{"account": tok.AccountID, "name": acct.DisplayName, "pid": pid, "community": id, "action": input.Action, "post": input.Post, "body": input.Body, "spoiler": input.Spoiler, "page": input.Page})
-	req, err := http.NewRequestWithContext(ctx, "POST", strings.TrimRight(base, "/")+"/internal/community/verse", bytes.NewReader(body))
-	if err != nil {
-		writeError(w, 503, "unavailable")
-		return
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Community-Key", key)
-	req.Header.Set("X-Community-Projection", "cards-v2")
-	client := http.Client{Timeout: 12 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	var media *http.Request
 	if video {
-		req.Header.Set("Content-Type", mediaType)
-		req.Header.Set("X-OpenVerse-Post", base64.URLEncoding.EncodeToString(body))
-		req.Body = r.Body
-		req.ContentLength = r.ContentLength
-		req.GetBody = nil
-		client.Timeout = 55 * time.Second
+		media = r
 	}
-	res, err := client.Do(req)
-	if err != nil {
-		writeError(w, 503, "unavailable")
-		return
-	}
-	defer res.Body.Close()
-	if res.StatusCode != 200 {
-		switch res.StatusCode {
+	data, status := verseData(ctx, base, key, body, media)
+	if status != 200 {
+		switch status {
 		case 400, 403, 404, 413, 422, 429:
-			writeError(w, res.StatusCode, "OpenVerse request declined")
+			writeError(w, status, "OpenVerse request declined")
 		default:
 			writeError(w, 503, "OpenVerse unavailable")
 		}
-		return
-	}
-	data, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
-	if err != nil || !json.Valid(data) {
-		writeError(w, 503, "unavailable")
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -178,7 +147,7 @@ func (s *Server) handleCommunityVerse(w http.ResponseWriter, r *http.Request, to
 			handle, seen := handles[peer]
 			if !seen {
 				a, e := s.Identity.GetAccount(ctx, peer)
-				if e == nil && a.Status == "active" && a.ID == peer {
+				if e == nil && a.Status == "active" && a.ID == peer && (peer == tok.AccountID || s.canMention(ctx, tok.AccountID, peer)) {
 					handle = strings.TrimSpace(a.Handle)
 				}
 				handles[peer] = handle
@@ -192,6 +161,21 @@ func (s *Server) handleCommunityVerse(w http.ResponseWriter, r *http.Request, to
 	}
 	if !canWrite {
 		result["writable"] = json.RawMessage("false")
+	}
+	if input.Action == "thread" && (len(visible) == 0 || visible[0]["id"] != input.Post) {
+		writeError(w, 404, "Thread unavailable")
+		return
+	}
+	if (input.Action == "post" || input.Action == "reply") && len(visible) == 1 {
+		post, _ := visible[0]["id"].(string)
+		root := post
+		if input.Action == "reply" {
+			root = input.Post
+		}
+		if post != "" && s.versePeer(ctx, bindings[post]) == tok.AccountID {
+			published, _ := visible[0]["body"].(string)
+			s.recordMentions(ctx, store.Mention{Author: tok.AccountID, Channel: input.Channel, Game: input.Game, Community: id, Post: post, Root: root}, published)
+		}
 	}
 	result["posts"], _ = json.Marshal(visible)
 	result["unavailable"], _ = json.Marshal(len(posts) - len(visible))
@@ -219,4 +203,50 @@ func (s *Server) versePeer(ctx context.Context, b verseBinding) string {
 		return ""
 	}
 	return peer
+}
+
+func versePID(ctx context.Context, account string) *int64 {
+	var pid *int64
+	if adapter := nnAdapter(); adapter != nil {
+		if info, e := adapter.Console(ctx, "wiiu", account); e == nil {
+			if f, ok := info["pid"].(float64); ok && f > 0 {
+				v := int64(f)
+				pid = &v
+			}
+		}
+	}
+
+	return pid
+}
+func verseData(ctx context.Context, base, key string, body []byte, media *http.Request) ([]byte, int) {
+	req, err := http.NewRequestWithContext(ctx, "POST", strings.TrimRight(base, "/")+"/internal/community/verse", bytes.NewReader(body))
+	if err != nil {
+		return nil, 503
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Community-Key", key)
+	req.Header.Set("X-Community-Projection", "cards-v2")
+	client := http.Client{Timeout: 12 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if media != nil {
+		req.Header.Set("Content-Type", media.Header.Get("Content-Type"))
+		req.Header.Set("X-OpenVerse-Post", base64.URLEncoding.EncodeToString(body))
+		req.Body = media.Body
+		req.ContentLength = media.ContentLength
+		req.GetBody = nil
+		client.Timeout = 55 * time.Second
+	}
+	res, err := client.Do(req)
+	if err != nil {
+		return nil, 503
+	}
+	defer res.Body.Close()
+	if res.StatusCode != 200 {
+		return nil, res.StatusCode
+	}
+	data, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	if err != nil || !json.Valid(data) {
+		return nil, 503
+	}
+
+	return data, 200
 }

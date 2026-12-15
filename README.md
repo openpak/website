@@ -129,6 +129,10 @@ network and a separate COMMUNITY_VERSE_KEY shared with OpenVerse. The
 website verifies membership and resolves the game and account before
 forwarding requests. Game and account IDs are never taken from a discussion URL.
 
+The website migration `0032_verse_mentions` stores account-scoped post references for 30 days. Expired records are purged hourly and at startup. Configure the native OpenVerse integration and account handle resolution before testing. With two eligible test accounts, post a mention in a shared public test community. Check unread state on the second account, open the original, then verify that blocking the author hides the entry. No extra service is required.
+
+GET `/api/v1/me/community/mentions` reads ten references at a time with optional `offset` and `unread=1`. Recheck current public channel or catalogue access, thread visibility, blocks and author binding before returning a preview. POST `/api/v1/me/community/mentions/read` accepts a posts array of up to ten IDs and updates only the authenticated account. Native publishing checks up to five handles. Indexing failure does not undo a successful post.
+
 GET /api/v1/me/friends/{peer}/profile rechecks permission to message the
 peer before returning their handle and avatar. A recent game summary is
 available only when both friends qualify for Community. Responses are
