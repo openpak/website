@@ -110,3 +110,16 @@ to the app API. In-memory grants are lost on restart.
 Signing out of OpenPak does not terminate an existing Fluxer session. Administrators
 must terminate those sessions in Fluxer when removing access. Test revocation
 and recovery before expanding the pilot.
+
+### Native membership audit
+
+Run `go run ./cmd/fluxer-audit` from the website repository with the same
+trusted configuration as the website, open Community enrollment, a configured
+parental service and an existing OIDC signing key. It checks active accounts
+across the home directory, then filters using the Community handle, age and
+supervision requirements. It checks both directions of each visible
+friendship and pending request. It prints aggregate counts only. There is no
+HTTP route, profile provisioning, credential issuance or relationship write.
+An incomplete account or policy lookup aborts the audit. Missing results are
+never instructions to delete a profile. OpenVerse posting permission alone
+does not enable unrestricted messaging in Fluxer.
