@@ -27,10 +27,10 @@ func (s *Server) handleCommunityVerse(w http.ResponseWriter, r *http.Request, to
 		return
 	}
 	var input struct {
-		Game                        int64
-		Action, Post, Body, Channel string
-		Spoiler                     bool
-		Page                        int
+		Game                               int64
+		Action, Post, Body, Channel, Emoji string
+		Spoiler                            bool
+		Page                               int
 	}
 	mediaType := r.Header.Get("Content-Type")
 	video := mediaType == "video/mp4" || mediaType == "image/gif" || mediaType == "image/jpeg" || mediaType == "image/png"
@@ -89,7 +89,31 @@ func (s *Server) handleCommunityVerse(w http.ResponseWriter, r *http.Request, to
 		return
 	}
 	pid := versePID(ctx, tok.AccountID)
-	body, _ := json.Marshal(map[string]any{"account": tok.AccountID, "name": acct.DisplayName, "pid": pid, "community": id, "action": input.Action, "post": input.Post, "body": input.Body, "spoiler": input.Spoiler, "page": input.Page})
+	payload := map[string]any{"account": tok.AccountID, "name": acct.DisplayName, "pid": pid, "community": id, "action": input.Action, "post": input.Post, "body": input.Body, "spoiler": input.Spoiler, "page": input.Page}
+	if input.Action == "react" || input.Action == "unreact" {
+		if input.Post == "" || input.Emoji == "" || len(input.Emoji) > 64 {
+			writeError(w, 400, "Invalid reaction")
+			return
+		}
+		// Resolve the visible author before writing. Filtering the returned
+		// card alone would let blocked accounts react by guessing a post ID.
+		lookup, _ := json.Marshal(map[string]any{"account": tok.AccountID, "name": acct.DisplayName, "pid": pid, "community": id, "action": "profile", "post": input.Post})
+		raw, status := verseData(ctx, base, key, lookup, nil)
+		var binding verseBinding
+		if status != 200 || json.Unmarshal(raw, &binding) != nil {
+			writeError(w, 404, "Post unavailable")
+			return
+		}
+		if binding.Service != "pakka" {
+			peer := s.versePeer(ctx, binding)
+			if peer == "" || peer != tok.AccountID && !s.canMention(ctx, tok.AccountID, peer) {
+				writeError(w, 404, "Post unavailable")
+				return
+			}
+		}
+		payload["emoji"] = input.Emoji
+	}
+	body, _ := json.Marshal(payload)
 	var media *http.Request
 	if video {
 		media = r
@@ -180,7 +204,7 @@ func (s *Server) handleCommunityVerse(w http.ResponseWriter, r *http.Request, to
 	result["posts"], _ = json.Marshal(visible)
 	result["unavailable"], _ = json.Marshal(len(posts) - len(visible))
 	switch input.Action {
-	case "post", "reply", "yeah", "unyeah":
+	case "post", "reply", "yeah", "unyeah", "react", "unreact":
 		s.live.room(tok.ID, "verse", id, true)
 	case "fresh", "popular", "thread":
 		s.live.room(tok.ID, "verse", id, false)

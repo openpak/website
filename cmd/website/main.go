@@ -391,6 +391,11 @@ func run(log *slog.Logger) error {
 		{Name: "saves", Erase: savesCli.WipeAccount},
 		{Name: "chat", Erase: chatCli.EraseAccount},
 	}
+	// Emoji selections use the same OpenVerse bridge key and must also
+	// be erased after a member loses Community access.
+	if base, key := os.Getenv("COMMUNITY_VERSE_URL"), os.Getenv("COMMUNITY_VERSE_KEY"); base != "" && key != "" {
+		erasureSteps = append(erasureSteps, erasure.HTTPStep("openverse-reactions", []string{strings.TrimRight(base, "/")}, key, &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}))
+	}
 	// Do not check pilot invitations here. Revocation can precede erasure.
 	if communityChat != nil && communityChat.Key != "" {
 		erasureSteps = append(erasureSteps, erasure.Step{Name: "community", Erase: communityChat.EraseAccount})

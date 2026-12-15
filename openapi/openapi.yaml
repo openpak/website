@@ -1033,9 +1033,10 @@ paths:
               properties:
                 game: {type: integer, format: int64, minimum: 1}
                 channel: {type: string, description: Community room slug instead of game}
-                action: {type: string, enum: [fresh, popular, thread, post, reply, yeah, unyeah]}
+                action: {type: string, enum: [fresh, popular, thread, post, reply, yeah, unyeah, react, unreact]}
                 page: {type: integer, minimum: 1, maximum: 10000}
-                post: {type: string, description: "Target identifier for thread, reply, yeah or unyeah"}
+                post: {type: string, description: "Target identifier for a thread, reply, heart or emoji"}
+                emoji: {type: string, description: "One fully qualified Unicode Emoji 17.0 sequence for react or unreact. Hearts use yeah or unyeah."}
                 body: {type: string, maxLength: 280}
                 spoiler: {type: boolean}
       responses:
@@ -1053,6 +1054,7 @@ paths:
                   icon: {type: string}
                   writable: {type: boolean}
                   canReact: {type: boolean, description: Hearts allowed independently of posting. Posts include yeahs and yeahed.}
+                  canReactEmoji: {type: boolean, description: "Emoji reactions available. Posts include reactions (counts by emoji) and myReactions (true for selected emoji)."}
                   rules: {type: boolean}
                   more: {type: boolean}
                   posts: {type: array, items: {type: object}}
