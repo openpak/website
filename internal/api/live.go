@@ -14,6 +14,7 @@ import (
 // Only invalidations travel here. History, media and cursors stay behind the
 // normal authorization checks. One pilot website process owns all connections.
 type liveHub struct {
+	rings   map[string]time.Time
 	mu      sync.Mutex
 	clients map[*liveClient]struct{}
 }
@@ -144,6 +145,8 @@ func (s *Server) handleLive(w http.ResponseWriter, r *http.Request, tok store.AP
 			allow = s.Chat.CanReadChannel(check, tok.AccountID, e.target)
 		case "verse":
 			allow = s.Chat != nil && s.Chat.CommunityEligible != nil && s.Chat.CommunityEligible(check, tok.AccountID)
+		case "call":
+			allow = s.allowRing(check, tok.AccountID, e.target)
 		case "typing":
 			states, x := s.DB.CommunityStatuses(check, []string{e.target})
 			allow = x == nil && states[e.target].Status() != "invisible" && s.Social.CanMessage(check, e.target, tok.AccountID) == nil
@@ -160,7 +163,7 @@ func (s *Server) handleLive(w http.ResponseWriter, r *http.Request, tok store.AP
 			continue
 		}
 		text := e.kind
-		if e.kind == "typing" {
+		if e.kind == "typing" || e.kind == "call" {
 			text += ":" + e.target
 		}
 		if write(text) != nil {

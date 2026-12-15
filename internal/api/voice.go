@@ -12,6 +12,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/openpak/website/internal/session"
 	"github.com/openpak/website/internal/store"
 	"github.com/openpak/website/internal/voice"
 )
@@ -33,6 +34,7 @@ func (s *Server) registerVoice(mux *http.ServeMux) {
 	g := func(pattern string, h http.HandlerFunc) { mux.HandleFunc("GET /api/v1"+pattern, h) }
 	g("/me/voice", s.auth(s.handleVoiceCurrent))
 	g("/me/voice/rooms", s.auth(s.handleVoiceDirectory))
+	h("/me/voice/call", s.auth(s.handleConversationCall))
 	h("/me/voice/rooms", s.auth(s.handleVoiceCreate))
 	g("/me/voice/rooms/{code}", s.auth(s.handleVoiceRoom))
 	g("/me/voice/ws", bearerFromSubprotocol(s.auth(s.handleVoiceSocket)))
@@ -98,6 +100,12 @@ func (s *Server) describeRoom(room voice.Room, g *voice.Gathering) *voiceRoom {
 	if room.Kind == "public" {
 		return out
 	}
+	if room.Kind == "conversation" {
+		for _, p := range peers {
+			out.Members = append(out.Members, voiceMember{AccountID: p.ID, DisplayName: p.Name, InVoice: true})
+		}
+		return out
+	}
 	talking := map[string]bool{}
 	for _, p := range peers {
 		talking[p.ID] = true
@@ -151,8 +159,9 @@ func (s *Server) handleVoiceCreate(w http.ResponseWriter, r *http.Request, tok s
 }
 
 func (s *Server) handleVoiceRoom(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	room, _, ok := s.Voice.Lookup(r.PathValue("code"))
-	if !ok || (room.Kind == "public" && !s.canListVoice(r, tok)) {
+	if !ok || !s.allowCall(r.Context(), tok.AccountID, room) || (room.Kind == "public" && !s.canListVoice(r, tok)) {
 		writeError(w, http.StatusNotFound, "no voice room has that code")
 		return
 	}
@@ -178,7 +187,7 @@ func bearerFromSubprotocol(next http.HandlerFunc) http.HandlerFunc {
 func (s *Server) handleVoiceSocket(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
 	code := r.URL.Query().Get("code")
 	room, peers, ok := s.Voice.Lookup(code)
-	if !ok || (room.Kind == "public" && !s.canListVoice(r, tok)) {
+	if !ok || !s.allowCall(r.Context(), tok.AccountID, room) || (room.Kind == "public" && !s.canListVoice(r, tok)) {
 		writeError(w, http.StatusNotFound, "no voice room has that code")
 		return
 	}
@@ -191,7 +200,7 @@ func (s *Server) handleVoiceSocket(w http.ResponseWriter, r *http.Request, tok s
 		return
 	}
 	name := tok.AccountID
-	if room.Kind == "public" {
+	if room.Kind == "public" || room.Kind == "conversation" {
 		name = "Player"
 		if a, e := s.Identity.GetAccount(r.Context(), tok.AccountID); e == nil && a.Handle != "" {
 			name = "@" + strings.TrimPrefix(a.Handle, "@")
@@ -210,7 +219,20 @@ func (s *Server) handleVoiceSocket(w http.ResponseWriter, r *http.Request, tok s
 	}
 	defer ws.CloseNow()
 	// The request context ends with the handler; the socket outlives neither.
-	err = s.Voice.Join(r.Context(), room.Code, voice.Peer{ID: tok.AccountID, Name: name}, ws)
+	ctx := r.Context()
+	var started func()
+	if room.Kind == "conversation" {
+		members, allowed := s.participants(ctx, tok.AccountID, room.Conversation)
+		if !allowed {
+			return
+		}
+		watched, cancel := context.WithCancel(ctx)
+		defer cancel()
+		ctx = watched
+		go s.monitorCall(ctx, cancel, tok, s.Sessions.HashToken(session.BearerFromRequest(r)), room)
+		started = func() { s.ring(tok.AccountID, room.Code, members) }
+	}
+	err = s.Voice.JoinRoom(ctx, room, voice.Peer{ID: tok.AccountID, Name: name}, ws, started)
 	if err != nil {
 		code := "voice_room_unknown"
 		if errors.Is(err, voice.ErrRoomFull) {

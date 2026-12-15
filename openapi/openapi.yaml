@@ -1162,7 +1162,7 @@ paths:
     get:
       operationId: liveChanges
       summary: Bearer-authenticated WebSocket for native client refresh hints
-      description: Text frames ready, dm, channel, verse or typing followed by a colon and the sending friend ID. Refresh through the authorized HTTP routes on ready and after reconnect.
+      description: Text frames ready, dm, groups, channel, verse, typing followed by a colon and the sending friend ID, or call followed by a colon and a conversation call ID. Recheck the room before answering. Refresh through the authorized HTTP routes on ready and after reconnect.
       responses:
         "101": {description: WebSocket upgrade}
         "401": {description: Invalid session}
@@ -1365,6 +1365,34 @@ paths:
                   room: { oneOf: [{ $ref: "#/components/schemas/VoiceRoom" }, { type: "null" }] }
                   max_members: { type: integer, description: The mesh ceiling (8). }
         "401": { $ref: "#/components/responses/Unauthorized" }
+  /me/voice/call:
+    post:
+      summary: Find or start a private DM or group call
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              oneOf:
+                - required: [peer]
+                - required: [group]
+              properties:
+                peer: {type: string}
+                group: {type: string}
+                start: {type: boolean, default: false}
+      responses:
+        "200":
+          description: The authorized call or null if no one is connected and start was false
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  room: { $ref: "#/components/schemas/VoiceRoom" }
+        "400": {description: Specify either peer or group}
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": {description: Conversation access required}
   /me/voice/rooms:
     get:
       summary: List occupied public voice rooms for Community members
@@ -1390,7 +1418,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
   /me/voice/rooms/{code}:
     parameters:
-      - { name: code, in: path, required: true, schema: { type: string }, description: Six characters; case, spaces and dashes are ignored. }
+      - { name: code, in: path, required: true, schema: { type: string }, description: Room code or private call identifier. }
     get:
       summary: A room and who is connected to it
       responses:
@@ -4174,9 +4202,9 @@ components:
     VoiceRoom:
       type: object
       properties:
-        code: { type: string, description: Six characters from A-Z and 2-9 without I and O. }
-        kind: { type: string, enum: [game, code, public] }
-        title: { type: string, description: The title server's name for the game (game rooms). }
+        code: { type: string, description: Six-character room code or 18-character private call identifier. }
+        kind: { type: string, enum: [game, code, public, conversation] }
+        title: { type: string, description: Game name or conversation type (dm or group). }
         max_members: { type: integer }
         members:
           type: array

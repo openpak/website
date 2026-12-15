@@ -9,7 +9,8 @@
 // phone (or through the TURN relay when two phones cannot reach each other);
 // it never passes through this process.
 //
-// A room is one of two things:
+// Public rooms require enrollment. Conversation calls require current messaging
+// access even with the ID. The two invitation-based room types are:
 //
 //   - a game room: the matchmaking gathering the player is in right now, as
 //     the title server that owns it reports it (see Gatherings). The app finds
@@ -17,7 +18,7 @@
 //   - a code room: made on request and joined by its six-character code, so
 //     friends can talk outside a game.
 //
-// Both have a code; holding the code is what lets you in. A game room's code
+// These two have a code; holding the code is what lets you in. A game room's code
 // is only shown to the people in that gathering (in the app, and on the TV by
 // the lobby page), so it works as the invitation for a player whose console
 // login could not be tied to an account.
@@ -107,10 +108,13 @@ type Config struct {
 }
 
 // Room is what a client is told about a room.
+type Conversation struct{ First, Second, Group string }
+
 type Room struct {
-	Code  string `json:"code"`
-	Kind  string `json:"kind"`            // "game", "code" or "public"
-	Title string `json:"title,omitempty"` // the title server's name for the game
+	Conversation Conversation `json:"-"`
+	Code         string       `json:"code"`
+	Kind         string       `json:"kind"`            // "game", "code", "conversation" or "public"
+	Title        string       `json:"title,omitempty"` // the title server's name for the game
 }
 
 // Peer is one connected phone.
@@ -223,20 +227,58 @@ func (h *Hub) GameRoom(title string, gid uint32) Room {
 }
 
 // CreateRoom makes a code room.
-func (h *Hub) CreateRoom() Room       { return h.create("code") }
-func (h *Hub) CreatePublicRoom() Room { return h.create("public") }
-func (h *Hub) create(kind string) Room {
+func (h *Hub) CreateRoom() Room       { return h.create("code", Conversation{}) }
+func (h *Hub) CreatePublicRoom() Room { return h.create("public", Conversation{}) }
+
+// ConversationRoom coalesces simultaneous callers. Unlike invitation codes,
+// these IDs live only until the last participant leaves.
+func (h *Hub) ConversationRoom(key Conversation, create bool) Room {
+	if key == (Conversation{}) {
+		return Room{}
+	}
+	if !create {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		for _, r := range h.rooms {
+			if r.Conversation == key && len(r.peers) > 0 {
+				return r.Room
+			}
+		}
+		return Room{}
+	}
+	return h.create("conversation", key)
+}
+
+func (h *Hub) create(kind string, key Conversation) Room {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.sweep(time.Now())
+	if kind == "conversation" {
+		for _, r := range h.rooms {
+			if r.Conversation == key {
+				return r.Room
+			}
+		}
+	}
 	for {
 		b := make([]byte, 6)
 		_, _ = rand.Read(b)
 		code := encodeCode(b)
+		if kind == "conversation" {
+			extra := make([]byte, 12)
+			_, _ = rand.Read(extra)
+			code += encodeCode(extra) + encodeCode(extra[6:])
+		}
 		if _, taken := h.rooms[code]; taken {
 			continue
 		}
-		r := &room{Room: Room{Code: code, Kind: kind}, peers: map[string]*conn{}, emptySince: time.Now()}
+		r := &room{Room: Room{Code: code, Kind: kind, Conversation: key}, peers: map[string]*conn{}, emptySince: time.Now()}
+		if kind == "conversation" {
+			r.Title = "dm"
+			if key.Group != "" {
+				r.Title = "group"
+			}
+		}
 		h.rooms[code] = r
 		return r.Room
 	}
@@ -302,13 +344,19 @@ func (r *room) broadcast(except string, b []byte) {
 // leaves. The same account joining again (a second phone, or the app
 // reconnecting before the old socket timed out) replaces the first.
 func (h *Hub) Join(ctx context.Context, code string, p Peer, ws *websocket.Conn) error {
+	return h.JoinRoom(ctx, Room{Code: code}, p, ws, nil)
+}
+
+func (h *Hub) JoinRoom(ctx context.Context, expected Room, p Peer, ws *websocket.Conn, started func()) error {
+	code := expected.Code
 	c := &conn{peer: p, out: make(chan []byte, 64), done: make(chan struct{})}
 	h.mu.Lock()
 	r, ok := h.rooms[NormalizeCode(code)]
-	if !ok {
+	if !ok || r.Conversation != expected.Conversation {
 		h.mu.Unlock()
 		return ErrUnknownRoom
 	}
+	first := len(r.peers) == 0
 	if old, again := r.peers[p.ID]; again {
 		old.close()
 		delete(r.peers, p.ID)
@@ -323,6 +371,9 @@ func (h *Hub) Join(ctx context.Context, code string, p Peer, ws *websocket.Conn)
 	r.broadcast(p.ID, mustJSON(map[string]any{"type": "join", "peer": p}))
 	r.peers[p.ID] = c
 	h.mu.Unlock()
+	if first && started != nil {
+		started()
+	}
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -372,6 +423,9 @@ func (h *Hub) Join(ctx context.Context, code string, p Peer, ws *websocket.Conn)
 		r.broadcast(p.ID, mustJSON(map[string]any{"type": "leave", "id": p.ID}))
 		if len(r.peers) == 0 {
 			r.emptySince = time.Now()
+			if r.Kind == "conversation" {
+				delete(h.rooms, r.Code)
+			}
 		}
 	}
 	h.mu.Unlock()
