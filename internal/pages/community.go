@@ -1,14 +1,37 @@
 package pages
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
+	"time"
 
 	"github.com/openpak/website/internal/news"
 	"github.com/openpak/website/internal/pakkachat"
 )
 
+type publicUpdate struct {
+	Title, Body string
+	Date        time.Time
+}
+
+func publicUpdates() []publicUpdate {
+	dir := os.Getenv("COMMUNITY_NEWS_DIR")
+	if dir == "" {
+		return nil
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "news.json"))
+	var feed struct{ Items []publicUpdate }
+	if err != nil || json.Unmarshal(raw, &feed) != nil {
+		return nil
+	}
+	return feed.Items[:min(len(feed.Items), 20)]
+}
+
 type communityPage struct {
+	Updates []publicUpdate
 	baseData
 	Articles []news.Article
 
@@ -24,7 +47,7 @@ func (s *Server) registerCommunity(mux *http.ServeMux) {
 		}
 		w.Header().Set("Cache-Control", "private, no-store")
 		if s.Chat == nil || s.Chat.CommunityEligible == nil || !s.Chat.CommunityEligible(r.Context(), v.AccountID) {
-			http.Error(w, "Community is an invitation-only pilot for eligible adult accounts.", http.StatusForbidden)
+			http.Error(w, "Community chat requires an active, eligible adult account.", http.StatusForbidden)
 			return
 		}
 		games := map[string]string{}
@@ -34,7 +57,7 @@ func (s *Server) registerCommunity(mux *http.ServeMux) {
 				games[title.Name] = link
 			}
 		}
-		s.render(w, 200, "community.html", communityPage{baseData: s.data(r, v, "Community"), Articles: s.News.Latest(r.Context(), 4), Games: games})
+		s.render(w, 200, "community.html", communityPage{Updates: publicUpdates(), baseData: s.data(r, v, "Community"), Articles: s.News.Latest(r.Context(), 4), Games: games})
 	})
 	mux.HandleFunc("POST /account/community", func(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, 4500000)

@@ -48,6 +48,11 @@ func TestPilotCounts(t *testing.T) {
 	if !pilotCounts("owner") || pilotCounts("stranger") {
 		t.Fatal("owner gate")
 	}
+	t.Setenv("COMMUNITY_OPEN_ENROLLMENT", "1")
+	if pilotCounts("owner") {
+		t.Fatal("open membership exposed private rooms")
+	}
+	t.Setenv("COMMUNITY_OPEN_ENROLLMENT", "")
 	t.Setenv("COMMUNITY_ACCOUNT_IDS", "owner,another")
 	if pilotCounts("owner") {
 		t.Fatal("enrollment must disable private counts")

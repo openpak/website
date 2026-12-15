@@ -26,7 +26,7 @@ type lobbyGame struct {
 }
 
 func pilotCounts(account string) bool {
-	return account != "" && os.Getenv("COMMUNITY_PILOT_COUNTS") == "1" && strings.TrimSpace(os.Getenv("COMMUNITY_ACCOUNT_IDS")) == account
+	return os.Getenv("COMMUNITY_OPEN_ENROLLMENT") != "1" && account != "" && os.Getenv("COMMUNITY_PILOT_COUNTS") == "1" && strings.TrimSpace(os.Getenv("COMMUNITY_ACCOUNT_IDS")) == account
 }
 func fetchGame(ctx context.Context, slug, base, key string, pilot bool) ([]lobbyRoom, bool) {
 	if key == "" || base == "" {

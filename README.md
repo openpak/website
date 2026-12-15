@@ -67,7 +67,7 @@ rewards page fetch so clients can keep their previous view.
 ## Community pilot
 
 The signed-in /account/community page and POST /api/v1/me/community use
-the configured chat service. The pilot requires an enrolled, active,
+the configured chat service. The pilot requires an active,
 unsupervised adult account with a known birthday. Unavailable eligibility
 checks deny channel access. Game links and News remain available independently.
 Use a matching chat build with its private Pakka monitor configured. Channel
@@ -231,3 +231,7 @@ Deploy OpenVerse with native author deletion first. The authenticated Community 
 ## Private OpenVerse reports
 
 The native OpenVerse bridge accepts the report action with a post ID, a web report reason and an optional note in body. It checks visibility and account eligibility, including blocks, and returns the matching reported ID. Reports stay in the OpenVerse moderation queue.
+
+### Open Community enrollment
+
+Set COMMUNITY_OPEN_ENROLLMENT=1 with the isolated Community backend configured to allow eligible signed-in accounts without a manual list. Active adult and supervision checks still run. The trusted chat backend creates an ordinary membership on the first successful channel list. This mode disables private lobby counts even if a single pilot ID remains configured. Leave the switch off for an invitation-only installation. The web feed displays the newest 20 archived Pakka announcements from COMMUNITY_NEWS_DIR.

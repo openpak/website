@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 )
@@ -37,6 +38,7 @@ func (c *Client) ForwardCommunity(w http.ResponseWriter, ctx context.Context, ac
 			return false
 		}
 	}
+	enroll := c.CommunityBackend != nil && os.Getenv("COMMUNITY_OPEN_ENROLLMENT") == "1"
 	if c.CommunityBackend != nil {
 		c = c.CommunityBackend
 	}
@@ -44,6 +46,9 @@ func (c *Client) ForwardCommunity(w http.ResponseWriter, ctx context.Context, ac
 	if err != nil {
 		http.Error(w, "Community unavailable", 503)
 		return false
+	}
+	if enroll {
+		req.Header.Set("X-Community-Enroll", "member")
 	}
 	req.Header.Set("X-Internal-Key", c.Key)
 	req.Header.Set("Content-Type", "application/json")

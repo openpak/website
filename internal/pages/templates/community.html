@@ -38,6 +38,7 @@
       </div>
       {{if .Games}}<details><summary>OpenVerse game communities</summary>
       <div class="sites">{{range $name,$url := .Games}}<a data-verse-game="{{$name}}" href="{{$url}}">{{$name}}</a>{{end}}</div></details>{{end}}
+      {{range .Updates}}<article><time>{{date $.Lang .Date.UTC}}</time><h3>Pakka · {{.Title}}</h3><p style="white-space:pre-wrap">{{.Body}}</p></article>{{end}}
       {{range .Articles}}<article><time>{{date $.Lang .Published.UTC}}</time><h3>{{.Title}}</h3><p>{{.Summary}}</p></article>{{end}}
     </section>
     <section id="channel" hidden>

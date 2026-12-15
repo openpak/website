@@ -8,9 +8,13 @@ import (
 )
 
 func TestCommunityPrincipal(t *testing.T) {
+	t.Setenv("COMMUNITY_OPEN_ENROLLMENT", "1")
 	calls := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
+		if r.Header.Get("X-Community-Enroll") != "member" {
+			t.Error("missing enrolment")
+		}
 		if r.URL.Path != "/internal/accounts/member/community" || r.Header.Get("X-Internal-Key") != "secret" {
 			t.Error("wrong principal or key")
 		}

@@ -183,8 +183,11 @@ func run(log *slog.Logger) error {
 			}
 		}
 		backend := communityChat
+		openEnrollment := os.Getenv("COMMUNITY_OPEN_ENROLLMENT") == "1"
 		chatCli.CommunityBackend = backend
-		pageSrv.CommunityMember = func(id string) bool { return backend != nil && backend.Key != "" && members[id] }
+		pageSrv.CommunityMember = func(id string) bool {
+			return backend != nil && backend.Key != "" && id != "" && (openEnrollment || members[id])
+		}
 		chatCli.CommunityEligible = func(ctx context.Context, id string) bool {
 			return pageSrv.CommunityMember(id) && pageSrv.PakkaEligible(ctx, id)
 		}
