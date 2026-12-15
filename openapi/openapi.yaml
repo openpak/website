@@ -989,13 +989,17 @@ paths:
           application/json:
             schema:
               type: object
-              required: [game, action]
+              required: [action]
+              oneOf:
+                - required: [game]
+                - required: [channel]
               additionalProperties: false
               properties:
                 game: {type: integer, format: int64, minimum: 1}
-                action: {type: string, enum: [fresh, popular, thread, post, reply]}
+                channel: {type: string, description: Community room slug instead of game}
+                action: {type: string, enum: [fresh, popular, thread, post, reply, yeah, unyeah]}
                 page: {type: integer, minimum: 1, maximum: 10000}
-                post: {type: string, description: Parent identifier for thread and reply}
+                post: {type: string, description: "Target identifier for thread, reply, yeah or unyeah"}
                 body: {type: string, maxLength: 280}
                 spoiler: {type: boolean}
       responses:
@@ -1012,6 +1016,7 @@ paths:
                   followers: {type: integer}
                   icon: {type: string}
                   writable: {type: boolean}
+                  canReact: {type: boolean, description: Hearts allowed independently of posting. Posts include yeahs and yeahed.}
                   rules: {type: boolean}
                   more: {type: boolean}
                   posts: {type: array, items: {type: object}}

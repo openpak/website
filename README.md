@@ -170,3 +170,5 @@ Community notifications support independent channel, category and app mutes. GET
 The authenticated Community bridge accepts captioned post and reply uploads as video/mp4 with a known length up to 16 MiB. Send the JSON command in X-OpenVerse-Post as padded URL-safe Base64. Keep that header out of logs. The bridge checks the destination, supplies the signed-in identity and streams the body to OpenVerse for validation. See openapi/openapi.yaml.
 
 The same endpoint accepts image/gif, image/jpeg and image/png with the same metadata header. OpenVerse enforces an 8 MiB image limit and re-encodes images before publication.
+
+OpenVerse hearts are shared between the app and website. Eligible readers can add or remove a heart independently of posting permission. Read-only feeds in the app only offer a discussion link when replies already exist.
