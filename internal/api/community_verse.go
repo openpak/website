@@ -32,7 +32,8 @@ func (s *Server) handleCommunityVerse(w http.ResponseWriter, r *http.Request, to
 		Spoiler                     bool
 		Page                        int
 	}
-	video := r.Header.Get("Content-Type") == "video/mp4"
+	mediaType := r.Header.Get("Content-Type")
+	video := mediaType == "video/mp4" || mediaType == "image/gif" || mediaType == "image/jpeg" || mediaType == "image/png"
 	var metadata io.Reader = http.MaxBytesReader(w, r.Body, 4096)
 	if video {
 		if r.ContentLength < 1 || r.ContentLength > 16<<20 {
@@ -107,7 +108,7 @@ func (s *Server) handleCommunityVerse(w http.ResponseWriter, r *http.Request, to
 	req.Header.Set("X-Community-Projection", "cards-v2")
 	client := http.Client{Timeout: 12 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	if video {
-		req.Header.Set("Content-Type", "video/mp4")
+		req.Header.Set("Content-Type", mediaType)
 		req.Header.Set("X-OpenVerse-Post", base64.URLEncoding.EncodeToString(body))
 		req.Body = r.Body
 		req.ContentLength = r.ContentLength

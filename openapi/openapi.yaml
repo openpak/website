@@ -973,11 +973,17 @@ paths:
       parameters:
         - in: header
           name: X-OpenVerse-Post
-          description: For MP4 only, padded URL-safe Base64 of the JSON post or reply with a caption. Use either game or channel.
+          description: For media uploads, padded URL-safe Base64 of the JSON post or reply with a caption. Use either game or channel.
           schema: {type: string}
       requestBody:
         required: true
         content:
+          image/gif:
+            schema: {type: string, format: binary, maxLength: 8388608}
+          image/png:
+            schema: {type: string, format: binary, maxLength: 8388608}
+          image/jpeg:
+            schema: {type: string, format: binary, maxLength: 8388608}
           video/mp4:
             schema: {type: string, format: binary, maxLength: 16777216}
           application/json:
