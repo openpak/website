@@ -21,9 +21,9 @@ const ContactEmail = "contact@openpak.org"
 // the inbox alone.
 const TakedownEmail = "takedown@openpak.org"
 
-// CommunityURL is the community invite link (Discord) shown in the footer and on
-// /help. Empty draws nothing; set it here once an invite exists.
-const CommunityURL = "https://discord.gg/dmztkueT5u"
+// Keep the Fluxer instance and the existing Discord invite distinct.
+const CommunityURL = "https://community.openpak.org"
+const DiscordURL = "https://discord.gg/dmztkueT5u"
 
 // LoadTemplates parses the embedded page templates with the i18n function
 // bound as `t` (WEB-09: one string catalogue).
@@ -34,5 +34,5 @@ func LoadTemplates() (*template.Template, error) {
 		}
 		return *p
 	},
-		"netmapStrings": netmapStrings, "crashSourceLabel": store.CrashSourceLabel, "contactEmail": func() string { return ContactEmail }, "takedownEmail": func() string { return TakedownEmail }, "communityURL": func() string { return CommunityURL }}).ParseFS(templateFS, "templates/*.html")
+		"netmapStrings": netmapStrings, "crashSourceLabel": store.CrashSourceLabel, "contactEmail": func() string { return ContactEmail }, "takedownEmail": func() string { return TakedownEmail }, "communityURL": func() string { return CommunityURL }, "discordURL": func() string { return DiscordURL }}).ParseFS(templateFS, "templates/*.html")
 }

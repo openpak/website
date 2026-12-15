@@ -72,6 +72,25 @@ the admin title forms call the same store method. `GET /api/v1/catalog.json` is 
 read-only export in the old `openpak/catalog` file's shape plus `date_added` and
 `last_updated`. Each entry has a `title_id` (16 hex, unique when set) for tools that
 join on the console id.
+
+The `/sites` directory links to OpenPak Community on Fluxer. Keep the existing
+Discord invite separate in the footer and Help. To list Community under
+`/features` → Core services, check the catalogue for the row first and use
+the admin API above to create it only when absent. The initial text chat
+trial uses the following record.
+
+```json
+{
+  "kind": "feature",
+  "name": "OpenPak Community",
+  "console": "Shared",
+  "category": "Core service",
+  "backend": "fluxer",
+  "status": "alpha",
+  "notes": "Chat on community.openpak.org with OpenPak sign-in. Voice and Pakka are pending."
+}
+```
+
 Help tickets: `GET`/`POST /api/v1/me/tickets`, `GET /me/tickets/{id}`, `POST
 /me/tickets/{id}/messages` and `GET /me/tickets/{id}/attachments/{message}` (JSON, or
 multipart with a 10 MB `attachment`). Crash reports: `POST /api/v1/crash-reports` is public

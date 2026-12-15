@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <title>OpenPak Community</title>
+  <defs>
+    <linearGradient id="tint" x2="0" y2="1">
+      <stop stop-color="#118680"/>
+      <stop offset="1" stop-color="#0b605e"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#tint)" d="M64 5C110 5 123 18 123 64S110 123 64 123 5 110 5 64 18 5 64 5Z"/>
+  <g stroke="white" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M42 34h32a14 14 0 0 1 14 14v12a14 14 0 0 1-14 14H52L35 86V72a14 14 0 0 1-7-12V48a14 14 0 0 1 14-14Z"/>
+    <path d="M101 59v15a12 12 0 0 1-7 11v12L78 87H61M45 54h.1M58 54h.1M71 54h.1"/>
+  </g>
+</svg>
