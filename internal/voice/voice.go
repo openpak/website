@@ -251,6 +251,38 @@ func (h *Hub) Lookup(code string) (Room, []Peer, bool) {
 	return r.Room, r.peerList(""), true
 }
 
+// ActiveRoomOf returns the shareable voice room ("game" or "code") that
+// accountID is currently connected to, if any. Non-shareable room kinds are
+// excluded so private call or directory codes never surface on console lobby
+// pages. When multiple rooms match, "game" rooms take precedence over "code"
+// rooms, with ties broken by room code.
+func (h *Hub) ActiveRoomOf(accountID string) (Room, []Peer, bool) {
+	if accountID == "" {
+		return Room{}, nil, false
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.sweep(time.Now())
+	var best *room
+	for _, r := range h.rooms {
+		if r.Kind != "game" && r.Kind != "code" {
+			continue
+		}
+		if _, ok := r.peers[accountID]; !ok {
+			continue
+		}
+		if best == nil ||
+			(best.Kind != "game" && r.Kind == "game") ||
+			(best.Kind == r.Kind && r.Code < best.Code) {
+			best = r
+		}
+	}
+	if best == nil {
+		return Room{}, nil, false
+	}
+	return best.Room, best.peerList(""), true
+}
+
 // sweep forgets rooms that have been empty for idleRoomTTL. Called with mu
 // held from the paths that make rooms, so the map cannot grow unattended.
 func (h *Hub) sweep(now time.Time) {

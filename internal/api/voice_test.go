@@ -126,6 +126,62 @@ func TestInternalVoiceRoomForTheLobby(t *testing.T) {
 	if rec := ask("acct-b@x.test", "k"); rec.Code != http.StatusNotFound {
 		t.Fatalf("an account in no game: %d", rec.Code)
 	}
+
+	// With no NEX gathering, an active companion-app code room is returned.
+	srv := httptest.NewServer(metrics.New().Middleware(mux))
+	defer srv.Close()
+	tok := signIn(t, s)
+	codeRoom := s.Voice.CreateRoom()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	s.Gatherings = nil
+	ws, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http")+"/api/v1/me/voice/ws?code="+codeRoom.Code,
+		&websocket.DialOptions{Subprotocols: []string{"openpak-voice", "bearer." + tok}})
+	if err != nil {
+		t.Fatalf("dial code room: %v", err)
+	}
+	defer ws.CloseNow()
+	if _, _, err := ws.Read(ctx); err != nil {
+		t.Fatalf("welcome: %v", err)
+	}
+	rec = ask("acct-a@x.test", "k")
+	got = struct {
+		Code    string
+		Players int `json:"players"`
+		InVoice int `json:"in_voice"`
+	}{}
+	_ = json.Unmarshal(rec.Body.Bytes(), &got)
+	if rec.Code != http.StatusOK || got.Code != codeRoom.Code || got.Players != 0 || got.InVoice != 1 {
+		t.Fatalf("active companion code room: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// When a NEX gathering exists, the game gathering still takes precedence over a code room.
+	s.Gatherings = voice.NewGatherings([]string{titleServer(t).URL}, "nx-key")
+	rec = ask("acct-a@x.test", "k")
+	got = struct {
+		Code    string
+		Players int `json:"players"`
+		InVoice int `json:"in_voice"`
+	}{}
+	_ = json.Unmarshal(rec.Body.Bytes(), &got)
+	if rec.Code != http.StatusOK || got.Code == codeRoom.Code || got.Players != 3 {
+		t.Fatalf("game gathering should take precedence: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// Disconnecting removes the fallback match.
+	ws.CloseNow()
+	s.Gatherings = nil
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if rec = ask("acct-a@x.test", "k"); rec.Code == http.StatusNotFound {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("after disconnect: %d %s", rec.Code, rec.Body.String())
+	}
 }
 
 // The socket end to end, through the same middleware production wraps the

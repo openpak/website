@@ -11,6 +11,10 @@
 Written by hand for recent releases; older entries are the commit subjects of each
 release, taken from git history. `git log` stays the source of truth.
 
+## v0.130.4 — 2026-12-15
+
+- Voice lobby (`GET /internal/voice/room`): fall back to an active connected companion-app `code` or `game` voice room via `Hub.ActiveRoomOf` when the account is not currently in a NEX matchmaking gathering (keeping NEX gatherings higher priority and excluding private/public room kinds), so Switch Online Lounge displays active companion-app voice chat rooms (`openpak/prds#545`).
+
 ## v0.130.1 — 2026-12-14
 
 - Handle termination during service restarts. Allow active requests up to six seconds to finish. Long-lived connections can close at the deadline.
