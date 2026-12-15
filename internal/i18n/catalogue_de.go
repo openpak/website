@@ -108,6 +108,8 @@ var catalogueDE = Catalogue{
 	"landing.cta":                       "Konto erstellen",
 	"auth.register.title":               "Dein OpenPak-Konto erstellen",
 	"auth.login.title":                  "Anmelden",
+	"auth.login.identifier":             "E-Mail-Adresse oder OpenPak-Benutzername",
+	"auth.login.handleHint":             "Du kannst deinen Benutzernamen mit oder ohne @ eingeben.",
 	"auth.email":                        "E-Mail-Adresse",
 	"auth.password":                     "Passwort",
 	"account.profile.bio":               "Biografie",

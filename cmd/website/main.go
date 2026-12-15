@@ -254,6 +254,10 @@ func run(log *slog.Logger) error {
 	}
 	// Subsite sign-in: only clients with SSO_CLIENT_<NAME>_SECRET set are registered.
 	pageSrv.SSO = sso.New(sso.FromEnv())
+	pageSrv.OIDC, err = sso.ProviderFromEnv()
+	if err != nil {
+		return err
+	}
 	// Discord account linking for Pakka: needs DISCORD_OAUTH_CLIENT_ID and DISCORD_OAUTH_CLIENT_SECRET.
 	apiSrv.Discord = discordlink.FromEnv()
 	if pageSrv.Discord = discordlink.FromEnv(); pageSrv.Discord == nil {

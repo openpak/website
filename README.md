@@ -251,3 +251,11 @@ For a single trusted Sharkord test instance, enable the connection with a dedica
 The plugin server uses POST `/internal/community/sharkord` with its service credential and the authenticated Sharkord caller. A start request returns a private device secret and a five-minute approval code. The player signs in at `/account/community/connect`, enters the code and approves the connection. The form requires the website session and its CSRF token. A device grant authorizes only the linked caller, subject to Community eligibility, for up to eight hours. Supported operations include player cards, friend handles, lobby discovery and membership, and game-specific OpenVerse interactions. Direct messages, staff views and general app access are excluded.
 
 The plugin can disconnect its link. The player can revoke all links on the approval page. The website validates the original account session on protected requests. Restarting this process discards approvals. Do not enable this preview for public accounts without reviewing the plugin host and lifecycle. Test locally using `go test -race ./internal/api ./internal/pages`.
+
+### Community sign-in
+
+The website sign-in form accepts an email address or permanent handle, with
+optional leading `@`, when paired with a handle-aware account service. Use email
+for password recovery and account restoration. The same two-step check applies
+to both identifiers. [OpenID Connect for Fluxer](docs/sso.md#openid-connect-for-fluxer)
+describes the optional single-client provider, setup and session limitations.
