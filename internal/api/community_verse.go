@@ -30,7 +30,7 @@ func (s *Server) handleCommunityVerse(w http.ResponseWriter, r *http.Request, to
 		Game                               int64
 		Action, Post, Body, Channel, Emoji string
 		Spoiler                            bool
-		Page                               int
+		Page, Reason                       int
 	}
 	mediaType := r.Header.Get("Content-Type")
 	video := mediaType == "video/mp4" || mediaType == "image/gif" || mediaType == "image/jpeg" || mediaType == "image/png"
@@ -91,8 +91,9 @@ func (s *Server) handleCommunityVerse(w http.ResponseWriter, r *http.Request, to
 	pid := versePID(ctx, tok.AccountID)
 	payload := map[string]any{"account": tok.AccountID, "name": acct.DisplayName, "pid": pid, "community": id, "action": input.Action, "post": input.Post, "body": input.Body, "spoiler": input.Spoiler, "page": input.Page}
 	deleting := input.Action == "delete"
-	if deleting || input.Action == "react" || input.Action == "unreact" {
-		if input.Post == "" || (!deleting && (input.Emoji == "" || len(input.Emoji) > 64)) {
+	reporting := input.Action == "report"
+	if reporting || deleting || input.Action == "react" || input.Action == "unreact" {
+		if input.Post == "" || (!deleting && !reporting && (input.Emoji == "" || len(input.Emoji) > 64)) {
 			writeError(w, 400, "Invalid post action")
 			return
 		}
@@ -112,12 +113,14 @@ func (s *Server) handleCommunityVerse(w http.ResponseWriter, r *http.Request, to
 			}
 		} else if binding.Service != "pakka" {
 			peer := s.versePeer(ctx, binding)
-			if peer == "" || peer != tok.AccountID && !s.canMention(ctx, tok.AccountID, peer) {
+			if peer == "" || reporting && peer == tok.AccountID || peer != tok.AccountID && !s.canMention(ctx, tok.AccountID, peer) {
 				writeError(w, 404, "Post unavailable")
 				return
 			}
 		}
-		if !deleting {
+		if reporting {
+			payload["reason"] = input.Reason
+		} else if !deleting {
 			payload["emoji"] = input.Emoji
 		}
 	}
@@ -137,6 +140,16 @@ func (s *Server) handleCommunityVerse(w http.ResponseWriter, r *http.Request, to
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
+	if reporting {
+		var ack struct{ Reported string }
+		if json.Unmarshal(data, &ack) != nil || ack.Reported != input.Post {
+			writeError(w, 503, "Report unconfirmed")
+			return
+		}
+		// Never echo the report note or broadcast a feed change.
+		writeJSON(w, 200, map[string]string{"reported": ack.Reported})
+		return
+	}
 	if deleting {
 		var ack struct{ Deleted string }
 		if json.Unmarshal(data, &ack) != nil || ack.Deleted != input.Post {
@@ -197,6 +210,9 @@ func (s *Server) handleCommunityVerse(w http.ResponseWriter, r *http.Request, to
 			}
 			if handle == "" {
 				continue
+			}
+			if peer == tok.AccountID {
+				delete(p, "canReport")
 			}
 			if !canWrite || peer != tok.AccountID {
 				delete(p, "canDelete")

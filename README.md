@@ -227,3 +227,7 @@ Deploy the chat version supporting `react_add` and `react_remove` first. The gat
 ### Community author deletion
 
 Deploy OpenVerse with native author deletion first. The authenticated Community verse endpoint accepts action `delete` with a post ID and one game or channel. It verifies write access, checks the current account binding, forwards only the authenticated identity and requires the same post ID in the acknowledgement. Other clients receive a verse refresh signal. No migration or new secrets are needed.
+
+## Private OpenVerse reports
+
+The native OpenVerse bridge accepts the report action with a post ID, a web report reason and an optional note in body. It checks visibility and account eligibility, including blocks, and returns the matching reported ID. Reports stay in the OpenVerse moderation queue.
