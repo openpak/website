@@ -664,7 +664,7 @@ func (s *Server) handleFriends(w http.ResponseWriter, r *http.Request, tok store
 	out := make([]map[string]any, 0, len(friends))
 	for _, f := range friends {
 		row := map[string]any{"account_id": f.AccountID, "display_name": f.DisplayName, "online": false, "avatar_url": s.avatarURL(r.Context(), f.AccountID)}
-		status := statuses[f.AccountID]
+		status := statuses[f.AccountID].Status()
 		if statusErr != nil || status == "invisible" {
 			out = append(out, row)
 			continue
@@ -673,7 +673,7 @@ func (s *Server) handleFriends(w http.ResponseWriter, r *http.Request, tok store
 			row["status"] = status
 			row["online"] = true
 		}
-		if p, ok := presence[f.AccountID]; ok {
+		if p, ok := presence[f.AccountID]; ok && statuses[f.AccountID].CanShowGame() {
 			row["online"] = true
 			pj := s.presenceJSON(r.Context(), catalogue, p)
 			// Flat on the row, as the fields always were, and as one object

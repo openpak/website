@@ -337,8 +337,10 @@ paths:
               properties:
                 mode: {type: string, enum: [online, away, dnd, invisible]}
                 idle: {type: boolean}
+                roster: {type: boolean, description: Include eligible active Community members}
+                audience: {type: string, enum: [friends, community, nobody], description: Omit to keep the current game audience}
       responses:
-        "200": {description: Selected mode and effective status}
+        "200": {description: "Selected mode, effective status, game audience and optional members with account_id, handle, avatar_url, public role, status and permitted game title"}
         "403": {description: Community unavailable}
   /me/community/lobbies:
     post:

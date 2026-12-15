@@ -63,3 +63,66 @@ func TestCommunityAvailability(t *testing.T) {
 		t.Fatal("hidden player exposed", v)
 	}
 }
+
+type memberIdentity struct{ core.Identity }
+
+func (m memberIdentity) GetAccount(ctx context.Context, id string) (core.Account, error) {
+	a, e := m.Identity.GetAccount(ctx, id)
+	a.Handle = "player"
+	return a, e
+}
+
+type memberSocial struct {
+	core.Social
+	relation core.Relationship
+}
+
+func (m memberSocial) Relationship(context.Context, string, string) (core.Relationship, error) {
+	return m.relation, nil
+}
+
+func TestRosterPrivacy(t *testing.T) {
+	s, fc, _ := newTestAPI(t)
+	fc.accounts["b@x.test"], fc.verified["b@x.test"] = "password-B-1", true
+	a := mintFor(t, s, "a@x.test", "password-A-1")
+	b := mintFor(t, s, "b@x.test", "password-B-1")
+	fc.presence = map[string]core.Presence{"acct-b@x.test": {Namespace: "switch", TitleID: "0100E65002BB8000"}}
+	fc.friends["acct-a@x.test"] = []string{"acct-b@x.test"}
+	s.Identity = memberIdentity{s.Identity}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"roles":["moderator","developer","private-team"]}`))
+	}))
+	defer server.Close()
+	s.Chat = &chat.Client{HTTP: server.Client(), BaseURL: server.URL, CommunityEligible: func(context.Context, string) bool { return true }}
+	const path = "/api/v1/me/community/presence"
+	for _, tc := range []struct {
+		mode, audience string
+		idle           bool
+		rel            core.Relationship
+		listed, game   bool
+	}{
+		{"online", "", false, core.RelNone, true, false},
+		{"online", "", false, core.RelFriends, true, true},
+		{"online", "community", false, core.RelNone, true, true},
+		{"online", "", true, core.RelFriends, true, false},
+		{"away", "", false, core.RelFriends, true, false},
+		{"dnd", "", false, core.RelFriends, true, false},
+		{"online", "nobody", false, core.RelFriends, true, false},
+		{"", "", false, core.RelFriends, true, false},
+		{"invisible", "community", false, core.RelFriends, false, false},
+		{"online", "community", false, core.RelBlockedByOther, false, false},
+	} {
+		s.Social = memberSocial{fc, tc.rel}
+		r := do(t, s, "POST", path, b, map[string]any{"role": "admin", "mode": tc.mode, "idle": tc.idle, "audience": tc.audience})
+		if r.Code != 200 {
+			t.Fatal(r.Body.String())
+		}
+		out := do(t, s, "POST", path, a, map[string]any{"roster": true, "mode": "invisible"}).Body.String()
+		if strings.Contains(out, "moderator") != tc.listed || strings.Contains(out, "Stardew Valley") != tc.game || strings.Contains(out, "private-team") || strings.Contains(out, "admin") {
+			t.Fatalf("%+v %s", tc, out)
+		}
+		if tc.rel == core.RelFriends && !tc.game && strings.Contains(do(t, s, "GET", "/api/v1/me/friends", a, nil).Body.String(), "title_id") {
+			t.Fatal("friend activity leaked")
+		}
+	}
+}

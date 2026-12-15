@@ -174,3 +174,5 @@ The same endpoint accepts image/gif, image/jpeg and image/png with the same meta
 OpenVerse hearts are shared between the app and website. Eligible readers can add or remove a heart independently of posting permission. Read-only feeds in the app only offer a discussion link when replies already exist.
 
 Game presence counts are independent of room discovery. The lobby aggregator requests anonymous restricted-room counts with X-Community-Scope set to pilot-counts only when COMMUNITY_PILOT_COUNTS=1 and the requester is the sole COMMUNITY_ACCOUNT_IDS entry. It drops private rooms for everyone else and strips private participant identities even if a source supplies them.
+
+Community presence accepts an optional roster request and a persistent game audience (friends, community or nobody). Migration 0030 adds the audience and public badge group to the existing lease. The pilot checks eligibility and blocks for up to 100 recently refreshed non-invisible desktop sessions. Only a public role from chat is displayed. The badge grants no permissions. Idle, Away and DND suppress live titles and friend lobby identification. Historical friend activity remains separate.

@@ -111,7 +111,7 @@ func (s *Server) handleLobbies(w http.ResponseWriter, r *http.Request, tok store
 		statuses, e := s.DB.CommunityStatuses(ctx, ids)
 		if e == nil {
 			for _, id := range ids {
-				allowed[id] = statuses[id] != "invisible"
+				allowed[id] = statuses[id].CanShowGame()
 			}
 		}
 	}

@@ -140,3 +140,20 @@ func (c *Client) channelAccess(ctx context.Context, account, slug string) (chann
 	}
 	return channelAccess{}, false
 }
+
+// CommunityRole projects only public staff badges from the actor's own snapshot.
+func (c *Client) CommunityRole(ctx context.Context, id string) string {
+	var v struct{ Roles []string }
+	if c.HTTP != nil || c.CommunityBackend != nil {
+		if c.readSnapshot(ctx, id, "list", "updates", &v) {
+			for _, role := range []string{"admin", "moderator", "developer"} {
+				for _, r := range v.Roles {
+					if r == role {
+						return r
+					}
+				}
+			}
+		}
+	}
+	return "member"
+}

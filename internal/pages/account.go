@@ -606,12 +606,12 @@ func (s *Server) loadFriends(ctx context.Context, accountID string) friendsData 
 	d.Friends = make([]friendCard, len(friends))
 	for i, f := range friends {
 		row := friendCard{Friend: f}
-		if statusErr != nil || statuses[f.AccountID] == "invisible" {
+		if statusErr != nil || statuses[f.AccountID].Status() == "invisible" {
 			d.Friends[i] = row
 			continue
 		}
-		row.Online = statuses[f.AccountID] != ""
-		if p, ok := presence[f.AccountID]; ok {
+		row.Online = statuses[f.AccountID].Status() != ""
+		if p, ok := presence[f.AccountID]; ok && statuses[f.AccountID].CanShowGame() {
 			row.Online = true
 			row.Platform = platformLabel(p.Namespace)
 			row.Console = namespaceConsole(p.Namespace)
