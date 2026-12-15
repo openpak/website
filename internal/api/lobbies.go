@@ -28,7 +28,14 @@ type lobbyGame struct {
 func pilotCounts(account string) bool {
 	return os.Getenv("COMMUNITY_OPEN_ENROLLMENT") != "1" && account != "" && os.Getenv("COMMUNITY_PILOT_COUNTS") == "1" && strings.TrimSpace(os.Getenv("COMMUNITY_ACCOUNT_IDS")) == account
 }
-func fetchGame(ctx context.Context, slug, base, key string, pilot bool) ([]lobbyRoom, bool) {
+
+// Only called after Community eligibility is checked. Open enrollment alone
+// never enables restricted counts, even when a pilot flag was left in place.
+func restrictedCounts(account string) bool {
+	return account != "" && (os.Getenv("COMMUNITY_RESTRICTED_COUNTS") == "1" || pilotCounts(account))
+}
+
+func fetchGame(ctx context.Context, slug, base, key string, counts bool) ([]lobbyRoom, bool) {
 	if key == "" || base == "" {
 		return nil, false
 	}
@@ -37,7 +44,7 @@ func fetchGame(ctx context.Context, slug, base, key string, pilot bool) ([]lobby
 		return nil, false
 	}
 	req.Header.Set("X-Internal-Key", key)
-	if pilot {
+	if counts {
 		req.Header.Set("X-Community-Scope", "pilot-counts")
 	}
 	client := http.Client{Timeout: 2500 * time.Millisecond, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -53,10 +60,11 @@ func fetchGame(ctx context.Context, slug, base, key string, pilot bool) ([]lobby
 	rooms := games[slug][:0]
 	for _, room := range games[slug] {
 		if room.Private {
-			if !pilot {
+			if !counts || len(room.Players) == 0 || len(room.Players) > room.Capacity {
 				continue
 			}
-			clear(room.Players)
+			// Rebuild the anonymous record even if an upstream sends identities.
+			room = lobbyRoom{Private: true, Capacity: room.Capacity, Players: make([]string, len(room.Players))}
 		}
 		rooms = append(rooms, room)
 	}
@@ -70,7 +78,7 @@ func (s *Server) handleLobbies(w http.ResponseWriter, r *http.Request, tok store
 		writeError(w, 403, "Community unavailable")
 		return
 	}
-	pilot := pilotCounts(tok.AccountID)
+	counts := restrictedCounts(tok.AccountID)
 	games := []lobbyGame{}
 	var urls map[string]string
 	if json.Unmarshal([]byte(os.Getenv("COMMUNITY_LOBBY_URLS")), &urls) != nil {
@@ -97,7 +105,7 @@ func (s *Server) handleLobbies(w http.ResponseWriter, r *http.Request, tok store
 			if title == "" {
 				title = strings.ReplaceAll(slug, "-", " ")
 			}
-			rooms, ok := fetchGame(ctx, slug, urls[slug], os.Getenv("NX_INTERNAL_KEY"), pilot)
+			rooms, ok := fetchGame(ctx, slug, urls[slug], os.Getenv("NX_INTERNAL_KEY"), counts)
 			matched[i] = lobbyGame{title, ok, rooms}
 		}()
 	}
@@ -121,6 +129,9 @@ func (s *Server) handleLobbies(w http.ResponseWriter, r *http.Request, tok store
 			continue
 		}
 		for _, room := range game.Rooms {
+			if room.Private {
+				continue
+			}
 			for j, id := range room.Players {
 				// Keep anonymous slots for all other players. No console identifiers or names.
 				if id == tok.AccountID {

@@ -86,3 +86,28 @@ func TestPublicLobbyRequestDoesNotForwardPilotScope(t *testing.T) {
 		t.Fatal("private lobby exposed")
 	}
 }
+
+func TestRestrictedCountsOpenEnrollment(t *testing.T) {
+	t.Setenv("COMMUNITY_OPEN_ENROLLMENT", "1")
+	t.Setenv("COMMUNITY_PILOT_COUNTS", "1")
+	t.Setenv("COMMUNITY_ACCOUNT_IDS", "owner")
+	t.Setenv("COMMUNITY_RESTRICTED_COUNTS", "0")
+	if restrictedCounts("owner") || restrictedCounts("member") {
+		t.Fatal("pilot leaked to open enrollment")
+	}
+	t.Setenv("COMMUNITY_RESTRICTED_COUNTS", "1")
+	if !restrictedCounts("member") || restrictedCounts("") {
+		t.Fatal("expected explicit member opt-in")
+	}
+	h := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Community-Scope") != "pilot-counts" {
+			t.Error("missing count scope")
+		}
+		w.Write([]byte(`{"test":[{"private":true,"capacity":8,"players":["member","friend"],"code":"hidden"},{"private":true,"capacity":1,"players":["a","b"]},{"private":true,"capacity":4,"players":[]},{"capacity":4,"players":["member"]}]}`))
+	}))
+	defer h.Close()
+	rooms, ok := fetchGame(context.Background(), "test", h.URL, "key", restrictedCounts("member"))
+	if !ok || len(rooms) != 2 || !rooms[0].Private || rooms[0].Capacity != 8 || len(rooms[0].Players) != 2 || rooms[0].Players[0] != "" || rooms[0].Players[1] != "" || rooms[1].Players[0] != "member" {
+		t.Fatal("expected anonymous restricted slots and intact public room")
+	}
+}
