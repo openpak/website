@@ -153,6 +153,7 @@ func New(c core.HTTP, id core.Identity, soc core.Social, lnk core.Links, inv cor
 
 // RegisterRoutes mounts the API under the given path prefix.
 func (s *Server) RegisterRoutes(mux *http.ServeMux) {
+	s.registerCommunityLink(mux)
 	h := func(pattern string, h http.HandlerFunc) { mux.HandleFunc("POST /api/v1"+pattern, h) }
 	g := func(pattern string, h http.HandlerFunc) { mux.HandleFunc("GET /api/v1"+pattern, h) }
 	d := func(pattern string, h http.HandlerFunc) { mux.HandleFunc("DELETE /api/v1"+pattern, h) }

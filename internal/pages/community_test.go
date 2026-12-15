@@ -140,3 +140,22 @@ func TestCommunityBrowser(t *testing.T) {
 		t.Fatalf("%v: %s", err, out)
 	}
 }
+
+func TestCommunityApprovalAfterTwoFactor(t *testing.T) {
+	s, fc, _ := newTestServer(t)
+	email, _ := seedTwoAccounts(fc)
+	fc.twoFactor[email] = true
+	const next = "/account/community/connect"
+	challenge := loginNext(s, email, "password-A-1", next)
+	if len(challenge.Result().Cookies()) != 0 || !strings.Contains(challenge.Body.String(), `name="next" value="/account/community/connect"`) {
+		t.Fatal("missing challenge")
+	}
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, post("/login/2fa", url.Values{"challenge": {"ch-" + email}, "code": {fakeTOTP}, "next": {next}}))
+	if rec.Code != 303 || rec.Header().Get("Location") != next {
+		t.Fatal("lost approval destination")
+	}
+	if linkNext(next+"?code=not-accepted") != next {
+		t.Fatal("code prefill accepted")
+	}
+}

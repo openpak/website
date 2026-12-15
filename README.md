@@ -243,3 +243,11 @@ The first channel list that creates a new membership enables a private Pakka wel
 ### Support sender and creator
 
 Customer-facing support responses use Pakka's identity. Ticket messages retain the existing staff flag and audit actor. JSON messages add sender=Pakka only for outward staff replies. The authorised staff detail route can include ticket.creator with handle and avatar_url for an active linked account. No lookup by email or display name is attempted. Unlinked Discord tickets, missing accounts and lookup errors fall back to a generic label in Community.
+
+## Optional Community plugin approval
+
+For a single trusted Sharkord test instance, enable the connection with a dedicated random `COMMUNITY_SHARKORD_KEY` of at least 32 bytes shared only with that server. Both routes are absent by default. Keep the server endpoint private, use TLS between hosts and keep the key and request bodies out of logs. Do not share a key across instances. Keep a single website process for this preview.
+
+The plugin server uses POST `/internal/community/sharkord` with its service credential and the authenticated Sharkord caller. A start request returns a private device secret and a five-minute approval code. The player signs in at `/account/community/connect`, enters the code and approves the connection. The form requires the website session and its CSRF token. A device grant authorizes only the linked caller, subject to Community eligibility, for up to eight hours. Supported operations include player cards, friend handles, lobby discovery and membership, and game-specific OpenVerse interactions. Direct messages, staff views and general app access are excluded.
+
+The plugin can disconnect its link. The player can revoke all links on the approval page. The website validates the original account session on protected requests. Restarting this process discards approvals. Do not enable this preview for public accounts without reviewing the plugin host and lifecycle. Test locally using `go test -race ./internal/api ./internal/pages`.
