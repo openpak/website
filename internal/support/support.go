@@ -256,7 +256,7 @@ func (s *Service) notify(ctx context.Context, id int64) {
 		return
 	}
 	for _, tok := range toks {
-		if err := s.Push.Send(ctx, tok.Token, "New reply to your help request", t.Subject,
+		if err := s.Push.Send(ctx, tok.Token, "Pakka replied to your help request", t.Subject,
 			map[string]string{"type": "ticket_reply", "ticket_id": strconv.FormatInt(id, 10)}); err != nil && s.Log != nil {
 			s.Log.Info("support: push", "err", err)
 		}

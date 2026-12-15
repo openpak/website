@@ -150,9 +150,19 @@ func TestStaffQueue(t *testing.T) {
 	call("view", 403)
 	permitted = true
 	do(t, s, "POST", "/api/v1/me/tickets", tok, map[string]string{"subject": "Saves vanished", "category": "saves", "message": "All gone"})
-	call("list", 200)
+	s.Identity = mentionIdentity{&handleIdentity{Identity: s.Identity}}
+	if strings.Contains(call("list", 200), "author1") {
+		t.Fatal("creator in list")
+	}
+	view := call("view", 200)
+	if !strings.Contains(view, `"handle":"author1"`) || strings.Contains(view, "a@x.test") {
+		t.Fatal("wrong owner projection")
+	}
 	call("note", 200)
 	call("reply", 200)
+	if strings.Count(call("view", 200), `"sender":"Pakka"`) != 1 {
+		t.Fatal("only public responses should be Pakka")
+	}
 	if !strings.Contains(call("view", 200), "test note") || strings.Contains(do(t, s, "GET", "/api/v1/me/tickets/1", tok, nil).Body.String(), "test note") {
 		t.Fatal("note visibility")
 	}

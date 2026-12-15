@@ -40,6 +40,9 @@ func ticketMessageJSON(m store.TicketMessage) map[string]any {
 	}
 	out := map[string]any{"id": m.ID, "from": from, "body": m.Body,
 		"created_at": m.CreatedAt.UTC().Format(time.RFC3339), "attachment": nil}
+	if m.Staff && !m.Internal {
+		out["sender"] = "Pakka"
+	}
 	if m.Attachment.Key != "" {
 		out["attachment"] = map[string]any{"name": m.Attachment.Name, "size": m.Attachment.Size,
 			"url": "/api/v1/me/tickets/" + strconv.FormatInt(m.TicketID, 10) + "/attachments/" + strconv.FormatInt(m.ID, 10)}
@@ -250,7 +253,15 @@ func (s *Server) handleStaffTickets(w http.ResponseWriter, r *http.Request, tok 
 			}
 			rows = append(rows, v)
 		}
-		writeJSON(w, 200, map[string]any{"ticket": ticketJSON(t), "messages": rows})
+		ticket := ticketJSON(t)
+		// Only show a verified current account on the authorised ticket detail view.
+		// Unlinked Discord tickets must never be associated by name or email.
+		if t.AccountID != "" && !strings.HasPrefix(t.AccountID, "discord:") && s.Identity != nil {
+			if acct, err := s.Identity.GetAccount(ctx, t.AccountID); err == nil && acct.ID == t.AccountID && acct.Status == "active" && acct.Handle != "" {
+				ticket["creator"] = map[string]string{"handle": acct.Handle, "avatar_url": s.avatarURL(ctx, acct.ID)}
+			}
+		}
+		writeJSON(w, 200, map[string]any{"ticket": ticket, "messages": rows})
 		return
 	case "reply", "note":
 		if t.Status == store.TicketClosed || strings.TrimSpace(cmd.Message) == "" {

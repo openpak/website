@@ -6,7 +6,7 @@
 <ol class="card list-none divide-y divide-line p-0 mb-9">
   {{range .Messages}}
   <li class="p-4">
-    <span class="block text-sm text-muted">{{if .Staff}}<strong>{{t $.Lang "help.staff"}}</strong>{{else}}{{t $.Lang "help.you"}}{{end}} · {{date $.Lang .CreatedAt}} {{.CreatedAt.Format "15:04"}}</span>
+    <span class="block text-sm text-muted">{{if .Staff}}<img src="/static/pakka.png" alt="" width="28" height="28" class="inline rounded-full"> <strong>Pakka</strong>{{else}}{{t $.Lang "help.you"}}{{end}} · {{date $.Lang .CreatedAt}} {{.CreatedAt.Format "15:04"}}</span>
     <p class="mb-0 whitespace-pre-wrap break-anywhere">{{.Body}}</p>
     {{if .Attachment.Key}}<p class="mb-0 mt-2 text-sm"><a href="/help/attachments/{{.ID}}">{{.Attachment.Name}}</a> ({{.Attachment.Size}} B)</p>{{end}}
   </li>

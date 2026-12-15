@@ -75,7 +75,14 @@ func (s *Server) renderTicket(w http.ResponseWriter, r *http.Request, ws store.W
 	b := s.page(r, ws, fmt.Sprintf("#%d %s", t.ID, t.Subject))
 	b.Path = "/admin/tickets/" + strconv.FormatInt(id, 10)
 	b.Flash = ticketFlash(r.URL.Query().Get("m"))
+	var creator string
+	if s.Erasure != nil && t.AccountID != "" && !strings.HasPrefix(t.AccountID, "discord:") {
+		if acct, e := s.Erasure.GetAccount(r.Context(), t.AccountID); e == nil && acct.ID == t.AccountID && acct.Status == "active" {
+			creator = acct.Handle
+		}
+	}
 	s.render(w, status, "admin_ticket.html", struct {
+		Creator string
 		base
 		Ticket   store.Ticket
 		Messages []store.TicketMessage
@@ -83,7 +90,7 @@ func (s *Server) renderTicket(w http.ResponseWriter, r *http.Request, ws store.W
 		Statuses []string
 		Files    bool
 		Error    string
-	}{b, t, msgs, s.AdminIDs, store.TicketStatuses, s.Support.Files != nil, errMsg})
+	}{creator, b, t, msgs, s.AdminIDs, store.TicketStatuses, s.Support.Files != nil, errMsg})
 }
 
 func ticketFlash(code string) string {

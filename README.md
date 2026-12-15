@@ -239,3 +239,7 @@ Set COMMUNITY_OPEN_ENROLLMENT=1 with the isolated Community backend configured t
 ### Private welcome in Updates
 
 The first channel list that creates a new membership enables a private Pakka welcome with setup guides, rules and help. Existing memberships remain unchanged. Choosing **Got it** saves dismissal on the account across web and native clients. Visiting a guide leaves the card available. No greeting is posted to public channels or sent as a DM.
+
+### Support sender and creator
+
+Customer-facing support responses use Pakka's identity. Ticket messages retain the existing staff flag and audit actor. JSON messages add sender=Pakka only for outward staff replies. The authorised staff detail route can include ticket.creator with handle and avatar_url for an active linked account. No lookup by email or display name is attempted. Unlinked Discord tickets, missing accounts and lookup errors fall back to a generic label in Community.
