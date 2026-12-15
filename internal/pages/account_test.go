@@ -1,9 +1,11 @@
 package pages
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -239,6 +241,20 @@ func TestGroupInbox(t *testing.T) {
 		if err := json.NewDecoder(r.Body).Decode(&cmd); err != nil {
 			t.Error(err)
 		}
+		if cmd.Action == "send" {
+			if cmd.Filename != "test.txt" || len(cmd.Attachment) != 1<<20 {
+				t.Error("missing file")
+			}
+			w.Write([]byte(`{"room":"one"}`))
+			return
+		}
+		if cmd.Action == "download" {
+			if cmd.Message != 44 || cmd.Room != "one" {
+				t.Error("wrong file request")
+			}
+			w.Write([]byte(`{"filename":"race.txt","attachment":"b2s="}`))
+			return
+		}
 		if cmd.Action == "transfer" {
 			if cmd.Target != peer || cmd.Room != "one" {
 				t.Error("wrong group target")
@@ -249,19 +265,52 @@ func TestGroupInbox(t *testing.T) {
 		if cmd.Action == "history" && cmd.Pins && cmd.Query != "night" {
 			t.Error("missing search term")
 		}
-		w.Write([]byte(`{"groups":[{"id":"one","mine":true,"joined":true,"title":"Our group"}],"owner":"` + me + `","title":"Our group","members":["` + me + `","` + peer + `"],"messages":[{"id":44,"author":"` + me + `","body":"night","reply_to":3,"preview":"<script>original</script>","reactions":{"👍":2},"mine":["👍"],"pinned":true},{"id":3,"author":"` + peer + `","body":"hello"}]}`))
+		w.Write([]byte(`{"groups":[{"id":"one","mine":true,"joined":true,"title":"Our group"}],"owner":"` + me + `","title":"Our group","members":["` + me + `","` + peer + `"],"messages":[{"id":44,"author":"` + me + `","body":"night","filename":"race.txt","reply_to":3,"preview":"<script>original</script>","reactions":{"👍":2},"mine":["👍"],"pinned":true},{"id":3,"author":"` + peer + `","body":"hello"}]}`))
 	}))
 	defer ownerSvc.Close()
 	s.Chat = chat.New(ownerSvc.URL, "k")
+	for _, valid := range []bool{false, true} {
+		var data bytes.Buffer
+		writer := multipart.NewWriter(&data)
+		writer.WriteField("action", "send")
+		writer.WriteField("room", "one")
+		var session string
+		for _, cookie := range loginA.Result().Cookies() {
+			if cookie.Name == "opak_session" {
+				session = cookie.Value
+			}
+		}
+		if valid {
+			writer.WriteField("csrf", s.Sessions.CSRFToken(session))
+		}
+		part, e := writer.CreateFormFile("file", "test.txt")
+		if e != nil {
+			t.Fatal(e)
+		}
+		part.Write(bytes.Repeat([]byte("x"), 1<<20))
+		writer.Close()
+		req := httptest.NewRequest("POST", groupPath, &data)
+		req.AddCookie(&http.Cookie{Name: "opak_session", Value: session})
+		req.Header.Set("Content-Type", writer.FormDataContentType())
+		result := httptest.NewRecorder()
+		s.Handler().ServeHTTP(result, req)
+		if !valid && result.Code != 403 || valid && (result.Code != 303 || result.Header().Get("Location") != groupPath+"?room=one") {
+			t.Fatalf("multipart csrf=%v: %v", valid, result.Code)
+		}
+	}
 	rec = authedRequest(s, loginA, "GET", "/account/chat/groups?room=one", nil)
 	html = rec.Body.String()
-	for _, want := range []string{"Remove 👍", "Save changes", "Unpin", "Write a reply", "Manage group", "Confirm transfer", "Remove and delete messages", `value="close"`, `value="rename"`} {
+	for _, want := range []string{"Download race.txt", "multipart/form-data", "Remove 👍", "Save changes", "Unpin", "Write a reply", "Manage group", "Confirm transfer", "Remove and delete messages", `value="close"`, `value="rename"`} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("missing owner control %q", want)
 		}
 	}
 	if strings.Count(html, "Delete for everyone") != 1 || strings.Contains(html, "<script>original</script>") {
 		t.Fatal("unsafe message actions")
+	}
+	rec = authedRequest(s, loginA, "POST", groupPath, &url.Values{"action": {"download"}, "message": {"44"}, "room": {"one"}})
+	if rec.Code != 200 || rec.Body.String() != "ok" || rec.Header().Get("Cache-Control") != "private, no-store" || rec.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatal("unsafe download")
 	}
 	rec = authedRequest(s, loginA, "POST", groupPath+"?room=one&pins=1", &url.Values{"action": {"search"}, "query": {"night"}})
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "Pinned messages") || strings.Contains(rec.Body.String(), "Mark as read") {

@@ -1187,11 +1187,13 @@ paths:
               type: object
               required: [action]
               properties:
-                action: { type: string, enum: [list, create, join, decline, leave, history, send, read, mute, close, rename, invite, revoke, remove, transfer, edit, delete, react, unreact, pin, unpin] }
+                action: { type: string, enum: [list, create, join, decline, leave, history, send, read, mute, close, rename, invite, revoke, remove, transfer, edit, delete, react, unreact, pin, unpin, download, download_dm] }
                 room: { type: string, format: uuid }
                 title: { type: string, maxLength: 60 }
-                target: { type: string, format: uuid, description: Friend account for invite or revoke or joined member for remove or transfer }
-                message: { type: integer, format: int64, minimum: 1, description: Visible group message for changes }
+                target: { type: string, format: uuid, description: Friend account for invite or revoke or download_dm or joined member for remove or transfer }
+                message: { type: integer, format: int64, minimum: 1, description: Visible message for changes or downloads }
+                filename: { type: string, description: One PNG/JPEG/TXT/LOG file on send }
+                attachment: { type: string, format: byte, description: Base64 up to 1 MiB decoded }
                 reply_to: { type: integer, format: int64, minimum: 1 }
                 emoji: { type: string, enum: ["👍", "❤️", "😂", "🎉", "😢", "👀"] }
                 pins: { type: boolean, description: Only pinned messages in history }
@@ -1204,12 +1206,14 @@ paths:
                 muted: { type: boolean }
       responses:
         "200":
-          description: The requested inbox, history, or room identifier
+          description: Use download with room or download_dm with target and provide message for either. Only downloads include base64 bytes. Other actions return inbox, history or room details.
           content:
             application/json:
               schema:
                 type: object
                 properties:
+                  filename: { type: string }
+                  attachment: { type: string, format: byte }
                   room: { type: string }
                   owner: { type: string, format: uuid }
                   title: { type: string }
@@ -1318,6 +1322,8 @@ paths:
               required: [body]
               properties:
                 body: { type: string }
+                filename: { type: string, description: One PNG/JPEG/TXT/LOG file on send }
+                attachment: { type: string, format: byte, description: Base64 up to 1 MiB decoded }
                 reply_to: { type: integer, format: int64, minimum: 1 }
                 nonce: { type: string, pattern: "^[0-9a-fA-F]{32}$", description: Reuse the same nonce for a retry of the same direct message }
       responses:
@@ -4184,6 +4190,7 @@ components:
     ChatMessage:
       type: object
       properties:
+        filename: { type: string }
         reply_to: { type: integer, format: int64 }
         pinned: { type: boolean }
         unread: { type: boolean, description: Only on incoming messages in history }

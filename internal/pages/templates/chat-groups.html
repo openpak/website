@@ -79,6 +79,12 @@
       {{if .Pinned}}<span class="sub">Pinned</span>{{end}}
       {{if .ReplyTo}}<blockquote class="sub break-words">↳ {{or .Preview "Message deleted"}}</blockquote>{{end}}
       <p class="whitespace-pre-wrap break-words">{{.Body}}</p>
+      {{if .Filename}}<form method="post">
+        <input type="hidden" name="csrf" value="{{$.CSRF}}">
+        <input type="hidden" name="room" value="{{$.Active.ID}}">
+        <input type="hidden" name="message" value="{{.ID}}">
+        <button class="btn" name="action" value="download">Download {{.Filename}}</button>
+      </form>{{end}}
       {{range $emoji,$count := .Reactions}}<span class="mr-2">{{$emoji}} {{$count}}</span>{{end}}
       <details>
         <summary class="cursor-pointer sub">Message actions</summary>
@@ -111,12 +117,13 @@
           </details>{{end}}
         </form>
         {{if gt (len $.History.Members) 1}}
-        <form method="post" class="flex gap-2">
+        <form enctype="multipart/form-data" method="post" class="flex flex-wrap gap-2">
           <input type="hidden" name="csrf" value="{{$.CSRF}}">
           <input type="hidden" name="room" value="{{$.Active.ID}}">
           <input type="hidden" name="nonce" value="{{index $.ReplyNonces .ID}}">
           <input type="hidden" name="reply_to" value="{{.ID}}">
-          <input name="body" placeholder="Write a reply" aria-label="Reply" required maxlength="2000" class="min-w-0 flex-1 bg-neutral-900 rounded p-2">
+          <input name="body" placeholder="Write a reply" aria-label="Reply" maxlength="2000" class="min-w-0 flex-1 bg-neutral-900 rounded p-2">
+          <label class="basis-full text-xs">PNG, JPEG, TXT or LOG · up to 1 MiB <input type="file" name="file" accept=".png,.jpg,.jpeg,.txt,.log"></label>
           <button class="btn" name="action" value="send">Reply</button>
         </form>{{end}}
       </details>
@@ -131,12 +138,13 @@
     <button class="btn" name="action" value="read">Mark as read</button>
   </form>{{end}}
   {{if gt (len $.History.Members) 1}}
-  <form method="post" class="mt-4 flex gap-2">
+  <form enctype="multipart/form-data" method="post" class="mt-4 flex flex-wrap gap-2">
     <input type="hidden" name="csrf" value="{{$.CSRF}}">
     <input type="hidden" name="room" value="{{.ID}}">
     <input type="hidden" name="nonce" value="{{$.Nonce}}">
-    <input name="body" aria-label="Message group" maxlength="2000" placeholder="Message group" required class="flex-1 min-w-0 bg-neutral-900 rounded p-2">
-    <button class="btn primary" name="action" value="send">Send</button>
+    <input name="body" aria-label="Message group" maxlength="2000" placeholder="Message group" class="flex-1 min-w-0 bg-neutral-900 rounded p-2">
+    <label class="basis-full text-xs">PNG, JPEG, TXT or LOG · up to 1 MiB <input type="file" name="file" accept=".png,.jpg,.jpeg,.txt,.log"></label>
+          <button class="btn primary" name="action" value="send">Send</button>
   </form>
   {{else}}<p>Waiting for a friend to accept.</p>{{end}}
 </section>

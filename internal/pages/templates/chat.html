@@ -21,6 +21,12 @@
         <div id="dm-{{.Message.ID}}" class="max-w-md px-3 py-2 rounded {{if .Outgoing}}ml-auto bg-emerald-700/30{{else}}bg-neutral-800{{end}}">
           {{if .Message.ReplyTo}}{{if .Parent}}<a class="block text-xs truncate" href="#dm-{{.Message.ReplyTo}}">↪ {{.Parent}}</a>{{else}}<span class="text-xs">Original unavailable on this page</span>{{end}}{{end}}
           <div class="text-sm whitespace-pre-wrap break-words">{{.Body}}</div>
+      {{if .Message.Filename}}<form method="post" action="/account/chat/send">
+        <input type="hidden" name="csrf" value="{{$.CSRF}}">
+        <input type="hidden" name="peer" value="{{$.With.AccountID}}">
+        <input type="hidden" name="id" value="{{.Message.ID}}">
+        <button class="btn" name="action" value="download">Download {{.Message.Filename}}</button>
+      </form>{{end}}
           <div class="text-xs text-neutral-400 mt-1">{{if .Outgoing}}{{t $.Lang "chat.you"}} · {{end}}{{.When}}{{if .Message.Pinned}} · pinned{{end}}{{if .Message.Edited}} · edited{{end}} {{.Message.SenderReaction}} {{.Message.RecipientReaction}}</div>
           {{if and (not .Message.Deleted) (eq .Message.Kind "text")}}
           <details class="text-xs mt-1">
@@ -41,12 +47,13 @@
               <input type="hidden" name="id" value="{{.Message.ID}}">
               {{if .Message.Pinned}}<button name="action" value="unpin" formnovalidate>Unpin</button>{{else}}<button name="action" value="pin" formnovalidate>Pin</button>{{end}}
             </form>
-            <form method="post" action="/account/chat/send" class="mt-2 flex gap-2">
+            <form enctype="multipart/form-data" method="post" action="/account/chat/send" class="mt-2 flex flex-wrap gap-2">
               <input type="hidden" name="csrf" value="{{$.CSRF}}">
               <input type="hidden" name="peer" value="{{$.With.AccountID}}">
               <input type="hidden" name="reply_to" value="{{.Message.ID}}">
-              <input type="text" name="body" aria-label="Reply" placeholder="Reply" maxlength="2000" class="min-w-0 flex-1 bg-neutral-900 rounded p-2" required>
-              <button type="submit" class="btn">Reply</button>
+              <input type="text" name="body" aria-label="Reply" placeholder="Reply" maxlength="2000" class="min-w-0 flex-1 bg-neutral-900 rounded p-2">
+              <label class="basis-full text-xs">PNG, JPEG, TXT or LOG · up to 1 MiB <input type="file" name="file" accept=".png,.jpg,.jpeg,.txt,.log"></label>
+          <button type="submit" class="btn">Reply</button>
             </form>
             {{if .Outgoing}}
             <form method="post" action="/account/chat/send" class="mt-2">
@@ -66,12 +73,13 @@
       {{end}}
     </div>
     {{if .Next}}<a href="/account/chat?with={{.With.AccountID}}&amp;after={{.Next}}">Newer messages</a>{{end}}
-    <form method="post" action="/account/chat/send" class="mt-4 flex gap-2">
+    <form enctype="multipart/form-data" method="post" action="/account/chat/send" class="mt-4 flex flex-wrap gap-2">
       <input type="hidden" name="csrf" value="{{.CSRF}}">
       <input type="hidden" name="peer" value="{{.With.AccountID}}">
-      <input type="text" name="body" maxlength="2000" required placeholder='{{t .Lang "chat.reply"}}'
+      <input type="text" name="body" maxlength="2000" placeholder='{{t .Lang "chat.reply"}}'
              class="flex-1 bg-neutral-900 border border-neutral-700 rounded px-3 py-2">
-      <button type="submit" class="btn primary">{{t .Lang "chat.send"}}</button>
+      <label class="basis-full text-xs">PNG, JPEG, TXT or LOG · up to 1 MiB <input type="file" name="file" accept=".png,.jpg,.jpeg,.txt,.log"></label>
+          <button type="submit" class="btn primary">{{t .Lang "chat.send"}}</button>
     </form>
   </section>
   {{end}}

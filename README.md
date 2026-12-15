@@ -198,3 +198,7 @@ Deploy chat with group support first. The web inbox at /account/chat/groups and 
 Owners manage group titles, invitations, membership and ownership in the conversation. The gateway forwards a target account for membership changes. Deploy the chat service with distinct close, decline and leave commands before this gateway. Older clients must update or use the website to decline invitations and close groups. A removal deletes the member’s messages and a transfer keeps the previous owner in the group.
 
 Group conversation actions require chat support for linked replies, pins, emoji reactions, author edits and deletion. Search terms are posted in form bodies. Pinned and filtered pages omit the mark-as-read control. Each web reply has its own nonce. Refresh to see changes by other members.
+
+### Private message attachments
+
+DM and group sends accept an optional filename and base64 attachment (one PNG, JPEG, UTF-8 TXT or LOG up to 1 MiB). Images are re-encoded. A blank caption defaults to the filename. History exposes the filename only. Use the authenticated group command `download` with room and message or `download_dm` with peer account in target and message. Only these responses include bytes. Each download rechecks interaction permissions and message scope, including the group join boundary. Caption edits retain the file. Deleting a message clears its attachment.

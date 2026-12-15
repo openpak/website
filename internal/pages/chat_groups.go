@@ -92,6 +92,7 @@ func (s *Server) handleGroupPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleGroupAction(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1200000)
 	v, ok := s.postGuard(w, r)
 	if !ok {
 		return
@@ -104,7 +105,19 @@ func (s *Server) handleGroupAction(w http.ResponseWriter, r *http.Request) {
 	reply, _ := strconv.ParseInt(r.PostFormValue("reply_to"), 10, 64)
 	through, _ := strconv.ParseInt(r.PostFormValue("through"), 10, 64)
 	cmd := chat.GroupCommand{Message: message, ReplyTo: reply, Emoji: r.PostFormValue("emoji"), Target: r.PostFormValue("target"), Action: r.PostFormValue("action"), Room: r.PostFormValue("room"), Title: r.PostFormValue("title"), Invite: r.PostForm["invite"], Body: r.PostFormValue("body"), Nonce: r.PostFormValue("nonce"), Muted: r.PostFormValue("muted") == "true", Through: through}
+	if cmd.Action == "send" {
+		var valid bool
+		cmd.Filename, cmd.Attachment, valid = readPrivateFile(r)
+		if !valid {
+			http.Error(w, "Choose one file up to 1 MiB", 400)
+			return
+		}
+	}
 	out, err := s.Chat.Group(r.Context(), v.AccountID, cmd)
+	if cmd.Action == "download" {
+		writePrivateFile(w, out, err)
+		return
+	}
 	target := groupPath
 	if err != nil {
 		target += "?failed=1"

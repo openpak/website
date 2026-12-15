@@ -41,6 +41,8 @@ var ErrGroupUnavailable = fmt.Errorf("group unavailable")
 var ErrUnavailable = fmt.Errorf("chat service not configured")
 
 type Message struct {
+	Filename string `json:"filename,omitempty"`
+
 	ReplyTo           int64  `json:"reply_to,omitempty"`
 	Pinned            bool   `json:"pinned,omitempty"`
 	Unread            bool   `json:"unread,omitempty"`
@@ -152,10 +154,17 @@ func (c *Client) Send(ctx context.Context, account, peer, body, dedup string) (M
 }
 
 func (c *Client) SendReply(ctx context.Context, account, peer, body, dedup string, replyTo int64) (Message, error) {
+	return c.SendFile(ctx, account, peer, body, dedup, replyTo, "", nil)
+}
+func (c *Client) SendFile(ctx context.Context, account, peer, body, dedup string, replyTo int64, filename string, attachment []byte) (Message, error) {
 	if c == nil {
 		return Message{}, ErrUnavailable
 	}
 	data := map[string]any{"body": body, "dedup_key": dedup}
+	if filename != "" || attachment != nil {
+		data["filename"] = filename
+		data["attachment"] = attachment
+	}
 	if replyTo > 0 {
 		data["reply_to"] = replyTo
 	}

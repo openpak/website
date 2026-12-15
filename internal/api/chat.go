@@ -119,11 +119,13 @@ func (s *Server) handleChatHistory(w http.ResponseWriter, r *http.Request, tok s
 
 func (s *Server) handleChatSend(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
 	var in struct {
-		Body    string `json:"body"`
-		Nonce   string `json:"nonce"`
-		ReplyTo int64  `json:"reply_to"`
+		Filename   string `json:"filename,omitempty"`
+		Attachment []byte `json:"attachment,omitempty"`
+		Body       string `json:"body"`
+		Nonce      string `json:"nonce"`
+		ReplyTo    int64  `json:"reply_to"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&in); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1500000)).Decode(&in); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid JSON")
 		return
 	}
@@ -131,7 +133,7 @@ func (s *Server) handleChatSend(w http.ResponseWriter, r *http.Request, tok stor
 		writeError(w, 400, "invalid reply")
 		return
 	}
-	if strings.TrimSpace(in.Body) == "" {
+	if strings.TrimSpace(in.Body) == "" && in.Filename == "" {
 		writeError(w, http.StatusBadRequest, "body required")
 		return
 	}
@@ -158,7 +160,7 @@ func (s *Server) handleChatSend(w http.ResponseWriter, r *http.Request, tok stor
 		digest := sha256.Sum256([]byte(r.PathValue("peer") + "\x00" + in.Nonce))
 		key = "native-" + hex.EncodeToString(digest[:])
 	}
-	m, err := s.Chat.SendReply(r.Context(), tok.AccountID, r.PathValue("peer"), in.Body, key, in.ReplyTo)
+	m, err := s.Chat.SendFile(r.Context(), tok.AccountID, r.PathValue("peer"), in.Body, key, in.ReplyTo, in.Filename, in.Attachment)
 	if err != nil {
 		chatErr(w, err)
 		return
@@ -209,7 +211,7 @@ func (s *Server) handleChatRead(w http.ResponseWriter, r *http.Request, tok stor
 
 func (s *Server) handleGroups(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
 	var in chat.GroupCommand
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<10))
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1500000))
 	decoder.DisallowUnknownFields()
 	if decoder.Decode(&in) != nil {
 		writeError(w, 400, "invalid group request")

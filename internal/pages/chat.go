@@ -2,6 +2,8 @@ package pages
 
 import (
 	"errors"
+	"io"
+	"mime"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -152,6 +154,7 @@ func lineBody(m chat.Message) string {
 }
 
 func (s *Server) handleChatSend(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1200000)
 	v, ok := s.postGuard(w, r)
 	if !ok {
 		return
@@ -168,6 +171,11 @@ func (s *Server) handleChatSend(w http.ResponseWriter, r *http.Request) {
 	}
 	if action := r.PostFormValue("action"); action != "" {
 		id, err := strconv.ParseInt(r.PostFormValue("id"), 10, 64)
+		if action == "download" {
+			out, e := s.Chat.Group(r.Context(), v.AccountID, chat.GroupCommand{Action: "download_dm", Target: peer, Message: id})
+			writePrivateFile(w, out, e)
+			return
+		}
 		if action == "read" && err == nil && id > 0 && peer != "" {
 			if err = s.Chat.Read(r.Context(), v.AccountID, peer, id); err != nil {
 				back += "&m=Could+not+mark+as+read"
@@ -185,7 +193,12 @@ func (s *Server) handleChatSend(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, back, http.StatusSeeOther)
 		return
 	}
-	if body == "" || peer == "" {
+	name, data, valid := readPrivateFile(r)
+	if !valid {
+		http.Error(w, "Choose one file up to 1 MiB", 400)
+		return
+	}
+	if (body == "" && name == "") || peer == "" {
 		http.Redirect(w, r, back+"&m=Write+a+message+first", http.StatusSeeOther)
 		return
 	}
@@ -212,10 +225,38 @@ func (s *Server) handleChatSend(w http.ResponseWriter, r *http.Request) {
 		}
 		replyTo = id
 	}
-	if _, err := s.Chat.SendReply(r.Context(), v.AccountID, peer, body, "", replyTo); err != nil {
+	if _, err := s.Chat.SendFile(r.Context(), v.AccountID, peer, body, "", replyTo, name, data); err != nil {
 		s.log.Error("chat send", "err", err)
 		http.Redirect(w, r, back+"&m=The+message+could+not+be+sent", http.StatusSeeOther)
 		return
 	}
 	http.Redirect(w, r, back, http.StatusSeeOther)
+}
+
+func readPrivateFile(r *http.Request) (string, []byte, bool) {
+	if r.MultipartForm == nil || len(r.MultipartForm.File["file"]) == 0 {
+		return "", nil, true
+	}
+	files := r.MultipartForm.File["file"]
+	if len(files) != 1 || files[0].Size < 1 || files[0].Size > 1<<20 {
+		return "", nil, false
+	}
+	file, err := files[0].Open()
+	if err != nil {
+		return "", nil, false
+	}
+	defer file.Close()
+	data, err := io.ReadAll(file)
+	return files[0].Filename, data, err == nil
+}
+func writePrivateFile(w http.ResponseWriter, out chat.GroupResult, err error) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	if err != nil || len(out.Attachment) == 0 {
+		http.Error(w, "File unavailable", 404)
+		return
+	}
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": out.Filename}))
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Write(out.Attachment)
 }

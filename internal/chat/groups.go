@@ -10,6 +10,9 @@ import (
 )
 
 type GroupCommand struct {
+	Filename   string `json:"filename,omitempty"`
+	Attachment []byte `json:"attachment,omitempty"`
+
 	Message int64    `json:"message,omitempty"`
 	ReplyTo int64    `json:"reply_to,omitempty"`
 	Emoji   string   `json:"emoji,omitempty"`
@@ -38,6 +41,8 @@ type GroupSummary struct {
 	Unavailable bool   `json:"unavailable,omitempty"`
 }
 type GroupLine struct {
+	Filename string `json:"filename,omitempty"`
+
 	Edited    bool           `json:"edited,omitempty"`
 	Deleted   bool           `json:"deleted,omitempty"`
 	Pinned    bool           `json:"pinned,omitempty"`
@@ -54,6 +59,9 @@ type GroupLine struct {
 // Only the authenticated internal caller may see Notify. The gateway strips
 // it before responding. Never return other invitees to a pending participant.
 type GroupResult struct {
+	Filename   string `json:"filename,omitempty"`
+	Attachment []byte `json:"attachment,omitempty"`
+
 	Owner    string         `json:"owner,omitempty"`
 	Title    string         `json:"title,omitempty"`
 	Pending  []string       `json:"pending,omitempty"`
