@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -31,10 +32,28 @@ func (s *Server) handleCommunityVerse(w http.ResponseWriter, r *http.Request, to
 		Spoiler                     bool
 		Page                        int
 	}
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+	video := r.Header.Get("Content-Type") == "video/mp4"
+	var metadata io.Reader = http.MaxBytesReader(w, r.Body, 4096)
+	if video {
+		if r.ContentLength < 1 || r.ContentLength > 16<<20 {
+			writeError(w, 413, "Clip must be 16 MiB or smaller")
+			return
+		}
+		h := r.Header.Get("X-OpenVerse-Post")
+		if len(h) > 5464 {
+			writeError(w, 400, "Invalid metadata")
+			return
+		}
+		metadata = base64.NewDecoder(base64.URLEncoding, strings.NewReader(h))
+	}
+	dec := json.NewDecoder(metadata)
 	dec.DisallowUnknownFields()
 	if dec.Decode(&input) != nil || dec.Decode(&struct{}{}) != io.EOF || (input.Channel == "" && input.Game < 1) || (input.Channel != "" && input.Game != 0) {
 		writeError(w, 400, "invalid request")
+		return
+	}
+	if video && input.Action != "post" && input.Action != "reply" {
+		writeError(w, 400, "Expected post or reply")
 		return
 	}
 	var id string
@@ -87,6 +106,14 @@ func (s *Server) handleCommunityVerse(w http.ResponseWriter, r *http.Request, to
 	req.Header.Set("X-Community-Key", key)
 	req.Header.Set("X-Community-Projection", "cards-v2")
 	client := http.Client{Timeout: 12 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if video {
+		req.Header.Set("Content-Type", "video/mp4")
+		req.Header.Set("X-OpenVerse-Post", base64.URLEncoding.EncodeToString(body))
+		req.Body = r.Body
+		req.ContentLength = r.ContentLength
+		req.GetBody = nil
+		client.Timeout = 55 * time.Second
+	}
 	res, err := client.Do(req)
 	if err != nil {
 		writeError(w, 503, "unavailable")
@@ -95,7 +122,7 @@ func (s *Server) handleCommunityVerse(w http.ResponseWriter, r *http.Request, to
 	defer res.Body.Close()
 	if res.StatusCode != 200 {
 		switch res.StatusCode {
-		case 400, 403, 404, 429:
+		case 400, 403, 404, 413, 422, 429:
 			writeError(w, res.StatusCode, "OpenVerse request declined")
 		default:
 			writeError(w, 503, "OpenVerse unavailable")

@@ -164,3 +164,7 @@ COMMUNITY_PILOT_COUNTS=1 requests anonymous private occupancy only for a single 
 POST /api/v1/me/community/staff/logs reads current pilot scopes from chat. Returns up to 200 timestamped activity summaries. The service scope includes manual operations from the latest 500 admin actions and the latest 100 service error groups since startup, grouped by service and minute. Raw logs remain in the admin viewer. The moderation scope includes only authorized channel actions. Account events require both site and Community administrator access and use the latest avatar metadata for up to 20 accounts. No new history of previous avatars is stored.
 
 Community notifications support independent channel, category and app mutes. GET /api/v1/me/voice/rooms shows occupied public voice rooms to enrolled Community users. POST to the same route with listed=true to create a public room. Listing, lookup and socket access require enrollment. Default code rooms and game-specific invitations remain unlisted. Use the existing WebRTC client and signaling route for all three kinds.
+
+### OpenVerse video
+
+The authenticated Community bridge accepts captioned post and reply uploads as video/mp4 with a known length up to 16 MiB. Send the JSON command in X-OpenVerse-Post as padded URL-safe Base64. Keep that header out of logs. The bridge checks the destination, supplies the signed-in identity and streams the body to OpenVerse for validation. See openapi/openapi.yaml.

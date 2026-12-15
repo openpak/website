@@ -970,9 +970,16 @@ paths:
     post:
       summary: Read or publish in the OpenVerse community of a catalogue game
       description: Requires pilot access. Public posts and replies use the signed-in OpenVerse identity. Posting requires accepted rules and a writable community.
+      parameters:
+        - in: header
+          name: X-OpenVerse-Post
+          description: For MP4 only, padded URL-safe Base64 of the JSON post or reply with a caption. Use either game or channel.
+          schema: {type: string}
       requestBody:
         required: true
         content:
+          video/mp4:
+            schema: {type: string, format: binary, maxLength: 16777216}
           application/json:
             schema:
               type: object
