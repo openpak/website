@@ -321,3 +321,49 @@ func TestGroupDeclineIsPerRecipient(t *testing.T) {
 		t.Fatal("expired invitation")
 	}
 }
+
+func TestActiveRoomOfReturnsShareableConnectedRoomsOnly(t *testing.T) {
+	h := New(Config{})
+	if _, _, ok := h.ActiveRoomOf(""); ok {
+		t.Fatal("empty account matched")
+	}
+	if _, _, ok := h.ActiveRoomOf("a"); ok {
+		t.Fatal("disconnected account matched")
+	}
+
+	// Non-shareable room kinds must never surface on console lobby pages.
+	h.rooms["PRIV01"] = &room{
+		Room:  Room{Code: "PRIV01", Kind: "conversation"},
+		peers: map[string]*conn{"a": {peer: Peer{ID: "a", Name: "A"}}},
+	}
+	h.rooms["PUBL01"] = &room{
+		Room:  Room{Code: "PUBL01", Kind: "public"},
+		peers: map[string]*conn{"a": {peer: Peer{ID: "a", Name: "A"}}},
+	}
+	if got, _, ok := h.ActiveRoomOf("a"); ok {
+		t.Fatalf("non-shareable room leaked: %+v", got)
+	}
+
+	// Connecting to a code room surfaces it.
+	codeRoom := h.CreateRoom()
+	h.rooms[codeRoom.Code].peers["a"] = &conn{peer: Peer{ID: "a", Name: "A"}}
+	got, peers, ok := h.ActiveRoomOf("a")
+	if !ok || got.Code != codeRoom.Code || got.Kind != "code" || len(peers) != 1 {
+		t.Fatalf("code room: ok=%v room=%+v peers=%+v", ok, got, peers)
+	}
+
+	// When also connected to a game room, the game room takes precedence over a code room.
+	gameRoom := h.GameRoom("splatoon-2", 99)
+	h.rooms[gameRoom.Code].peers["a"] = &conn{peer: Peer{ID: "a", Name: "A"}}
+	got, _, ok = h.ActiveRoomOf("a")
+	if !ok || got.Code != gameRoom.Code || got.Kind != "game" {
+		t.Fatalf("game room preference: ok=%v room=%+v", ok, got)
+	}
+
+	// Disconnecting clears the match.
+	delete(h.rooms[gameRoom.Code].peers, "a")
+	delete(h.rooms[codeRoom.Code].peers, "a")
+	if got, _, ok := h.ActiveRoomOf("a"); ok {
+		t.Fatalf("disconnected account still matched %+v", got)
+	}
+}

@@ -257,7 +257,8 @@ func (s *Server) handleVoiceSocket(w http.ResponseWriter, r *http.Request, tok s
 }
 
 // handleInternalVoiceRoom answers the console's lobby page (via nx-baas):
-// the room of the game this account is in, and how many are talking.
+// the room of the game this account is in, or failing that an active game/code
+// voice room the account is currently connected to in the app.
 func (s *Server) handleInternalVoiceRoom(w http.ResponseWriter, r *http.Request) {
 	key := internalKey()
 	if key == "" {
@@ -275,6 +276,11 @@ func (s *Server) handleInternalVoiceRoom(w http.ResponseWriter, r *http.Request)
 	}
 	room, g := s.gameRoom(r.Context(), account)
 	if room == nil {
+		if active, _, ok := s.Voice.ActiveRoomOf(account); ok {
+			room = s.describeRoom(active, nil)
+		}
+	}
+	if room == nil {
 		writeError(w, http.StatusNotFound, "not in a game")
 		return
 	}
@@ -284,8 +290,12 @@ func (s *Server) handleInternalVoiceRoom(w http.ResponseWriter, r *http.Request)
 			inVoice++
 		}
 	}
+	players := 0
+	if g != nil {
+		players = len(g.Participants)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"code": room.Code, "title": room.Title, "max_members": room.MaxMembers,
-		"players": len(g.Participants), "in_voice": inVoice, "members": room.Members,
+		"players": players, "in_voice": inVoice, "members": room.Members,
 	})
 }
