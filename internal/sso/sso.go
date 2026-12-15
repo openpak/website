@@ -64,6 +64,7 @@ func FromEnv() []Client {
 
 // Grant is what a code stands for.
 type Grant struct {
+	ShareAvatar bool // Fluxer only, explicitly selected at approval
 	Client      string
 	AccountID   string
 	RedirectURI string

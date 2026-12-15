@@ -151,4 +151,45 @@ func TestFluxerOIDC(t *testing.T) {
 	if p.Friends.account(context.Background(), subjectID) != a.ID {
 		t.Fatal("approved subject was not bound")
 	}
+
+	p.AvatarPNG = func(_ context.Context, id string) ([]byte, error) {
+		if id != a.ID {
+			t.Fatal("wrong avatar owner")
+		}
+		return []byte("\x89PNG\r\n\x1a\nexample"), nil
+	}
+	request(target, approval, "", 403)
+	form = request(target, nil, "", 200)
+	if !strings.Contains(form, `name="avatar"`) {
+		t.Fatal("missing avatar choice")
+	}
+	approval.Set("csrf", regexp.MustCompile(`name="csrf" value="([^"]+)"`).FindStringSubmatch(form)[1])
+	for _, mode := range []string{"off", "yes", "oversize"} {
+		if mode == "oversize" {
+			p.AvatarPNG = func(context.Context, string) ([]byte, error) {
+				return []byte("\x89PNG\r\n\x1a\n" + strings.Repeat("x", 301*1024)), nil
+			}
+		}
+		approval.Set("avatar", "yes")
+		if mode == "off" {
+			approval.Del("avatar")
+		}
+		var result, profile fields
+		if err := json.Unmarshal([]byte(request("/oidc/token", issue(), secret, 200)), &result); err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := base64.RawURLEncoding.DecodeString(strings.Split(result["id_token"].(string), ".")[1])
+		if strings.Contains(string(raw), "avatar") {
+			t.Fatal("picture in ID token")
+		}
+		token := result["access_token"].(string)
+		if err := json.Unmarshal([]byte(request("/oidc/userinfo", nil, token, 200)), &profile); err != nil {
+			t.Fatal(err)
+		}
+		image, _ := profile["openpak_avatar_png"].(string)
+		if strings.HasPrefix(image, "data:image/png;base64,") != (mode == "yes") {
+			t.Fatalf("avatar mode %s", mode)
+		}
+		request("/oidc/userinfo", nil, token, 401)
+	}
 }
