@@ -1,0 +1,99 @@
+package sso
+
+import (
+	"context"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/openpak/website/internal/core"
+)
+
+type bridgeCore struct {
+	syntheticDirectory
+	state core.Relationship
+	calls []string
+}
+
+func (c *bridgeCore) Relationship(context.Context, string, string) (core.Relationship, error) {
+	return c.state, nil
+}
+func (c *bridgeCore) RequestFriend(context.Context, string, string) error {
+	c.calls = append(c.calls, "request")
+	return nil
+}
+func (c *bridgeCore) AcceptFriend(context.Context, string, string) error {
+	c.calls = append(c.calls, "accept")
+	return nil
+}
+func (c *bridgeCore) RemoveFriend(context.Context, string, string) error {
+	c.calls = append(c.calls, "remove")
+	return nil
+}
+func (c *bridgeCore) DeclineFriend(context.Context, string, string) error {
+	c.calls = append(c.calls, "pending-only")
+	return nil
+}
+
+func TestNativeBridge(t *testing.T) {
+	home := new(bridgeCore)
+	denied := ""
+	p := &Provider{client: Client{ID: "fluxer"}, subjectKey: []byte(strings.Repeat("x", 32))}
+	b := &NativeBridge{Provider: p, Home: home, Eligible: func(_ context.Context, id string) (string, error) {
+		if id == denied {
+			return "", nil
+		}
+		return "tester" + id[7:], nil
+	}}
+	call := func(path, body string, local bool) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("POST", path, strings.NewReader(body))
+		if local {
+			r = r.WithContext(context.WithValue(r.Context(), http.LocalAddrContextKey, &net.UnixAddr{Net: "unix"}))
+		}
+		rec := httptest.NewRecorder()
+		b.ServeHTTP(rec, r)
+		return rec
+	}
+	if call("/directory", "{}", false).Code != 403 || call("/directory", "{}{}", true).Code != 400 {
+		t.Fatal("transport boundary")
+	}
+	rec := call("/directory", "{}", true)
+	if rec.Code != 200 || strings.Contains(rec.Body.String(), "private") {
+		t.Fatal("directory")
+	}
+	a := p.claims(Profile{ID: "privateA"})["sub"].(string)
+	peer := p.claims(Profile{ID: "privateB"})["sub"].(string)
+	check := func(action string, ok bool) {
+		t.Helper()
+		r := call("/relationship", `{"actor":"`+a+`","peer":"`+peer+`","action":"`+action+`"}`, true)
+		if (r.Code == 200) != ok {
+			t.Fatalf("%s status %d", action, r.Code)
+		}
+	}
+	check("request", true)
+	home.state = core.RelPendingOutgoing
+	check("accept", false)
+	check("cancel", true)
+	home.state = core.RelPendingIncoming
+	check("request", false)
+	check("accept", true)
+	check("decline", true)
+	home.state = core.RelFriends
+	check("decline", false)
+	check("remove", true)
+	home.state = core.RelBlockedByOther
+	check("request", false)
+	check("accept", false)
+	home.state = core.RelNone
+	denied = "privateB"
+	check("request", false)
+	denied = ""
+	b.until = time.Now().Add(-1 * time.Second)
+	check("request", false)
+	if strings.Join(home.calls, ",") != "request,pending-only,accept,pending-only,remove" {
+		t.Fatal("unexpected mutations")
+	}
+}

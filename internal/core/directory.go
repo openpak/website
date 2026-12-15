@@ -22,3 +22,9 @@ func (g *GRPC) ActiveIDs(ctx context.Context, after string) ([]string, string, e
 	}
 	return ids, resp.NextAfterAccountId, nil
 }
+
+// DeclineFriend cancels only a pending request, even if acceptance races the call.
+func (g *GRPC) DeclineFriend(ctx context.Context, accountID, otherID string) error {
+	return mapGRPC(g.conn.Invoke(ctx, "/openpak.account.v1.Social/DeclineFriend",
+		&accountv1.RemoveFriendRequest{AccountId: accountID, OtherId: otherID}, &accountv1.RemoveFriendResponse{}))
+}

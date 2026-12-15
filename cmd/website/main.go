@@ -258,6 +258,9 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	if err := serveFluxer(ctx, log, pageSrv, coreGRPC); err != nil {
+		return err
+	}
 	if pageSrv.OIDC != nil && mediaSvc != nil && os.Getenv("FLUXER_OIDC_AVATAR") == "1" {
 		pageSrv.OIDC.AvatarPNG = func(ctx context.Context, id string) ([]byte, error) {
 			if _, err := db.GetMedia(ctx, id, "avatar"); errors.Is(err, store.ErrNotFound) {
