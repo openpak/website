@@ -462,6 +462,8 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /account/friends/unblock", s.handleFriendUnblock)
 	mux.HandleFunc("GET /account/invitations", s.handleInvitations)
 	mux.HandleFunc("POST /account/invitations/decline", s.handleDeclineInvitation)
+	mux.HandleFunc("GET /account/chat/groups", s.handleGroupPage)
+	mux.HandleFunc("POST /account/chat/groups", s.handleGroupAction)
 	mux.HandleFunc("GET /account/chat", s.handleChat)
 	s.registerCommunity(mux)
 	mux.HandleFunc("POST /account/chat/send", s.handleChatSend)

@@ -190,3 +190,7 @@ Deploy the chat service with revision support before upgrading the gateway. Nati
 The conversation list includes incoming unread counts. POST /api/v1/me/chat/{peer}/read accepts a through ID. Only the authenticated recipient can clear their unread messages. This produces no sender notification.
 
 A direct message send accepts reply_to for a same-conversation text. Both friends can use pin and unpin. Reply links and the pin list on the website use the current 200-message page. Refresh after a remote edit or deletion. The API also returns reply_to and pinned for the native thread view.
+
+### Private groups
+
+Deploy chat with group support first. The web inbox at /account/chat/groups and the authenticated POST /api/v1/me/chat-groups use the existing chat authority. The caller identity comes from the session or bearer token. Membership and messaging policy are checked by chat. The gateway strips internal notification recipients and sends a content-free groups refresh hint. The app also refreshes the open conversation periodically.

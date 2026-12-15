@@ -1175,6 +1175,41 @@ paths:
         - {name: peer, in: path, required: true, schema: {type: string}}
       responses:
         "204": {description: Processed without disclosing delivery}
+  /me/chat-groups:
+    post:
+      summary: Manage invitation-only direct message groups
+      description: Every operation acts as the authenticated account. History is newest first, at most 100 messages after joining. Use before for older pages.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [list, create, join, leave, history, send, read, mute] }
+                room: { type: string, format: uuid }
+                title: { type: string, maxLength: 60 }
+                invite: { type: array, minItems: 2, maxItems: 9, uniqueItems: true, items: { type: string, format: uuid } }
+                body: { type: string, description: Up to 8192 UTF-8 bytes }
+                nonce: { type: string, pattern: "^[0-9a-fA-F]{32}$" }
+                before: { type: integer, format: int64 }
+                through: { type: integer, format: int64 }
+                muted: { type: boolean }
+      responses:
+        "200":
+          description: The requested inbox, history, or room identifier
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  room: { type: string }
+                  groups: { type: array, items: { type: object } }
+                  members: { type: array, items: { type: string } }
+                  messages: { type: array, items: { type: object } }
+        "400": { description: Invalid command }
+        "403": { description: Group or action unavailable }
   /me/chat:
     get:
       summary: Conversations, newest message first

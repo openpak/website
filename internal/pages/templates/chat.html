@@ -2,6 +2,7 @@
 {{template "acctnav" .}}
 <div class="mx-auto w-full max-w-2xl">
   <h1>{{t .Lang "chat.title"}}</h1>
+  {{if .Available}}<a href="/account/chat/groups" class="btn">Group messages</a>{{end}}
   <p class="sub">{{t .Lang "chat.sub"}}</p>
 
   {{if not .Available}}

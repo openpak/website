@@ -1,0 +1,67 @@
+{{template "header" .}}
+{{template "acctnav" .}}
+<main class="mx-auto w-full max-w-2xl">
+<a href="/account/chat">← Direct messages</a>
+<h1>Group messages</h1>
+{{if .Failed}}<p role="alert">Group action unavailable. Check your connection and that everyone in the group can message each other.</p>{{end}}
+{{with .Active}}
+<section class="card p-4 mt-4">
+  <h2>{{.Title}}</h2>
+  <div class="sub">{{range $.History.Members}}<span class="mr-2">{{index $.Names .}}</span>{{end}}</div>
+  {{if $.Earlier}}<a href="?room={{.ID}}&amp;before={{$.Earlier}}">Earlier messages</a>{{end}}
+  {{range $.History.Messages}}
+    <article class="mt-3"><strong>{{index $.Names .Author}}</strong> <time class="text-xs">{{.At.UTC.Format "Jan 2 15:04 UTC"}}</time>
+      <p class="whitespace-pre-wrap break-words">{{.Body}}</p>
+    </article>
+  {{else}}<p class="sub">No messages here yet.</p>{{end}}
+  <a class="btn" href="?room={{.ID}}">Latest messages</a>
+  {{if $.Latest}}<form method="post">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <input type="hidden" name="room" value="{{.ID}}">
+    <input type="hidden" name="through" value="{{$.Latest}}">
+    <button class="btn" name="action" value="read">Mark as read</button>
+  </form>{{end}}
+  {{if gt (len $.History.Members) 1}}
+  <form method="post" class="mt-4 flex gap-2">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <input type="hidden" name="room" value="{{.ID}}">
+    <input type="hidden" name="nonce" value="{{$.Nonce}}">
+    <input name="body" aria-label="Message group" maxlength="2000" placeholder="Message group" required class="flex-1 min-w-0 bg-neutral-900 rounded p-2">
+    <button class="btn primary" name="action" value="send">Send</button>
+  </form>
+  {{else}}<p>Waiting for a friend to accept.</p>{{end}}
+</section>
+{{end}}
+<section class="card p-4 mt-4">
+<h2>Your groups</h2>
+{{range .Groups}}
+  <div class="mt-4">
+    {{if .Unavailable}}Group unavailable{{else if .Joined}}<a href="?room={{.ID}}">{{.Title}}{{if .Unread}} · {{.Unread}} unread{{end}}</a>
+    {{else}}<strong>{{.Title}}</strong> · invitation from {{index $.Names .Owner}}. Only new messages are visible after joining.{{end}}
+    <form method="post" class="mt-2">
+      <input type="hidden" name="csrf" value="{{$.CSRF}}">
+      <input type="hidden" name="room" value="{{.ID}}">
+      {{if not .Unavailable}}
+        {{if .Joined}}<input type="hidden" name="muted" value="{{not .Muted}}">
+          <button class="btn" name="action" value="mute">{{if .Muted}}Unmute{{else}}Mute{{end}}</button>
+        {{else}}<button class="btn primary" name="action" value="join">Accept</button>{{end}}
+      {{end}}
+      {{if .Joined}}<details><summary class="cursor-pointer">{{if .Mine}}Close group{{else}}Leave group{{end}}</summary>
+        <button class="btn" name="action" value="leave">{{if .Mine}}Delete this group and its messages for everyone{{else}}Leave and delete my messages{{end}}</button>
+      </details>{{else}}<button class="btn" name="action" value="leave">Decline</button>{{end}}
+    </form>
+  </div>
+{{else}}<p class="sub">No groups or invitations yet.</p>{{end}}
+</section>
+<details class="card mt-4 p-4"><summary class="cursor-pointer">New group</summary>
+<form method="post">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <input type="text" name="title" placeholder="Group name" aria-label="Group name" required maxlength="60" class="w-full bg-neutral-900 rounded p-2">
+  <p>Invite 2 to 9 friends. Everyone must be able to message each other.</p>
+  {{range .Friends}}<label class="block"><input type="checkbox" name="invite" value="{{.AccountID}}"> {{.DisplayName}}</label>{{end}}
+  <button class="btn primary" name="action" value="create">Invite friends</button>
+</form>
+</details>
+</main>
+{{template "acctend"}}
+{{template "footer" .}}

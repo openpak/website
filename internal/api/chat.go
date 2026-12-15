@@ -32,6 +32,7 @@ func (s *Server) registerChat(mux *http.ServeMux) {
 	h("/me/chat/{peer}/read", s.auth(s.handleChatRead))
 	h("/me/chat/{peer}/messages/{id}", s.auth(s.handleChatChange))
 	h("/me/chat/{peer}/typing", s.auth(s.handleTyping))
+	h("/me/chat-groups", s.auth(s.handleGroups))
 	g("/me/chat", s.auth(s.handleChatConversations))
 	g("/me/chat/{peer}", s.auth(s.handleChatHistory))
 	h("/me/chat/{peer}", s.auth(s.handleChatSend))
@@ -204,4 +205,38 @@ func (s *Server) handleChatRead(w http.ResponseWriter, r *http.Request, tok stor
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleGroups(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
+	var in chat.GroupCommand
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<10))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&in) != nil {
+		writeError(w, 400, "invalid group request")
+		return
+	}
+	result, err := s.Chat.Group(r.Context(), tok.AccountID, in)
+	if errors.Is(err, chat.ErrGroupUnavailable) {
+		writeError(w, 403, "group unavailable")
+		return
+	}
+	if err != nil {
+		chatErr(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, 200, result)
+}
+
+func (s *Server) GroupChanged(actor string, recipients []string) {
+	s.live.mu.Lock()
+	defer s.live.mu.Unlock()
+	for c := range s.live.clients {
+		for _, id := range recipients {
+			if c.account == id {
+				c.offer(liveEvent{"groups", actor})
+				break
+			}
+		}
+	}
 }

@@ -147,6 +147,8 @@ func (s *Server) handleLive(w http.ResponseWriter, r *http.Request, tok store.AP
 		case "typing":
 			states, x := s.DB.CommunityStatuses(check, []string{e.target})
 			allow = x == nil && states[e.target].Status() != "invisible" && s.Social.CanMessage(check, e.target, tok.AccountID) == nil
+		case "groups":
+			allow = e.target == tok.AccountID || s.Social.CanMessage(check, e.target, tok.AccountID) == nil
 		case "dm":
 			allow = s.Social.CanMessage(check, tok.AccountID, e.target) == nil
 		}

@@ -213,3 +213,21 @@ func TestChatActionsPage(t *testing.T) {
 		t.Fatal(rec.Code, requests)
 	}
 }
+
+func TestGroupInbox(t *testing.T) {
+	s, fc, _ := newTestServer(t)
+	a, b := seedTwoAccounts(fc)
+	me, peer := "acct-"+a, "acct-"+b
+	fc.friends = []friendRow{{requester: me, addressee: peer, accepted: true}}
+	loginA := login(t, s, a, "password-A-1")
+	svc := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"groups":[{"id":"one","joined":true,"title":"Our group"},{"id":"two","title":"New invite"}],"members":["first","second"],"messages":[{"id":44,"body":"<script>test</script>"}]}`))
+	}))
+	defer svc.Close()
+	s.Chat = chat.New(svc.URL, "k")
+	rec := authedRequest(s, loginA, "GET", "/account/chat/groups?room=one", nil)
+	html := rec.Body.String()
+	if rec.Code != 200 || !strings.Contains(html, "New invite") || !strings.Contains(html, "Mark as read") || strings.Contains(html, "<script>test</script>") {
+		t.Fatal("group inbox invalid", rec.Code)
+	}
+}

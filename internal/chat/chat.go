@@ -13,10 +13,12 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 )
 
 type Client struct {
+	OnGroup           func(string, []string)
 	CommunityBackend  *Client
 	CommunityEligible func(context.Context, string) bool
 	OnDelivered       func(recipient string)
@@ -35,6 +37,7 @@ func New(baseURL, key string) *Client {
 	return &Client{BaseURL: baseURL, Key: key, HTTP: &http.Client{Timeout: 30 * time.Second}}
 }
 
+var ErrGroupUnavailable = fmt.Errorf("group unavailable")
 var ErrUnavailable = fmt.Errorf("chat service not configured")
 
 type Message struct {
@@ -76,6 +79,9 @@ func (c *Client) call(ctx context.Context, method, path string, body io.Reader, 
 		return err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == 403 && strings.HasSuffix(path, "/groups") {
+		return ErrGroupUnavailable
+	}
 	if resp.StatusCode >= 300 {
 		detail, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 		return fmt.Errorf("chat service: %s: %s", resp.Status, string(detail))

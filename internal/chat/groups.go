@@ -1,0 +1,68 @@
+package chat
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/url"
+	"time"
+)
+
+type GroupCommand struct {
+	Action  string   `json:"action"`
+	Room    string   `json:"room"`
+	Title   string   `json:"title"`
+	Invite  []string `json:"invite"`
+	Body    string   `json:"body"`
+	Nonce   string   `json:"nonce"`
+	Before  int64    `json:"before"`
+	Through int64    `json:"through"`
+	Muted   bool     `json:"muted"`
+}
+type GroupSummary struct {
+	ID          string `json:"id"`
+	Owner       string `json:"owner,omitempty"`
+	Title       string `json:"title,omitempty"`
+	Joined      bool   `json:"joined"`
+	Mine        bool   `json:"mine"`
+	Muted       bool   `json:"muted"`
+	Unread      int    `json:"unread"`
+	Latest      int64  `json:"latest,omitempty"`
+	Unavailable bool   `json:"unavailable,omitempty"`
+}
+type GroupLine struct {
+	ID     int64     `json:"id"`
+	Author string    `json:"author"`
+	Body   string    `json:"body"`
+	At     time.Time `json:"at"`
+}
+
+// Only the authenticated internal caller may see Notify. The gateway strips
+// it before responding. Never return other invitees to a pending participant.
+type GroupResult struct {
+	Room     string         `json:"room,omitempty"`
+	Groups   []GroupSummary `json:"groups,omitempty"`
+	Members  []string       `json:"members,omitempty"`
+	Messages []GroupLine    `json:"messages,omitempty"`
+	Notify   []string       `json:"notify,omitempty"`
+}
+
+func (c *Client) Group(ctx context.Context, a string, in GroupCommand) (GroupResult, error) {
+	var out GroupResult
+	if c == nil {
+		return out, ErrUnavailable
+	}
+	data, err := json.Marshal(in)
+	if err != nil {
+		return out, err
+	}
+	if err = c.call(ctx, http.MethodPost, "/internal/accounts/"+url.PathEscape(a)+"/groups", bytes.NewReader(data), &out); err != nil {
+		return GroupResult{}, err
+	}
+	if c.OnGroup != nil && len(out.Notify) > 0 {
+		c.OnGroup(a, out.Notify)
+	}
+	out.Notify = nil
+	return out, nil
+}
