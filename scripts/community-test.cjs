@@ -10,7 +10,7 @@ const assert = require('node:assert/strict');
   try {
     const page = await browser.newPage();
     const errors = [], commands = [];
-    let revoked = false, saving = false, failed = false;
+    let welcome = true, revoked = false, saving = false, failed = false;
     const event = {id:'Mario Kart 8 Deluxe · Switch/73',title:'Weekend Cup',game:'Mario Kart 8 Deluxe · Switch',channel:'mario-kart',
       start:new Date(Date.now()-60000),end:new Date(Date.now()+3600000),code:'1234'};
     page.on('pageerror',err=>errors.push(err.message));
@@ -26,9 +26,10 @@ const assert = require('node:assert/strict');
         if(c.action==='send'&&!failed){failed=true;return r.fulfill({status:503});}
         if(c.action==='preview') return r.fulfill({json:{preview:{name:''},posts:[],channels:[]}});
         if(c.action==='remind') saving=true;
+        if(c.action==="dismiss_welcome")welcome=false;
         const active=c.channel==='mario-kart';
-        return r.fulfill({json:{channel:c.channel,roles:['admin'],channels:[
-          {name:'updates',category:'start',history:true},
+        return r.fulfill({json:{welcome,channel:c.channel,roles:['admin'],channels:[
+          {name:'updates',category:'start',history:true},{name:'rules',category:'start',history:true},
           {name:'welcome',category:'start',history:true},
           {name:'mario-kart',category:'racing',private:true,manage:true,write:true,history:true,react:true}
         ],posts:active?[{id:2,author:'player-id',created:new Date(),body:'Private <img src=x>'}]:[],
@@ -40,6 +41,14 @@ const assert = require('node:assert/strict');
     });
     await page.goto('https://openpak.org/account/community');
     const click=label=>page.getByRole('button',{name:label,exact:true}).click();
+    await page.locator('#member-welcome').waitFor();
+    assert.equal(await page.getByRole('link',{name:'Setup guides'}).getAttribute('href'),'https://docs.openpak.org/players/setup/');
+    await click('Read rules');
+    await page.getByText('Respect other players.').waitFor();
+    await click('Updates');
+    await click('Got it');
+    await page.locator('#member-welcome').waitFor({state:'hidden'});
+    assert(commands.some(c=>c.action==='dismiss_welcome'&&c.channel==='updates'));
     await page.getByText('Share to OpenVerse').click();
     assert.doesNotMatch(await page.locator('#channels').textContent(),/welcome/i);
     const composer=await page.getByRole('link',{name:'Open composer'}).getAttribute('href');

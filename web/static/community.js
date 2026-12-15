@@ -137,7 +137,7 @@
       if(retrySend) {
         $('feedback').textContent='Delivery unconfirmed. Select Send to retry.';
       } else if (!['list','queue'].includes(action) || $('feedback').dataset.error) {
-        $('feedback').textContent = ['list','queue'].includes(action) ? '' : 'Saved · '+action;
+        $('feedback').textContent = ['list','queue'].includes(action) ? '' : action==='dismiss_welcome' ? 'Welcome dismissed' : 'Saved · '+action;
         delete $('feedback').dataset.error;
       }
     } catch (e) {
@@ -149,6 +149,7 @@
       $('posts').replaceChildren();
       $('notices').replaceChildren();
       $('channels').replaceChildren();
+      $('member-welcome').hidden = $('member-rules').hidden = true;
       $('feed').hidden = false;
       delete $('community').dataset.unread;
       reviewing = false;
@@ -176,6 +177,11 @@
     $('find-post').hidden=reviewing||here.history===false;
     $('community').dataset.unread = s.channels.filter(c => c.name !== 'welcome' && c.unread && !c.muted).length;
     $('permissions').hidden = $('access').hidden = !s.roles.includes('admin');
+    $('member-welcome').hidden = channel !== 'updates' || !s.welcome || reviewing;
+    $('member-rules').hidden = channel !== 'rules' || !here.history;
+    $('welcome-rules').hidden = !$('member-rules').childElementCount || !s.channels.some(c=>c.name==='rules' && c.history);
+    $('welcome-rules').onclick = () => run('list',{channel:'rules'});
+    $('dismiss-welcome').onclick = () => run('dismiss_welcome');
     $('feed').hidden = channel !== 'updates';
     $('events').replaceChildren();
     if(channel==='updates') for(const game of s.offline||[]) {

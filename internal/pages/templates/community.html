@@ -20,6 +20,18 @@
     {{end}}
   </aside>
   <div class="stream">
+    <article id="member-welcome" hidden>
+      <strong>Pakka · Only you can see this</strong>
+      <h2>Welcome to OpenPak!</h2>
+      <p>Set up your console, then choose a language channel to meet players. Keep personal details and friend codes out of public posts.</p>
+      <div class="sites">
+        <a href="https://docs.openpak.org/players/setup/" target="_blank" rel="noopener">Setup guides</a>
+        <button id="welcome-rules" hidden>Read rules</button>
+        <a href="/help">Help &amp; tickets</a>
+        <button id="dismiss-welcome">Got it</button>
+      </div>
+    </article>
+    <section id="member-rules" hidden>{{with .Rules}}<article><h2>{{.Title}}</h2><p class="rule-copy">{{.Body}}</p></article>{{end}}</section>
     <details id="results">
       <summary>Did online play work?</summary>
       <p>Report your latest test. Voting again replaces your result for this game and device. Player reports are separate from verification.</p>

@@ -17,21 +17,25 @@ type publicUpdate struct {
 	Date        time.Time
 }
 
-func publicUpdates() []publicUpdate {
+func publicUpdates() ([]publicUpdate, *publicUpdate) {
 	dir := os.Getenv("COMMUNITY_NEWS_DIR")
 	if dir == "" {
-		return nil
+		return nil, nil
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, "news.json"))
-	var feed struct{ Items []publicUpdate }
-	if err != nil || json.Unmarshal(raw, &feed) != nil {
-		return nil
+	var feed struct {
+		Items []publicUpdate
+		Rules *publicUpdate
 	}
-	return feed.Items[:min(len(feed.Items), 20)]
+	if err != nil || json.Unmarshal(raw, &feed) != nil {
+		return nil, nil
+	}
+	return feed.Items[:min(len(feed.Items), 20)], feed.Rules
 }
 
 type communityPage struct {
 	Updates []publicUpdate
+	Rules   *publicUpdate
 	baseData
 	Articles []news.Article
 
@@ -57,7 +61,8 @@ func (s *Server) registerCommunity(mux *http.ServeMux) {
 				games[title.Name] = link
 			}
 		}
-		s.render(w, 200, "community.html", communityPage{Updates: publicUpdates(), baseData: s.data(r, v, "Community"), Articles: s.News.Latest(r.Context(), 4), Games: games})
+		updates, rules := publicUpdates()
+		s.render(w, 200, "community.html", communityPage{Updates: updates, Rules: rules, baseData: s.data(r, v, "Community"), Articles: s.News.Latest(r.Context(), 4), Games: games})
 	})
 	mux.HandleFunc("POST /account/community", func(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, 4500000)

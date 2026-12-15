@@ -119,6 +119,11 @@ func TestCommunityBrowser(t *testing.T) {
 	if os.Getenv("COMMUNITY_BROWSER_TEST") != "1" {
 		t.Skip("requires Playwright and Chromium")
 	}
+	dir := t.TempDir()
+	t.Setenv("COMMUNITY_NEWS_DIR", dir)
+	if err := os.WriteFile(dir+"/news.json", []byte(`{"rules":{"title":"Community rules","body":"Respect other players."}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
 	s, fc, _ := newTestServer(t)
 	email, _ := seedTwoAccounts(fc)
 	a := login(t, s, email, "password-A-1")
