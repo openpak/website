@@ -63,10 +63,21 @@ async function opSync(service, svc) {
   const ids = new Map(),
     edges = new Map();
   let failed = 0;
+  const current = new Set(snap.members.map((m) => m.sub));
+  for (const [sub, entry] of Object.entries(opState.enrolled ?? {})) {
+    if (current.has(sub)) continue;
+    try {
+      await opRun(() => opSuspend(service, sub, entry));
+    } catch {
+      failed++;
+    }
+  }
   for (const m of snap.members) {
     try {
       if ((await opRelation(m.sub, '', 'member')) !== m.handle) throw Error('eligibility changed');
-      ids.set(m.sub, await opJoin(service, m.sub, m.handle));
+      const id = await opJoin(service, m.sub, m.handle);
+      await opRun(() => opRemember(m, id));
+      ids.set(m.sub, id);
     } catch {
       failed++;
     }

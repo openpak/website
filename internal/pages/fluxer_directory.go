@@ -29,6 +29,9 @@ func (s *Server) FluxerHandle(ctx context.Context, id string) (string, error) {
 		return "", nil
 	}
 	a, err := s.Identity.GetAccount(ctx, id)
+	if errors.Is(err, core.ErrNotFound) {
+		return "", nil
+	}
 	if err != nil || a.ID != id {
 		return "", errMissingPolicy
 	}

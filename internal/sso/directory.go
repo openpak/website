@@ -16,8 +16,9 @@ type Directory struct {
 	Edges   []Edge   `json:"edges"`
 }
 type Member struct {
-	Subject string `json:"sub"`
-	Handle  string `json:"handle"`
+	Subject   string `json:"sub"`
+	Handle    string `json:"handle"`
+	Reference string `json:"ref,omitempty"`
 }
 type Edge struct {
 	From    string `json:"from"`
@@ -72,7 +73,7 @@ func (p *Provider) Snapshot(ctx context.Context, home HomeDirectory, eligible fu
 			sub := p.claims(Profile{ID: id, Handle: handle})["sub"].(string)
 			subjects[id] = sub
 			ids = append(ids, id)
-			d.Members = append(d.Members, Member{sub, handle})
+			d.Members = append(d.Members, Member{Subject: sub, Handle: handle})
 		}
 		if next == "" {
 			break

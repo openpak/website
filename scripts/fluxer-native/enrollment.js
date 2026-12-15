@@ -38,7 +38,10 @@ async function opJoin(service, sub, handle) {
   }
   if (!canJoinSingleCommunity(user) || (await opSubject(user.id)) !== sub) throw Error('inactive identity');
   if (!(await service.guildRepository.getMember(guild, user.id))) {
-    if (mapped) throw Error('existing nonmember');
+    const prior = opState.enrolled?.[sub];
+    if (mapped && !(prior?.denied && prior.restore && prior.id === String(mapped)))
+      throw Error('existing nonmember');
+    if (await service.guildRepository.getBan(guild, user.id)) throw Error('banned');
     if (
       (await service.singleCommunityService.joinStockCommunity(user.id, cache)) !== guild ||
       !(await service.guildRepository.getMember(guild, user.id))

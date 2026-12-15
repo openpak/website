@@ -128,9 +128,9 @@ does not enable unrestricted messaging in Fluxer.
 
 Disabled by default. Keep this in an isolated test instance. Enabling it
 creates visible guild members before their first login and can generate
-friend notifications. It does not yet revoke existing sessions or guild
-access after a supervision change. Do not enable it for real accounts
-until revocation is enforced.
+friend notifications. The current policy excludes supervised accounts.
+OpenVerse permissions alone do not control voice and private messaging.
+Test every credential type and in-progress calls before rollout.
 
 Set `FLUXER_NATIVE_DIR` on the website to a dedicated absolute 0700
 directory shared only with the trusted Fluxer API under the same UID.
@@ -138,15 +138,17 @@ The website creates `directory.sock` with mode 0600. This socket can
 change friendships and must never be exposed to a proxy or other clients.
 Set `FLUXER_NATIVE_SOCKET` on Fluxer to that socket and
 `FLUXER_NATIVE_STATE` to a separate private writable persistent file
-path for managed relationship pairs. Use a single writer. Treat the state
+path for managed relationship pairs and sealed access references. Use a single writer. Treat the state
 as sensitive and retain it across restarts. Unset the variables and
 restart both services to stop synchronization. Existing records remain.
 
 Build the API overlay with
-`python3 scripts/fluxer-native/build.py avatar-api.mjs sync-api.mjs`
+`python3 scripts/fluxer-native/build.py avatar-api.mjs sync-api.mjs AppEntrypoint.js sync-main.mjs`
 using the pinned avatar build. A different input digest is rejected.
-Check the result with `node --check sync-api.mjs` and run
-`node --test scripts/fluxer-native/reconcile.test.mjs`. Distribute
+Check both outputs with `node --check` and run
+`node --test scripts/fluxer-native/*.test.mjs` followed by
+`node scripts/fluxer-native/check-entry.mjs sync-main.mjs`. Install both outputs
+together as `chunk-SDOHEAL7.js` and `AppEntrypoint.js`, respectively. Distribute
 corresponding source for any deployed modified server.
 
 Once SSO initializes, the worker polls at one-minute intervals. It
@@ -155,3 +157,21 @@ direction, preserves local blocks and only removes managed relationships
 after an explicit state check. A missing member is never a deletion signal.
 Requests between linked users go through OpenPak. The two stores do not
 commit atomically. Check aggregate failure counts after interruptions.
+
+For enrolled users, the website issues an encrypted reference bound to
+the issuer subject. It is valid only for a fresh eligibility check over
+the private socket. Keep the subject key stable. Losing the state or
+changing keys breaks rechecks. Linked sessions fail closed until the
+worker has registered the user. The worker starts when SSO initializes,
+so request the SSO status endpoint at startup. Linked accounts cannot
+disconnect their OpenPak identity while this integration is enabled.
+
+A successful snapshot that omits an enrolled subject triggers a separate
+policy lookup. Only a confirmed denial revokes sessions, ends gateway
+connections and removes the member. A later allowed decision restores
+membership only if the bridge recorded the member as present when it
+intervened and Fluxer permits the join. A new login is required. Previously
+issued roles are not recreated by the bridge. Failed snapshots delay
+disconnection of existing connections. The authorization checks for new
+requests reject uncertain decisions. Monitor failed checks and the age
+of the last successful directory poll.

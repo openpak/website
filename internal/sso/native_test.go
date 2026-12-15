@@ -97,3 +97,30 @@ func TestNativeBridge(t *testing.T) {
 		t.Fatal("unexpected mutations")
 	}
 }
+
+func TestAccessRecheck(t *testing.T) {
+	ctx := context.Background()
+	b := NativeBridge{Home: new(bridgeCore), Provider: &Provider{client: Client{ID: "fluxer"}, subjectKey: []byte(strings.Repeat("x", 32))}, Eligible: func(context.Context, string) (string, error) { return "tester", nil }}
+	d, err := b.directory(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := d.Members[0]
+	b.index = nil
+	if v, e := b.access(ctx, m.Subject, m.Reference); e != nil || v != "allow" {
+		t.Fatal(v, e)
+	}
+	b.Eligible = func(context.Context, string) (string, error) { return "", nil }
+	if v, e := b.access(ctx, m.Subject, m.Reference); e != nil || v != "deny" {
+		t.Fatal(v, e)
+	}
+	for _, x := range []Member{{Subject: "someone else", Reference: m.Reference}, {Subject: m.Subject, Reference: "bad"}} {
+		if v, e := b.access(ctx, x.Subject, x.Reference); e == nil || v != "" {
+			t.Fatal("unbound reference")
+		}
+	}
+	b.Eligible = func(context.Context, string) (string, error) { return "", context.Canceled }
+	if v, e := b.access(ctx, m.Subject, m.Reference); e == nil || v != "" {
+		t.Fatal("failure is not denial")
+	}
+}

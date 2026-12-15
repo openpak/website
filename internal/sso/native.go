@@ -48,6 +48,13 @@ func (b *NativeBridge) directory(ctx context.Context) (*Directory, error) {
 	if err != nil {
 		return nil, err
 	}
+	box, err := b.Provider.accessCipher()
+	if err != nil {
+		return nil, err
+	}
+	for i, m := range d.Members {
+		d.Members[i].Reference = b64(box.Seal(nil, nil, []byte(next[m.Subject]), []byte(m.Subject)))
+	}
 	b.mu.Lock()
 	b.index = next
 	b.until = time.Now().Add(5 * time.Minute)
@@ -144,6 +151,17 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		json.NewEncoder(w).Encode(d)
+	case "/access":
+		if q.Action != "" {
+			w.WriteHeader(400)
+			return
+		}
+		value, err := b.access(ctx, q.Actor, q.Peer)
+		if err != nil {
+			w.WriteHeader(403)
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]string{"value": value})
 	case "/relationship":
 		value, err := b.apply(ctx, q)
 		if err != nil {
