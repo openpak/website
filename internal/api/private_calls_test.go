@@ -199,6 +199,26 @@ func exercisePrivateResponse(t *testing.T, action string) {
 			}
 		}
 	}
+	checkHistory := func(outcome string) {
+		t.Helper()
+		if msg := read(live); msg != "calls" {
+			t.Fatal("no history event", msg)
+		}
+		const url = "/api/v1/me/voice/history"
+		get := func(token string) string {
+			rec := do(t, s, "GET", url, token, nil)
+			if rec.Code != 200 || rec.Header().Get("Cache-Control") != "private, no-store" {
+				t.Fatal(rec.Code)
+			}
+			return rec.Body.String()
+		}
+		if body := get(b); !strings.Contains(body, `"outcome":"`+outcome+`"`) || strings.Contains(body, room.Code) || strings.Contains(body, "acct-b@x.test") {
+			t.Fatal(body)
+		}
+		if do(t, s, "DELETE", url, b, nil).Code != 200 || !strings.Contains(get(b), `"calls":[]`) || !strings.Contains(get(a), "acct-b@x.test") {
+			t.Fatal("clear isolation")
+		}
+	}
 	path := "/api/v1/me/voice/rooms/" + room.Code
 	decline := func(token string) int { return do(t, s, "POST", path+"/decline", token, nil).Code }
 	if decline(a) != 404 || !strings.Contains(do(t, s, "GET", path, b, nil).Body.String(), `"ringing":true`) {
@@ -215,11 +235,13 @@ func exercisePrivateResponse(t *testing.T, action string) {
 		if _, _, ok := s.Voice.Lookup(room.Code); ok {
 			t.Fatal("declined room remained")
 		}
+		checkHistory("declined")
 		return
 	}
 	if action == "cancel" {
 		first.Close(websocket.StatusNormalClosure, "")
 		checkStop()
+		checkHistory("missed")
 		return
 	}
 	active := call(b, "acct-a@x.test", false)
@@ -249,5 +271,34 @@ func exercisePrivateResponse(t *testing.T, action string) {
 	}
 	if s.allowRing(ctx, "acct-b@x.test", room.Code) {
 		t.Fatal("DND")
+	}
+	first.Close(websocket.StatusNormalClosure, "")
+	checkHistory("incoming")
+}
+
+func TestCallHistoryCurrentPermissions(t *testing.T) {
+	s, fc, db := newTestAPI(t)
+	tok := signIn(t, s)
+	const a, b = "acct-a@x.test", "acct-b@x.test"
+	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(chat.GroupResult{Groups: []chat.GroupSummary{
+			{ID: "joined", Joined: true, Title: "Race night"},
+			{ID: "pending", Title: "Pending title"},
+			{ID: "removed", Unavailable: true, Joined: true, Title: "Hidden title"},
+		}})
+	}))
+	defer mock.Close()
+	s.Chat = chat.New(mock.URL, "test")
+	now := time.Now()
+	for _, target := range []string{"joined", "pending", "removed", b} {
+		if err := db.RecordCalls(t.Context(), []store.CallRecord{{Owner: a, Target: target, Group: target != b, Outcome: "missed", Started: now}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fc.friends[a] = []string{b}
+	fc.blocks = append(fc.blocks, [2]string{b, a})
+	rec := do(t, s, "GET", "/api/v1/me/voice/history", tok, nil)
+	if body := rec.Body.String(); rec.Code != 200 || strings.Count(body, "target") != 1 || !strings.Contains(body, "Race night") || strings.Contains(body, b) {
+		t.Fatal(body)
 	}
 }

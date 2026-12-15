@@ -82,6 +82,20 @@ func run(log *slog.Logger) error {
 		return err
 	}
 	defer db.Close()
+	go func() {
+		tick := time.NewTicker(time.Hour)
+		defer tick.Stop()
+		for {
+			if err := db.PurgeCalls(ctx); err != nil && ctx.Err() == nil {
+				log.Warn("private call history cleanup failed")
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+			}
+		}
+	}()
 	// Core clients: versioned HTTP + gRPC contracts only.
 	coreHTTP, err := core.NewHTTP(cfg.CoreBaseURL, cfg.CoreHTTPTimeout)
 	if err != nil {

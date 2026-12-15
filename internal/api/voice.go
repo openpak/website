@@ -35,6 +35,8 @@ func (s *Server) registerVoice(mux *http.ServeMux) {
 	g("/me/voice", s.auth(s.handleVoiceCurrent))
 	g("/me/voice/rooms", s.auth(s.handleVoiceDirectory))
 	h("/me/voice/rooms/{code}/decline", s.auth(s.handleDeclineCall))
+	g("/me/voice/history", s.auth(s.handleCallHistory))
+	mux.HandleFunc("DELETE /api/v1/me/voice/history", s.auth(s.handleCallHistory))
 	h("/me/voice/call", s.auth(s.handleConversationCall))
 	h("/me/voice/rooms", s.auth(s.handleVoiceCreate))
 	g("/me/voice/rooms/{code}", s.auth(s.handleVoiceRoom))
@@ -235,6 +237,7 @@ func (s *Server) handleVoiceSocket(w http.ResponseWriter, r *http.Request, tok s
 			Members: members, Answer: r.URL.Query().Get("answer") == "1",
 			Started:  func() { s.ring(tok.AccountID, room.Code, members) },
 			Resolved: func(id string) { s.stopRinging(id, room.Code) },
+			Finished: func(rows []voice.CallResult) { s.saveCall(room.Conversation, rows) },
 		}
 	}
 	err = s.Voice.JoinRoom(ctx, room, voice.Peer{ID: tok.AccountID, Name: name}, ws, events)

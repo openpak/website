@@ -1162,7 +1162,7 @@ paths:
     get:
       operationId: liveChanges
       summary: Bearer-authenticated WebSocket for native client refresh hints
-      description: Text frames ready, dm, groups, channel, verse, typing followed by a colon and the sending friend ID, or call and call-stop followed by a colon and a conversation call ID. Recheck the room before answering. Refresh through the authorized HTTP routes on ready and after reconnect.
+      description: Text frames ready, dm, groups, calls, channel, verse, typing followed by a colon and the sending friend ID, or call and call-stop followed by a colon and a conversation call ID. Recheck the room before answering. Refresh through the authorized HTTP routes on ready and after reconnect.
       responses:
         "101": {description: WebSocket upgrade}
         "401": {description: Invalid session}
@@ -1365,6 +1365,36 @@ paths:
                   room: { oneOf: [{ $ref: "#/components/schemas/VoiceRoom" }, { type: "null" }] }
                   max_members: { type: integer, description: The mesh ceiling (8). }
         "401": { $ref: "#/components/responses/Unauthorized" }
+  /me/voice/history:
+    get:
+      summary: Up to 50 recent private calls from the last 30 days
+      responses:
+        "200":
+          description: Calls visible to the signed-in account after current access checks
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  calls:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        target: {type: string}
+                        group: {type: boolean}
+                        name: {type: string}
+                        started: {type: string, format: date-time}
+                        seconds: {type: integer}
+                        outcome: {type: string, enum: [outgoing, unanswered, incoming, missed, declined]}
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "503": {description: History unavailable}
+    delete:
+      summary: Clear the signed-in account's call history
+      responses:
+        "200": {description: Cleared}
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "503": {description: History unavailable}
   /me/voice/call:
     post:
       summary: Find or start a private DM or group call

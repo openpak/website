@@ -12,6 +12,7 @@ import (
 // Memory is an in-process Store for tests and (optionally) ephemeral
 // development runs. It implements the same contract as PG.
 type Memory struct {
+	calls       []CallRecord
 	presence    map[string]CommunityPresence
 	mu          sync.Mutex
 	cfg         SiteConfig

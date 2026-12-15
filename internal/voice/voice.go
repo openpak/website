@@ -139,6 +139,7 @@ type room struct {
 	Room
 	peers      map[string]*conn
 	emptySince time.Time
+	history    *callHistory
 	invited    map[string]bool
 	ringUntil  time.Time
 }
@@ -355,6 +356,7 @@ type CallEvents struct {
 	Answer   bool
 	Started  func()
 	Resolved func(string)
+	Finished func([]CallResult)
 }
 
 func (r *room) ringing(account string) bool {
@@ -377,6 +379,9 @@ func (h *Hub) Decline(code, account string) bool {
 		return false
 	}
 	delete(r.invited, account)
+	if r.history != nil {
+		r.history.states[account] = "declined"
+	}
 	if r.Conversation.Group == "" {
 		delete(h.rooms, code)
 		for _, caller := range r.peers {
@@ -411,6 +416,7 @@ func (h *Hub) JoinRoom(ctx context.Context, expected Room, p Peer, ws *websocket
 	r.broadcast(p.ID, mustJSON(map[string]any{"type": "join", "peer": p}))
 	r.peers[p.ID] = c
 	if first && r.Kind == "conversation" {
+		r.history = newCallHistory(p.ID, events.Members, events.Finished)
 		r.invited = map[string]bool{}
 		for _, id := range events.Members {
 			if id != p.ID {
@@ -418,6 +424,9 @@ func (h *Hub) JoinRoom(ctx context.Context, expected Room, p Peer, ws *websocket
 			}
 		}
 		r.ringUntil = time.Now().Add(45 * time.Second)
+	}
+	if r.history != nil {
+		r.history.join(p.ID)
 	}
 	resolved := r.invited[p.ID]
 	delete(r.invited, p.ID)
@@ -475,11 +484,16 @@ func (h *Hub) JoinRoom(ctx context.Context, expected Room, p Peer, ws *websocket
 	}
 
 	var stopped []string
+	var history *callHistory
 	h.mu.Lock()
 	if r.peers[p.ID] == c {
 		delete(r.peers, p.ID)
+		if r.history != nil {
+			r.history.leave(p.ID)
+		}
 		r.broadcast(p.ID, mustJSON(map[string]any{"type": "leave", "id": p.ID}))
 		if len(r.peers) == 0 {
+			history = r.history
 			r.emptySince = time.Now()
 			if r.Kind == "conversation" && h.rooms[r.Code] == r {
 				for id := range r.invited {
@@ -496,6 +510,9 @@ func (h *Hub) JoinRoom(ctx context.Context, expected Room, p Peer, ws *websocket
 		}
 	}
 	c.close()
+	if history != nil {
+		history.finish()
+	}
 	return nil
 }
 

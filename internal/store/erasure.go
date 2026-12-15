@@ -3,7 +3,10 @@ package store
 // Account erasure: what the website itself holds about an account, for the
 // erasure finaliser (internal/erasure) once the deletion grace period is over.
 
-import "context"
+import (
+	"context"
+	"slices"
+)
 
 // ErasureStore is the website's part of erasing an account.
 type ErasureStore interface {
@@ -49,6 +52,7 @@ func (s *PG) EraseAccount(ctx context.Context, accountID string) error {
 	for _, q := range []string{
 		`DELETE FROM web_sessions WHERE account_id=$1`,
 		`DELETE FROM community_presence WHERE account_id=$1`,
+		`DELETE FROM private_call_history WHERE owner=$1 OR (NOT is_group AND target=$1)`,
 		`DELETE FROM api_tokens WHERE account_id=$1`,
 		`DELETE FROM media WHERE account_id=$1`,
 		`DELETE FROM push_tokens WHERE account_id=$1`,
@@ -113,6 +117,7 @@ func (m *Memory) EraseAccount(_ context.Context, accountID string) error {
 	defer m.mu.Unlock()
 	delete(m.discord, accountID)
 	delete(m.presence, accountID)
+	m.calls = slices.DeleteFunc(m.calls, func(r CallRecord) bool { return r.Owner == accountID || (!r.Group && r.Target == accountID) })
 	for k, ws := range m.webSessions {
 		if ws.AccountID == accountID {
 			delete(m.webSessions, k)
