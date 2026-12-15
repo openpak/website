@@ -144,6 +144,16 @@ func (f *FCM) accessToken(ctx context.Context) (string, error) {
 	return f.token, nil
 }
 
+func messagePayload(token, title, body string, data map[string]string) map[string]any {
+	m := map[string]any{"token": token, "notification": map[string]string{"title": title, "body": body}, "data": data}
+	if data["type"] == "call" {
+		// Immediate delivery only. Queuing a ring for an offline device is misleading.
+		m["android"] = map[string]any{"priority": "high", "ttl": "0s", "notification": map[string]string{"tag": "openpak-call", "sound": "default"}}
+		m["apns"] = map[string]any{"headers": map[string]string{"apns-expiration": "0", "apns-priority": "10", "apns-collapse-id": "openpak-call"}, "payload": map[string]any{"aps": map[string]string{"sound": "default"}}}
+	}
+	return map[string]any{"message": m}
+}
+
 // Send delivers one notification. data travels alongside the visible text so
 // the app can open the right screen when it is tapped.
 func (f *FCM) Send(ctx context.Context, token, title, body string, data map[string]string) error {
@@ -151,12 +161,7 @@ func (f *FCM) Send(ctx context.Context, token, title, body string, data map[stri
 	if err != nil {
 		return err
 	}
-	msg := map[string]any{"message": map[string]any{
-		"token":        token,
-		"notification": map[string]any{"title": title, "body": body},
-		"data":         data,
-	}}
-	payload, err := json.Marshal(msg)
+	payload, err := json.Marshal(messagePayload(token, title, body, data))
 	if err != nil {
 		return err
 	}

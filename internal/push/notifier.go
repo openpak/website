@@ -107,6 +107,11 @@ func (n *Notifier) notify(ctx context.Context, e core.Event) error {
 	return n.deliver(ctx, e.AccountID, title, body, data)
 }
 
+// A tap opens the account's own calls. No join code or identity leaves OpenPak.
+func (n *Notifier) Call(ctx context.Context, recipient string) error {
+	return n.deliver(ctx, recipient, "OpenPak", "Incoming voice call", map[string]string{"type": "call"})
+}
+
 // Chat alerts never carry the sender or message text outside OpenPak.
 func (n *Notifier) Chat(ctx context.Context, recipient string) error {
 	return n.deliver(ctx, recipient, "OpenPak", "You have a new message", map[string]string{"type": "message"})

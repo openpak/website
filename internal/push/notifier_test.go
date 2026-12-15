@@ -2,9 +2,11 @@ package push
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -214,5 +216,43 @@ func TestChatAlertOnlyReachesRecipient(t *testing.T) {
 	}
 	if len(sender.sent) != 1 || sender.sent[0] != (sent{"device-recipient", "OpenPak", "You have a new message"}) {
 		t.Fatalf("unexpected alerts: %+v", sender.sent)
+	}
+}
+
+type callCapture struct {
+	t     *testing.T
+	count int
+}
+
+func (s *callCapture) Send(_ context.Context, token, title, body string, data map[string]string) error {
+	s.count++
+	if token != "tok" || title != "OpenPak" || body != "Incoming voice call" || len(data) != 1 || data["type"] != "call" {
+		s.t.Fatal("unexpected notification")
+	}
+	raw, _ := json.Marshal(messagePayload(token, title, body, data))
+	for _, part := range []string{`"ttl":"0s"`, `"apns-expiration":"0"`, `"priority":"high"`} {
+		if !strings.Contains(string(raw), part) {
+			s.t.Fatal(string(raw))
+		}
+	}
+	return nil
+}
+func TestPrivateCallNotification(t *testing.T) {
+	c := &callCapture{t: t}
+	n, db := newNotifier(t, &fakeEvents{}, &fakeInvites{}, c)
+	ctx := context.Background()
+	if err := db.SavePushToken(ctx, "recipient", "tok", "fcm"); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"unknown", "recipient"} {
+		if err := n.Call(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if c.count != 1 {
+		t.Fatal("unexpected audience")
+	}
+	if len(messagePayload("token", "title", "body", map[string]string{"type": "message"})["message"].(map[string]any)) != 3 {
+		t.Fatal("chat delivery changed")
 	}
 }

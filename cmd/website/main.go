@@ -317,6 +317,7 @@ func run(log *slog.Logger) error {
 	} else {
 		notifier := push.NewNotifier(coreGRPC, coreGRPC, coreGRPC, db, fcm, log)
 		go notifier.Run(ctx)
+		apiSrv.StartCallPush(ctx, notifier.Call)
 		if chatCli != nil {
 			// A slow provider must never block message delivery or spawn unlimited workers.
 			queue := make(chan string, 128)

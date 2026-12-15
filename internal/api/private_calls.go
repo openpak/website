@@ -64,22 +64,68 @@ func (s *Server) allowCall(ctx context.Context, a string, room voice.Room) bool 
 	return ok
 }
 
+type ringNotice struct {
+	code    string
+	members []string
+	until   time.Time
+}
+type callAlert struct {
+	recipient, code string
+	deadline        time.Time
+}
+
+// StartCallPush must run before serving requests. Never block voice signaling
+// on a slow provider and discard work that waited too long in the queue.
+func (s *Server) StartCallPush(ctx context.Context, send func(context.Context, string) error) {
+	s.callPush = make(chan callAlert, 128)
+	for range 4 {
+		go func() {
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case alert := <-s.callPush:
+					s.deliverCallAlert(ctx, alert, send)
+				}
+			}
+		}()
+	}
+}
+func (s *Server) deliverCallAlert(parent context.Context, alert callAlert, send func(context.Context, string) error) {
+	ctx, cancel := context.WithDeadline(parent, alert.deadline)
+	defer cancel()
+	if ctx.Err() == nil && s.allowRing(ctx, alert.recipient, alert.code) && ctx.Err() == nil && s.Voice.Ringing(alert.code, alert.recipient) {
+		_ = send(ctx, alert.recipient)
+	}
+}
+
 func (s *Server) ring(a, code string, members []string) {
 	s.live.mu.Lock()
 	defer s.live.mu.Unlock()
 	now := time.Now()
 	if s.live.rings == nil {
-		s.live.rings = map[string]time.Time{}
+		s.live.rings = map[string]ringNotice{}
 	}
-	for id, until := range s.live.rings {
-		if now.After(until) {
+	for id, notice := range s.live.rings {
+		if now.After(notice.until) {
 			delete(s.live.rings, id)
 		}
 	}
-	if now.Before(s.live.rings[a]) {
+	if now.Before(s.live.rings[a].until) {
 		return
 	}
-	s.live.rings[a] = now.Add(30 * time.Second)
+	s.live.rings[a] = ringNotice{code, slices.Clone(members), now.Add(30 * time.Second)}
+	if s.callPush != nil {
+		for _, id := range members {
+			if id == a {
+				continue
+			}
+			select {
+			case s.callPush <- callAlert{id, code, now.Add(8 * time.Second)}:
+			default:
+			}
+		}
+	}
 	for c := range s.live.clients {
 		if c.account != a && slices.Contains(members, c.account) {
 			c.offer(liveEvent{"call", code})

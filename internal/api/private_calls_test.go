@@ -49,6 +49,7 @@ func TestPrivateCall(t *testing.T) {
 	if s.allowCall(context.Background(), c, s.Voice.ConversationRoom(key, true)) {
 		t.Fatal("outsider")
 	}
+	s.callPush = make(chan callAlert, 4)
 	recipient := s.live.add(store.APIToken{AccountID: b, ID: "B"})
 	outsider := s.live.add(store.APIToken{AccountID: c, ID: "C"})
 	mux := http.NewServeMux()
@@ -78,7 +79,32 @@ func TestPrivateCall(t *testing.T) {
 	if len(outsider.pending) != 0 || len(s.Voice.Directory()) != 0 || !s.allowRing(ctx, b, room.Code) {
 		t.Fatal("audience")
 	}
+	var alert callAlert
+	select {
+	case alert = <-s.callPush:
+	default:
+		t.Fatal("no push queued")
+	}
+	if alert.recipient != b || len(s.callPush) != 0 {
+		t.Fatal("wrong push audience")
+	}
+	var sent []string
+	send := func(_ context.Context, id string) error { sent = append(sent, id); return nil }
+	s.deliverCallAlert(ctx, alert, send)
+	expired := alert
+	expired.deadline = time.Now().Add(-time.Second)
+	s.deliverCallAlert(ctx, expired, send)
+	if _, err := s.DB.SetCommunityPresence(ctx, b, "dnd", false, store.PresenceOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	s.deliverCallAlert(ctx, alert, send)
+	if len(sent) != 1 || sent[0] != b {
+		t.Fatal("push expiry or DND", sent)
+	}
 	s.ring(a, room.Code, []string{b})
+	if len(s.callPush) != 0 {
+		t.Fatal("cooldown bypass")
+	}
 	if len(recipient.pending) != 0 {
 		t.Fatal("no cooldown")
 	}
@@ -192,6 +218,11 @@ func exercisePrivateResponse(t *testing.T, action string) {
 	if read(other) != "call:"+room.Code {
 		t.Fatal("missing second ring")
 	}
+	reconnected := dial("live", b)
+	if read(reconnected) != "ready" || read(reconnected) != "call:"+room.Code {
+		t.Fatal("reconnect missed invitation")
+	}
+	reconnected.CloseNow()
 	checkStop := func() {
 		for _, client := range []*websocket.Conn{live, other} {
 			if msg := read(client); msg != "call-stop:"+room.Code {
@@ -300,5 +331,53 @@ func TestCallHistoryCurrentPermissions(t *testing.T) {
 	rec := do(t, s, "GET", "/api/v1/me/voice/history", tok, nil)
 	if body := rec.Body.String(); rec.Code != 200 || strings.Count(body, "target") != 1 || !strings.Contains(body, "Race night") || strings.Contains(body, b) {
 		t.Fatal(body)
+	}
+}
+
+func TestPrivateCallGroupPush(t *testing.T) {
+	s, _, _ := newTestAPI(t)
+	tok := signIn(t, s)
+	const a, b, c = "acct-a@x.test", "acct-b@x.test", "acct-c@x.test"
+	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var in chat.GroupCommand
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		result := chat.GroupResult{Room: "joined", Members: []string{a, b, c}}
+		if in.Action == "list" {
+			result.Groups = []chat.GroupSummary{{ID: "joined", Joined: true, Muted: true}}
+		}
+		json.NewEncoder(w).Encode(result)
+	}))
+	defer mock.Close()
+	s.Chat = chat.New(mock.URL, "test")
+	s.callPush = make(chan callAlert, 4)
+	room := s.Voice.ConversationRoom(voice.Conversation{Group: "joined"}, true)
+	mux := http.NewServeMux()
+	s.RegisterRoutes(mux)
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	ws, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http")+"/api/v1/me/voice/ws?code="+room.Code, &websocket.DialOptions{HTTPHeader: http.Header{"Authorization": {"Bearer " + tok}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.CloseNow()
+	if _, msg, err := ws.Read(ctx); err != nil || !strings.Contains(string(msg), "welcome") {
+		t.Fatal(err, string(msg))
+	}
+	for range 2 {
+		select {
+		case alert := <-s.callPush:
+			s.deliverCallAlert(ctx, alert, func(context.Context, string) error { t.Fatal("muted group pushed"); return nil })
+		case <-ctx.Done():
+			t.Fatal("missing recipient")
+		}
+	}
+}
+
+func TestPrivateCallExpiredReconnect(t *testing.T) {
+	h := liveHub{rings: map[string]ringNotice{"a": {"old", []string{"b"}, time.Now().Add(-time.Second)}, "c": {"other", []string{"d"}, time.Now().Add(time.Minute)}}}
+	if len(h.add(store.APIToken{AccountID: "b"}).pending) != 0 {
+		t.Fatal("replayed expired or unrelated call")
 	}
 }

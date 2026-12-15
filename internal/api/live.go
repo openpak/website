@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -14,7 +15,7 @@ import (
 // Only invalidations travel here. History, media and cursors stay behind the
 // normal authorization checks. One pilot website process owns all connections.
 type liveHub struct {
-	rings   map[string]time.Time
+	rings   map[string]ringNotice
 	mu      sync.Mutex
 	clients map[*liveClient]struct{}
 }
@@ -42,6 +43,17 @@ func (h *liveHub) add(tok store.APIToken) *liveClient {
 	}
 	c := &liveClient{tok.ID, tok.AccountID, map[string]string{}, make(chan liveEvent, 32)}
 	h.clients[c] = struct{}{}
+	// Recover the newest invitation on cold start. The normal writer still
+	// validates current membership, pending state, mute and DND before disclosure.
+	var latest ringNotice
+	for caller, notice := range h.rings {
+		if caller != c.account && time.Now().Before(notice.until) && notice.until.After(latest.until) && slices.Contains(notice.members, c.account) {
+			latest = notice
+		}
+	}
+	if latest.code != "" {
+		c.offer(liveEvent{"call", latest.code})
+	}
 	return c
 }
 func (h *liveHub) remove(c *liveClient) { h.mu.Lock(); defer h.mu.Unlock(); delete(h.clients, c) }
