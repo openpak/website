@@ -2,9 +2,9 @@ package pages
 
 import (
 	"errors"
-	"html"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/openpak/website/internal/chat"
@@ -34,6 +34,7 @@ type chatPeer struct {
 }
 
 type chatThread struct {
+	Unread   int
 	Peer     chatPeer
 	Newest   chat.Message
 	When     string
@@ -42,6 +43,7 @@ type chatThread struct {
 }
 
 type chatLine struct {
+	Message  chat.Message
 	Body     string
 	When     string
 	Outgoing bool
@@ -83,7 +85,7 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, c := range convs {
 		view.Threads = append(view.Threads, chatThread{
-			Peer:     chatPeer{AccountID: c.Peer, DisplayName: nameOf(c.Peer)},
+			Unread: c.Unread, Peer: chatPeer{AccountID: c.Peer, DisplayName: nameOf(c.Peer)},
 			Newest:   c.Newest,
 			When:     c.Newest.SentAt().UTC().Format("2006-01-02 15:04"),
 			Outgoing: c.Newest.From == v.AccountID,
@@ -109,7 +111,7 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 		}
 		for _, m := range ms {
 			view.Messages = append(view.Messages, chatLine{
-				Body:     lineBody(m),
+				Message: m, Body: lineBody(m),
 				When:     m.SentAt().UTC().Format("2006-01-02 15:04"),
 				Outgoing: m.From == v.AccountID,
 			})
@@ -122,10 +124,13 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 // kinds named, escaped either way. The store's bytes never reach the browser
 // as markup.
 func lineBody(m chat.Message) string {
-	if m.Kind == "" || m.Kind == "text" {
-		return html.EscapeString(m.Body)
+	if m.Deleted {
+		return "Message deleted"
 	}
-	return html.EscapeString("[" + strings.ToUpper(m.Kind[:1]) + m.Kind[1:] + " message]")
+	if m.Kind == "" || m.Kind == "text" {
+		return m.Body
+	}
+	return "[" + strings.ToUpper(m.Kind[:1]) + m.Kind[1:] + " message]"
 }
 
 func (s *Server) handleChatSend(w http.ResponseWriter, r *http.Request) {
@@ -141,6 +146,25 @@ func (s *Server) handleChatSend(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.Chat == nil {
 		http.Redirect(w, r, back+"&m=chat+unavailable", http.StatusSeeOther)
+		return
+	}
+	if action := r.PostFormValue("action"); action != "" {
+		id, err := strconv.ParseInt(r.PostFormValue("id"), 10, 64)
+		if action == "read" && err == nil && id > 0 && peer != "" {
+			if err = s.Chat.Read(r.Context(), v.AccountID, peer, id); err != nil {
+				back += "&m=Could+not+mark+as+read"
+			}
+			http.Redirect(w, r, back, http.StatusSeeOther)
+			return
+		}
+		if err != nil || peer == "" || (action != "delete" && s.Social.CanMessage(r.Context(), v.AccountID, peer) != nil) {
+			http.Redirect(w, r, back+"&m=Message+unavailable", http.StatusSeeOther)
+			return
+		}
+		if _, err = s.Chat.Change(r.Context(), v.AccountID, peer, id, action, body); err != nil {
+			back += "&m=Could+not+update+message"
+		}
+		http.Redirect(w, r, back, http.StatusSeeOther)
 		return
 	}
 	if body == "" || peer == "" {

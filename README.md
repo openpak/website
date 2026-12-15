@@ -182,3 +182,9 @@ Community presence accepts an optional roster request and a persistent game audi
 Forward WebSocket upgrades and bearer headers for GET /api/v1/me/live. The single-process pilot allows four sockets per token. On ready, clients fetch their current authorized views. DM writes through the shared website chat client notify both participants. Successful Community and OpenVerse bridge requests establish one current interest of each kind per token. Writes through those routes send refresh hints to other interested sessions. No message bodies or room names travel on this socket. Typing frames contain the sending friend's account ID and expire on the client. POST /api/v1/me/chat/{peer}/typing accepts no draft text.
 
 Token and core session checks run before delivery and every 30 seconds. Private channel access and direct-message eligibility are checked again. Queues are bounded. The socket is advisory, with cursor catch-up, periodic reconciliation and reconnect after restart. Direct server writes and other gateway replicas require polling until shared event distribution is available. The optional 32-hex-character DM nonce scopes retry deduplication to the sender and recipient using the chat store. Retry the same body with the same nonce.
+
+### Direct message changes
+
+Deploy the chat service with revision support before upgrading the gateway. Native clients request GET /api/v1/me/chat/{peer}?sync=1&after={revision} and POST /api/v1/me/chat/{peer}/messages/{id} with action and value. Edits and reactions require permission to message the peer. The chat store verifies authorship and permits removal of your own text after a block. The account chat page exposes the same controls with guarded forms. Website users refresh to see remote changes.
+
+The conversation list includes incoming unread counts. POST /api/v1/me/chat/{peer}/read accepts a through ID. Only the authenticated recipient can clear their unread messages. This produces no sender notification.

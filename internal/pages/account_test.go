@@ -174,3 +174,39 @@ func TestProfileShowsTheAccountMii(t *testing.T) {
 		t.Fatal("account without a Mii shows one")
 	}
 }
+
+func TestChatActionsPage(t *testing.T) {
+	s, fc, _ := newTestServer(t)
+	a, b := seedTwoAccounts(fc)
+	me, peer := "acct-"+a, "acct-"+b
+	fc.friends = []friendRow{{requester: me, addressee: peer, accepted: true}}
+	loginA := login(t, s, a, "password-A-1")
+	requests := 0
+	svc := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == "POST" {
+			if !strings.HasSuffix(r.URL.Path, "/messages/"+peer+"/3") {
+				t.Error("wrong peer")
+			}
+			requests++
+			w.Write([]byte(`{"id":3,"revision":7,"edited":true}`))
+			return
+		}
+		if strings.HasSuffix(r.URL.Path, "/conversations") {
+			w.Write([]byte(`{"conversations":[]}`))
+			return
+		}
+		w.Write([]byte(`{"messages":[{"id":3,"from_account":"` + me + `","kind":"text","body":"</textarea><script>alert(1)</script>","edited":true},{"id":4,"from_account":"` + peer + `","kind":"text","body":"other"},{"id":5,"from_account":"` + me + `","kind":"text","deleted":true}]}`))
+	}))
+	defer svc.Close()
+	s.Chat = chat.New(svc.URL, "k")
+	rec := authedRequest(s, loginA, "GET", "/account/chat?with="+url.QueryEscape(peer), nil)
+	html := rec.Body.String()
+	if rec.Code != 200 || strings.Count(html, "Message actions") != 2 || strings.Count(html, "Save edit") != 1 || strings.Contains(html, "<script>alert(1)") || !strings.Contains(html, "Message deleted") {
+		t.Fatalf("invalid DM actions (%d), actions=%d", rec.Code, strings.Count(html, "Message actions"))
+	}
+	rec = authedRequest(s, loginA, "POST", "/account/chat/send", &url.Values{"peer": {peer}, "action": {"edit"}, "body": {"updated"}, "id": {"3"}})
+	if rec.Code != 303 || requests != 1 {
+		t.Fatal(rec.Code, requests)
+	}
+}

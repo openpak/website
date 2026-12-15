@@ -38,17 +38,24 @@ func New(baseURL, key string) *Client {
 var ErrUnavailable = fmt.Errorf("chat service not configured")
 
 type Message struct {
-	ID         int64  `json:"id"`
-	From       string `json:"from_account"`
-	To         string `json:"to_account"`
-	Kind       string `json:"kind"`
-	Body       string `json:"body"`
-	SentAtUnix int64  `json:"sent_at_unix"`
+	Unread            bool   `json:"unread,omitempty"`
+	Revision          int64  `json:"revision,omitempty"`
+	Edited            bool   `json:"edited,omitempty"`
+	Deleted           bool   `json:"deleted,omitempty"`
+	SenderReaction    string `json:"sender_reaction,omitempty"`
+	RecipientReaction string `json:"recipient_reaction,omitempty"`
+	ID                int64  `json:"id"`
+	From              string `json:"from_account"`
+	To                string `json:"to_account"`
+	Kind              string `json:"kind"`
+	Body              string `json:"body"`
+	SentAtUnix        int64  `json:"sent_at_unix"`
 }
 
 func (m Message) SentAt() time.Time { return time.Unix(m.SentAtUnix, 0) }
 
 type Conversation struct {
+	Unread int     `json:"unread"`
 	Peer   string  `json:"peer"`
 	Newest Message `json:"newest"`
 }
@@ -83,6 +90,7 @@ func (c *Client) Conversations(ctx context.Context, account string) ([]Conversat
 	}
 	var wire struct {
 		Conversations []struct {
+			Unread int     `json:"unread"`
 			Peer   string  `json:"peer"`
 			Newest Message `json:"newest"`
 		} `json:"conversations"`
@@ -92,19 +100,26 @@ func (c *Client) Conversations(ctx context.Context, account string) ([]Conversat
 	}
 	out := []Conversation{}
 	for _, w := range wire.Conversations {
-		out = append(out, Conversation{Peer: w.Peer, Newest: w.Newest})
+		out = append(out, Conversation{Unread: w.Unread, Peer: w.Peer, Newest: w.Newest})
 	}
 	return out, nil
 }
 
 func (c *Client) History(ctx context.Context, account, peer string, after int64) ([]Message, error) {
+	return c.HistoryMode(ctx, account, peer, after, false)
+}
+func (c *Client) HistoryMode(ctx context.Context, account, peer string, after int64, sync bool) ([]Message, error) {
+	suffix := ""
+	if sync {
+		suffix = "&sync=1"
+	}
 	if c == nil {
 		return nil, ErrUnavailable
 	}
 	var wire struct {
 		Messages []Message `json:"messages"`
 	}
-	if err := c.call(ctx, http.MethodGet, "/internal/accounts/"+account+"/messages/"+peer+"?after="+strconv.FormatInt(after, 10), nil, &wire); err != nil {
+	if err := c.call(ctx, http.MethodGet, "/internal/accounts/"+account+"/messages/"+url.PathEscape(peer)+"?after="+strconv.FormatInt(after, 10)+suffix, nil, &wire); err != nil {
 		return nil, err
 	}
 	out := []Message{}
@@ -169,4 +184,37 @@ func (c *Client) Healthy(ctx context.Context) error {
 		return fmt.Errorf("healthz: %s", resp.Status)
 	}
 	return nil
+}
+
+func (c *Client) Change(ctx context.Context, account, peer string, id int64, action, value string) (Message, error) {
+	if c == nil {
+		return Message{}, ErrUnavailable
+	}
+	if id < 1 || peer == "" || peer == "." || peer == ".." {
+		return Message{}, fmt.Errorf("invalid conversation")
+	}
+	data, err := json.Marshal(map[string]string{"action": action, "value": value})
+	if err != nil {
+		return Message{}, err
+	}
+	var m Message
+	path := "/internal/accounts/" + url.PathEscape(account) + "/messages/" + url.PathEscape(peer) + "/" + strconv.FormatInt(id, 10)
+	if err = c.call(ctx, http.MethodPost, path, bytes.NewReader(data), &m); err != nil {
+		return Message{}, err
+	}
+	if c.OnStored != nil {
+		c.OnStored(account, peer)
+	}
+	return m, nil
+}
+
+func (c *Client) Read(ctx context.Context, account, peer string, through int64) error {
+	if c == nil {
+		return ErrUnavailable
+	}
+	if through < 1 || peer == "" || peer == "." || peer == ".." {
+		return fmt.Errorf("invalid position")
+	}
+	data, _ := json.Marshal(map[string]int64{"through": through})
+	return c.call(ctx, http.MethodPost, "/internal/accounts/"+url.PathEscape(account)+"/read/"+url.PathEscape(peer), bytes.NewReader(data), nil)
 }

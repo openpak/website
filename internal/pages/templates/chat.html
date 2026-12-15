@@ -16,7 +16,34 @@
       {{range .Messages}}
         <div class="max-w-md px-3 py-2 rounded {{if .Outgoing}}ml-auto bg-emerald-700/30{{else}}bg-neutral-800{{end}}">
           <div class="text-sm whitespace-pre-wrap break-words">{{.Body}}</div>
-          <div class="text-xs text-neutral-400 mt-1">{{if .Outgoing}}{{t $.Lang "chat.you"}} · {{end}}{{.When}}</div>
+          <div class="text-xs text-neutral-400 mt-1">{{if .Outgoing}}{{t $.Lang "chat.you"}} · {{end}}{{.When}}{{if .Message.Edited}} · edited{{end}} {{.Message.SenderReaction}} {{.Message.RecipientReaction}}</div>
+          {{if and (not .Message.Deleted) (eq .Message.Kind "text")}}
+          <details class="text-xs mt-1">
+            <summary class="cursor-pointer">Message actions</summary>
+            <form method="post" action="/account/chat/send" class="mt-2 flex gap-2 flex-wrap">
+              <input type="hidden" name="csrf" value="{{$.CSRF}}">
+              <input type="hidden" name="peer" value="{{$.With.AccountID}}">
+              <input type="hidden" name="id" value="{{.Message.ID}}">
+              <input type="hidden" name="action" value="react">
+              <button name="body" value="👍">👍</button><button name="body" value="❤️">❤️</button>
+              <button name="body" value="😂">😂</button><button name="body" value="🎉">🎉</button>
+              <button name="body" value="😢">😢</button><button name="body" value="👀">👀</button>
+              <button name="body" value="">Remove reaction</button>
+            </form>
+            {{if .Outgoing}}
+            <form method="post" action="/account/chat/send" class="mt-2">
+              <input type="hidden" name="csrf" value="{{$.CSRF}}">
+              <input type="hidden" name="peer" value="{{$.With.AccountID}}">
+              <input type="hidden" name="id" value="{{.Message.ID}}">
+              <textarea name="body" aria-label="Edit message" class="w-full bg-neutral-900 rounded p-2" required>{{.Message.Body}}</textarea>
+              <button name="action" value="edit" class="btn">Save edit</button>
+              <details class="mt-2"><summary class="cursor-pointer">Delete message</summary>
+                <button name="action" value="delete" formnovalidate class="btn">Confirm deletion for both people</button>
+              </details>
+            </form>
+            {{end}}
+          </details>
+          {{end}}
         </div>
       {{end}}
     </div>
@@ -40,12 +67,18 @@
         <li>
           <a class="flex items-baseline justify-between gap-3 py-2 hover:bg-neutral-900 rounded px-2"
              href="/account/chat?with={{.Peer.AccountID}}">
-            <span class="font-medium">{{.Peer.DisplayName}}</span>
+            <span class="font-medium">{{.Peer.DisplayName}}{{if .Unread}} · {{.Unread}} unread{{end}}</span>
             <span class="text-sm text-neutral-400 truncate max-w-[50%]">
               {{if .Outgoing}}{{t $.Lang "chat.you"}}: {{end}}{{.Preview}}
             </span>
             <span class="text-xs text-neutral-500 whitespace-nowrap">{{.When}}</span>
           </a>
+          {{if .Unread}}<form method="post" action="/account/chat/send">
+            <input type="hidden" name="csrf" value="{{$.CSRF}}">
+            <input type="hidden" name="peer" value="{{.Peer.AccountID}}">
+            <input type="hidden" name="id" value="{{.Newest.ID}}">
+            <button type="submit" name="action" value="read" class="btn">Mark as read</button>
+          </form>{{end}}
         </li>
         {{end}}
       </ul>

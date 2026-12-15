@@ -1192,15 +1192,62 @@ paths:
                       type: object
                       properties:
                         peer: { type: string, description: The other account's id. }
+                        unread: { type: integer }
                         newest: { $ref: "#/components/schemas/ChatMessage" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "503": { description: Chat is not available on this deployment. }
+  /me/chat/{peer}/read:
+    post:
+      summary: Clear incoming unread messages through the supplied ID without a sender receipt
+      parameters:
+        - { name: peer, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [through]
+              properties:
+                through: { type: integer, format: int64, minimum: 1 }
+      responses:
+        "204": { description: Read position saved }
+        "400": { description: Invalid position }
+  /me/chat/{peer}/messages/{id}:
+    post:
+      summary: Edit or delete your own DM or set your reaction
+      parameters:
+        - { name: peer, in: path, required: true, schema: { type: string } }
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [edit, delete, react] }
+                value: { type: string, description: New text or one supported reaction. Empty clears your reaction. }
+      responses:
+        "200":
+          description: Updated message
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { $ref: '#/components/schemas/ChatMessage' }
+        "400": { description: Invalid change }
+        "403": { description: Interaction refused }
+        "502": { description: Change unavailable }
   /me/chat/{peer}:
     parameters:
       - { name: peer, in: path, required: true, schema: { type: string }, description: The other account's id. }
     get:
       summary: History with one peer, oldest first
       parameters:
+        - { name: sync, in: query, schema: { type: integer, enum: [1] }, description: Use revision order and interpret after as a revision. Merge by message ID. }
         - { name: after, in: query, required: false, schema: { type: integer, format: int64 }, description: Only messages with a greater id. }
       responses:
         "200":
@@ -4092,6 +4139,12 @@ components:
     ChatMessage:
       type: object
       properties:
+        unread: { type: boolean, description: Only on incoming messages in history }
+        revision: { type: integer, format: int64 }
+        edited: { type: boolean }
+        deleted: { type: boolean }
+        sender_reaction: { type: string }
+        recipient_reaction: { type: string }
         id: { type: integer, format: int64 }
         from_account: { type: string }
         to_account: { type: string }

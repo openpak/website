@@ -29,6 +29,8 @@ func (s *Server) registerChat(mux *http.ServeMux) {
 	g("/me/community/news", s.auth(s.handleCommunityNews))
 	h("/me/community/verse", s.auth(s.handleCommunityVerse))
 	g("/me/live", s.auth(s.handleLive))
+	h("/me/chat/{peer}/read", s.auth(s.handleChatRead))
+	h("/me/chat/{peer}/messages/{id}", s.auth(s.handleChatChange))
 	h("/me/chat/{peer}/typing", s.auth(s.handleTyping))
 	g("/me/chat", s.auth(s.handleChatConversations))
 	g("/me/chat/{peer}", s.auth(s.handleChatHistory))
@@ -88,7 +90,7 @@ func (s *Server) handleChatConversations(w http.ResponseWriter, r *http.Request,
 	// Each conversation also names the peer's picture, as friends do.
 	out := make([]map[string]any, 0, len(convs))
 	for _, c := range convs {
-		out = append(out, map[string]any{"peer": c.Peer, "newest": c.Newest, "peer_avatar_url": s.avatarURL(r.Context(), c.Peer)})
+		out = append(out, map[string]any{"peer": c.Peer, "unread": c.Unread, "newest": c.Newest, "peer_avatar_url": s.avatarURL(r.Context(), c.Peer)})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"conversations": out})
 }
@@ -103,7 +105,7 @@ func (s *Server) handleChatHistory(w http.ResponseWriter, r *http.Request, tok s
 			return
 		}
 	}
-	ms, err := s.Chat.History(r.Context(), tok.AccountID, r.PathValue("peer"), after)
+	ms, err := s.Chat.HistoryMode(r.Context(), tok.AccountID, r.PathValue("peer"), after, r.URL.Query().Get("sync") == "1")
 	if err != nil {
 		chatErr(w, err)
 		return
@@ -157,4 +159,44 @@ func (s *Server) handleChatSend(w http.ResponseWriter, r *http.Request, tok stor
 	}
 
 	writeJSON(w, http.StatusCreated, map[string]any{"message": m})
+}
+
+func (s *Server) handleChatChange(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
+	peer := r.PathValue("peer")
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	var in struct{ Action, Value string }
+	if err != nil || id < 1 || json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&in) != nil {
+		writeError(w, 400, "invalid change")
+		return
+	}
+	switch in.Action {
+	case "edit", "react":
+		if s.Social.CanMessage(r.Context(), tok.AccountID, peer) != nil {
+			writeError(w, 403, "cannot message this account")
+			return
+		}
+	case "delete":
+	default:
+		writeError(w, 400, "invalid action")
+		return
+	}
+	m, err := s.Chat.Change(r.Context(), tok.AccountID, peer, id, in.Action, in.Value)
+	if err != nil {
+		chatErr(w, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"message": m})
+}
+
+func (s *Server) handleChatRead(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
+	var in struct{ Through int64 }
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 128)).Decode(&in) != nil || in.Through < 1 {
+		writeError(w, 400, "invalid position")
+		return
+	}
+	if err := s.Chat.Read(r.Context(), tok.AccountID, r.PathValue("peer"), in.Through); err != nil {
+		chatErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

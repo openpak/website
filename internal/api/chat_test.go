@@ -38,3 +38,37 @@ func TestChatSendRefusedWhenBlocked(t *testing.T) {
 		t.Fatalf("unblocked: %d %s, %d sent", rec.Code, rec.Body.String(), sent)
 	}
 }
+
+func TestChatChange(t *testing.T) {
+	s, fc, _ := newTestAPI(t)
+	tok := signIn(t, s)
+	fc.friends["acct-a@x.test"] = []string{"acct-b@x.test"}
+	called := 0
+	svc := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/internal/accounts/acct-a@x.test/messages/acct-b@x.test/9" || r.Header.Get("X-Internal-Key") != "k" {
+			t.Error("wrong change target")
+		}
+		called++
+		w.Write([]byte(`{"id":9,"revision":45,"edited":true,"body":"new"}`))
+	}))
+	defer svc.Close()
+	s.Chat = chat.New(svc.URL, "k")
+	changes := 0
+	s.Chat.OnStored = func(a, b string) { changes++ }
+	path := "/api/v1/me/chat/acct-b@x.test/messages/9"
+	submit := func(action string, want int) {
+		rec := do(t, s, "POST", path, tok, map[string]string{"action": action, "value": "new", "from": "acct-other"})
+		if rec.Code != want || want == 200 && !strings.Contains(rec.Body.String(), `"revision":45`) {
+			t.Fatal(rec.Code, rec.Body.String())
+		}
+	}
+	submit("edit", 200)
+	submit("unknown", 400)
+	fc.blocks = [][2]string{{"acct-b@x.test", "acct-a@x.test"}}
+	submit("react", 403)
+	submit("edit", 403)
+	submit("delete", 200)
+	if called != 2 || changes != 2 {
+		t.Fatal(called, changes)
+	}
+}
