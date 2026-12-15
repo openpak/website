@@ -259,3 +259,5 @@ optional leading `@`, when paired with a handle-aware account service. Use email
 for password recovery and account restoration. The same two-step check applies
 to both identifiers. [OpenID Connect for Fluxer](docs/sso.md#openid-connect-for-fluxer)
 describes the optional single-client provider, setup and session limitations.
+
+For a compatible self-hosted Fluxer server, set `FLUXER_OIDC_AVATAR=1` to offer a picture import at approval. Leave it unset for stock Fluxer. Uncheck the picture option to skip the import. OpenPak sends the 256 px PNG in the single-use UserInfo response as `openpak_avatar_png` only when approved. A missing or oversized image is omitted. The server must check the configured issuer and matching verified subject, and preserve existing profile pictures.

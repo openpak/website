@@ -258,6 +258,14 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	if pageSrv.OIDC != nil && mediaSvc != nil && os.Getenv("FLUXER_OIDC_AVATAR") == "1" {
+		pageSrv.OIDC.AvatarPNG = func(ctx context.Context, id string) ([]byte, error) {
+			if _, err := db.GetMedia(ctx, id, "avatar"); errors.Is(err, store.ErrNotFound) {
+				return media.PresetImage(media.PresetForAccount(id), media.SizeSmall)
+			}
+			return mediaSvc.Avatar(ctx, id, media.SizeSmall)
+		}
+	}
 	// Discord account linking for Pakka: needs DISCORD_OAUTH_CLIENT_ID and DISCORD_OAUTH_CLIENT_SECRET.
 	apiSrv.Discord = discordlink.FromEnv()
 	if pageSrv.Discord = discordlink.FromEnv(); pageSrv.Discord == nil {

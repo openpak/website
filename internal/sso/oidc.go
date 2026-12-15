@@ -25,6 +25,7 @@ import (
 // Provider is a confidential, single-client authorization-code provider.
 // Its codes and profile tokens never enter the legacy subsite code store.
 type Provider struct {
+	AvatarPNG             func(context.Context, string) ([]byte, error)
 	issuer, callback, kid string
 	client                Client
 	subjectKey            []byte
@@ -112,7 +113,17 @@ func (p *Provider) Register(mux *http.ServeMux, authorize http.HandlerFunc, reso
 		g, valid := p.profiles.Redeem(p.client.ID, token, "", "")
 		if ok && valid {
 			if a, ok := resolve(r.Context(), g.SessionID); ok && a.ID == g.AccountID && a.Handle != "" {
-				respond(w, 200, p.claims(a))
+				info := p.claims(a)
+				if g.ShareAvatar && p.AvatarPNG != nil {
+					ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+					data, err := p.AvatarPNG(ctx, a.ID)
+					cancel()
+					// Fluxer caps the complete UserInfo JSON at 512 KiB.
+					if err == nil && len(data) > 0 && len(data) <= 300*1024 && http.DetectContentType(data) == "image/png" {
+						info["openpak_avatar_png"] = "data:image/png;base64," + base64.StdEncoding.EncodeToString(data)
+					}
+				}
+				respond(w, 200, info)
 				return
 			}
 		}
@@ -131,8 +142,10 @@ var approvalPage = template.Must(template.New("consent").Parse(`<!doctype html><
  <p class="mt-6">Your email and password stay with OpenPak. Continue only if you started sign-in on this device.</p>
  <form method="post" class="form-stack mt-6">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
+  {{if .Avatar}}<label><input type="checkbox" name="avatar" value="yes" checked> Use my OpenPak avatar if my Fluxer profile has no picture.</label>{{end}}
   <button class="btn primary" name="allow" value="yes">Continue to Fluxer</button>
   <a href="/account">Cancel</a>
+  {{if .Avatar}}<a href="/static/fluxer-openpak-avatar-1.tar.gz">Download Fluxer server source (AGPL)</a>{{end}}
  </form>
 </main></html>`))
 
@@ -167,11 +180,14 @@ func (p *Provider) Authorize(w http.ResponseWriter, r *http.Request, sid, csrf s
 	}
 	mac := hmac.New(sha256.New, []byte(csrf))
 	mac.Write([]byte(r.URL.RawQuery))
+	if p.AvatarPNG != nil {
+		mac.Write([]byte("\x00avatar-v1"))
+	}
 	proof := b64(mac.Sum(nil))
 	if r.Method == "GET" {
 		u, _ := url.Parse(p.callback)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_ = approvalPage.Execute(w, fields{"Handle": a.Handle, "Host": u.Host, "CSRF": proof})
+		_ = approvalPage.Execute(w, fields{"Handle": a.Handle, "Host": u.Host, "CSRF": proof, "Avatar": p.AvatarPNG != nil})
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 2048)
@@ -179,7 +195,7 @@ func (p *Provider) Authorize(w http.ResponseWriter, r *http.Request, sid, csrf s
 		http.Error(w, "Invalid approval", 403)
 		return
 	}
-	code := p.codes.issue(Grant{Client: p.client.ID, AccountID: a.ID, SessionID: sid, RedirectURI: p.callback, Challenge: ch, Nonce: q.Get("nonce")})
+	code := p.codes.issue(Grant{ShareAvatar: p.AvatarPNG != nil && r.PostForm.Get("avatar") == "yes", Client: p.client.ID, AccountID: a.ID, SessionID: sid, RedirectURI: p.callback, Challenge: ch, Nonce: q.Get("nonce")})
 	http.Redirect(w, r, p.callback+"?"+url.Values{"code": {code}, "state": {q.Get("state")}}.Encode(), 303)
 }
 
@@ -240,6 +256,6 @@ func (p *Provider) token(w http.ResponseWriter, r *http.Request, resolve Resolve
 		respond(w, 500, fields{"error": "server_error"})
 		return
 	}
-	token := p.profiles.issue(Grant{Client: client, AccountID: a.ID, SessionID: g.SessionID})
+	token := p.profiles.issue(Grant{ShareAvatar: g.ShareAvatar, Client: client, AccountID: a.ID, SessionID: g.SessionID})
 	respond(w, 200, fields{"token_type": "Bearer", "access_token": token, "expires_in": 60, "scope": "openid profile", "id_token": unsigned + "." + b64(sig)})
 }
