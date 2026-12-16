@@ -3,10 +3,12 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"sync/atomic"
 	"testing"
 
 	"github.com/openpak/website/internal/chat"
@@ -114,4 +116,145 @@ func TestStaffLobbies(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestStaffLobbiesActivePlayers(t *testing.T) {
+	const path = "/api/v1/me/community/lobbies"
+	setup := func(t *testing.T, role string) (*Server, string, *atomic.Int32, *error) {
+		t.Helper()
+		s, _, _ := newTestAPI(t)
+		token := mintFor(t, s, "a@x.test", "password-A-1")
+		s.Identity = lobbyIdentity{s.Identity, map[string]int{}}
+		s.Media = media.New(media.NewMemStorage())
+		backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			fmt.Fprintf(w, `{"roles":[%q]}`, role)
+		}))
+		t.Cleanup(backend.Close)
+		s.Chat = &chat.Client{HTTP: backend.Client(), BaseURL: backend.URL, CommunityEligible: func(context.Context, string) bool { return true }}
+		feed := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			fmt.Fprint(w, `{"arms":[]}`)
+		}))
+		t.Cleanup(feed.Close)
+		t.Setenv("NX_INTERNAL_KEY", "test")
+		t.Setenv("COMMUNITY_LOBBY_URLS", `{"arms":"`+feed.URL+`"}`)
+
+		var calls atomic.Int32
+		var activeErr error
+		s.ActiveSessions = func(context.Context) ([]core.ActiveSession, error) {
+			calls.Add(1)
+			if activeErr != nil {
+				return nil, activeErr
+			}
+			return []core.ActiveSession{
+				{AccountID: "acct-alice", Handle: "alice", Namespace: "switch", TitleID: "0100F8F0000A2000", Client: "switch", SinceUnix: 100},
+				{AccountID: "acct-alice", Handle: "alice", Namespace: "switch", TitleID: "0100f8f0000a2000", Client: "switch", SinceUnix: 90},
+				{AccountID: "acct-alice", Handle: "alice", Namespace: "switch", TitleID: "", Client: "switch", SinceUnix: 80},
+				{AccountID: "acct-bob", Handle: "", Namespace: "switch", TitleID: "", Client: "harbor", OS: "linux", Idle: true, SinceUnix: 70},
+				{AccountID: "acct-carol", Handle: "carol", Namespace: "wiiu", TitleID: "00050000deadbeef", Client: "wiiu", NodeID: "home", SinceUnix: 60},
+			}, nil
+		}
+		return s, token, &calls, &activeErr
+	}
+
+	for _, role := range []string{"admin", "developer", "moderator"} {
+		t.Run("staff_"+role, func(t *testing.T) {
+			s, token, calls, _ := setup(t, role)
+			rec := do(t, s, http.MethodPost, path, token, nil)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status %d: %s", rec.Code, rec.Body)
+			}
+			if calls.Load() != 1 {
+				t.Fatalf("ActiveSessions calls = %d, want 1", calls.Load())
+			}
+			var got struct {
+				StaffView     bool                `json:"staff_view"`
+				ActivePlayers []lobbyActivePlayer `json:"active_players"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+				t.Fatal(err)
+			}
+			if !got.StaffView {
+				t.Fatal("expected staff_view=true")
+			}
+			want := []lobbyActivePlayer{
+				{
+					AccountID: "acct-alice", Handle: "alice", AvatarURL: "/media/avatars/acct-alice/256",
+					Namespace: "switch", TitleID: "0100F8F0000A2000", Title: "Splatoon 2", Client: "switch", SinceUnix: 100,
+				},
+				{
+					AccountID: "acct-bob", Handle: "handle-acct-bob", AvatarURL: "/media/avatars/acct-bob/256",
+					Namespace: "switch", Client: "harbor", OS: "linux", Idle: true, SinceUnix: 70,
+				},
+				{
+					AccountID: "acct-carol", Handle: "carol", AvatarURL: "/media/avatars/acct-carol/256",
+					Namespace: "wiiu", TitleID: "00050000deadbeef", Title: "00050000deadbeef", Client: "wiiu", NodeID: "home", SinceUnix: 60,
+				},
+			}
+			if !reflect.DeepEqual(got.ActivePlayers, want) {
+				t.Fatalf("active_players = %+v, want %+v", got.ActivePlayers, want)
+			}
+		})
+	}
+
+	t.Run("member_excluded", func(t *testing.T) {
+		s, token, calls, _ := setup(t, "member")
+		rec := do(t, s, http.MethodPost, path, token, nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status %d: %s", rec.Code, rec.Body)
+		}
+		if calls.Load() != 0 {
+			t.Fatalf("ActiveSessions calls = %d, want 0", calls.Load())
+		}
+		var raw map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := raw["active_players"]; ok {
+			t.Fatalf("unexpected active_players for member: %s", rec.Body)
+		}
+		if _, ok := raw["staff_view"]; ok {
+			t.Fatalf("unexpected staff_view for member: %s", rec.Body)
+		}
+	})
+
+	t.Run("linked_plugin_excluded", func(t *testing.T) {
+		s, _, calls, _ := setup(t, "admin")
+		rec := httptest.NewRecorder()
+		s.handleLobbies(rec, httptest.NewRequest(http.MethodPost, path, nil), store.APIToken{AccountID: "acct-a@x.test", ID: "community-plugin"})
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status %d: %s", rec.Code, rec.Body)
+		}
+		if calls.Load() != 0 {
+			t.Fatalf("ActiveSessions calls = %d, want 0", calls.Load())
+		}
+		var raw map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := raw["active_players"]; ok {
+			t.Fatalf("unexpected active_players for linked plugin: %s", rec.Body)
+		}
+	})
+
+	t.Run("active_sessions_error_degrades_gracefully", func(t *testing.T) {
+		s, token, calls, activeErr := setup(t, "admin")
+		*activeErr = errors.New("boom")
+		rec := do(t, s, http.MethodPost, path, token, nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status %d: %s", rec.Code, rec.Body)
+		}
+		if calls.Load() != 1 {
+			t.Fatalf("ActiveSessions calls = %d, want 1", calls.Load())
+		}
+		var raw map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
+			t.Fatal(err)
+		}
+		if raw["staff_view"] != true {
+			t.Fatalf("expected staff_view=true on error fallback: %s", rec.Body)
+		}
+		if _, ok := raw["active_players"]; ok {
+			t.Fatalf("expected active_players omitted on error: %s", rec.Body)
+		}
+	})
 }

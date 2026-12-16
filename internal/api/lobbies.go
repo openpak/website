@@ -11,6 +11,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/openpak/website/internal/core"
+	"github.com/openpak/website/internal/pages"
 	"github.com/openpak/website/internal/store"
 )
 
@@ -19,6 +21,20 @@ type lobbyRoomMember struct {
 	Handle    string `json:"handle,omitempty"`
 	AvatarURL string `json:"avatar_url,omitempty"`
 	IsHost    bool   `json:"is_host,omitempty"`
+}
+
+type lobbyActivePlayer struct {
+	AccountID string `json:"account_id"`
+	Handle    string `json:"handle,omitempty"`
+	AvatarURL string `json:"avatar_url,omitempty"`
+	Namespace string `json:"namespace"`
+	TitleID   string `json:"title_id,omitempty"`
+	Title     string `json:"title,omitempty"`
+	Client    string `json:"client,omitempty"`
+	OS        string `json:"os,omitempty"`
+	NodeID    string `json:"node_id,omitempty"`
+	Idle      bool   `json:"idle,omitempty"`
+	SinceUnix int64  `json:"since_unix,omitempty"`
 }
 
 type lobbyRoom struct {
@@ -128,6 +144,18 @@ func (s *Server) handleLobbies(w http.ResponseWriter, r *http.Request, tok store
 	var wg sync.WaitGroup
 	matched := make([]lobbyGame, len(slugs))
 	slots := make(chan struct{}, 10)
+	var (
+		activeWG       sync.WaitGroup
+		activeSessions []core.ActiveSession
+		activeErr      error
+	)
+	if staff && s.ActiveSessions != nil {
+		activeWG.Add(1)
+		go func() {
+			defer activeWG.Done()
+			activeSessions, activeErr = s.ActiveSessions(ctx)
+		}()
+	}
 	for i, slug := range slugs {
 		wg.Add(1)
 		go func() {
@@ -143,8 +171,21 @@ func (s *Server) handleLobbies(w http.ResponseWriter, r *http.Request, tok store
 		}()
 	}
 	if staff {
+		activeWG.Wait()
 		wg.Wait()
 		profiles := make(map[string]lobbyRoomMember)
+		avatars := make(map[string]string)
+		cachedAvatar := func(id string) string {
+			if member, ok := profiles[id]; ok {
+				return member.AvatarURL
+			}
+			if url, ok := avatars[id]; ok {
+				return url
+			}
+			url := s.avatarURL(ctx, id)
+			avatars[id] = url
+			return url
+		}
 		profile := func(id string) lobbyRoomMember {
 			if member, ok := profiles[id]; ok {
 				return member
@@ -155,7 +196,7 @@ func (s *Server) handleLobbies(w http.ResponseWriter, r *http.Request, tok store
 			}
 			if account, err := s.Identity.GetAccount(ctx, id); err == nil {
 				member.Handle = account.Handle
-				member.AvatarURL = s.avatarURL(ctx, id)
+				member.AvatarURL = cachedAvatar(id)
 			}
 			profiles[id] = member
 			return member
@@ -175,7 +216,17 @@ func (s *Server) handleLobbies(w http.ResponseWriter, r *http.Request, tok store
 			}
 			games = append(games, game)
 		}
-		writeJSON(w, 200, map[string]any{"games": games, "staff_view": true})
+		resp := map[string]any{"games": games, "staff_view": true}
+		if s.ActiveSessions != nil {
+			if activeErr != nil {
+				if s.log != nil {
+					s.log.Warn("lobbies: active sessions unavailable", "err", activeErr)
+				}
+			} else {
+				resp["active_players"] = s.buildActivePlayers(ctx, activeSessions, profile, cachedAvatar)
+			}
+		}
+		writeJSON(w, 200, resp)
 		return
 	}
 	friends, e := s.Social.ListFriends(ctx, tok.AccountID)
@@ -213,6 +264,90 @@ func (s *Server) handleLobbies(w http.ResponseWriter, r *http.Request, tok store
 		games = append(games, game)
 	}
 	writeJSON(w, 200, map[string]any{"games": games})
+}
+
+func (s *Server) buildActivePlayers(
+	ctx context.Context,
+	sessions []core.ActiveSession,
+	profile func(string) lobbyRoomMember,
+	cachedAvatar func(string) string,
+) []lobbyActivePlayer {
+	hasTitled := make(map[string]bool)
+	hasAnyTitle := false
+	for _, sess := range sessions {
+		tid := strings.TrimSpace(sess.TitleID)
+		if tid == "" || sess.AccountID == "" {
+			continue
+		}
+		ns := strings.ToLower(strings.TrimSpace(sess.Namespace))
+		hasTitled[sess.AccountID+"\x00"+ns] = true
+		hasAnyTitle = true
+	}
+
+	var catalogue map[string]string
+	titleCache := make(map[string]string)
+	if hasAnyTitle && s.DB != nil {
+		catalogue = pages.TitleCatalogue(ctx, s.DB)
+	}
+
+	seen := make(map[string]bool, len(sessions))
+	out := make([]lobbyActivePlayer, 0, len(sessions))
+	for _, sess := range sessions {
+		if sess.AccountID == "" {
+			continue
+		}
+		ns := strings.ToLower(strings.TrimSpace(sess.Namespace))
+		tid := strings.TrimSpace(sess.TitleID)
+		acctKey := sess.AccountID + "\x00" + ns
+		if tid == "" && hasTitled[acctKey] {
+			continue
+		}
+		dedupKey := acctKey + "\x00" + strings.ToUpper(tid)
+		if seen[dedupKey] {
+			continue
+		}
+		seen[dedupKey] = true
+
+		handle := sess.Handle
+		var avatar string
+		if handle == "" {
+			member := profile(sess.AccountID)
+			handle = member.Handle
+			avatar = member.AvatarURL
+		} else {
+			avatar = cachedAvatar(sess.AccountID)
+		}
+
+		title := ""
+		if tid != "" {
+			cacheKey := ns + ":" + strings.ToUpper(tid)
+			if cached, ok := titleCache[cacheKey]; ok {
+				title = cached
+			} else {
+				if name, _ := pages.FriendGame(ctx, catalogue, ns, tid); name != "" {
+					title = name
+				} else {
+					title = tid
+				}
+				titleCache[cacheKey] = title
+			}
+		}
+
+		out = append(out, lobbyActivePlayer{
+			AccountID: sess.AccountID,
+			Handle:    handle,
+			AvatarURL: avatar,
+			Namespace: ns,
+			TitleID:   tid,
+			Title:     title,
+			Client:    sess.Client,
+			OS:        sess.OS,
+			NodeID:    sess.NodeID,
+			Idle:      sess.Idle,
+			SinceUnix: sess.SinceUnix,
+		})
+	}
+	return out
 }
 
 var lobbyTitles = map[string]string{

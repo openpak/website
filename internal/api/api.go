@@ -130,6 +130,8 @@ type Server struct {
 	Discord   *discordlink.Client
 	// PakkaNotice reports Pakka data-use notice acceptance for the Discord lookup; nil = unknown.
 	PakkaNotice PakkaNotice
+	// ActiveSessions lists live console/emulator sessions for staff lobby inspection; nil = unavailable.
+	ActiveSessions func(context.Context) ([]core.ActiveSession, error)
 }
 
 // New builds the API server.

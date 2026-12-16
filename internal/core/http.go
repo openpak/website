@@ -526,28 +526,51 @@ type TitleActivity struct {
 	Closed, Online, ActiveOnline int
 }
 
-func (c *HTTPClient) TitleActivity(ctx context.Context, key string) ([]TitleActivity, error) {
+// ActiveSession holds one live adapter session for internal staff inspection.
+type ActiveSession struct {
+	AccountID string `json:"account_id"`
+	Handle    string `json:"handle,omitempty"`
+	Namespace string `json:"namespace"`
+	TitleID   string `json:"title_id,omitempty"`
+	Client    string `json:"client,omitempty"`
+	OS        string `json:"os,omitempty"`
+	NodeID    string `json:"node_id,omitempty"`
+	Idle      bool   `json:"idle,omitempty"`
+	SinceUnix int64  `json:"since_unix,omitempty"`
+}
+
+func (c *HTTPClient) getInternalJSON(ctx context.Context, key, path, scope, header, unavailMsg string, limit int64, dst any) error {
 	if len(key) < 32 {
-		return nil, errors.New("activity unavailable")
+		return errors.New(unavailMsg)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base.JoinPath("internal/v1/title-activity").String(), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base.JoinPath(path).String(), nil)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	mac := hmac.New(sha256.New, []byte(key))
-	mac.Write([]byte("openpak/title-activity/v1"))
-	req.Header.Set("X-Activity-Key", hex.EncodeToString(mac.Sum(nil)))
+	mac.Write([]byte(scope))
+	req.Header.Set(header, hex.EncodeToString(mac.Sum(nil)))
 	client := *c.hc
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("activity status %d", resp.StatusCode)
+		return fmt.Errorf("%s status %d", path, resp.StatusCode)
 	}
+	return json.NewDecoder(io.LimitReader(resp.Body, limit)).Decode(dst)
+}
+
+func (c *HTTPClient) TitleActivity(ctx context.Context, key string) ([]TitleActivity, error) {
 	var rows []TitleActivity
-	err = json.NewDecoder(io.LimitReader(resp.Body, 2<<20)).Decode(&rows)
+	err := c.getInternalJSON(ctx, key, "internal/v1/title-activity", "openpak/title-activity/v1", "X-Activity-Key", "activity unavailable", 2<<20, &rows)
+	return rows, err
+}
+
+func (c *HTTPClient) ActiveSessions(ctx context.Context, key string) ([]ActiveSession, error) {
+	var rows []ActiveSession
+	err := c.getInternalJSON(ctx, key, "internal/v1/active-sessions", "openpak/active-sessions/v1", "X-Active-Sessions-Key", "active sessions unavailable", 4<<20, &rows)
 	return rows, err
 }
