@@ -57,11 +57,11 @@ function opVersePicker(result,command) {
   return {home:true,actions,content:lines.join('\n')};
 }
 
-async function opHomeAction(ctx,bot,user,menu,action,menus) {
+async function opHomeAction(ctx,bot,user,menu,action,menus,clientIp,attachFiles) {
   const id=String(bot.id);
   if (!opHomeEnabled(id) || !(await opSessionAllowed(user.id)) ||
       menus.get(user.id)!==menu || Date.now()>=menu.expires) return;
-  let next,content;
+  let next,content,preview;
   if (action.nav==='🏠') next=opHomeCard(id);
   else {
     const route=opHomeRoutes(id).get(action.nav);
@@ -101,7 +101,12 @@ async function opHomeAction(ctx,bot,user,menu,action,menus) {
         if (action.cursor!==undefined && !opVerseCursor(action.cursor)) return;
         const mode=action.thread ? (action.reveal?' reveal ':' thread ')+action.thread :
           action.popular?' popular':action.cursor?' fresh':'';
-        command='menu !verse '+action.game+mode+(action.cursor?' '+action.cursor:'');
+        const read='!verse '+action.game+mode+(action.cursor?' '+action.cursor:'');
+        if (action.file!==undefined) {
+          if (!action.thread || !opThreadRef(action.file) || opSettings.FLUXER_VERSE_PREVIEWS!==true) return;
+          path='/verse-preview';
+          command='file '+action.file+' '+read;
+        } else command='menu '+read;
       } else if (verse && action.page) {
         if (!/^!games #[1-9]\d{0,5}(?: [^\r\n]{1,140})?$/.test(action.page)) return;
         command=action.page;
@@ -112,6 +117,11 @@ async function opHomeAction(ctx,bot,user,menu,action,menus) {
         if (path==='/visibility') {
           next=opSharingCard(result,action.sharing);
           if (!next && action.sharing) content='Check Game sharing again. The change could not be verified.';
+        } else if (path==='/verse-preview') {
+          preview=result;
+          next={home:true,content:content+'\n↩️ Discussion',actions:new Map([
+            ['↩️',{nav:'🌐',game:action.game,thread:action.thread,cursor:action.cursor,popular:action.popular}],
+          ])};
         } else if (path==='/verse') {
           next=opDiscussionCard(result,action);
         } else if (verse) next=opVersePicker(result,command);
@@ -125,10 +135,26 @@ async function opHomeAction(ctx,bot,user,menu,action,menus) {
   content=next?.content ?? content;
   if (!content || typeof content!=='string' || content.length>2000) return;
   const channelId=menu.channelId;
-  const sent=await ctx.get('messageRequestService').sendMessage({
-    viewer:{kind:'user',userId:bot.id,bot:true,capable:true},user:bot,channelId,requestCache:ctx.get('requestCache'),
-    data:{content,allowed_mentions:{parse:[]},nonce:'home-'+String(menu.messageId)},
-  });
+  const viewer={kind:'user',userId:bot.id,bot:true,capable:true};
+  const data={content,allowed_mentions:{parse:[]},nonce:'home-'+String(menu.messageId)};
+  let staged,sent;
+  try {
+    if (preview?.bytes?.length) {
+      try {
+        staged=await opAttachPreview(ctx,bot,channelId,viewer,preview,data,clientIp,attachFiles);
+      } catch {
+        delete data.attachments;
+        data.content=next.content='Attachment unavailable.\n↩️ Discussion';
+      }
+      if (!(await opSessionAllowed(user.id)) || await opSubject(user.id)!==menu.actor ||
+          Date.now()>=menu.expires || menus.get(user.id)!==menu) return;
+    }
+    sent=await ctx.get('messageRequestService').sendMessage({
+      viewer,user:bot,channelId,requestCache:ctx.get('requestCache'),data,
+    });
+  } finally {
+    if (!sent && staged) await staged();
+  }
   if (menus.get(user.id)!==menu) return;
   opClearMenus(user.id);
   await opPrivateControls(ctx,bot,menu.actor,user.id,channelId,sent,next ?? {home:true,content,actions:new Map()});
@@ -193,6 +219,8 @@ function opDiscussionCard(result,action) {
   }
   if (thread) {
     add('↩️','Feed',base);
+    if (opSettings.FLUXER_VERSE_PREVIEWS===true && opThreadRef(result.file))
+      add('📎',result.video?'Copy video to DM':'Copy image to DM',{...base,thread,cursor,reveal:action.reveal===true,file:result.file});
     if (result.hidden===true) add('👁️','Show spoilers on this page',{...base,thread,cursor,reveal:true});
   } else {
     add(popular?'🕒':'⭐',popular?'Latest':'Popular',{...base,popular:!popular});

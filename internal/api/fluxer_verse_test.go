@@ -337,6 +337,20 @@ func TestFluxerVersePreview(t *testing.T) {
 	check("#english", "GIF89aLAST")
 	check("#english reveal first", "GIF89aFIRST")
 	check("#english reveal first 1.2", "GIF89aLAST")
+	guided := func(command, want string) {
+		t.Helper()
+		_, data, ok := s.FluxerVersePreview(t.Context(), "acct-a@x.test", "file "+command)
+		if !ok || string(data) != want {
+			t.Fatal(command, ok, string(data))
+		}
+	}
+	guided("first !verse #english thread first", "")
+	guided("last !verse #english reveal first", "")
+	guided("first !verse #english reveal first", "GIF89aFIRST")
+	guided("last !verse #english reveal first 1.2", "GIF89aLAST")
+	if _, _, ok := s.FluxerVersePreview(t.Context(), "acct-a@x.test", "file ../first !verse #english reveal first"); ok {
+		t.Fatal("invalid ID accepted")
+	}
 	s.Social = mentionSocial{Social: s.Social, blocked: true}
 	check("#english", "")
 	check("#english reveal first", "")
@@ -345,15 +359,17 @@ func TestFluxerVersePreview(t *testing.T) {
 			t.Fatal("write allowed on preview")
 		}
 	}
-	if downloads.Load() != 3 {
+	guided("first !verse #english reveal first", "")
+	if downloads.Load() != 5 {
 		t.Fatal(downloads.Load())
 	}
+	before := downloads.Load()
 	for _, id := range []string{"redirect", "invalid", "../first"} {
 		if readVerseAttachment(t.Context(), fluxerPost{ID: id, Attachment: true}) != nil {
 			t.Fatal(id)
 		}
 	}
-	if downloads.Load() != 5 {
+	if downloads.Load()-before != 2 {
 		t.Fatal("path traversal or redirect")
 	}
 }
@@ -366,5 +382,16 @@ func TestFluxerVerseMenuPage(t *testing.T) {
 	body := formatVerse(feed, q, "fresh", "1", 1, 6, nil, &second)
 	if strings.Join(first.Posts, "") != "abcde" || first.Next != "1.7" || first.Hidden || strings.Join(second.Posts, "") != "f" || second.Next != "" || !second.Hidden || strings.Contains(body, "secret") {
 		t.Fatal(first, second)
+	}
+}
+
+func TestFluxerVerseDiscussionFile(t *testing.T) {
+	feed := fluxerFeed{Posts: []fluxerPost{{ID: "a", Attachment: true, Spoiler: true}, {ID: "b", Video: true}}}
+	q := fluxerQuery{Action: "thread", Post: "a"}
+	var visible, revealed sso.VerseMenuReply
+	formatVerse(feed, q, "thread", "1", 1, 0, nil, &visible)
+	formatVerse(feed, q, "reveal", "1", 1, 0, nil, &revealed)
+	if visible.File != "b" || !visible.Video || !visible.Hidden || revealed.File != "a" || revealed.Video || revealed.Next != "1.2" {
+		t.Fatal(visible, revealed)
 	}
 }

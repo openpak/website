@@ -173,8 +173,23 @@ func (s *Server) FluxerVerseMedia(ctx context.Context, account, command string, 
 // resolved the viewer, public community and visible posts. No arbitrary
 // URLs, forwarded credentials, external embeds or redirects are accepted.
 func (s *Server) FluxerVersePreview(ctx context.Context, account, command string) (string, []byte, bool) {
+	// Only menu actions can request an exact file. Re-read the visible
+	// thread page, then check the selected ID before fetching any bytes.
+	var file string
+	if rest, guided := strings.CutPrefix(command, "file "); guided {
+		file, command, _ = strings.Cut(rest, " ")
+		if !verseRef.MatchString(file) || !strings.HasPrefix(command, "!verse ") {
+			return "", nil, false
+		}
+	}
 	var selected fluxerPost
 	text, ok := s.fluxerVerse(ctx, account, command, nil, &selected, nil)
+	if file != "" {
+		if !ok || selected.ID != file {
+			return "This attachment is no longer available on this page.", nil, true
+		}
+		text = "OpenVerse · `" + versePlain(selected.Author, 36) + "`"
+	}
 	if !ok || selected.ID == "" {
 		return text, nil, ok
 	}
@@ -477,7 +492,14 @@ func formatVerse(feed fluxerFeed, q fluxerQuery, op, target string, page, offset
 		if out.Len()+len(line) > 1200 && i > offset {
 			break
 		}
-		if preview != nil && (p.Attachment || p.Video) && (!p.Spoiler || strings.HasPrefix(op, "reveal ")) {
+		visibleFile := (p.Attachment != p.Video) && (!p.Spoiler || strings.HasPrefix(op, "reveal "))
+		if menu != nil && q.Action == "thread" && visibleFile {
+			if menu.File != "" {
+				break
+			}
+			menu.File, menu.Video = p.ID, p.Video
+		}
+		if preview != nil && visibleFile {
 			if preview.ID != "" {
 				break
 			}

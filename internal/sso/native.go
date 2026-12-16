@@ -68,6 +68,9 @@ type NativeHome interface {
 }
 
 type VerseMenuReply struct {
+	File  string `json:"file,omitempty"`
+	Video bool   `json:"video,omitempty"`
+
 	Posts  []string `json:"posts,omitempty"`
 	Thread string   `json:"thread,omitempty"`
 	Next   string   `json:"next,omitempty"`

@@ -348,3 +348,35 @@ test('read-only discussions refuse spoofed IDs, actions and invalid cursors',()=
   assert.equal(thread.actions.get('➡️').cursor,'1.3');
   assert.equal(thread.actions.get('➡️').reveal,undefined);
 });
+
+test('discussion file copies require structured controls, explicit consent and current membership',async()=>{
+  for (const mode of ['off','ok','changed','denied','failed','expired']) {
+    const {scope,send,press,calls,sent}=homeFixture();
+    scope.opSettings.FLUXER_VERSE_PREVIEWS=mode!=='off';
+    let clean=0;
+    const rpc=scope.opRPC;
+    scope.opRPC=async(path,req)=>{
+      const result=await rpc(path,req);
+      if(path==='/verse-preview')return {value:'File',bytes:Buffer.from('fixture'),mime:'image/gif'};
+      if(req.action==='menu !verse 17')return {...result,posts:['root']};
+      if(req.action==='menu !verse 17 thread root')return {...result,thread:'root',file:'reply_1',value:'file other !verse 17 reveal root'};
+      return result;
+    };
+    scope.opAttachPreview=async()=>{
+      if(mode==='failed')throw Error('quota');
+      if(mode==='changed')scope.opSubject=async()=>'other';
+      if(mode==='denied')scope.opSessionAllowed=async()=>false;
+      if(mode==='expired')vm.runInContext('opHomeMenus.get(42n).expires=0',scope);
+      return ()=>{clean++;};
+    };
+    await send('Hi','77');await press(101,'🌐');await press(102,'1️⃣');await press(103,'1️⃣');
+    assert.equal(sent.at(-1).includes('Copy image'),mode!=='off');
+    assert.equal(calls.length,3);
+    await Promise.all([press(104,'📎'),press(104,'📎')]);
+    if(mode==='off'){assert.equal(calls.length,3);continue;}
+    assert.deepEqual(calls.slice(3),[['/verse-preview','file reply_1 !verse 17 thread root']]);
+    if(['denied','changed','expired'].includes(mode)){assert.equal(clean,1);assert.equal(sent.length,4);continue;}
+    assert.match(sent.at(-1),mode==='ok'?/File/:/unavailable/);
+    await press(105,'↩️');assert.equal(calls.at(-1)[1],'menu !verse 17 thread root');
+  }
+});
