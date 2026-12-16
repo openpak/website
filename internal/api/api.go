@@ -53,6 +53,7 @@ const TokenTTL = 30 * 24 * time.Hour
 
 // Server hosts the /api/v1 routes.
 type Server struct {
+	SharkordIdentity  func(context.Context, string) string
 	visibility        visibilityPrompts
 	invitationReviews visibilityPrompts
 	verseDrafts       fluxerDrafts

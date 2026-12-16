@@ -210,6 +210,7 @@ func TestSharkordSignIn(t *testing.T) {
 	}
 	mux := http.NewServeMux()
 	user := Profile{ID: "private", Handle: "Pilot"}
+	p.AvatarPNG = func(context.Context, string) ([]byte, error) { return []byte("\x89PNG\r\n\x1a\ntest"), nil }
 	p.Register(mux, func(w http.ResponseWriter, r *http.Request) { p.Authorize(w, r, "sid", "csrf", user) }, func(context.Context, string) (Profile, bool) { return user, true })
 	request := func(addr string, f url.Values, want int) *httptest.ResponseRecorder {
 		method := "GET"
@@ -240,7 +241,7 @@ func TestSharkordSignIn(t *testing.T) {
 	if len(proof) != 2 {
 		t.Fatal("no proof")
 	}
-	result := request(target, url.Values{"allow": {"yes"}, "csrf": {proof[1]}}, 303)
+	result := request(target, url.Values{"allow": {"yes"}, "avatar": {"yes"}, "csrf": {proof[1]}}, 303)
 	u, err := url.Parse(result.Header().Get("Location"))
 	if err != nil || u.Path != "/oidc/callback" {
 		t.Fatal("bad callback")
@@ -257,7 +258,17 @@ func TestSharkordSignIn(t *testing.T) {
 	r.Header.Set("Authorization", "Bearer "+response["access_token"].(string))
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, r)
-	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &data) != nil || len(data) != 2 || data["preferred_username"] != "Pilot" || data["sub"] == "" || data["sub"] == user.ID {
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &data) != nil || len(data) != 3 || data["preferred_username"] != "Pilot" || data["sub"] == "" || data["sub"] == user.ID {
 		t.Fatal("unexpected identity")
 	}
+
+	link := data["picture"]
+	if !strings.HasPrefix(link, p.issuer+"/oidc/avatar/") || strings.Contains(link, user.ID) {
+		t.Fatal("picture")
+	}
+	path := strings.TrimPrefix(link, p.issuer)
+	if request(path, nil, 200).Header().Get("Content-Type") != "image/png" {
+		t.Fatal("avatar")
+	}
+	request(path, nil, 404)
 }

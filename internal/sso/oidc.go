@@ -25,12 +25,12 @@ import (
 // Provider is a confidential, single-client authorization-code provider.
 // Its codes and profile tokens never enter the legacy subsite code store.
 type Provider struct {
-	AvatarPNG             func(context.Context, string) ([]byte, error)
-	issuer, callback, kid string
-	client                Client
-	subjectKey            []byte
-	key                   *rsa.PrivateKey
-	codes, profiles       *Service
+	AvatarPNG                 func(context.Context, string) ([]byte, error)
+	issuer, callback, kid     string
+	client                    Client
+	subjectKey                []byte
+	key                       *rsa.PrivateKey
+	codes, profiles, pictures *Service
 }
 
 // Profile contains only the stable account ID and public handle.
@@ -105,6 +105,31 @@ func (p *Provider) Register(mux *http.ServeMux, authorize http.HandlerFunc, reso
 	prefix := ""
 	if p.client.ID == "sharkord" {
 		prefix = "/sharkord"
+		pictures := New(nil)
+		mux.HandleFunc("GET "+prefix+"/oidc/avatar/{ticket}", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Cache-Control", "private, no-store")
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+			g, ok := pictures.Redeem(p.client.ID, r.PathValue("ticket"), "", "")
+			if !ok || p.AvatarPNG == nil {
+				http.NotFound(w, r)
+				return
+			}
+			ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+			defer cancel()
+			a, ok := resolve(ctx, g.SessionID)
+			if !ok || a.ID != g.AccountID {
+				http.NotFound(w, r)
+				return
+			}
+			data, err := p.AvatarPNG(ctx, a.ID)
+			if err != nil || len(data) > 300*1024 || http.DetectContentType(data) != "image/png" {
+				http.NotFound(w, r)
+				return
+			}
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write(data)
+		})
+		p.pictures = pictures
 	}
 	mux.HandleFunc("GET "+prefix+"/.well-known/openid-configuration", func(w http.ResponseWriter, _ *http.Request) {
 		respond(w, 200, fields{
@@ -135,7 +160,11 @@ func (p *Provider) Register(mux *http.ServeMux, authorize http.HandlerFunc, reso
 		if ok && valid {
 			if a, ok := resolve(r.Context(), g.SessionID); ok && a.ID == g.AccountID && a.Handle != "" {
 				info := p.claims(a)
-				if g.ShareAvatar && p.AvatarPNG != nil {
+				if g.ShareAvatar && p.AvatarPNG != nil && p.pictures != nil {
+					// Sharkord imports HTTP picture claims only on initial signup.
+					ticket := p.pictures.issue(Grant{Client: p.client.ID, AccountID: a.ID, SessionID: g.SessionID})
+					info["picture"] = p.issuer + "/oidc/avatar/" + ticket
+				} else if g.ShareAvatar && p.AvatarPNG != nil {
 					ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 					data, err := p.AvatarPNG(ctx, a.ID)
 					cancel()
@@ -166,12 +195,13 @@ var approvalPage = template.Must(template.New("consent").Parse(`<!doctype html><
  <h1>Sign in to {{.Service}}?</h1>
  <p class="mt-6">Share your OpenPak handle <strong>@{{.Handle}}</strong> and a unique account identifier with <strong>{{.Host}}</strong>.</p>
  <p class="mt-6">Your email and password stay with OpenPak. Continue only if you started sign-in on this device.</p>
+ {{if .Pages}}<p class="mt-6">Signing in also connects the OpenPak pages in Sharkord. These can show your calendar, game rooms and friend handles. You can join groups and post to OpenVerse. Sign out of Sharkord to end access on this device.</p>{{end}}
  <form method="post" class="form-stack mt-6">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
-  {{if .Avatar}}<label><input type="checkbox" name="avatar" value="yes" checked> Use my OpenPak avatar if my Fluxer profile has no picture.</label>{{end}}
+  {{if .Avatar}}<label><input type="checkbox" name="avatar" value="yes" checked> {{if eq .Service "Sharkord"}}Copy my OpenPak avatar when my Sharkord profile is created.{{else}}Use my OpenPak avatar if my Fluxer profile has no picture.{{end}}</label>{{end}}
   <button class="btn primary" name="allow" value="yes">Continue to {{.Service}}</button>
   <a href="/account">Cancel</a>
-  {{if .Source}}<a href="/static/{{.Source}}">Download Fluxer server source (AGPL)</a>{{else if .Avatar}}<a href="https://docs.openpak.org/players/account/#sign-in-to-fluxer">Fluxer server source and setup (AGPL)</a>{{end}}
+  {{if .Source}}<a href="/static/{{.Source}}">Download Fluxer server source (AGPL)</a>{{else if and .Avatar (eq .Service "Fluxer")}}<a href="https://docs.openpak.org/players/account/#sign-in-to-fluxer">Fluxer server source and setup (AGPL)</a>{{end}}
  </form>
 </main></html>`))
 
@@ -222,7 +252,7 @@ func (p *Provider) Authorize(w http.ResponseWriter, r *http.Request, sid, csrf s
 		if p.client.ID != "fluxer" || !archiveName.MatchString(source) {
 			source = ""
 		}
-		_ = approvalPage.Execute(w, fields{"Service": service, "Source": source, "Handle": a.Handle, "Host": u.Host, "CSRF": proof, "Avatar": p.AvatarPNG != nil})
+		_ = approvalPage.Execute(w, fields{"Pages": p.client.ID == "sharkord" && os.Getenv("SHARKORD_AUTO_CONNECT") == "1", "Service": service, "Source": source, "Handle": a.Handle, "Host": u.Host, "CSRF": proof, "Avatar": p.AvatarPNG != nil})
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 2048)

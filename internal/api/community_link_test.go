@@ -128,3 +128,37 @@ func TestSharkordExpiry(t *testing.T) {
 		t.Fatal("expiry failed")
 	}
 }
+
+func TestSharkordAutomaticIdentity(t *testing.T) {
+	s, _, _ := newTestAPI(t)
+	allowed := true
+	s.Chat = chat.New("http://127.0.0.1:1", "demo")
+	s.Chat.CommunityEligible = func(_ context.Context, id string) bool { return allowed && id == "real" }
+	s.SharkordIdentity = func(_ context.Context, sub string) string {
+		if sub == "verified" {
+			return "real"
+		}
+		return ""
+	}
+	key := strings.Repeat("x", 40)
+	t.Setenv("COMMUNITY_SHARKORD_KEY", key)
+	mux := http.NewServeMux()
+	s.RegisterRoutes(mux)
+	call := func(subject, path, secret string, want int) {
+		t.Helper()
+		body, _ := json.Marshal(map[string]any{"user": 12, "subject": subject, "path": path, "payload": map[string]string{"account_id": "fake"}})
+		req := httptest.NewRequest("POST", "/internal/community/sharkord", bytes.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+secret)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+		if w.Code != want || want == 200 && !strings.Contains(w.Body.String(), `"account_id":"real"`) {
+			t.Fatalf("invalid result %d", w.Code)
+		}
+	}
+	call("verified", "viewer", "wrong", 401)
+	call("verified", "start", key, 403)
+	call("foreign", "viewer", key, 403)
+	call("verified", "viewer", key, 200)
+	allowed = false
+	call("verified", "viewer", key, 403)
+}

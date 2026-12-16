@@ -290,8 +290,26 @@ database. No Fluxer account data is imported.
 
 The authorization code flow checks the OpenPak session and Community policy
 at approval and exchange. Sharkord requests email but receives only a
-pairwise subject and handle. The server maintains its own login sessions.
+pairwise subject and handle. When approved, a single-use picture URL valid for 60 seconds lets Sharkord import the avatar on first registration. Keep these paths out of access logs. The server maintains its own login sessions.
 Signing out of OpenPak alone does not end a Sharkord session. The scoped
 connection above is separate. Use only a trusted plugin server on a private
 network. To disable new sign-ins, remove the issuer configuration and restart
 the website. Existing Sharkord sessions must be ended on Sharkord itself.
+
+### Automatic Sharkord page access
+
+For the trusted hosted instance use SHARKORD_AUTO_CONNECT=1 with the
+Sharkord issuer, plugin 0.5.0 in automatic mode and a fresh
+COMMUNITY_SHARKORD_KEY. The plugin server resolves each caller from the
+local authenticated user ID. The website matches the issuer-specific
+subject to an active account and checks Community and supervision policy
+on every operation. A cached identifier never grants permission. Never
+accept these claims directly from browsers or share the service key.
+
+This mode removes the manual connection page and ignores all legacy links.
+The approval page at sign-in describes the available actions. A member can
+browse the schedule and lobbies immediately. A write still needs an action
+such as joining a group. Sign out of Sharkord to end access on a shared
+device. An OpenPak website logout alone leaves the separate Sharkord
+session active. The upstream server currently imports approved avatars on
+new profile creation only.

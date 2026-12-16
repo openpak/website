@@ -43,8 +43,10 @@ func (s *Server) registerCommunityLink(mux *http.ServeMux) {
 		return
 	}
 	l := &communityLinks{Server: s, key: key, grants: make(map[string]communityGrant)}
-	mux.HandleFunc("GET "+linkPage, l.approve)
-	mux.HandleFunc("POST "+linkPage, l.approve)
+	if s.SharkordIdentity == nil {
+		mux.HandleFunc("GET "+linkPage, l.approve)
+		mux.HandleFunc("POST "+linkPage, l.approve)
+	}
 	mux.HandleFunc("POST /internal/community/sharkord", l.bridge)
 }
 
@@ -68,7 +70,7 @@ var approval = template.Must(template.New("connect").Parse(`<!doctype html>
 {{if .Message}}<p role="status">{{.Message}}</p>{{end}}
 {{if .Connected}}<p>Community is connected. You can return to Sharkord.</p>{{else}}
 <p>Only enter a code you requested in your own OpenPak Community window. Never enter a code someone sent you.</p>
-<p>For up to eight hours, Sharkord can show your friend handles and player cards, view lobbies, host or join groups and read and interact with game communities as you. Signing out of this OpenPak session ends access.</p>
+<p>For up to eight hours, Sharkord can show your friend handles and player cards, view the calendar and lobbies, host or join groups and read and interact with game communities as you. Signing out of this OpenPak session ends access.</p>
 <form method="post"><input type="hidden" name="csrf" value="{{.CSRF}}"><label>Community code<input name="code" required maxlength="12" autocomplete="off" spellcheck="false"></label><button name="action" value="allow">Allow access</button></form>
 {{end}}
 <form method="post"><input type="hidden" name="csrf" value="{{.CSRF}}"><button name="action" value="revoke">Disconnect all Community links</button></form></main></html>`))
@@ -144,6 +146,7 @@ func (l *communityLinks) approve(w http.ResponseWriter, r *http.Request) {
 }
 
 type communityCall struct {
+	Subject string          `json:"subject"`
 	User    int64           `json:"user"`
 	Device  string          `json:"device"`
 	Path    string          `json:"path"`
@@ -162,6 +165,26 @@ func (l *communityLinks) bridge(w http.ResponseWriter, r *http.Request) {
 	}
 	if call.User <= 0 {
 		writeError(w, 400, "invalid caller")
+		return
+	}
+	if l.SharkordIdentity != nil {
+		// Only the authenticated plugin can attest to the issuer-bound subject.
+		// Reject legacy challenges and browser-provided device secrets in this mode.
+		if call.Device != "" || call.Subject == "" || call.Path == "start" || call.Path == "disconnect" {
+			writeError(w, 403, "OpenPak sign-in required")
+			return
+		}
+		k := l.Sessions.HashToken(call.Subject)
+		if !l.PerToken.Allow("sharkord:" + k) {
+			writeError(w, 429, "busy")
+			return
+		}
+		id := l.SharkordIdentity(r.Context(), call.Subject)
+		if id == "" || !l.eligible(r, id) {
+			writeError(w, 403, "Community unavailable")
+			return
+		}
+		l.dispatchCommunity(w, r, call, communityGrant{account: id}, k)
 		return
 	}
 	l.mu.Lock()
@@ -236,6 +259,10 @@ func (l *communityLinks) bridge(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 401, "expired")
 		return
 	}
+	l.dispatchCommunity(w, r, call, g, k)
+}
+
+func (l *communityLinks) dispatchCommunity(w http.ResponseWriter, r *http.Request, call communityCall, g communityGrant, k string) {
 	tok := store.APIToken{AccountID: g.account, ID: "community-" + k}
 	switch call.Path {
 	case "viewer":

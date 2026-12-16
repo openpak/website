@@ -267,12 +267,18 @@ func run(log *slog.Logger) error {
 		return err
 	}
 
-	if pageSrv.OIDC != nil && mediaSvc != nil && os.Getenv("FLUXER_OIDC_AVATAR") == "1" {
-		pageSrv.OIDC.AvatarPNG = func(ctx context.Context, id string) ([]byte, error) {
+	if mediaSvc != nil {
+		avatar := func(ctx context.Context, id string) ([]byte, error) {
 			if _, err := db.GetMedia(ctx, id, "avatar"); errors.Is(err, store.ErrNotFound) {
 				return media.PresetImage(media.PresetForAccount(id), media.SizeSmall)
 			}
 			return mediaSvc.Avatar(ctx, id, media.SizeSmall)
+		}
+		if pageSrv.OIDC != nil && os.Getenv("FLUXER_OIDC_AVATAR") == "1" {
+			pageSrv.OIDC.AvatarPNG = avatar
+		}
+		if pageSrv.Sharkord != nil {
+			pageSrv.Sharkord.AvatarPNG = avatar
 		}
 	}
 	// Discord account linking for Pakka: needs DISCORD_OAUTH_CLIENT_ID and DISCORD_OAUTH_CLIENT_SECRET.
@@ -574,6 +580,19 @@ func run(log *slog.Logger) error {
 		mux.HandleFunc("POST /internal/logs/ingest", logstore.IngestHandler(logsStore, os.Getenv("LOGS_INGEST_KEY"), log))
 	}
 	pageSrv.RegisterRoutes(mux)
+	if pageSrv.Sharkord != nil && os.Getenv("SHARKORD_AUTO_CONNECT") == "1" {
+		resolve := pageSrv.Sharkord.SharkordResolver(coreGRPC)
+		apiSrv.SharkordIdentity = func(ctx context.Context, subject string) string {
+			id := resolve(ctx, subject)
+			if id == "" {
+				return ""
+			}
+			if handle, err := pageSrv.FluxerHandle(ctx, id); err != nil || handle == "" {
+				return ""
+			}
+			return id
+		}
+	}
 	apiSrv.RegisterRoutes(mux)
 	adminSrv.RegisterRoutes(mux)
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServer(http.Dir("web/static"))))
