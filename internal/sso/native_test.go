@@ -184,6 +184,32 @@ func TestNativeBridge(t *testing.T) {
 		t.Fatal("account after revocation")
 	}
 	denied = ""
+	avatarQuery := strings.Replace(game, "!games", "menu !account avatar", 1)
+	if call("/account", avatarQuery, true).Code != 403 {
+		t.Fatal("disabled avatar read")
+	}
+	b.AvatarRefresh = true
+	p.AvatarPNG = func(_ context.Context, id string) ([]byte, error) {
+		if id != "privateA" {
+			t.Fatal("wrong owner")
+		}
+		return []byte("\x89PNG\r\n\x1a\nexample"), nil
+	}
+	if rec := call("/account", avatarQuery, true); rec.Code != 200 || !strings.Contains(rec.Body.String(), "digest") || strings.Contains(rec.Body.String(), "privateA") {
+		t.Fatal("preview")
+	}
+	if call("/account", strings.Replace(avatarQuery, "}", `,"peer":"privateB"}`, 1), true).Code != 403 || call("/account", avatarQuery, false).Code != 403 {
+		t.Fatal("avatar audience")
+	}
+	p.AvatarPNG = func(context.Context, string) ([]byte, error) {
+		denied = "privateA"
+		return []byte("\x89PNG\r\n\x1a\nexample"), nil
+	}
+	if call("/account", avatarQuery, true).Code != 403 {
+		t.Fatal("avatar after revocation")
+	}
+	denied = ""
+	p.AvatarPNG = nil
 	b.Calendar = func(_ context.Context, id, action string) (CalendarReply, bool) {
 		return CalendarReply{Value: "Saved", Token: "123456789abc", State: "pending"}, id == "privateA" && action == "!events"
 	}

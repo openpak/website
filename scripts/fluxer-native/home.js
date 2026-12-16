@@ -18,6 +18,7 @@ function opHomeRoutes(id) {
   if (opSettings.FLUXER_ACCOUNT_BOT===id) {
     if (opSettings.FLUXER_GAME_INVITES===true) routes.set('📨',['Game invitations','/account','!account invites']);
     if (opSettings.FLUXER_SAVE_BROWSER===true) routes.set('💾',['Cloud saves','/account','!account saves']);
+    if (opSettings.FLUXER_AVATAR_REFRESH===true) routes.set('🖼️',['OpenPak avatar','/account','!account avatar']);
     routes.set('🕒',['Play history','/account','!account play']);
     if (opSettings.FLUXER_REWARD_ACTIONS===true) routes.set('🎁',['Rewards','/account','!account rewards']);
     routes.set('📊',['Rankings','/account','!account rankings']);
@@ -114,7 +115,17 @@ async function opHomeAction(ctx,bot,user,menu,action,menus,clientIp,attachFiles,
       }
     }
     const verse=action.nav==='🌐';
-    if (action.nav==='📨') {
+    if (action.nav==='🖼️') {
+      const current=async()=>await opSessionAllowed(user.id) && await opSubject(user.id)===menu.actor &&
+        menus.get(user.id)===menu && Date.now()<menu.expires;
+      try {
+        next=await opAvatarCard(ctx,user,menu.actor,action,current);
+        preview=next?.preview;
+      } catch {
+        next={home:true,content:'Could not verify the avatar update. Check your profile before trying again.',actions:new Map()};
+      }
+      if (!next || !await current()) return;
+    } else if (action.nav==='📨') {
       next=await opInvitations(menu,action,async()=>menus.get(user.id)===menu &&
         Date.now()<menu.expires && await opSessionAllowed(user.id) && await opSubject(user.id)===menu.actor);
       if (!next) return;
@@ -216,7 +227,10 @@ async function opHomeAction(ctx,bot,user,menu,action,menus,clientIp,attachFiles,
         staged=await opAttachPreview(ctx,bot,channelId,viewer,preview,data,clientIp,attachFiles);
       } catch {
         delete data.attachments;
-        data.content=next.content='Attachment unavailable.\n↩️ Discussion';
+        if (preview.avatar) {
+          next={home:true,content:'Avatar preview unavailable. Your picture was not changed.',actions:new Map()};
+          data.content=next.content;
+        } else data.content=next.content='Attachment unavailable.\n↩️ Discussion';
       }
       if (!(await opSessionAllowed(user.id)) || await opSubject(user.id)!==menu.actor ||
           Date.now()>=menu.expires || menus.get(user.id)!==menu) return;
@@ -589,4 +603,34 @@ function opSaveCard(result,action) {
   actions.set('🔄',{...action,accountPage:page??1});
   hints.push('🔄 Refresh');
   return {home:true,actions,content:value+'\n\n'+hints.join('   ·   ')};
+}
+
+// A one-time copy. No image bytes or auth session are held in a reaction.
+async function opAvatarCard(ctx,user,actor,action,current) {
+  const nav='🖼️', cancel={nav:'🏠'};
+  if (action.stage===undefined) return {home:true,root:true,
+    content:'**OpenPak avatar**\nPreview your current OpenPak picture here? The image will stay in this DM. You can decide whether to use it on Fluxer after you see it.\n\n🖼️ Preview   ·   ↩️ Cancel',
+    actions:new Map([[nav,{nav,stage:'preview'}],['↩️',cancel]])};
+  if (!['preview','apply'].includes(action.stage) || !await current()) return;
+  const {png,digest}=await opRPC('/account',{actor,action:'menu !account avatar'});
+  if (typeof png!=='string' || png.length>409600 || !png.startsWith('iVBORw0KGgo') ||
+      typeof digest!=='string' || !/^[0-9a-f]{64}$/.test(digest) || !await current()) return;
+  const fresh=await ctx.get('apiContext').services.users.findUnique(user.id);
+  if (!fresh || fresh.id!==user.id || fresh.isBot || isSignInRefused(fresh)) return;
+  const previous=fresh.avatarHash??null;
+  if (action.stage==='preview') {
+    return {home:true,root:true,preview:{bytes:Buffer.from(png,'base64'),mime:'image/png',avatar:true},
+      content:'**Use this picture on Fluxer?**\n'+(previous?'This replaces your current Fluxer avatar. ':'')+
+        'Your OpenPak picture stays the same. Later changes are not synced.\n\n✅ Use picture   ·   ↩️ Cancel',
+      actions:new Map([['✅',{nav,stage:'apply',previous,digest}],['↩️',cancel]])};
+  }
+  if (digest!==action.digest || previous!==action.previous) return {home:true,
+    content:'A picture changed since the preview. Preview it again before copying.',actions:new Map([[nav,{nav}]])};
+  const authSession=ctx.get('authSession');
+  if (ctx.get('authTokenType')!=='session' || authSession?.userId!==fresh.id || !await current()) return;
+  const updated=await ctx.get('userAccountRequestService').updateCurrentUser({
+    ctx,user:fresh,authSession,body:{avatar:'data:image/png;base64,'+png},
+  });
+  const ok=updated?.id===String(fresh.id) && typeof updated.avatar==='string' && updated.avatar.length>0;
+  return {home:true,content:ok?'Fluxer avatar updated.':'Check your profile. The update could not be verified.',actions:new Map()};
 }

@@ -931,6 +931,25 @@ view. Replies persist as ordinary DMs. Disabling sharing or the feature
 does not delete them. No account credentials or billing actions are
 supported by this menu.
 
+#### Copy an updated OpenPak avatar
+
+For the optional 🖼️ **OpenPak avatar** action, use the same bot for
+the home and account menus. Enable the website’s avatar provider with
+`FLUXER_OIDC_AVATAR=1` and set `FLUXER_AVATAR_REFRESH=1`. Set
+`FLUXER_AVATAR_REFRESH` to boolean `true` in the native Fluxer configuration.
+Disable the website switch to stop new avatar reads.
+
+The first prompt asks before sending the picture into the private chat.
+The preview stays in DM history, even after cancellation. A separate
+confirmation requests a one-time profile update using the signed-in
+player’s own session. Both pictures are checked again. If either picture
+changed, the player needs a fresh preview. Sign-in itself continues to
+preserve existing custom avatars. No automatic updates run in the background.
+
+Run `scripts/fluxer-native/check-avatar.cjs` only with a disposable LabNorth
+account and a synthetic OpenPak avatar. It cancels the first preview and
+confirms the second, changing that test account’s picture.
+
 #### Cloud save browser
 
 The optional 💾 **Cloud saves** view uses the existing private home and

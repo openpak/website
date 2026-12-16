@@ -155,7 +155,7 @@ async function opAttachPreview(ctx, bot, channelId, viewer, result, reply, clien
   const upload = await files.prepareFormDataUpload({userId:bot.id, viewer, channelId});
   if (result.bytes.length > upload.maxFileSize) throw Error('Attachment too large');
   await upload.assertCanAttachFiles();
-  const filename = 'openverse.' + ext;
+  const filename = result.avatar===true ? 'openpak-avatar.png' : 'openverse.' + ext;
   const { Readable } = await import('node:stream');
   const uploadKey = await files.storeFormDataFile({
     body:Readable.from([result.bytes]), filename,

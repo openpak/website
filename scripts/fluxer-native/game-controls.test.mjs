@@ -664,3 +664,42 @@ test('private cloud saves are read only and keep the original game page',async()
     assert(!sent.join('').includes(key));
   }
 });
+
+test('avatar refresh checks both images and the bound account before applying',async()=>{
+  for (const mode of ['apply','changed','relinked','different','unavailable']) {
+    const {scope,state}=homeFixture();
+    const user={id:42n,avatarHash:'previous'},ctx={get:k=>state[k]};
+    const fresh={...user};
+    state.apiContext.services.users.findUnique=async id=>id===42n?fresh:null;
+    const writes=[],reads=[];
+    const png='iVBORw0KGgoAAA==';
+    let digest='a'.repeat(64);
+    scope.opRPC=async(path,{actor,action})=>{
+      assert.equal(path,'/account'); assert.equal(actor,'subject');
+      assert.equal(action,'menu !account avatar'); reads.push(actor);
+      return {png:mode==='unavailable'?'':png,digest};
+    };
+    state.userAccountRequestService={updateCurrentUser:async({body,user,authSession})=>{
+      assert.equal(user,fresh);assert.equal(authSession,state.authSession);
+      assert.deepEqual(Object.keys(body),['avatar']);
+      writes.push(body.avatar);return {id:'42',avatar:'new'};
+    }};
+    const nav='🖼️';
+    let bound=true;
+    const read=action=>scope.opAvatarCard(ctx,user,'subject',action,async()=>bound);
+    const consent=await read({nav});
+    assert.equal(reads.length,0);
+    const review=await read(consent.actions.get(nav));
+    if (mode==='unavailable'){assert.equal(review,undefined);continue;}
+    assert.equal(review.actions.get('↩️').nav,'🏠');
+    assert.equal(writes.length,0);
+    if (mode==='changed') fresh.avatarHash='changed';
+    if (mode==='different') digest='b'.repeat(64);
+    if (mode==='relinked') bound=false;
+    const reply=await read(review.actions.get('✅'));
+    if (mode==='apply'){
+      assert.match(reply.content,/avatar updated/);
+      assert.deepEqual(writes,['data:image/png;base64,'+png]);
+    } else assert.equal(writes.length,0);
+  }
+});

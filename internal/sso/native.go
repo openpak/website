@@ -3,7 +3,9 @@ package sso
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -154,6 +156,7 @@ type NativeBridge struct {
 	GameReport     func(context.Context, string, string) (string, bool)
 	StaffRoles     func(context.Context) (map[string][]string, error)
 	Activity       func(context.Context, string, string) (string, bool)
+	AvatarRefresh  bool
 	Provider       *Provider
 	Home           NativeHome
 	Eligible       func(context.Context, string) (string, error)
@@ -481,6 +484,33 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if handle, err := b.Eligible(ctx, account); err != nil || handle == "" {
 			w.WriteHeader(403)
+			return
+		}
+		if r.URL.Path == "/account" && q.Action == "menu !account avatar" {
+			if !b.AvatarRefresh || b.Provider.AvatarPNG == nil {
+				w.WriteHeader(403)
+				return
+			}
+			req, cancel := context.WithTimeout(ctx, 2*time.Second)
+			data, err := b.Provider.AvatarPNG(req, account)
+			cancel()
+			if err != nil || len(data) == 0 || len(data) > 300*1024 || http.DetectContentType(data) != "image/png" {
+				w.WriteHeader(404)
+				return
+			}
+			if handle, err := b.Eligible(ctx, account); err != nil || handle == "" {
+				w.WriteHeader(403)
+				return
+			}
+			b.mu.RLock()
+			valid := b.index[q.Actor] == account && time.Now().Before(b.until)
+			b.mu.RUnlock()
+			if !valid {
+				w.WriteHeader(403)
+				return
+			}
+			digest := sha256.Sum256(data)
+			json.NewEncoder(w).Encode(map[string]any{"png": data, "digest": hex.EncodeToString(digest[:])})
 			return
 		}
 		if r.URL.Path == "/account" && b.AccountMenu != nil && strings.HasPrefix(q.Action, "menu !account ") {
