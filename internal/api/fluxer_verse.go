@@ -9,7 +9,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -163,6 +165,62 @@ func (s *Server) FluxerVerse(ctx context.Context, account, command string) (stri
 // FluxerVerseMedia takes ownership of one bounded file from the private
 // socket. It never follows a message URL or sends a draft to OpenVerse.
 func (s *Server) FluxerVerseMedia(ctx context.Context, account, command string, media []byte) (string, bool) {
+	return s.fluxerVerse(ctx, account, command, media, nil)
+}
+
+// FluxerVersePreview gets one stored attachment only after the app has
+// resolved the viewer, public community and visible posts. No arbitrary
+// URLs, forwarded credentials, external embeds or redirects are accepted.
+func (s *Server) FluxerVersePreview(ctx context.Context, account, command string) (string, []byte, bool) {
+	var selected fluxerPost
+	text, ok := s.fluxerVerse(ctx, account, command, nil, &selected)
+	if !ok || selected.ID == "" {
+		return text, nil, ok
+	}
+	data := readVerseAttachment(ctx, selected)
+	if len(data) == 0 {
+		text += "\nAttachment unavailable."
+	}
+	return text, data, true
+}
+
+func readVerseAttachment(ctx context.Context, post fluxerPost) []byte {
+	if !verseRef.MatchString(post.ID) || post.Video == post.Attachment {
+		return nil
+	}
+	suffix, limit := "/media", int64(8<<20)
+	if post.Video {
+		suffix, limit = "/video", 16<<20
+	}
+	url := strings.TrimRight(os.Getenv("COMMUNITY_VERSE_URL"), "/") + "/posts/" + post.ID + suffix
+	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
+	if err != nil {
+		return nil
+	}
+	client := http.Client{Timeout: 12 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	res, err := client.Do(req)
+	if err != nil {
+		return nil
+	}
+	defer res.Body.Close()
+	if res.StatusCode != 200 || res.ContentLength > limit {
+		return nil
+	}
+	raw, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
+	if err != nil || int64(len(raw)) > limit {
+		return nil
+	}
+	mime := http.DetectContentType(raw)
+	if mime != res.Header.Get("Content-Type") {
+		return nil
+	}
+	if post.Video && mime == "video/mp4" || post.Attachment && (mime == "image/gif" || mime == "image/png" || mime == "image/jpeg") {
+		return raw
+	}
+	return nil
+}
+
+func (s *Server) fluxerVerse(ctx context.Context, account, command string, media []byte, preview *fluxerPost) (string, bool) {
 	if account == "" || s.Chat == nil || s.Chat.CommunityEligible == nil || !s.Chat.CommunityEligible(ctx, account) {
 		return "", false
 	}
@@ -171,6 +229,19 @@ func (s *Server) FluxerVerseMedia(ctx context.Context, account, command string, 
 		return verseHelp, true
 	}
 	target := args[1]
+	if preview != nil {
+		if target == "publish" || target == "cancel" {
+			return "", false
+		}
+		if len(args) == 3 {
+			action, _, _ := strings.Cut(args[2], " ")
+			switch action {
+			case "fresh", "popular", "thread", "reveal":
+			default:
+				return "", false
+			}
+		}
+	}
 	attachment := ""
 	if media != nil {
 		if len(args) != 3 || target == "publish" || target == "cancel" {
@@ -323,10 +394,10 @@ func (s *Server) FluxerVerseMedia(ctx context.Context, account, command string, 
 	if !ok {
 		return verseUnavailable, true
 	}
-	return formatVerse(feed, q, op, target, page, offset), true
+	return formatVerse(feed, q, op, target, page, offset, preview), true
 }
 
-func formatVerse(feed fluxerFeed, q fluxerQuery, op, target string, page, offset int) string {
+func formatVerse(feed fluxerFeed, q fluxerQuery, op, target string, page, offset int, preview *fluxerPost) string {
 	var out strings.Builder
 	fmt.Fprintf(&out, "**OpenVerse** · `%s` · %s\n", versePlain(feed.Name, 60), target)
 	if q.Action == "thread" {
@@ -363,6 +434,12 @@ func formatVerse(feed fluxerFeed, q fluxerQuery, op, target string, page, offset
 		line := fmt.Sprintf("`%s` · `%s` · %d %s · %d %s\n```\n%s\n```\n", versePlain(p.Author, 36), p.ID, p.Replies, replies, p.Yeahs, hearts, body)
 		if out.Len()+len(line) > 1200 && i > offset {
 			break
+		}
+		if preview != nil && (p.Attachment || p.Video) && (!p.Spoiler || strings.HasPrefix(op, "reveal ")) {
+			if preview.ID != "" {
+				break
+			}
+			*preview = p
 		}
 		out.WriteString(line)
 	}

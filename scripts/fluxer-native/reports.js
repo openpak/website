@@ -29,7 +29,7 @@ async function opVerseAttachment(ctx, channelId, files, request) {
     opUploadCount--;
   }
 }
-async function opGameReport(ctx, response, data) {
+async function opGameReport(ctx, response, data, clientIp, attachFiles) {
   const verse = /^!verse(?: |$)/.test(response?.content);
   const id = verse ? opSettings.FLUXER_VERSE_BOT : opSettings.FLUXER_REPORT_BOT;
   if (!opSock || !opFile || typeof id !== 'string' || !/^[1-9]\d{0,19}$/.test(id)) return;
@@ -57,13 +57,55 @@ async function opGameReport(ctx, response, data) {
   if (opReportSeen.size >= 4096) return;
   opReportSeen.set(response.id, now);
   const request = { actor: sub, action: command };
-  const value = response.attachments?.length
-    ? await opVerseAttachment(ctx, channelId, response.attachments, request)
-    : (await opRPC(verse ? '/verse' : '/game-report', request)).value;
+  const preview = verse && opSettings.FLUXER_VERSE_PREVIEWS === true &&
+    /^!verse [^ ]+(?: (?:popular|fresh|thread|reveal)(?: |$)|$)/.test(command);
+  const result = response.attachments?.length
+    ? {value: await opVerseAttachment(ctx, channelId, response.attachments, request)}
+    : await opRPC(preview ? '/verse-preview' : verse ? '/verse' : '/game-report', request);
+  const {value} = result;
   if (typeof value !== 'string' || !value || value.length > 2000) return;
-  await ctx.get('messageRequestService').sendMessage({
-    viewer: { kind: 'user', userId: bot.id, bot: true, capable: true },
-    user: bot, channelId, requestCache: ctx.get('requestCache'),
-    data: { content: value, allowed_mentions: { parse: [] }, nonce: response.id },
+  const viewer = { kind: 'user', userId: bot.id, bot: true, capable: true };
+  const reply = { content:value, allowed_mentions:{parse:[]}, nonce:response.id };
+  const service = ctx.get('messageRequestService');
+  let staged;
+  try {
+    if (preview && result.bytes?.length) {
+      try {
+        staged = await opAttachPreview(ctx, bot, channelId, viewer, result, reply, clientIp, attachFiles);
+      } catch {
+        delete reply.attachments;
+        reply.content += '\nAttachment unavailable.';
+      }
+    }
+    await service.sendMessage({viewer, user:bot, channelId, requestCache:ctx.get('requestCache'), data:reply});
+  } catch (error) {
+    if (staged) await staged();
+    throw error;
+  }
+}
+
+// Stage through the normal permission, quota and multipart attachment path.
+// Only the verified website socket can supply media. Never parse the caption
+// or a URL supplied by a player as a file reference.
+async function opAttachPreview(ctx, bot, channelId, viewer, result, reply, clientIp, attachFiles) {
+  const ext = new Map([['image/png','png'],['image/jpeg','jpg'],['image/gif','gif'],['video/mp4','mp4']]).get(result.mime);
+  if (!ext) throw Error('Unsupported media');
+  const files = ctx.get('channelService').attachments;
+  const upload = await files.prepareFormDataUpload({userId:bot.id, viewer, channelId});
+  if (result.bytes.length > upload.maxFileSize) throw Error('Attachment too large');
+  await upload.assertCanAttachFiles();
+  const filename = 'openverse.' + ext;
+  const { Readable } = await import('node:stream');
+  const uploadKey = await files.storeFormDataFile({
+    body:Readable.from([result.bytes]), filename,
+    holder:{sender:'user:' + bot.id, clientIp:clientIp(ctx)},
   });
+  const clean = () => files.deleteFormDataFiles([uploadKey]);
+  try {
+    await attachFiles(ctx, bot, channelId, reply, [{index:0, filename, uploadKey, size:result.bytes.length}]);
+    return clean;
+  } catch (error) {
+    await clean();
+    throw error;
+  }
 }

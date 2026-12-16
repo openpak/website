@@ -28,17 +28,23 @@ function opRPC(path, data = {}, media) {
           reject(Error('directory refused'));
           return;
         }
+        const preview = path === '/verse-preview' && res.headers['x-openpak-preview'];
         const chunks = [];
         let size = 0;
         res.on('data', (part) => {
           size += part.length;
-          if (size > 8388608) res.destroy(Error('response too large'));
+          if (size > (preview && res.headers['content-type'] === 'video/mp4' ? 16777216 : 8388608)) res.destroy(Error('response too large'));
           else chunks.push(part);
         });
         res.on('error', reject);
         res.on('end', () => {
           try {
-            resolve(JSON.parse(Buffer.concat(chunks).toString()));
+            const bytes = Buffer.concat(chunks);
+            if (preview) {
+              resolve({value:Buffer.from(preview,'base64').toString('utf8'), bytes, mime:res.headers['content-type']});
+            } else {
+              resolve(JSON.parse(bytes.toString()));
+            }
           } catch {
             reject(Error('invalid response'));
           }

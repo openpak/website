@@ -123,7 +123,7 @@ func TestVerseDraftExpiryAndBounds(t *testing.T) {
 	for i := range 20 {
 		feed.Posts = append(feed.Posts, fluxerPost{ID: fmt.Sprint(i), Body: strings.Repeat("🎮", 280)})
 	}
-	text := formatVerse(feed, fluxerQuery{Action: "fresh"}, "fresh", "42", 1, 0)
+	text := formatVerse(feed, fluxerQuery{Action: "fresh"}, "fresh", "42", 1, 0, nil)
 	if !strings.Contains(text, "!verse 42 fresh 1.2") || len([]rune(text)) > 1000 {
 		t.Fatal(text)
 	}
@@ -229,5 +229,80 @@ func TestFluxerVerseDraftByteBudget(t *testing.T) {
 	}
 	if d.save("a", fluxerQuery{}, "123") == "" || d.save("e", q, "123") == "" {
 		t.Fatal("replaced attachment retained")
+	}
+}
+
+func TestFluxerVersePreview(t *testing.T) {
+	s, _, _ := newTestAPI(t)
+	s.Identity = mentionIdentity{&handleIdentity{Identity: s.Identity}}
+	s.Social = mentionSocial{Social: s.Social}
+	var downloads atomic.Int32
+	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "GET" {
+			downloads.Add(1)
+			if r.Header.Get("X-Community-Key") != "" || r.Header.Get("Authorization") != "" {
+				t.Error("credential on media request")
+			}
+			w.Header().Set("Content-Type", "image/gif")
+			switch r.URL.Path {
+			case "/posts/first/media":
+				fmt.Fprint(w, "GIF89aFIRST")
+			case "/posts/last/media":
+				fmt.Fprint(w, "GIF89aLAST")
+			case "/posts/redirect/media":
+				http.Redirect(w, r, "/posts/first/media", 302)
+			case "/posts/invalid/media":
+				fmt.Fprint(w, "html")
+			default:
+				t.Error(r.URL.Path)
+				w.WriteHeader(404)
+			}
+			return
+		}
+		if r.URL.Path != "/internal/community/verse" {
+			fmt.Fprint(w, `{"channels":[{"name":"english","history":true,"private":false,"write":true}]}`)
+			return
+		}
+		var in struct{ Action string }
+		json.NewDecoder(r.Body).Decode(&in)
+		if in.Action != "fresh" && in.Action != "thread" {
+			t.Error("unexpected write")
+		}
+		fmt.Fprint(w, `{"community":"123","name":"Demo","writable":true,"posts":[{"id":"first","attachment":true,"body":"hidden","spoiler":true},{"id":"last","attachment":true,"body":"visible"}],"bindings":{"first":{"account":"acct-b@x.test"},"last":{"account":"acct-b@x.test"}}}`)
+	}))
+	defer mock.Close()
+	t.Setenv("COMMUNITY_VERSE_ROOMS", `{"english":"123"}`)
+	t.Setenv("COMMUNITY_VERSE_URL", mock.URL)
+	t.Setenv("COMMUNITY_VERSE_KEY", "test")
+	s.Chat = chat.New(mock.URL, "test")
+	s.Chat.CommunityEligible = func(ctx context.Context, id string) bool { return id == "acct-a@x.test" }
+	check := func(cmd, want string) {
+		t.Helper()
+		_, data, ok := s.FluxerVersePreview(t.Context(), "acct-a@x.test", "!verse "+cmd)
+		if !ok || string(data) != want {
+			t.Fatal(cmd, ok, string(data))
+		}
+	}
+	check("#english", "GIF89aLAST")
+	check("#english reveal first", "GIF89aFIRST")
+	check("#english reveal first 1.2", "GIF89aLAST")
+	s.Social = mentionSocial{Social: s.Social, blocked: true}
+	check("#english", "")
+	check("#english reveal first", "")
+	for _, cmd := range []string{"publish deadbeef", "#english draft hello", "#english react first 🎮"} {
+		if _, _, ok := s.FluxerVersePreview(t.Context(), "acct-a@x.test", "!verse "+cmd); ok {
+			t.Fatal("write allowed on preview")
+		}
+	}
+	if downloads.Load() != 3 {
+		t.Fatal(downloads.Load())
+	}
+	for _, id := range []string{"redirect", "invalid", "../first"} {
+		if readVerseAttachment(t.Context(), fluxerPost{ID: id, Attachment: true}) != nil {
+			t.Fatal(id)
+		}
+	}
+	if downloads.Load() != 5 {
+		t.Fatal("path traversal or redirect")
 	}
 }

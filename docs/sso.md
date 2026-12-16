@@ -405,3 +405,24 @@ For an isolated smoke test enable the demo media directory, place synthetic
 the lab runtime directory and call the stock-client check with its media
 argument set to true. It confirms each post and reads each served file
 from the isolated OpenVerse endpoint.
+
+#### Optional inline OpenVerse previews
+
+Set the boolean `FLUXER_VERSE_PREVIEWS` to `true` in the mounted native
+JSON and restart the API with both rebuilt files. This is separate from
+uploads and defaults to off. Allow Pakka to attach files. The website
+needs access to the OpenVerse post media and video routes on the same
+configured origin as the Community API.
+
+The private `/verse-preview` read checks account and channel access and
+filters authors before selecting one visible attachment per page. It
+only reads stored OpenVerse files. External URLs and redirects are
+excluded. Verify an ordinary thread hides spoiler media and that reveal
+displays it. Test the Next command with several images. The stock-client
+test in `scripts/fluxer-native/check-previews.cjs` uses PNG, GIF, MP4
+and spoiler JPEG post IDs from the isolated demo.
+
+Previews use the standard Fluxer upload permissions and file limits.
+Budget storage accordingly. Copies persist independently of OpenVerse
+deletion or changes in access. Turning previews off stops future copies
+and leaves existing messages in place.

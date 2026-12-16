@@ -89,3 +89,39 @@ test('OpenVerse reads only the stored attachment of the validated DM', async () 
   await upload([{...file,size:4}]);
   assert.equal(calls.length,3);
 });
+
+test('inline previews are opt-in, read-only and preserve text on attachment refusal',async()=>{
+  const replies=[], paths=[];
+  const values={
+    user:{id:42n}, authSession:{userId:42n}, authTokenType:'session',
+    channelRepository:{channelData:{findUnique:async()=>({type:1,guildId:null,recipientIds:new Set([42n,55n])})}},
+    apiContext:{services:{users:{findUnique:async()=>({id:55n,isBot:true})}}},
+    messageRequestService:{sendMessage:async msg=>replies.push(msg.data)},
+    channelService:{attachments:{
+      prepareFormDataUpload:async()=>({maxFileSize:5,assertCanAttachFiles:async()=>{throw Error('disabled');}}),
+      storeFormDataFile:async()=>assert.fail('staged despite missing permission'),
+    }},
+  };
+  const ctx={get:key=>values[key]};
+  const scope=vm.createContext({
+    opSettings:{FLUXER_VERSE_BOT:'55'},opSock:true,opFile:true,
+    isSignInRefused:()=>false,opSubject:async()=>'subject',
+    opRPC:async path=>{
+      paths.push(path);
+      return {value:'visible caption',mime:'image/png',bytes:new Uint8Array([0])};
+    },
+  });
+  vm.runInContext(source,scope);
+  async function send(content) {
+    await scope.opGameReport(ctx,{id:String(paths.length),type:0,author:{id:'42'},channel_id:'31',timestamp:new Date().toISOString(),content},{content});
+  }
+  await send('!verse 7');
+  assert.equal(replies[0].content,'visible caption');
+  scope.opSettings.FLUXER_VERSE_PREVIEWS=true;
+  await send('!verse 7 thread p2');
+  assert.equal(replies[1].content,'visible caption\nAttachment unavailable.');
+  assert(!replies[1].attachments);
+  await send('!verse 7 draft Hi');
+  await send('!verse publish 1234');
+  assert.deepEqual(paths,['/verse','/verse-preview','/verse','/verse']);
+});

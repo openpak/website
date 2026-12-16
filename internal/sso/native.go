@@ -26,19 +26,20 @@ type NativeHome interface {
 // NativeBridge is private to the Fluxer server process. Never mount it on
 // the website router. Only verified issuer subjects are valid addresses.
 type NativeBridge struct {
-	VerseMedia func(context.Context, string, string, []byte) (string, bool)
-	Verse      func(context.Context, string, string) (string, bool)
-	GameReport func(context.Context, string, string) (string, bool)
-	StaffRoles func(context.Context) (map[string][]string, error)
-	Activity   func(context.Context, string, string) (string, bool)
-	Provider   *Provider
-	Home       NativeHome
-	Eligible   func(context.Context, string) (string, error)
-	Access     func(context.Context, string) (string, bool, error)
-	mu         sync.RWMutex
-	index      map[string]string
-	until      time.Time
-	refresh    sync.Mutex
+	VersePreview func(context.Context, string, string) (string, []byte, bool)
+	VerseMedia   func(context.Context, string, string, []byte) (string, bool)
+	Verse        func(context.Context, string, string) (string, bool)
+	GameReport   func(context.Context, string, string) (string, bool)
+	StaffRoles   func(context.Context) (map[string][]string, error)
+	Activity     func(context.Context, string, string) (string, bool)
+	Provider     *Provider
+	Home         NativeHome
+	Eligible     func(context.Context, string) (string, error)
+	Access       func(context.Context, string) (string, bool, error)
+	mu           sync.RWMutex
+	index        map[string]string
+	until        time.Time
+	refresh      sync.Mutex
 }
 
 func (b *NativeBridge) directory(ctx context.Context) (*Directory, error) {
@@ -201,10 +202,29 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		json.NewEncoder(w).Encode(map[string]any{"grants": grants})
-	case "/verse-media", "/verse", "/game-report", "/activity":
+	case "/verse-preview", "/verse-media", "/verse", "/game-report", "/activity":
+		var attachment []byte
 		handler := b.Activity
-		if r.URL.Path == "/verse" || r.URL.Path == "/verse-media" {
+		if r.URL.Path == "/verse" || r.URL.Path == "/verse-media" || r.URL.Path == "/verse-preview" {
 			handler = b.Verse
+			if r.URL.Path == "/verse-preview" {
+				if b.VersePreview == nil {
+					w.WriteHeader(403)
+					return
+				}
+				handler = func(ctx context.Context, id, command string) (string, bool) {
+					select {
+					case verseUploads <- struct{}{}:
+						defer func() { <-verseUploads }()
+					default:
+						return "Media busy. Please try again shortly.", true
+					}
+					var text string
+					var ok bool
+					text, attachment, ok = b.VersePreview(ctx, id, command)
+					return text, ok
+				}
+			}
 			if r.URL.Path == "/verse-media" {
 				if b.VerseMedia == nil {
 					w.WriteHeader(403)
@@ -252,6 +272,12 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		value, ok := handler(ctx, account, q.Action)
 		if !ok {
 			w.WriteHeader(403)
+			return
+		}
+		if len(attachment) > 0 {
+			w.Header().Set("Content-Type", http.DetectContentType(attachment))
+			w.Header().Set("X-OpenPak-Preview", base64.StdEncoding.EncodeToString([]byte(value)))
+			w.Write(attachment)
 			return
 		}
 		json.NewEncoder(w).Encode(map[string]string{"value": value})

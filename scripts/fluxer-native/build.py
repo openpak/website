@@ -166,7 +166,7 @@ start = entry.index("const response = await messageRequestService.sendMessage({"
 end = entry.index("return ctx.json(response);", start)
 send = entry[start:end]
 inject(send, send + """try {
-        await opGameReport(ctx, response, validatedData);
+        await opGameReport(ctx, response, validatedData, requireRequestClientIp, attachStoredFiles);
       } catch {
         // The original message has already been accepted. Do not retry it.
         console.warn("OpenPak game report unavailable");
