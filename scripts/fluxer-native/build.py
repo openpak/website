@@ -122,7 +122,9 @@ for module in [
     "access.js",
     "activity.js",
     "profile.js",
+    "menus.js",
     "calendar.js",
+    "game-controls.js",
     "reports.js",
     "roles.js",
     "voice.js",
@@ -149,7 +151,7 @@ def inject(old, new):
 
 
 inject("await userAccountRequestService.getUserProfile({", "await userAccountRequestService.getUserProfile({openpakContext:ctx,")
-inject("  getAuthSessionByToken,", "  getAuthSessionByToken, opCredentialAllowed, opActivityResponse, opCalendarReaction, opGameReport,")
+inject("  getAuthSessionByToken,", "  getAuthSessionByToken, opCredentialAllowed, opActivityResponse, opPrivateReaction, opGameReport,")
 inject(
     "if (!user || isSignInRefused(user)) return;",
     "if (!user || isSignInRefused(user) || !await opCredentialAllowed(user.id)) return;",
@@ -190,11 +192,11 @@ at = entry.index('await ctx.get("channelService").interactions.addReaction({')
 end = entry.index("      return ctx.body(null, 204);", at)
 reaction = entry[at:end]
 inject(reaction, reaction + """      try {
-        await opCalendarReaction(ctx,channelId,messageId,emoji);
+        await opPrivateReaction(ctx,channelId,messageId,emoji);
       } catch {
-        console.warn("OpenPak calendar action unavailable");
+        console.warn("OpenPak private action unavailable");
       }
 """)
-s += "\nexport { opActivityResponse, opCalendarReaction, opGameReport };\n"
+s += "\nexport { opActivityResponse, opPrivateReaction, opGameReport };\n"
 Path(sys.argv[2]).write_text(s)
 Path(sys.argv[4]).write_text(entry)
