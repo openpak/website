@@ -162,10 +162,10 @@ test('OpenVerse picker, sorting, paging and setup shortcut never publish or vote
   await send('!help','77');
   await press(101,'🌐');await press(102,'1️⃣');
   await press(103,'⭐');await press(104,'🕒');await press(105,'🌐');await press(106,'➡️');
-  assert.deepEqual(calls.map(c=>c[1]),['!games','!verse 17','!verse 17 popular','!verse 17','!games','!games #2']);
+  assert.deepEqual(calls.map(c=>c[1]),['!games','menu !verse 17','menu !verse 17 popular','menu !verse 17','!games','!games #2']);
   await send('!game 17','78');
   await press(108,'🌐');
-  assert.equal(calls.at(-1)[1],'!verse 17');
+  assert.equal(calls.at(-1)[1],'menu !verse 17');
   assert.match(sent.at(-1),/Popular/);
   assert.equal(scope.opVersePicker({reports:[{game:'17 draft x',title:'Bad'}]},'!games'),undefined);
 });
@@ -260,4 +260,53 @@ test('wrong audience, forged reply text and malformed challenges cannot enable a
     assert.equal(scope.opSharingCard({...valid,...patch},request),undefined);
   }
   assert.equal(scope.opSharingCard({value:'✅ Confirm'},request),undefined);
+});
+function postFixture(writable=true){
+  const f=homeFixture();
+  const rpc=f.scope.opRPC;
+  f.scope.opRPC=async(path,req)=>{
+    const fallback=await rpc(path,req);
+    if(req.action==='menu !verse 17') return {value:'Feed',game:'17',writable,name:'Trial Kart'};
+    if(req.action.startsWith('menu !verse 17 spoiler ')) return {
+      value:'Private preview',game:'17',spoiler:true,draft:'1234567890abcdef'};
+    return fallback;
+  };
+  return f;
+}
+test('only writable feeds offer composition and only the active preview can publish',async()=>{
+  for(const writable of [false,true]){
+    const {calls,send,press,sent}=postFixture(writable);
+    await send('Hi','77');await press(101,'🌐');await press(102,'1️⃣');
+    assert.equal(sent.at(-1).includes('New post'),writable);
+    await press(103,'📝');
+    if(!writable){assert.equal(sent.length,3);continue;}
+    assert.match(sent.at(-1),/Trial Kart/);
+    await press(104,'🙈');
+    await send('Hi','78');
+    assert.equal(calls.at(-1)[1],'menu !verse 17 spoiler Hi');
+    assert.match(sent.at(-1),/Publish publicly/);
+    assert.doesNotMatch(sent.at(-1),/1234567890abcdef/);
+    assert.equal(calls.length,3);
+    await Promise.all([press(106,'✅'),press(106,'✅'),press(106,'❌')]);
+    assert.deepEqual(calls.slice(3),[['/verse','!verse publish 1234567890abcdef']]);
+  }
+});
+test('cancellation, stale binding and mismatched previews cannot publish',async()=>{
+  for(const kind of ['cancel','rebind','revoked','new menu','expired']){
+    const {calls,send,press,scope}=postFixture();
+    await send('Hi','77');await press(101,'🌐');await press(102,'1️⃣');
+    await press(103,'📝');await press(104,'🙈');await send('Hello there','78');
+    if(kind==='cancel') await press(106,'❌');
+    if(kind==='new menu') await send('Hi','79');
+    if(kind==='revoked') scope.opSessionAllowed=async()=>false;
+    if(kind==='rebind') scope.opSubject=async()=>'other';
+    if(kind==='expired') vm.runInContext('opHomeMenus.get(42n).expires=0',scope);
+    await press(106,'✅');
+    assert.equal(calls.some(([,cmd])=>cmd.startsWith('!verse publish')),false);
+    assert.equal(calls.some(([,cmd])=>cmd.startsWith('!verse cancel')),kind==='cancel');
+    const r={value:'Test',draft:'0123456789abcdef',game:'17',spoiler:true};
+    for (const patch of [{spoiler:false},{game:'18'},{draft:'forged'}]) {
+      assert.equal(scope.opPostReview({...r,...patch},{game:'17',spoiler:true}),undefined);
+    }
+  }
 });

@@ -8,7 +8,7 @@ let opUploadCount = 0;
 // attachment ID and storage path, never a URL or a client-supplied key.
 async function opVerseAttachment(ctx, channelId, files, request) {
   if (opSettings.FLUXER_VERSE_UPLOADS !== true) return 'OpenVerse uploads are disabled.';
-  if (files.length !== 1 || !/^!verse [^ ]+ (draft|reply|spoiler|spoiler-reply) /.test(request.action))
+  if (files.length !== 1 || !/^(?:menu )?!verse [^ ]+ (draft|reply|spoiler|spoiler-reply) /.test(request.action))
     return 'Attach one file to a new OpenVerse draft or reply.';
   const file = files[0];
   const limit = 16 * 1024 * 1024;
@@ -22,7 +22,8 @@ async function opVerseAttachment(ctx, channelId, files, request) {
     const key = makeAttachmentCdnKey(channelId, file.id, file.filename);
     const bytes = await ctx.get('storageService').readObject(Config.s3.buckets.cdn, key, file.size);
     if (bytes.length !== file.size) return 'Attachment unavailable. Please try again.';
-    return (await opRPC('/verse-media', request, bytes)).value;
+    const result=await opRPC('/verse-media', request, bytes);
+    return request.action.startsWith('menu ') ? result : result.value;
   } catch {
     return 'Could not preview this attachment. Check the file and try again.';
   } finally {
@@ -52,20 +53,21 @@ async function opGameReport(ctx, response, data, clientIp, attachFiles) {
   const text = response?.content;
   if (typeof text !== 'string') return;
   const interactive = opSettings.FLUXER_HOME_ACTIONS === true;
-  const help = text === '!help' || (interactive && /^(?:hi|hello|menu|👋[🏻-🏿]?)$/iu.test(text.trim()));
   // Only an explicit search prompt can consume the next plain title.
-  const pending = interactive && !help && !text.startsWith('!') && opHomeMenus.get(ctx.get('user')?.id);
-  const search = pending?.search && String(pending.channelId) === response.channel_id ? pending.search : undefined;
+  const pending = interactive && !text.startsWith('!') && opHomeMenus.get(ctx.get('user')?.id);
+  const post = pending?.post && Date.now()<pending.expires && String(pending.channelId)===response.channel_id ? pending.post : undefined;
+  const help = text === '!help' || (!post && interactive && /^(?:hi|hello|menu|👋[🏻-🏿]?)$/iu.test(text.trim()));
+  const search = !help && pending?.search && String(pending.channelId) === response.channel_id ? pending.search : undefined;
   if (search && (!/^[\p{L}\p{N}][\p{L}\p{M}\p{N} .,:&'’()+!?-]{0,79}$/u.test(text.trim()) ||
       text.includes('\n') || text.includes('\r') || Buffer.byteLength(text) > 160)) return;
-  const verse = /^!verse(?: |$)/.test(response?.content);
+  const verse = !!post || /^!verse(?: |$)/.test(response?.content);
   const lobby = /^!lobb(?:y|ies)(?: |$)/.test(response?.content);
   const calendar = /^!(events|reminders|remind|forget)(?: |$)/.test(response?.content);
   const account = /^!account(?: |$)/.test(response?.content);
   const visibility = /^!visibility(?: |$)/.test(response?.content);
   const id = account ? opSettings.FLUXER_ACCOUNT_BOT : visibility ? opSettings.FLUXER_PROFILE_BOT : calendar ? opSettings.FLUXER_CALENDAR_BOT : lobby ? opSettings.FLUXER_LOBBY_BOT : verse ? opSettings.FLUXER_VERSE_BOT : opSettings.FLUXER_REPORT_BOT;
   if (!opSock || !opFile || typeof id !== 'string' || !/^[1-9]\d{0,19}$/.test(id)) return;
-  const command = search ? '!games ' + text.trim() : text;
+  const command = post ? 'menu !verse '+post.game+(post.spoiler?' spoiler ':' draft ')+text : search ? '!games ' + text.trim() : text;
   if (typeof command !== 'string' || (!help && !verse && !lobby && !calendar && !account && !visibility && !/^!(games?|result)(?: |$)/.test(command)) ||
       command.length > (verse ? 900 : 240) || /[\r\n]/.test(command) || data.content !== text ||
       response.type !== 0 || data.message_reference || response.message_reference ||
@@ -96,18 +98,19 @@ async function opGameReport(ctx, response, data, clientIp, attachFiles) {
   const request = { actor: sub, action: command };
   const preview = verse && opSettings.FLUXER_VERSE_PREVIEWS === true &&
     /^!verse [^ ]+(?: (?:popular|fresh|thread|reveal)(?: |$)|$)/.test(command);
-  if ((help || search) && !(await opSessionAllowed(actor.id))) return;
-  if (search && (pending.actor !== sub || pending.channelId !== channelId ||
+  if ((help || search || post) && !(await opSessionAllowed(actor.id))) return;
+  if ((search || post) && (pending.actor !== sub || pending.channelId !== channelId ||
       pending.bot !== botId || Date.now() >= pending.expires || opHomeMenus.get(actor.id) !== pending ||
-      (search === '🌐' ? opSettings.FLUXER_VERSE_BOT !== id : !reports))) return;
+      ((post || search === '🌐') ? opSettings.FLUXER_VERSE_BOT !== id : !reports))) return;
   const navigation=opSettings.FLUXER_HOME_ACTIONS===true && opHomeEnabled(id);
   if (navigation) opClearMenus(actor.id);
-  const result = help ? {value: opPakkaHelp(id)}
+  let result = help ? {value: opPakkaHelp(id)}
     : calendar ? await opCalendarCommand(request, response, id)
     : response.attachments?.length
-    ? {value: await opVerseAttachment(ctx, channelId, response.attachments, request)}
+    ? await opVerseAttachment(ctx, channelId, response.attachments, request)
     : await opRPC(account ? '/account' : visibility ? '/visibility' : lobby ? '/lobby' : preview ? '/verse-preview' : verse ? '/verse' : '/game-report', request);
-  const menu = search ? ((search === '🌐' ? opVersePicker(result,command) : opReportMenu(result,command)) ??
+  if (typeof result==='string') result={value:result};
+  const menu = post ? opPostReview(result,post) : search ? ((search === '🌐' ? opVersePicker(result,command) : opReportMenu(result,command)) ??
     {home:true,search,actions:new Map(),content:'**No matching games**\nSend a shorter title or console, or tap 🏠 to cancel.'})
     : help && navigation ? opHomeCard(id) : groups ? opGroupMenu(result) : reports ? opReportMenu(result,command) : calendar && opSettings.FLUXER_CALENDAR_ACTIONS === true ? opCalendarMenu(result, command) : undefined;
   const value = menu?.content ?? (reports && result.receipt ? result.receipt : result.value);

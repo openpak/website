@@ -77,14 +77,26 @@ async function opHomeAction(ctx,bot,user,menu,action,menus) {
       }
     }
     const verse=action.nav==='🌐';
-    if (action.search && (verse || action.nav==='🎮')) {
+    if (verse && action.compose) {
+      const {game,spoiler}=action.compose;
+      if (!/^[1-9]\d{0,18}$/.test(game) || typeof spoiler!=='boolean') return;
+      next=opPostPrompt(game,spoiler,action.compose.name);
+    } else if (verse && action.draft) {
+      if (!/^[0-9a-f]{16}$/.test(action.draft) || !['publish','cancel'].includes(action.operation)) return;
+      try {
+        content=(await opRPC('/verse',{actor:menu.actor,action:'!verse '+action.operation+' '+action.draft})).value;
+      } catch {
+        content='Could not confirm the result. Check the game feed before trying again.';
+      }
+      next={home:true,content,actions:new Map([['🌐',{nav:'🌐',game:action.game}]])};
+    } else if (action.search && (verse || action.nav==='🎮')) {
       next={home:true,search:action.nav,actions:new Map(),
         content:'**🔎  '+(verse?'OpenVerse':'Game reports')+'**\nSend a game title or console as a new message within 5 minutes. Try **Mario Kart Switch**.\n\n🏠  Cancel search'};
     } else {
       if (verse && action.game) {
         if (!/^[1-9]\d{0,18}$/.test(action.game)) return;
         path='/verse';
-        command='!verse '+action.game+(action.popular?' popular':'');
+        command='menu !verse '+action.game+(action.popular?' popular':'');
       } else if (verse && action.page) {
         if (!/^!games #[1-9]\d{0,5}(?: [^\r\n]{1,140})?$/.test(action.page)) return;
         command=action.page;
@@ -98,11 +110,14 @@ async function opHomeAction(ctx,bot,user,menu,action,menus) {
         } else if (path==='/verse') {
           const icon=action.popular?'🕒':'⭐';
           const label=action.popular?'Latest':'Popular';
-          const footer='\n\n'+icon+' '+label+'   ·   🌐 Games   ·   `!verse '+action.game+' draft Hello` to preview a post';
-          if (typeof content==='string' && content && content.length+footer.length<=2000)
+          const writable=result.game===action.game && result.writable===true;
+          const footer='\n\n'+icon+' '+label+'   ·   🌐 Games'+(writable?'   ·   📝 New post':'');
+          if (typeof content==='string' && content && content.length+footer.length<=2000) {
             next={home:true,content:content+footer,actions:new Map([
               [icon,{nav:'🌐',game:action.game,popular:!action.popular}],['🌐',{nav:'🌐'}],
             ])};
+            if (writable) next.actions.set('📝',{nav:'🌐',compose:{game:action.game,spoiler:false,name:result.name}});
+          }
         } else if (verse) next=opVersePicker(result,command);
         else if (path==='/game-report' && opSettings.FLUXER_REPORT_ACTIONS===true) next=opReportMenu(result,command);
         else if (path==='/lobby' && opSettings.FLUXER_LOBBY_ACTIONS===true) next=opGroupMenu(result);
@@ -159,4 +174,29 @@ function opSharingCard(result, request) {
     lines.push('','Choose a different audience to review it. Your online status stays the same.');
   }
   return {home:true,actions,content:lines.join('\n')};
+}
+
+// A post can only start from a writable game. Never parse controls or
+// confirmation codes from feed text, DM content or the rendered preview.
+function opPostPrompt(game, spoiler, name) {
+  const post={game,spoiler,name};
+  const destination=typeof name==='string' && name && !/[`\r\n]/.test(name)?'`'+name+'`':'Game '+game;
+  const media=opSettings.FLUXER_VERSE_UPLOADS===true?' You can attach one image, GIF or MP4.':'';
+  return {home:true,post,content:'**New OpenVerse post** · '+destination+
+    (spoiler?' · Spoiler on':' · Spoiler off')+
+    '\nSend one line of up to 280 characters as a new message within 5 minutes.'+media+
+    '\nYou’ll see a private preview before publishing.\n\n🙈  Turn spoilers '+(spoiler?'off':'on')+'   ·   🏠  Cancel',
+    actions:new Map([['🙈',{nav:'🌐',compose:{game,spoiler:!spoiler,name}}]])};
+}
+
+function opPostReview(result, post) {
+  if (!result || typeof result.value!=='string' || !result.value || result.game!==post.game ||
+      Boolean(result.spoiler)!==post.spoiler || typeof result.draft!=='string' ||
+      !/^[0-9a-f]{16}$/.test(result.draft)) return;
+  const content=result.value+'\n✅  Publish publicly under your OpenPak account\n❌  Discard draft\n\nChoose within 5 minutes. Editing the DM does not change this preview.';
+  if (content.length>2000) return;
+  const decision={nav:'🌐',game:post.game,draft:result.draft};
+  return {home:true,root:true,content,actions:new Map([
+    ['✅',{...decision,operation:'publish'}],['❌',{...decision,operation:'cancel'}],
+  ])};
 }

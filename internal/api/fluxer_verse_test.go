@@ -79,6 +79,40 @@ func TestFluxerVerse(t *testing.T) {
 		}
 		return v
 	}
+	menu := func(action string, okWant bool) string {
+		t.Helper()
+		r, ok := s.FluxerVerseMenu(t.Context(), "acct-a@x.test", "!verse "+action, nil)
+		if ok != okWant {
+			t.Fatal("unexpected menu access", action)
+		}
+		if !ok {
+			return ""
+		}
+		if r.Game != fmt.Sprint(game.ID) || r.Name != "" && r.Name != "Weekly" {
+			t.Fatal("wrong game", r.Game)
+		}
+		if r.Draft == "" {
+			if !r.Writable || strings.Contains(r.Value, "draft Your message") {
+				t.Fatal("missing composer or duplicate instructions")
+			}
+		} else if len(r.Draft) != 16 || !r.Spoiler || strings.Contains(r.Value, r.Draft) || !strings.Contains(r.Value, "Private preview") {
+			t.Fatal("invalid draft metadata")
+		}
+		return r.Draft
+	}
+	menu(fmt.Sprint(game.ID), true)
+	c := menu(fmt.Sprint(game.ID)+" spoiler test", true)
+	if c == "" {
+		t.Fatal("missing challenge")
+	}
+	menu("publish "+c, false)
+	menu(fmt.Sprint(game.ID)+" react 987 🎮", false)
+	menu("#english draft test", false)
+	run("cancel "+c, "cancelled")
+	run("publish "+c, "expired")
+	if writes.Load() != 0 {
+		t.Fatal("draft wrote to OpenVerse")
+	}
 	run(fmt.Sprint(game.ID)+" popular", "Spoiler hidden")
 	run("#staff", "unavailable")
 	run("#english reveal 987", "surprise")
