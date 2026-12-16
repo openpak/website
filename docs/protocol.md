@@ -121,7 +121,7 @@ family may leave. One conditional GET per launch: ETag in, 304 out.
   custom map. Switch Patcher and the boot updater split the Nintendo domain
   into selected services to preserve NAT checks. The exact rule sends the
   sharing applet to nx-share for Album and in-game posts.
-- A routed name no platform claims is omitted and logged loudly when the
+- A routed name with no platform or dedicated DNS owner is omitted and logged loudly when the
   unclaimed set first appears or changes (Traefik catch-all regexes such as
   ``HostSNIRegexp(`^.+$`)`` and literal IP `Host(...)` routes are ignored as
   non-DNS routes); `internal/netprofile`'s drift test fails the build when the
@@ -150,3 +150,7 @@ Adapters do not publish codes yet, so while `public_code` is empty the
 website asks the adapter itself (`ADAPTER_INTERNAL_URL`), and a pasted link
 subject still resolves through `Links.GetLinkBySubject`. The order lives in
 `internal/accounts` and is the same on the site and the API.
+
+### Xbox 360 DNS ownership
+
+The Xbox 360 DNS service owns the exact records `notice.xbox.com` and `nexus.passport.com`. Profile drift checks recognize that ownership. Neither domain is added to signed client profiles, and other unmatched names still trigger drift reports.

@@ -332,14 +332,20 @@ func parseMap(data []byte) (*PlatformMap, error) {
 	return &m, nil
 }
 
-// Drift returns every routed name and pattern that no platform claims. An
-// empty result means the live routing is fully covered by the map: a client
-// of every console family is told about everything it could reach. Both the
-// CI drift test and generation itself go through this one rule.
+// These exact records belong to dedicated DNS and grant no profile redirect.
+func dedicatedDNSOwner(name string) string {
+	switch name {
+	case "notice.xbox.com", "nexus.passport.com":
+		return "x360-dns"
+	}
+	return ""
+}
+
+// Drift reports routes with no profile or dedicated DNS owner.
 func Drift(m *PlatformMap, routes Routes) []string {
 	var bad []string
 	for _, name := range routes.Names {
-		if !claimedByAny(m, name) {
+		if !claimedByAny(m, name) && dedicatedDNSOwner(name) == "" {
 			bad = append(bad, name)
 		}
 	}

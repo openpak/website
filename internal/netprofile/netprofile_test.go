@@ -606,7 +606,7 @@ tcp:
   routers:
     unclaimed:
       entryPoints: [console]
-      rule: "HostSNI(` + "`notice.xbox.com`" + `)"
+      rule: "HostSNI(` + "`first.unclaimed.example`" + `)"
       service: x360
 `
 	if err := os.WriteFile(traefik, []byte(routing1), 0o644); err != nil {
@@ -625,7 +625,7 @@ tcp:
 	if _, _, err := s.Profile(context.Background(), "switch"); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Count(buf.String(), "notice.xbox.com"); got != 1 {
+	if got := strings.Count(buf.String(), "first.unclaimed.example"); got != 1 {
 		t.Fatalf("first build expected 1 drift log, got %d in:\n%s", got, buf.String())
 	}
 
@@ -643,7 +643,7 @@ tcp:
 	routing2 := routing1 + `
     unclaimed2:
       entryPoints: [console]
-      rule: "HostSNI(` + "`nexus.passport.com`" + `)"
+      rule: "HostSNI(` + "`second.unclaimed.example`" + `)"
       service: x360
 `
 	if err := os.WriteFile(traefik, []byte(routing2), 0o644); err != nil {
@@ -653,7 +653,7 @@ tcp:
 	if _, _, err := s.Profile(context.Background(), "switch"); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(buf.String(), "nexus.passport.com") {
+	if !strings.Contains(buf.String(), "second.unclaimed.example") {
 		t.Fatalf("expected updated drift log after routing change, got:\n%s", buf.String())
 	}
 }
