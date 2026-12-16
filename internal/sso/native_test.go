@@ -66,6 +66,18 @@ func TestNativeBridge(t *testing.T) {
 	}
 	a := p.claims(Profile{ID: "privateA"})["sub"].(string)
 	peer := p.claims(Profile{ID: "privateB"})["sub"].(string)
+	b.GameReport = func(ctx context.Context, id, action string) (string, bool) {
+		return "Games", id == "privateA" && action == "!games"
+	}
+	game := `{"actor":"` + a + `","action":"!games"}`
+	if call("/game-report", game, true).Code != 200 || call("/game-report", game, false).Code != 403 || call("/game-report", strings.Replace(game, a, peer, 1), true).Code != 403 || call("/game-report", strings.Replace(game, "}", `,"peer":"other"}`, 1), true).Code != 403 {
+		t.Fatal("report attribution")
+	}
+	denied = "privateA"
+	if call("/game-report", game, true).Code != 403 {
+		t.Fatal("report after revocation")
+	}
+	denied = ""
 	b.StaffRoles = func(context.Context) (map[string][]string, error) {
 		return map[string][]string{"privateA": {"developer", "owner"}}, nil
 	}

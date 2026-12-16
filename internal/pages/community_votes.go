@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"github.com/openpak/website/internal/store"
 	"net/http"
+	"slices"
 	"strings"
 )
 
@@ -39,23 +40,11 @@ func CommunityResults(w http.ResponseWriter, r *http.Request, db store.Store, ac
 		http.Error(w, "Catalogue unavailable", 503)
 		return
 	}
-	var options []resultOption
-	valid := false
-	for _, t := range titles {
-		if VerseURL(t) == "" || t.Console == "" {
-			continue
-		}
-		for _, p := range playTargetsOf(t.Console) {
-			for _, os := range p.OSes {
-				options = append(options, resultOption{Game: t.ID, Name: t.Name, Console: t.Console, Verse: verseCommunityID(t.Name), Client: p.Client, OS: os})
-				if t.ID == in.Game && p.Client == in.Client && os == in.OS {
-					valid = true
-				}
-			}
-		}
-	}
+	options := resultOptions(titles)
 	if in.Works != nil {
-		if !valid {
+		if !slices.ContainsFunc(options, func(o resultOption) bool {
+			return o.Game == in.Game && o.Client == in.Client && o.OS == in.OS
+		}) {
 			http.Error(w, "Unknown game or device", 400)
 			return
 		}
@@ -72,6 +61,12 @@ func CommunityResults(w http.ResponseWriter, r *http.Request, db store.Store, ac
 		http.Error(w, "Counts unavailable", 503)
 		return
 	}
+	fillResults(options, counts)
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]any{"options": options})
+}
+
+func fillResults(options []resultOption, counts []store.CompatTally) {
 	type key struct {
 		game       int64
 		client, os string
@@ -85,6 +80,19 @@ func CommunityResults(w http.ResponseWriter, r *http.Request, db store.Store, ac
 		options[i].Works = c.Works
 		options[i].Broken = c.Broken
 	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]any{"options": options})
+}
+
+func resultOptions(titles []store.Request) []resultOption {
+	var options []resultOption
+	for _, t := range titles {
+		if VerseURL(t) == "" || t.Console == "" {
+			continue
+		}
+		for _, p := range playTargetsOf(t.Console) {
+			for _, os := range p.OSes {
+				options = append(options, resultOption{Game: t.ID, Name: t.Name, Console: t.Console, Verse: verseCommunityID(t.Name), Client: p.Client, OS: os})
+			}
+		}
+	}
+	return options
 }

@@ -89,7 +89,13 @@ func TestCommunityVotes(t *testing.T) {
 	}
 	raw := fmt.Sprintf(`{"game":%d,"client":"Switch","os":"hardware","works":true}`, game.ID)
 	vote(raw, 200)
+	if text, ok := s.FluxerGameReport(t.Context(), "acct-"+email, fmt.Sprintf("!result %d switch failed", game.ID)); !ok || !strings.Contains(text, "👍 0  ·  👎 1") {
+		t.Fatal(text)
+	}
 	vote(raw, 200)
+	if text, ok := s.FluxerGameReport(t.Context(), "acct-"+email, fmt.Sprintf("!game %d", game.ID)); !ok || !strings.Contains(text, "👍 1  ·  👎 0") {
+		t.Fatal(text)
+	}
 	vote(strings.Replace(raw, "true", "false", 1), 200)
 	vote(strings.Replace(raw, "Switch", "PS3", 1), 400)
 	vote(`{"account":"someone-else"}`, 400)

@@ -334,3 +334,25 @@ Before renaming, replacing or disabling mappings, switch the mode to
 and confirm the roles have no members. Remove channel overrides before
 removing the mappings. A missing or renamed role is skipped and logged
 as an incomplete check. Verify the original manual roles are unchanged.
+
+### Native game reports in Pakka DMs
+
+This opt-in server integration needs the native directory, the Community
+catalogue and the same eligibility checks as app reports. Set
+`FLUXER_REPORT_BOT` in the mounted native JSON to the string form of
+Pakka's bot user ID. Restart the modified API with both rebuilt files.
+No bot token is required. Omit the setting to disable this integration.
+The website's private socket accepts `/game-report` for current linked
+subjects only. Supervised accounts cannot use these commands.
+
+Use a disposable bot and two eligible test accounts first. In a direct
+message with the bot, send `!games`, then the `!game` command for a live
+or beta title. Send the suggested `!result` command and check for Saved.
+Change the verdict and verify one vote for that setup in the app.
+A different device has its own count. Confirm that guild messages,
+ticket replies, edits and group DMs do not register votes. The API sends
+the response through Fluxer's ordinary message service as the configured
+bot. Commands and responses persist as DM history. Deleting a DM does
+not retract the corresponding OpenPak result. If no reply appears,
+check the directory, account eligibility and bot permissions before
+retrying. The same verdict replaces the existing vote.

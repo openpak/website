@@ -111,6 +111,7 @@ for module in [
     "transport.js",
     "access.js",
     "activity.js",
+    "reports.js",
     "roles.js",
     "voice.js",
     "enrollment.js",
@@ -135,7 +136,7 @@ def inject(old, new):
     entry = entry.replace(old, new)
 
 
-inject("  getAuthSessionByToken,", "  getAuthSessionByToken, opCredentialAllowed, opActivityResponse,")
+inject("  getAuthSessionByToken,", "  getAuthSessionByToken, opCredentialAllowed, opActivityResponse, opGameReport,")
 inject(
     "if (!user || isSignInRefused(user)) return;",
     "if (!user || isSignInRefused(user) || !await opCredentialAllowed(user.id)) return;",
@@ -161,6 +162,16 @@ for method, mode in [("listMessages", "list"), ("listMessagesBulk", "bulk"), ("g
     if not expression.endswith("})"):
         raise SystemExit("unexpected activity result")
     inject(expression, 'await opActivityResponse(ctx, ' + expression + ', "' + mode + '")')
-s += "\nexport { opActivityResponse };\n"
+start = entry.index("const response = await messageRequestService.sendMessage({")
+end = entry.index("return ctx.json(response);", start)
+send = entry[start:end]
+inject(send, send + """try {
+        await opGameReport(ctx, response, validatedData);
+      } catch {
+        // The original message has already been accepted. Do not retry it.
+        console.warn("OpenPak game report unavailable");
+      }
+      """)
+s += "\nexport { opActivityResponse, opGameReport };\n"
 Path(sys.argv[2]).write_text(s)
 Path(sys.argv[4]).write_text(entry)
