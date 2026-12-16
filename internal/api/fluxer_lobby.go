@@ -18,7 +18,8 @@ import (
 const lobbyHelp = "**Community groups** · `!lobbies` to browse · `!lobby games kart` to search titles · `!lobby host GAME SIZE Plan` to preview a public group.\nJoin the match separately in your game."
 const lobbyUnavailable = "Group unavailable. Refresh with `!lobbies`."
 
-type lobbyCommand struct {
+type communityCommand struct {
+	Event    string `json:"event,omitempty"`
 	Action   string `json:"action"`
 	Channel  string `json:"channel,omitempty"`
 	Post     int64  `json:"post,omitempty"`
@@ -29,7 +30,7 @@ type lobbyCommand struct {
 type lobbyDraft struct {
 	game  int64
 	title string
-	cmd   lobbyCommand
+	cmd   communityCommand
 	until time.Time
 }
 type lobbyDrafts struct {
@@ -61,11 +62,12 @@ func (d *lobbyDrafts) take(id, code string) (lobbyDraft, bool) {
 	return v, time.Now().Before(v.until)
 }
 
-type lobbySnapshot struct {
+type communitySnapshot struct {
+	Events   []calendarEntry
 	Channels []struct {
-		Name, Category string
-		Private        bool
-		GroupWrite     bool `json:"group_write"`
+		Name, Category          string
+		Private, Muted, History bool
+		GroupWrite              bool `json:"group_write"`
 	}
 	Lobbies []struct {
 		ID              int64
@@ -76,8 +78,8 @@ type lobbySnapshot struct {
 	}
 }
 
-func (s *Server) lobbyCall(ctx context.Context, id string, cmd lobbyCommand) (lobbySnapshot, bool) {
-	var out lobbySnapshot
+func (s *Server) communityCall(ctx context.Context, id string, cmd communityCommand) (communitySnapshot, bool) {
+	var out communitySnapshot
 	raw, _ := json.Marshal(cmd)
 	buf := verseBuffer{status: 200, header: make(http.Header)}
 	if !s.Chat.ForwardCommunity(&buf, ctx, id, string(raw)) {
@@ -101,7 +103,7 @@ func (s *Server) lobbyCall(ctx context.Context, id string, cmd lobbyCommand) (lo
 	return out, true
 }
 
-func (snap lobbySnapshot) list(page int) string {
+func (snap communitySnapshot) list(page int) string {
 	var out strings.Builder
 	out.WriteString("**Public Community groups** · Members are visible in the app. Join the match separately in your game.\n")
 	shown := 0
@@ -145,7 +147,7 @@ func (s *Server) FluxerLobby(ctx context.Context, id, command string) (string, b
 	if len(args) == 0 || len(command) > 240 || strings.ContainsAny(command, "\n\r") {
 		return lobbyHelp, true
 	}
-	snap, ok := s.lobbyCall(ctx, id, lobbyCommand{Action: "lobbies"})
+	snap, ok := s.communityCall(ctx, id, communityCommand{Action: "lobbies"})
 	if !ok {
 		return "Community groups unavailable. Try again shortly.", true
 	}
@@ -175,7 +177,7 @@ func (s *Server) FluxerLobby(ctx context.Context, id, command string) (string, b
 			if r.ID != target || !r.Expires.After(time.Now()) || r.Capacity < 2 {
 				continue
 			}
-			cmd := lobbyCommand{Action: op, Post: target, Channel: r.Channel}
+			cmd := communityCommand{Action: op, Post: target, Channel: r.Channel}
 			reply := "Joined. Start the match separately in your game."
 			switch op {
 			case "join":
@@ -200,7 +202,7 @@ func (s *Server) FluxerLobby(ctx context.Context, id, command string) (string, b
 				cmd.Action = "leave"
 				reply = "Closed the group."
 			}
-			if _, ok := s.lobbyCall(ctx, id, cmd); !ok {
+			if _, ok := s.communityCall(ctx, id, cmd); !ok {
 				return "Could not verify the change. Check `!lobbies`.", true
 			}
 			return reply, true
@@ -284,7 +286,7 @@ func (s *Server) FluxerLobby(ctx context.Context, id, command string) (string, b
 			if draft.title != t.Name || draft.cmd.Channel != channel {
 				return lobbyUnavailable, true
 			}
-			if _, ok := s.lobbyCall(ctx, id, draft.cmd); !ok {
+			if _, ok := s.communityCall(ctx, id, draft.cmd); !ok {
 				return "Could not verify publication. Check `!lobbies` before trying again.", true
 			}
 			return "Public group hosted. Use `!lobbies` to manage it.", true
@@ -303,7 +305,7 @@ func (s *Server) FluxerLobby(ctx context.Context, id, command string) (string, b
 			return "", false
 		}
 		code := hex.EncodeToString(nonce[:])
-		cmd := lobbyCommand{Action: "host_lobby", Channel: channel, Body: body, Capacity: capacity, Nonce: code}
+		cmd := communityCommand{Action: "host_lobby", Channel: channel, Body: body, Capacity: capacity, Nonce: code}
 		if !s.lobbyDrafts.save(id, lobbyDraft{game, t.Name, cmd, time.Now().Add(5 * time.Minute)}) {
 			return "Drafts busy. Try again shortly.", true
 		}

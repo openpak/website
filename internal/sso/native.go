@@ -17,6 +17,14 @@ import (
 	"github.com/openpak/website/internal/core"
 )
 
+type CalendarReply struct {
+	Value string `json:"value"`
+	State string `json:"state,omitempty"`
+	Token string `json:"token,omitempty"`
+	Start int64  `json:"start,omitempty"`
+	End   int64  `json:"end,omitempty"`
+}
+
 type NativeHome interface {
 	HomeDirectory
 	RequestFriend(context.Context, string, string) error
@@ -32,6 +40,7 @@ type NativeBridge struct {
 	VersePreview func(context.Context, string, string) (string, []byte, bool)
 	VerseMedia   func(context.Context, string, string, []byte) (string, bool)
 	Verse        func(context.Context, string, string) (string, bool)
+	Calendar     func(context.Context, string, string) (CalendarReply, bool)
 	Lobby        func(context.Context, string, string) (string, bool)
 	GameReport   func(context.Context, string, string) (string, bool)
 	StaffRoles   func(context.Context) (map[string][]string, error)
@@ -206,10 +215,15 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		json.NewEncoder(w).Encode(map[string]any{"grants": grants})
-	case "/lobby", "/game", "/verse-preview", "/verse-media", "/verse", "/game-report", "/activity":
+	case "/calendar", "/lobby", "/game", "/verse-preview", "/verse-media", "/verse", "/game-report", "/activity":
 		var attachment []byte
 		handler := b.Activity
-		if r.URL.Path == "/game" {
+		if r.URL.Path == "/calendar" {
+			if b.Calendar == nil || q.Peer != "" || q.Action == "" || len(q.Action) > 160 {
+				w.WriteHeader(403)
+				return
+			}
+		} else if r.URL.Path == "/game" {
 			game, err := strconv.ParseInt(q.Action, 10, 64)
 			if b.GameReport == nil || q.Peer != "" || err != nil || game <= 0 || strconv.FormatInt(game, 10) != q.Action {
 				w.WriteHeader(403)
@@ -292,6 +306,15 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if handle, err := b.Eligible(ctx, account); err != nil || handle == "" {
 			w.WriteHeader(403)
+			return
+		}
+		if r.URL.Path == "/calendar" {
+			result, ok := b.Calendar(ctx, account, q.Action)
+			if !ok {
+				w.WriteHeader(403)
+				return
+			}
+			json.NewEncoder(w).Encode(result)
 			return
 		}
 		value, ok := handler(ctx, account, q.Action)

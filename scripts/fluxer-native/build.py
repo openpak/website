@@ -59,7 +59,7 @@ needle = "    return this.cachedSsoService;"
 assert s.count(needle) == 1
 s = s.replace(
     needle,
-    "    if(opSock && opFile)opStart(this.cachedSsoService,this.userService.relationshipService);\n"
+    "    if(opSock && opFile)opStart(this.cachedSsoService,this.userService.relationshipService,()=>this.messageRequestService);\n"
     + needle,
 )
 needle = "  if (!session?.isExpiredSsoSession()) return session;"
@@ -111,6 +111,7 @@ for module in [
     "transport.js",
     "access.js",
     "activity.js",
+    "calendar.js",
     "reports.js",
     "roles.js",
     "voice.js",

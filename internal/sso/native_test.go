@@ -137,6 +137,18 @@ func TestNativeBridge(t *testing.T) {
 		t.Fatal("group after revocation")
 	}
 	denied = ""
+	b.Calendar = func(_ context.Context, id, action string) (CalendarReply, bool) {
+		return CalendarReply{Value: "Saved", Token: "123456789abc", State: "pending"}, id == "privateA" && action == "!events"
+	}
+	calendar := strings.Replace(game, "!games", "!events", 1)
+	if result := call("/calendar", calendar, true); result.Code != 200 || !strings.Contains(result.Body.String(), "pending") || call("/calendar", calendar, false).Code != 403 || call("/calendar", strings.Replace(calendar, "}", `,"peer":"privateB"}`, 1), true).Code != 403 {
+		t.Fatal("calendar attribution")
+	}
+	denied = "privateA"
+	if call("/calendar", calendar, true).Code != 403 {
+		t.Fatal("calendar after revocation")
+	}
+	denied = ""
 	b.StaffRoles = func(context.Context) (map[string][]string, error) {
 		return map[string][]string{"privateA": {"developer", "owner"}}, nil
 	}

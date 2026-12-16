@@ -31,7 +31,7 @@ func TestFluxerLobby(t *testing.T) {
 	var writes atomic.Int32
 	var revoked atomic.Bool
 	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var cmd lobbyCommand
+		var cmd communityCommand
 		if json.NewDecoder(r.Body).Decode(&cmd) != nil || r.Header.Get("X-Internal-Key") != "test" {
 			t.Error("wrong request")
 		}
@@ -112,7 +112,7 @@ func TestFluxerLobbyFirstVisit(t *testing.T) {
 	s, _, _ := newTestAPI(t)
 	var calls atomic.Int32
 	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var cmd lobbyCommand
+		var cmd communityCommand
 		json.NewDecoder(r.Body).Decode(&cmd)
 		switch calls.Add(1) {
 		case 1, 2:
@@ -139,11 +139,11 @@ func TestFluxerLobbyFirstVisit(t *testing.T) {
 	s.Chat.CommunityBackend = chat.New(mock.URL, "test")
 	s.Chat.CommunityEligible = func(_ context.Context, id string) bool { return id == "north" }
 	t.Setenv("COMMUNITY_OPEN_ENROLLMENT", "0")
-	if _, ok := s.lobbyCall(t.Context(), "north", lobbyCommand{Action: "lobbies"}); ok || calls.Load() != 1 {
+	if _, ok := s.communityCall(t.Context(), "north", communityCommand{Action: "lobbies"}); ok || calls.Load() != 1 {
 		t.Fatal("enrollment disabled")
 	}
 	t.Setenv("COMMUNITY_OPEN_ENROLLMENT", "1")
-	if _, ok := s.lobbyCall(t.Context(), "north", lobbyCommand{Action: "lobbies"}); !ok || calls.Load() != 4 {
+	if _, ok := s.communityCall(t.Context(), "north", communityCommand{Action: "lobbies"}); !ok || calls.Load() != 4 {
 		t.Fatal("first visit")
 	}
 }

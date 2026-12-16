@@ -470,3 +470,32 @@ or connect a game server session.
 Remove the bot setting to disable the commands. Existing groups retain
 their ordinary expiry. The isolated two-client check is in
 `scripts/fluxer-native/check-groups.cjs`.
+
+### Native event reminders
+
+Optional, off by default. Set `FLUXER_CALENDAR_BOT` to Pakka's decimal
+user ID as a string in the native bridge settings. Restart the matching
+website and Fluxer server builds. The ordinary Community backend needs
+a working calendar and the usual membership policy. Use a single bridge
+worker with private persistent writable state. Enable Pakka's
+`PAKKA_FLUXER_REMINDERS=1` forum hints only after testing the DMs.
+
+A fresh standalone DM to Pakka accepts `!events`, `!reminders` (both
+accept a page number), `!remind CODE` and `!forget CODE`. The code is
+the first 12 hexadecimal characters of SHA-256 over the event ID, the
+same marker used by the Calendar forum. The private socket resolves
+the code against the current member's visible schedule. A missing or
+ambiguous event cannot be booked. Saving and removing use Chat's existing
+per-account reminders. Only explicit Fluxer requests queue DMs.
+
+Protect the native state file. Each queued reminder contains the linked
+subject, user, bot, original DM channel and message IDs, event marker and
+schedule. The worker checks for due reminders every 15 seconds and
+periodically refreshes future schedules. It rechecks eligibility, saved
+state, event visibility, mutes and the two DM recipients before sending.
+Expired jobs are discarded. Delivery is best effort. A job is claimed
+before sending to avoid duplicate messages after an ambiguous failure.
+Remove the bot setting to pause processing and commands. Existing app
+reminders remain saved and unexpired jobs can resume when re-enabled.
+Use the isolated two-client test in `scripts/fluxer-native/check-calendar.cjs`
+with a disposable Chat database and an upcoming synthetic event.

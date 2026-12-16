@@ -112,7 +112,7 @@ async function opSync(service, svc) {
   getLogger().info({ members: ids.size, pairs: edges.size, failed }, 'OpenPak native directory checked');
 }
 let opStarted = false;
-function opStart(sso, svc) {
+function opStart(sso, svc, messages) {
   if (opStarted || !opSock || !opFile) return;
   opStarted = true;
   async function tick() {
@@ -123,6 +123,7 @@ function opStart(sso, svc) {
     }
     setTimeout(tick, 60000).unref();
   }
+  if (opSettings.FLUXER_CALENDAR_BOT) void opCalendarWatch(sso, messages);
   void opVoiceWatch();
   void opRoleWatch(sso);
   void tick();
