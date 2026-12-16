@@ -65,3 +65,54 @@ test('a concurrent cancellation takes priority over an in-flight check',async()=
   await f.run();
   assert.equal(f.sent.length,0);
 });
+
+test('number controls consume only one private, current, eligible calendar action', async()=>{
+  const {scope,dm}=fixture();
+  const calls=[],sent=[],seeded=[];
+  const bot={id:55n,isBot:true};
+  let now=Date.now();
+  scope.Date={now:()=>now};
+  scope.opSettings.FLUXER_CALENDAR_ACTIONS=true;
+  const state={user:{id:42n},authSession:{userId:42n},authTokenType:'session',
+    channelRepository:{channelData:{findUnique:async()=>dm}},
+    apiContext:{services:{users:{findUnique:async()=>bot}}},
+    channelService:{interactions:{addReaction:async req=>seeded.push(req.emoji)}},
+    messageRequestService:{sendMessage:async req=>{sent.push(req);return {id:'92',channel_id:'70',author:{id:'55'},content:req.data.content};}},
+  };
+  const ctx={get:key=>state[key]};
+  const action='!remind 123456789abc';
+  const page={menu:'1️⃣ Calendar · `'+action+'`\n➡️ Next · `!events 2`',choices:{'1️⃣':action,'➡️':'!events 2'}};
+  const menu=()=>scope.opCalendarMenu(page,'!events');
+  const issue=id=>scope.opCalendarControls(ctx,bot,'actor',42n,70n,
+    {id,channel_id:'70',author:{id:'55'},content:page.menu},menu());
+  const press=(id=91n,key='1️⃣',channel=70n)=>scope.opCalendarReaction(ctx,channel,id,key);
+  scope.opRPC=async (path,req)=>{
+    calls.push([path,req.actor,req.action]);
+    return {value:'Saved',token:'123456789abc',state:'pending',start:100,end:200};
+  };
+  assert.equal(scope.opCalendarMenu(page,'!reminders'),undefined);
+  assert.equal(scope.opCalendarMenu({...page,choices:{'1️⃣':'!forget 123456789abc'}},'!events'),undefined);
+  assert.equal(scope.opCalendarMenu({...page,menu:'replaced'},'!events'),undefined);
+  await issue('90');
+  await issue('91');
+  assert.deepEqual(seeded,['1️⃣','➡️','1️⃣','➡️']);
+  await press(90n);await press(91n,'2️⃣');await press(91n,'1️⃣',80n);
+  state.user.id=43n;await press();state.user.id=42n;
+  dm.type=0;await press();dm.type=1;
+  dm.recipientIds.add(43n);await press();dm.recipientIds.delete(43n);
+  state.authTokenType='bearer';await press();state.authTokenType='session';
+  scope.opSubject=async()=> 'other';await press();scope.opSubject=async()=> 'actor';
+  assert.equal(calls.length,0);
+  await Promise.all([press(),press(),press(91n,'1⃣')]);
+  assert.deepEqual(calls,[['/calendar','actor',action]]);
+  assert.equal(sent[0].channelId,70n);
+  assert.equal(sent[0].data.allowed_mentions.parse.length,0);
+  assert.equal(scope.opState.alarms['42:123456789abc'].actor,'actor');
+  await press(91n,'➡');
+  assert.deepEqual(calls[1],['/calendar','actor','!events 2']);
+  await issue('94');
+  now+=300001;await press(94n);
+  assert.equal(calls.length,2);
+  scope.opSettings.FLUXER_CALENDAR_ACTIONS=false;
+  assert.equal(menu(),undefined);
+});

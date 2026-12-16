@@ -149,7 +149,7 @@ def inject(old, new):
 
 
 inject("await userAccountRequestService.getUserProfile({", "await userAccountRequestService.getUserProfile({openpakContext:ctx,")
-inject("  getAuthSessionByToken,", "  getAuthSessionByToken, opCredentialAllowed, opActivityResponse, opGameReport,")
+inject("  getAuthSessionByToken,", "  getAuthSessionByToken, opCredentialAllowed, opActivityResponse, opCalendarReaction, opGameReport,")
 inject(
     "if (!user || isSignInRefused(user)) return;",
     "if (!user || isSignInRefused(user) || !await opCredentialAllowed(user.id)) return;",
@@ -185,6 +185,16 @@ inject(send, send + """try {
         console.warn("OpenPak game report unavailable");
       }
       """)
-s += "\nexport { opActivityResponse, opGameReport };\n"
+# Only after the stock service has accepted the current user's own reaction.
+at = entry.index('await ctx.get("channelService").interactions.addReaction({')
+end = entry.index("      return ctx.body(null, 204);", at)
+reaction = entry[at:end]
+inject(reaction, reaction + """      try {
+        await opCalendarReaction(ctx,channelId,messageId,emoji);
+      } catch {
+        console.warn("OpenPak calendar action unavailable");
+      }
+""")
+s += "\nexport { opActivityResponse, opCalendarReaction, opGameReport };\n"
 Path(sys.argv[2]).write_text(s)
 Path(sys.argv[4]).write_text(entry)

@@ -79,3 +79,30 @@ func TestFluxerCalendar(t *testing.T) {
 		t.Fatal(writes.Load())
 	}
 }
+
+func TestPrivateCalendarActions(t *testing.T) {
+	var snap communitySnapshot
+	if err := json.Unmarshal([]byte(`{"channels":[{"name":"visible","history":true},{"name":"private","history":true,"private":true}]}`), &snap); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	for i, id := range []string{"private", "live", "one", "two", "three", "four"} {
+		e := calendarEntry{ID: id, Game: "Test", Title: id, Channel: "visible", Start: now.Add(time.Hour * time.Duration(i-1)), End: now.Add(time.Hour * 9), Remind: true}
+		if i == 0 {
+			e.Channel = "private"
+		}
+		snap.Events = append(snap.Events, e)
+	}
+	list := snap.schedule(false, 1, now)
+	if len(list.Choices) != 4 || list.Choices["1️⃣"] != "" || list.Choices["2️⃣"] != "!remind "+snap.Events[2].token() || list.Choices["➡️"] != "!events 2" || strings.Contains(list.Menu, snap.Events[0].token()) || !strings.Contains(list.Menu, "Live now") {
+		t.Fatal(list)
+	}
+	next := snap.schedule(false, 2, now)
+	if len(next.Choices) != 1 || next.Choices["1️⃣"] != "!remind "+snap.Events[5].token() {
+		t.Fatal(next)
+	}
+	saved := snap.schedule(true, 1, now)
+	if saved.Choices["1️⃣"] != "!forget "+snap.Events[1].token() || saved.Choices["➡️"] != "!reminders 2" || !strings.Contains(saved.Menu, "cancel") {
+		t.Fatal(saved)
+	}
+}

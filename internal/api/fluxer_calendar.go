@@ -44,7 +44,7 @@ func (s communitySnapshot) event(token string, now time.Time) (calendarEntry, bo
 
 const calendarHelp = "Send `!events` for the schedule or `!reminders` for saved events. Use `!remind CODE` or `!forget CODE` with the event code."
 
-func (s communitySnapshot) schedule(saved bool, page int, now time.Time) string {
+func (s communitySnapshot) schedule(saved bool, page int, now time.Time) sso.CalendarReply {
 	sort.SliceStable(s.Events, func(i, j int) bool { return s.Events[i].Start.Before(s.Events[j].Start) })
 	var out strings.Builder
 	cmd := "!events"
@@ -54,6 +54,14 @@ func (s communitySnapshot) schedule(saved bool, page int, now time.Time) string 
 	} else {
 		out.WriteString("**Calendar** · Times shown locally\n")
 	}
+	var menu strings.Builder
+	choices := map[string]string{}
+	if saved {
+		menu.WriteString("**Saved events** · Tap a number to cancel its reminder across OpenPak.")
+	} else {
+		menu.WriteString("**Calendar** · Tap a number to get a private reminder at the start.")
+	}
+	menu.WriteString("\nUse the latest list within 5 minutes. Removing a reaction has no effect.\n")
 	count := 0
 	for _, entry := range s.Events {
 		e, muted, ok := s.event(entry.token(), now)
@@ -65,7 +73,10 @@ func (s communitySnapshot) schedule(saved bool, page int, now time.Time) string 
 			continue
 		}
 		if count > page*4 {
-			fmt.Fprintf(&out, "\nNext · `%s %d`", cmd, page+1)
+			next := fmt.Sprintf("%s %d", cmd, page+1)
+			fmt.Fprintf(&out, "\nNext · `%s`", next)
+			fmt.Fprintf(&menu, "\n➡️ Next · `%s`", next)
+			choices["➡️"] = next
 			break
 		}
 		button := "`!remind " + e.token() + "`"
@@ -75,12 +86,38 @@ func (s communitySnapshot) schedule(saved bool, page int, now time.Time) string 
 		if muted {
 			button += " · Muted"
 		}
+		number := "•"
+		action := "!remind " + e.token()
+		if saved {
+			action = "!forget " + e.token()
+		}
+		if saved || now.Before(e.Start) {
+			number = []string{"1️⃣", "2️⃣", "3️⃣", "4️⃣"}[(count-1)%4]
+			choices[number] = action
+		}
+		note := ""
+		if muted {
+			note = " · Muted"
+		}
+		if !saved && !now.Before(e.Start) {
+			note += " · Live now"
+			action = ""
+		}
+		if action != "" {
+			note += " · `" + action + "`"
+		}
+		fmt.Fprintf(&menu, "\n%s `%s`\n<t:%d:f> – <t:%d:f>%s\n", number, e.label(), e.Start.Unix(), e.End.Unix(), note)
 		fmt.Fprintf(&out, "\n`%s`\n<t:%d:f> – <t:%d:f> · %s\n", e.label(), e.Start.Unix(), e.End.Unix(), button)
 	}
 	if count <= (page-1)*4 {
 		out.WriteString("No visible events on this page.")
 	}
-	return out.String()
+	result := sso.CalendarReply{Value: out.String()}
+	if len(choices) > 0 {
+		result.Menu = menu.String()
+		result.Choices = choices
+	}
+	return result
 }
 
 // FluxerCalendar reads the current member's schedule. "check" is private
@@ -109,7 +146,7 @@ func (s *Server) FluxerCalendar(ctx context.Context, id, action string) (sso.Cal
 		if page < 1 || page > 10000 {
 			return reply{Value: calendarHelp}, true
 		}
-		return reply{Value: snap.schedule(op == "!reminders", page, now)}, true
+		return snap.schedule(op == "!reminders", page, now), true
 	}
 	if len(args) != 2 || (op != "check" && op != "!remind" && op != "!forget") {
 		return reply{Value: calendarHelp}, true

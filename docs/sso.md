@@ -494,6 +494,22 @@ the code against the current member's visible schedule. A missing or
 ambiguous event cannot be booked. Saving and removing use Chat's existing
 per-account reminders. Only explicit Fluxer requests queue DMs.
 
+To enable numbered reactions, set `FLUXER_CALENDAR_ACTIONS` to boolean
+`true` in the mounted native JSON alongside `FLUXER_CALENDAR_BOT`. Run
+the matching website and Fluxer API build with one API process. New
+`!events` replies offer private reminders for upcoming events and
+`!reminders` offers cancellation. The arrow loads the next page. Each
+number works once on the latest list for five minutes. Removing an emoji
+has no effect. Refresh the list after a restart. The underlying commands
+also work if reactions are disabled. Reactions in public channels and
+group messages cannot book or cancel an event.
+
+Exercise `scripts/fluxer-native/check-calendar-actions.cjs` with two
+isolated stock client sessions and a synthetic calendar. Confirm one
+participant gets one DM at the start and the other cancels without
+delivery. Disable the option and restart to remove action handling.
+Previously scheduled reminders continue under the normal mute policy.
+
 Protect the native state file. Each queued reminder contains the linked
 subject, user, bot, original DM channel and message IDs, event marker and
 schedule. The worker checks for due reminders every 15 seconds and
