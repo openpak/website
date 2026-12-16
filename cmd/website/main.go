@@ -249,6 +249,7 @@ func run(log *slog.Logger) error {
 	// Rewards: points, missions, shop. REWARDS_URL is the private address (http://openpak-rewards:20180).
 	pageSrv.Rewards = rewards.New(os.Getenv("REWARDS_URL"), os.Getenv("REWARDS_INTERNAL_KEY"), os.Getenv("REWARDS_ADMIN_KEY"))
 	if pageSrv.Rewards != nil {
+		pageSrv.Rewards.ClaimKey = os.Getenv("REWARDS_CLAIM_KEY")
 		pageSrv.Rewards.SummaryKey = os.Getenv("REWARDS_SUMMARY_KEY")
 	}
 	apiSrv.Pages, apiSrv.Rewards, apiSrv.Operators = pageSrv, pageSrv.Rewards, db

@@ -14,7 +14,7 @@ const accountHelp = "**My OpenPak account**\n`!account play` · Game time and se
 var missionPeriod = regexp.MustCompile(`^[0-9]{4}-(W[0-9]{2}|[0-9]{2}-[0-9]{2})$`)
 var trophyCode = regexp.MustCompile(`^[A-Z]{4}[0-9]{5}(_[0-9]{2})?$`)
 
-// FluxerAccount only reads the authenticated subject. The chat transcript
+// FluxerAccount only acts for the authenticated subject. The chat transcript
 // must not contain login identifiers, console links or raw presence IDs.
 func (s *Server) FluxerAccount(ctx context.Context, id, command string) (string, bool) {
 	allowed := func() bool {
@@ -48,6 +48,26 @@ func (s *Server) FluxerAccount(ctx context.Context, id, command string) (string,
 			return "", false
 		}
 		return help + "\n\nGame sharing · **" + audience + "**", true
+	}
+	if args[1] == "claim" {
+		if len(args) != 3 || !s.Rewards.CanConfirm(args[2]) {
+			return "Use the exact claim command from `!account rewards`.", true
+		}
+		if !allowed() {
+			return "", false
+		}
+		receipt, err := s.Rewards.ConfirmMission(ctx, id, args[2])
+		if !allowed() {
+			return "", false
+		}
+		if err != nil {
+			return "Could not verify this claim. Check `!account rewards` for current progress and balance.", true
+		}
+		item := ""
+		if receipt.ItemGranted {
+			item = " · Item added to your inventory"
+		}
+		return fmt.Sprintf("**Mission claimed** · +%d points%s\nBalance · %d points", receipt.Points, item, receipt.Balance), true
 	}
 	if len(args) > 3 || args[1] != "play" && args[1] != "trophies" && args[1] != "rewards" {
 		return help, true
@@ -93,6 +113,8 @@ func (s *Server) FluxerAccount(ctx context.Context, id, command string) (string,
 			return !a.Locked && b.Locked
 		})
 		header = fmt.Sprintf("**My rewards** · %d points · %d earned all time\nPlay points today %d/%d · %d ready to claim", summary.Balance, summary.Lifetime, summary.PlayPoints, summary.PlayCap, ready)
+		hasClaims := false
+		hasItems := false
 		for i := start; i < min(start+size, total); i++ {
 			m := summary.Missions[i]
 			title, _ := profileGame(m.Title, "")
@@ -116,7 +138,21 @@ func (s *Server) FluxerAccount(ctx context.Context, id, command string) (string,
 			if missionPeriod.MatchString(m.Period) {
 				state += " · " + m.Period
 			}
+			if m.Claimable && !m.Claimed && !m.Locked && s.Rewards.CanConfirm(m.ClaimCode) {
+				hasClaims = true
+				if m.IncludesItem {
+					hasItems = true
+					state += " · Item"
+				}
+				state += "\n`!account claim " + m.ClaimCode + "`"
+			}
 			rows = append(rows, "**"+title+"** · "+state)
+		}
+		if hasClaims {
+			header += "\nTo confirm, send the command below the mission within five minutes."
+			if hasItems {
+				header += " Badge activity follows your OpenVerse sharing setting."
+			}
 		}
 	case "play":
 		activity, err := s.Companion.Activity(ctx, id)

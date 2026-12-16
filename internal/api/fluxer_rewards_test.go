@@ -71,3 +71,70 @@ func TestFluxerRewards(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestFluxerConfirmMission(t *testing.T) {
+	s, _, _ := newTestAPI(t)
+	ctx := t.Context()
+	var revoked atomic.Bool
+	var writes atomic.Int32
+	const summaryKey = "synthetic-summary-key-for-unit-tests"
+	const claimKey = "synthetic-key-for-companion-claims"
+	const code = "0123456789abcdef0123456789abcdef"
+	s.Chat = &chat.Client{CommunityEligible: func(context.Context, string) bool { return !revoked.Load() }}
+	service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id := r.Header.Get("X-OpenPak-Account")
+		switch r.URL.Path {
+		case "/internal/v1/companion/summary":
+			if r.Header.Get("X-Claim-Key") != "" || r.Header.Get("X-Summary-Key") != summaryKey {
+				t.Error("wrong summary credential")
+			}
+			json.NewEncoder(w).Encode(rewards.Summary{AccountID: id, Missions: []rewards.Mission{{Title: "Welcome", RewardPoints: 3, Claimable: true, IncludesItem: true, ClaimCode: code}, {Title: "Locked", Locked: true, Claimable: true, ClaimCode: code}}})
+		case "/internal/v1/companion/claim":
+			writes.Add(1)
+			var body map[string]string
+			if r.Method != "POST" || r.Header.Get("X-Claim-Key") != claimKey || r.Header.Get("X-Summary-Key") != "" || json.NewDecoder(r.Body).Decode(&body) != nil || len(body) != 1 || body["code"] != code {
+				t.Error("claim request")
+			}
+			if id == "other" {
+				id = "owner"
+			}
+			if id == "revoked" {
+				revoked.Store(true)
+			}
+			json.NewEncoder(w).Encode(rewards.ClaimReceipt{AccountID: id, Points: 3, Balance: 30, ItemGranted: true})
+		default:
+			t.Error("unexpected request")
+		}
+	}))
+	defer service.Close()
+	s.Rewards = rewards.New(service.URL, "", "")
+	s.Rewards.SummaryKey = summaryKey
+	cmd := "!account claim " + code
+	for _, key := range []string{"", summaryKey, "short"} {
+		s.Rewards.ClaimKey = key
+		if msg, _ := s.FluxerAccount(ctx, "owner", "!account rewards"); strings.Contains(msg, code) {
+			t.Fatal(msg)
+		}
+		s.FluxerAccount(ctx, "owner", cmd)
+	}
+	s.Rewards.ClaimKey = claimKey
+	msg, _ := s.FluxerAccount(ctx, "owner", "!account rewards")
+	if strings.Count(msg, cmd) != 1 || !strings.Contains(msg, "OpenVerse") {
+		t.Fatal(msg)
+	}
+	for _, bad := range []string{"!account claim", "!account claim other", cmd + " other"} {
+		s.FluxerAccount(ctx, "owner", bad)
+	}
+	if writes.Load() != 0 {
+		t.Fatal(writes.Load())
+	}
+	if msg, _ := s.FluxerAccount(ctx, "owner", cmd); !strings.Contains(msg, "Balance · 30 points") || !strings.Contains(msg, "inventory") {
+		t.Fatal(msg)
+	}
+	if msg, _ := s.FluxerAccount(ctx, "other", cmd); !strings.Contains(msg, "Could not verify") {
+		t.Fatal(msg)
+	}
+	if msg, ok := s.FluxerAccount(ctx, "revoked", cmd); ok || msg != "" {
+		t.Fatal(msg)
+	}
+}

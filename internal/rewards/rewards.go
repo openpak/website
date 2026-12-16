@@ -25,6 +25,7 @@ type Client struct {
 	nextGames   time.Time
 	BaseURL     string // http://openpak-rewards:20180
 	InternalKey string
+	ClaimKey    string
 	SummaryKey  string
 	AdminKey    string
 	HTTP        *http.Client
@@ -92,6 +93,8 @@ type LedgerEntry struct {
 
 // Mission is a mission with the caller's progress.
 type Mission struct {
+	ClaimCode    string `json:"claim_code,omitempty"`
+	IncludesItem bool   `json:"includes_item,omitempty"`
 	ID           string `json:"id"`
 	Title        string `json:"title"`
 	Description  string `json:"description"`

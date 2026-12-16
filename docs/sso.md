@@ -612,9 +612,30 @@ The summary credential can read any wallet's summary. Restrict it to
 these two services and keep the route private. Disable the setting and
 restart both services to remove access. Each read checks the returned
 account, rejects redirects and rechecks eligibility. Only point counts
-and mission information are rendered in the player's DM. Claims, shop
+and mission information are rendered in the player's DM. Without the optional claim key, claims, shop
 purchases and changes to equipment still need an OpenPak session.
 
 Use `scripts/fluxer-native/check-rewards.cjs` only with two isolated
 stock clients, the synthetic linked accounts and a disposable rewards
 database. Check an existing wallet and a second account with no wallet.
+
+### Confirming a mission from Fluxer
+
+With summaries enabled, set `REWARDS_CLAIM_KEY` to a separate random
+secret of at least 32 characters on the website and rewards service.
+Restart both matching builds. Holders of both service keys can claim
+earned rewards for any account. Keep them out of clients, Fluxer and
+Pakka configuration. Remove the claim key on both services and restart
+to return to read-only summaries.
+
+For each eligible mission, the website displays the rewards service's
+five-minute confirmation command. Only a fresh message from an eligible
+linked player in the private bot conversation can submit it. The bridge
+resolves the sender again. Claims use the existing rewards transaction
+and opt-in badge activity. Confirmations remain in DM history but are
+account-bound and cannot pay twice. After any uncertain response, read
+the summary again. Purchases and equipment changes still require a
+core session. Run the isolated rewards client check with its fourth
+argument set to true and a synthetic completed first-online mission
+on the second account to exercise the success, wrong-user and replay
+paths. Never run this fixture against real accounts.
