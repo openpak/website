@@ -111,6 +111,7 @@ for module in [
     "transport.js",
     "access.js",
     "activity.js",
+    "roles.js",
     "voice.js",
     "enrollment.js",
     "reconcile.js",

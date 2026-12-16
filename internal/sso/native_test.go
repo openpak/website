@@ -66,6 +66,13 @@ func TestNativeBridge(t *testing.T) {
 	}
 	a := p.claims(Profile{ID: "privateA"})["sub"].(string)
 	peer := p.claims(Profile{ID: "privateB"})["sub"].(string)
+	b.StaffRoles = func(context.Context) (map[string][]string, error) {
+		return map[string][]string{"privateA": {"developer", "owner"}}, nil
+	}
+	staff := call("/staff-roles", "{}", true)
+	if staff.Code != 200 || strings.TrimSpace(staff.Body.String()) != `{"grants":{"`+a+`":["developer"]}}` || call("/staff-roles", `{"actor":"A"}`, true).Code != 403 || call("/staff-roles", "{}", false).Code != 403 {
+		t.Fatalf("bad staff projection %s", staff.Body.String())
+	}
 	b.Activity = func(ctx context.Context, id, view string) (string, bool) {
 		return "approved", id == "privateA" && view == "logs"
 	}

@@ -287,3 +287,50 @@ callback. From the Friends view call the exported function in
 `scripts/fluxer-native/check-activity.cjs` with the LabNorth page, LabSouth
 page and an async callback that toggles LabNorth’s test access. The check
 covers the two responses, permission loss and restoration.
+
+### Native staff roles
+
+This opt-in feature requires the native directory, a Community chat backend
+with `GET /internal/community/staff-roles` and an OpenPak SSO configuration.
+The hosted launcher reads the same mounted JSON file as native activity.
+Add these properties to its top-level object, replacing the example IDs.
+
+```json
+{
+  "FLUXER_ROLE_GUILD": "100",
+  "FLUXER_ROLE_MODE": "sync",
+  "FLUXER_ROLE_DEVELOPER": "110",
+  "FLUXER_ROLE_MODERATOR": "111",
+  "FLUXER_ROLE_ADMIN": "112"
+}
+```
+
+Create **dedicated** roles named exactly **OpenPak Developer**,
+**OpenPak Moderator** and **OpenPak Admin**. Use zero guild permissions,
+disable self-assignment and avoid simultaneous SSO group mappings. Omit
+any role ID you do not need. Keep emergency administration and bot roles
+separate. Ownership and the native server administrator role stay manual.
+Every membership of a configured dedicated role is managed, including
+assignments made manually. Never reuse an existing staff role.
+
+Verify an ordinary account cannot open a test channel before granting
+View Channel to a dedicated role. Do not grant unrelated capabilities.
+Private staff views still check each reader's OpenPak access separately.
+An OpenPak Admin needs both Community admin scope and site admin access.
+Moderators and developers need their explicit role and the relevant
+Community activity scope. Supervised and restricted accounts are excluded.
+
+The worker starts with SSO initialization and schedules the next check
+30 seconds after each pass. It compares current membership to the private
+staff projection, verifies linked identities in both directions and uses
+Fluxer's managed-role update with auditing. Unavailable authority data
+causes removal of mapped grants. If Fluxer itself cannot read or update
+roles, access can remain stale. Monitor incomplete checks and revoke
+channel overrides manually during prolonged failures. No guarantee of
+instantaneous revocation is implied.
+
+Before renaming, replacing or disabling mappings, switch the mode to
+`revoke` with the original IDs still configured, restart, initialize SSO
+and confirm the roles have no members. Remove channel overrides before
+removing the mappings. A missing or renamed role is skipped and logged
+as an incomplete check. Verify the original manual roles are unchanged.

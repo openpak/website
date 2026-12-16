@@ -171,3 +171,38 @@ func (c *Client) CanReadChannel(ctx context.Context, id, slug string) bool {
 	ch, ok := c.channelAccess(ctx, id, slug)
 	return ok && ch.History
 }
+
+// StaffRoles reads only the Community backend. The response is private to
+// the website and account identifiers must never leave the identity boundary.
+func (c *Client) StaffRoles(ctx context.Context) (map[string][]string, error) {
+	if c == nil || c.CommunityBackend == nil || c.CommunityEligible == nil {
+		return nil, ErrUnavailable
+	}
+	b := c.CommunityBackend
+	if b.HTTP == nil || b.Key == "" || b.BaseURL == "" {
+		return nil, ErrUnavailable
+	}
+	req, err := http.NewRequestWithContext(ctx, "GET", b.BaseURL+"/internal/community/staff-roles", nil)
+	if err != nil {
+		return nil, ErrUnavailable
+	}
+	req.Header.Set("X-Internal-Key", b.Key)
+	client := *b.HTTP
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, ErrUnavailable
+	}
+	defer resp.Body.Close()
+	var staff map[string][]string
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if resp.StatusCode != 200 || err != nil || len(data) >= 1<<20 || json.Unmarshal(data, &staff) != nil || staff == nil {
+		return nil, ErrUnavailable
+	}
+	for id := range staff {
+		if id == "" || !c.CommunityEligible(ctx, id) {
+			delete(staff, id)
+		}
+	}
+	return staff, ctx.Err()
+}

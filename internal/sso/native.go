@@ -24,15 +24,16 @@ type NativeHome interface {
 // NativeBridge is private to the Fluxer server process. Never mount it on
 // the website router. Only verified issuer subjects are valid addresses.
 type NativeBridge struct {
-	Activity func(context.Context, string, string) (string, bool)
-	Provider *Provider
-	Home     NativeHome
-	Eligible func(context.Context, string) (string, error)
-	Access   func(context.Context, string) (string, bool, error)
-	mu       sync.RWMutex
-	index    map[string]string
-	until    time.Time
-	refresh  sync.Mutex
+	StaffRoles func(context.Context) (map[string][]string, error)
+	Activity   func(context.Context, string, string) (string, bool)
+	Provider   *Provider
+	Home       NativeHome
+	Eligible   func(context.Context, string) (string, error)
+	Access     func(context.Context, string) (string, bool, error)
+	mu         sync.RWMutex
+	index      map[string]string
+	until      time.Time
+	refresh    sync.Mutex
 }
 
 func (b *NativeBridge) directory(ctx context.Context) (*Directory, error) {
@@ -153,6 +154,32 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		json.NewEncoder(w).Encode(d)
+	case "/staff-roles":
+		if b.StaffRoles == nil || q != (nativeRequest{}) {
+			w.WriteHeader(403)
+			return
+		}
+		bounded, stop := context.WithTimeout(ctx, 6*time.Second)
+		defer stop()
+		roles, err := b.StaffRoles(bounded)
+		if err != nil || bounded.Err() != nil {
+			w.WriteHeader(503)
+			return
+		}
+		grants := make(map[string][]string)
+		for id, names := range roles {
+			if id == "" {
+				continue
+			}
+			sub := b.Provider.claims(Profile{ID: id})["sub"].(string)
+			for _, role := range names {
+				switch role {
+				case "developer", "moderator", "admin":
+					grants[sub] = append(grants[sub], role)
+				}
+			}
+		}
+		json.NewEncoder(w).Encode(map[string]any{"grants": grants})
 	case "/activity":
 		if b.Activity == nil || q.Peer != "" || (q.Action != "logs" && q.Action != "moderation" && q.Action != "admin-log") {
 			w.WriteHeader(403)

@@ -199,3 +199,21 @@ func (s *Server) FluxerActivity(ctx context.Context, account, view string) (stri
 	}
 	return out.String(), true
 }
+
+// FluxerRoles is not an HTTP endpoint. Site admin membership is an
+// additional requirement, never an independent grant of Community access.
+func (s *Server) FluxerRoles(ctx context.Context) (map[string][]string, error) {
+	roles, err := s.Chat.StaffRoles(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string][]string)
+	for id, list := range roles {
+		for _, role := range []string{"developer", "moderator", "admin"} {
+			if slices.Contains(list, role) && (role != "admin" || slices.Contains(s.AdminIDs, id)) {
+				out[id] = append(out[id], role)
+			}
+		}
+	}
+	return out, nil
+}

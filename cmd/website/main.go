@@ -477,7 +477,7 @@ func run(log *slog.Logger) error {
 		adminSrv.Logs = logsStore
 		apiSrv.StaffLogs = logsStore
 	}
-	if err := serveFluxer(ctx, log, pageSrv, coreGRPC, apiSrv.FluxerActivity); err != nil {
+	if err := serveFluxer(ctx, log, pageSrv, coreGRPC, apiSrv); err != nil {
 		return err
 	}
 	adminSrv.Operators = db

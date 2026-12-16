@@ -124,5 +124,6 @@ function opStart(sso, svc) {
     setTimeout(tick, 60000).unref();
   }
   void opVoiceWatch();
+  void opRoleWatch(sso);
   void tick();
 }

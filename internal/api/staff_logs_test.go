@@ -271,3 +271,27 @@ func TestFluxerActivityViews(t *testing.T) {
 	scopes = ""
 	check("admin-log", false, false, false, false)
 }
+
+func TestFluxerRoles(t *testing.T) {
+	var denied bool
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" || r.URL.Path != "/internal/community/staff-roles" || r.Header.Get("X-Internal-Key") != "synthetic" {
+			t.Error("wrong role request")
+		}
+		if denied {
+			w.WriteHeader(503)
+			return
+		}
+		w.Write([]byte(`{"a":["developer","admin","admin"],"b":["owner","admin","moderator"],"supervised":["admin","developer"],"excluded":["moderator"]}`))
+	}))
+	defer upstream.Close()
+	s := &Server{AdminIDs: []string{"a", "supervised"}, Chat: &chat.Client{CommunityBackend: chat.New(upstream.URL, "synthetic"), CommunityEligible: func(_ context.Context, id string) bool { return id == "a" || id == "b" }}}
+	roles, err := s.FluxerRoles(t.Context())
+	if err != nil || len(roles) != 2 || strings.Join(roles["a"], ",") != "developer,admin" || strings.Join(roles["b"], ",") != "moderator" {
+		t.Fatalf("%v %v", roles, err)
+	}
+	denied = true
+	if _, err := s.FluxerRoles(t.Context()); err == nil {
+		t.Fatal("upstream outage ignored")
+	}
+}
