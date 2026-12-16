@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/openpak/website/internal/core"
@@ -26,9 +27,11 @@ type supRow struct {
 
 type childRow struct {
 	supRow
-	Active  bool
-	Level   string
-	Options []option
+	Active        bool
+	Level         string
+	Options       []option
+	FluxerOptions []option
+	Version       uint64
 }
 
 // accountsView is the "Supervised accounts" section. Nil hides it (core not configured).
@@ -69,7 +72,7 @@ func (s *Server) accountsSection(ctx context.Context, r *http.Request, v *viewer
 	av := &accountsView{}
 	q := r.URL.Query()
 	switch n := q.Get("sup"); n {
-	case "invited", "linked", "accepted", "removed", "saved":
+	case "invited", "linked", "accepted", "removed", "saved", "fluxer":
 		av.Notice = i18n.T(lang, "parental.acct.done."+n)
 	}
 	switch e := q.Get("superr"); e {
@@ -106,12 +109,18 @@ func (s *Server) accountsSection(ctx context.Context, r *http.Request, v *viewer
 			}
 			continue
 		}
-		level, _, err := s.Supervision.OpenVerseLevel(ctx, v.CoreSessionID, row.MemberID)
+		levels, err := s.Supervision.AccountLevels(ctx, v.CoreSessionID, row.MemberID)
 		if err != nil {
-			s.log.Error("parental openverse level", "err", err)
-			level = supervision.LevelOff
+			s.log.Error("parental account levels", "err", err)
+			levels.OpenVerse = supervision.LevelOff
 		}
-		av.Children = append(av.Children, childRow{supRow: sr, Active: true, Level: level, Options: levelOptions(lang, level)})
+		child := childRow{supRow: sr, Active: true, Level: levels.OpenVerse, Options: levelOptions(lang, levels.OpenVerse), Version: levels.Version}
+		if s.FluxerSupervision && err == nil {
+			for _, l := range []string{supervision.LevelOff, supervision.FluxerChat, supervision.FluxerVoice} {
+				child.FluxerOptions = append(child.FluxerOptions, option{Value: l, Label: i18n.T(lang, "parental.acct.level."+l), Selected: l == levels.Fluxer})
+			}
+		}
+		av.Children = append(av.Children, child)
 	}
 	return av
 }
@@ -206,4 +215,26 @@ func (s *Server) handleSupervisionOpenVerse(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	accountsRedirect(w, r, "sup", "saved")
+}
+
+func (s *Server) handleSupervisionFluxer(w http.ResponseWriter, r *http.Request) {
+	if !s.FluxerSupervision || s.Supervision == nil {
+		http.NotFound(w, r)
+		return
+	}
+	v, ok := s.postGuard(w, r)
+	if !ok {
+		return
+	}
+	version, err := strconv.ParseUint(r.PostFormValue("version"), 10, 64)
+	level := r.PostFormValue("level")
+	if err != nil || !supervision.ValidFluxer(level) {
+		accountsRedirect(w, r, "superr", "invalid")
+		return
+	}
+	if err = s.Supervision.SetFluxerLevel(r.Context(), v.CoreSessionID, r.PostFormValue("member"), level, version); err != nil {
+		accountsErr(w, r, s, err)
+		return
+	}
+	accountsRedirect(w, r, "sup", "fluxer")
 }

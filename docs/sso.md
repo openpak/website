@@ -128,7 +128,7 @@ does not enable unrestricted messaging in Fluxer.
 
 Disabled by default. Keep this in an isolated test instance. Enabling it
 creates visible guild members before their first login and can generate
-friend notifications. The current policy excludes supervised accounts.
+friend notifications. Supervised accounts are excluded by default.
 OpenVerse permissions alone do not control voice and private messaging.
 Verify client sign-in, permission changes and voice on your instance before rollout.
 
@@ -191,3 +191,24 @@ Monitor incomplete checks. This is asynchronous enforcement and depends
 on LiveKit being reachable. A previously issued token may connect briefly
 before removal. Test with an established call, an unavailable policy
 service and a confirmed restriction separately.
+
+### Fluxer supervision in testing
+
+Keep `FLUXER_SUPERVISION` unset until the parental service supports the
+`fluxer` field, the native directory is running and both Fluxer server
+modules enforce media restrictions. Enable it with `FLUXER_SUPERVISION=1`
+on the website and use the same setting for the directory audit.
+The website refuses this mode without `FLUXER_NATIVE_DIR`.
+
+An active supervisor can change the setting under Parental controls.
+Off is the default. Chat permits enrollment, private messages, posts and
+friend requests. Chat with voice additionally permits calls, video and
+screen sharing. The adult age requirement still applies. OpenVerse and
+Pakka assistant permissions remain independent. Friends-only communication,
+disabled communication, blocked friend requests, disabled posting or
+restricted free communication prevent enrollment in either chat mode.
+
+Test a downgrade during an active call. Chat should keep the signed-in
+session and end media. Off should revoke sessions and remove membership
+on reconciliation. During rollback, disable supervised access and confirm
+revocations before removing the native worker or its private socket.

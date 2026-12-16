@@ -80,6 +80,7 @@ func New(grpcAddr, httpURL, webKey, adapterKey string) (*Client, error) {
 // Profile is what the core says about one account.
 type Profile struct {
 	Supervised bool
+	Fluxer     string
 	OpenVerse  string // effective level; read_post for an account nobody supervises
 }
 
@@ -95,7 +96,7 @@ func (c *Client) Lookup(ctx context.Context, accountID string) (Profile, error) 
 	if err != nil {
 		return Profile{}, fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}
-	return Profile{Supervised: res.GetSupervised(), OpenVerse: res.GetOpenverse()}, nil
+	return Profile{Supervised: res.GetSupervised(), Fluxer: EffectiveFluxer(res.GetProfileJson()), OpenVerse: res.GetOpenverse()}, nil
 }
 
 // SupervisedOrUnknown is the fail-closed question: true when the account is supervised
@@ -187,21 +188,8 @@ func (c *Client) Remove(ctx context.Context, session, member, supervisor string)
 
 // OpenVerseLevel reads the member's stored level: off when none was ever set.
 func (c *Client) OpenVerseLevel(ctx context.Context, session, member string) (level string, version uint64, err error) {
-	var out struct {
-		Profile map[string]json.RawMessage `json:"profile"`
-		Version uint64                     `json:"version"`
-	}
-	if err = c.do(ctx, session, "GET", "/v1/me/members/"+url.PathEscape(member)+"/profile", nil, &out); err != nil {
-		return "", 0, err
-	}
-	level = LevelOff
-	if raw, ok := out.Profile["openverse"]; ok {
-		var l string
-		if json.Unmarshal(raw, &l) == nil && ValidLevel(l) {
-			level = l
-		}
-	}
-	return level, out.Version, nil
+	data, err := c.AccountLevels(ctx, session, member)
+	return data.OpenVerse, data.Version, err
 }
 
 // SetOpenVerseLevel stores the level, keeping every other key of the member's profile (the
@@ -211,6 +199,9 @@ func (c *Client) SetOpenVerseLevel(ctx context.Context, session, member, level s
 	if !ValidLevel(level) {
 		return &Error{Status: http.StatusBadRequest, Msg: "bad level"}
 	}
+	return c.setLevel(ctx, session, member, "openverse", level, nil)
+}
+func (c *Client) setLevel(ctx context.Context, session, member, key, level string, expected *uint64) error {
 	var cur struct {
 		Profile map[string]json.RawMessage `json:"profile"`
 		Version uint64                     `json:"version"`
@@ -218,10 +209,13 @@ func (c *Client) SetOpenVerseLevel(ctx context.Context, session, member, level s
 	if err := c.do(ctx, session, "GET", "/v1/me/members/"+url.PathEscape(member)+"/profile", nil, &cur); err != nil {
 		return err
 	}
+	if expected != nil && *expected != cur.Version {
+		return &Error{Status: http.StatusConflict, Msg: "stale profile"}
+	}
 	if cur.Profile == nil {
 		cur.Profile = map[string]json.RawMessage{}
 	}
-	cur.Profile["openverse"], _ = json.Marshal(level)
+	cur.Profile[key], _ = json.Marshal(level)
 	return c.do(ctx, session, "PUT", "/v1/me/members/"+url.PathEscape(member)+"/profile",
 		map[string]any{"profile": cur.Profile, "version": cur.Version}, nil)
 }

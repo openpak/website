@@ -40,12 +40,21 @@ func (b *NativeBridge) access(ctx context.Context, sub, ref string) (string, err
 	if err != nil || len(plain) == 0 || b.Provider.claims(Profile{ID: string(plain)})["sub"] != sub {
 		return "", errDenied
 	}
-	handle, err := b.Eligible(ctx, string(plain))
+	var handle string
+	voice := true
+	if b.Access != nil {
+		handle, voice, err = b.Access(ctx, string(plain))
+	} else {
+		handle, err = b.Eligible(ctx, string(plain))
+	}
 	if err != nil {
 		return "", errDenied
 	}
 	if handle == "" {
 		return "deny", nil
+	}
+	if !voice {
+		return "chat", nil
 	}
 	return "allow", nil
 }

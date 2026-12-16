@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-async function opSessionAllowed(id) {
+async function opSessionAllowed(id, voice = false) {
   try {
     const sub = await opSubject(id);
     if (!sub) return true;
     if (!opState) await opRun(opLoad);
     const entry = opState.enrolled?.[sub];
     if (!entry || entry.denied || entry.id !== String(id)) return false;
-    return (await opRPC('/access', { actor: sub, peer: entry.ref })).value === 'allow';
+    const { value } = await opRPC('/access', { actor: sub, peer: entry.ref });
+    return value === 'allow' || (!voice && value === 'chat');
   } catch {
     return false;
   }
@@ -30,7 +31,7 @@ async function opSuspend(service, sub, entry) {
   return opRun(() => opApplyPolicy(service, sub, entry, value));
 }
 async function opApplyPolicy(service, sub, entry, value) {
-  if (value === 'allow') return;
+  if (value === 'allow' || value === 'chat') return;
 
   const id = await service.ssoIdentityRepository.findUserId(opIssuer, sub);
   if (!id || entry.id !== String(id) || (await opSubject(id)) !== sub) throw Error('identity changed');

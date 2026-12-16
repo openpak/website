@@ -14,10 +14,14 @@ func (s *Server) oidcProfile(ctx context.Context, sid string) (sso.Profile, bool
 		return sso.Profile{}, false
 	}
 	a, err := s.Core.Whoami(ctx, sid)
-	if err != nil || a.ID != ws.AccountID || a.Status != "active" || a.Handle == "" || !s.PakkaEligible(ctx, a.ID) {
+	if err != nil || a.ID != ws.AccountID || a.Status != "active" || a.Handle == "" {
 		return sso.Profile{}, false
 	}
-	return sso.Profile{ID: a.ID, Handle: a.Handle}, true
+	handle, err := s.FluxerHandle(ctx, a.ID)
+	if err != nil || handle == "" || handle != a.Handle {
+		return sso.Profile{}, false
+	}
+	return sso.Profile{ID: a.ID, Handle: handle}, true
 }
 
 func (s *Server) handleOIDC(w http.ResponseWriter, r *http.Request) {

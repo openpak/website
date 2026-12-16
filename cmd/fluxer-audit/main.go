@@ -41,7 +41,7 @@ func audit() bool {
 		return false
 	}
 	defer home.Close()
-	s := pages.Server{Identity: home, Supervision: sup, OIDC: provider, CommunityMember: func(id string) bool { return id != "" }}
+	s := pages.Server{Identity: home, Supervision: sup, FluxerSupervision: env("FLUXER_SUPERVISION") == "1", OIDC: provider, CommunityMember: func(id string) bool { return id != "" }}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	d, err := s.FluxerDirectory(ctx, home)

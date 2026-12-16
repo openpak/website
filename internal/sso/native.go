@@ -27,6 +27,7 @@ type NativeBridge struct {
 	Provider *Provider
 	Home     NativeHome
 	Eligible func(context.Context, string) (string, error)
+	Access   func(context.Context, string) (string, bool, error)
 	mu       sync.RWMutex
 	index    map[string]string
 	until    time.Time

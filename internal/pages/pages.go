@@ -104,7 +104,8 @@ type Server struct {
 	Parental *pctl.Client
 	// Supervision is the parental controls core's account-level supervision and the
 	// parent-controlled OpenVerse level; nil = not configured (the section is hidden).
-	Supervision *supervision.Client
+	Supervision       *supervision.Client
+	FluxerSupervision bool
 	// Chat is the neutral chat service; nil renders the page as "not available".
 	Chat            *chat.Client
 	CommunityMember func(string) bool
@@ -473,6 +474,7 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /account/parental/accounts/invite", s.handleSupervisionInvite)
 	mux.HandleFunc("POST /account/parental/accounts/accept", s.handleSupervisionAccept)
 	mux.HandleFunc("POST /account/parental/accounts/remove", s.handleSupervisionRemove)
+	mux.HandleFunc("POST /account/parental/accounts/fluxer", s.handleSupervisionFluxer)
 	mux.HandleFunc("POST /account/parental/accounts/openverse", s.handleSupervisionOpenVerse)
 	mux.HandleFunc("POST /account/parental/pair", s.handleParentalPair)
 	mux.HandleFunc("POST /account/parental/pin", s.handleParentalPin)

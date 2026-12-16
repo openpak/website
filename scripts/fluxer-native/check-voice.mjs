@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 const src = readFileSync(process.argv[2], 'utf8');
 const env = vm.createContext({
-  opCredentialAllowed: async (id) => id !== 2n,
+  opCredentialAllowed: async (id, voice) => !voice || id !== 2n,
   MissingPermissionsError: class extends Error {},
   ChannelTypes: { GUILD_STAGE_VOICE: 13 },
   guildHasStageChannels: () => true,

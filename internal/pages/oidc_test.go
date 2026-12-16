@@ -8,6 +8,10 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/pem"
+	pb "github.com/openpak/website/internal/parentalpb"
+	"github.com/openpak/website/internal/supervision"
+	"google.golang.org/grpc"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -15,6 +19,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/openpak/website/internal/core"
@@ -29,6 +34,22 @@ func (h handleCore) Whoami(ctx context.Context, sid string) (core.Account, error
 	return a, err
 }
 
+func (h handleCore) GetAccount(ctx context.Context, id string) (core.Account, error) {
+	a, err := h.fakeCore.GetAccount(ctx, id)
+	a.Handle = "PlayerOne"
+	return a, err
+}
+
+type oidcPolicy struct {
+	pb.UnimplementedParentalServer
+	doc atomic.Value
+}
+
+func (p *oidcPolicy) GetProfile(context.Context, *pb.GetProfileRequest) (*pb.GetProfileResponse, error) {
+	d, _ := p.doc.Load().(string)
+	return &pb.GetProfileResponse{Supervised: d != "", ProfileJson: d}, nil
+}
+
 func TestOIDCSessionAndEligibility(t *testing.T) {
 	s, fc, _ := newTestServer(t)
 	if got := getPath(s, "/.well-known/openid-configuration"); got.Code == 200 {
@@ -36,6 +57,20 @@ func TestOIDCSessionAndEligibility(t *testing.T) {
 	}
 	email, _ := seedTwoAccounts(fc)
 	s.Core = handleCore{fc}
+	s.Identity = handleCore{fc}
+	policy := new(oidcPolicy)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rpc := grpc.NewServer()
+	pb.RegisterParentalServer(rpc, policy)
+	go rpc.Serve(ln)
+	t.Cleanup(rpc.Stop)
+	s.Supervision, err = supervision.New(ln.Addr().String(), "", "", "test")
+	if err != nil {
+		t.Fatal(err)
+	}
 	id := "acct-" + email
 	fc.birthdays = make(map[string]string)
 	fc.birthdays[id] = "1994-01-01"
@@ -110,6 +145,22 @@ func TestOIDCSessionAndEligibility(t *testing.T) {
 	enabled = false
 	exchangeCode(code, http.StatusBadRequest)
 	enabled = true
+	code = approve()
+	policy.doc.Store(`{"fluxer":"chat"}`)
+	exchangeCode(code, http.StatusBadRequest)
+	s.FluxerSupervision = true
+	if s.PakkaEligible(context.Background(), id) {
+		t.Fatal("supervision must still block Pakka assistant")
+	}
+	exchangeCode(approve(), http.StatusOK)
+	code = approve()
+	policy.doc.Store(`{"fluxer":"off","openverse":"read_post"}`)
+	exchangeCode(code, http.StatusBadRequest)
+	policy.doc.Store(`{"fluxer":"chat_voice","communication":{"mode":"friends_only"}}`)
+	if getConsent().Code != http.StatusForbidden {
+		t.Fatal("stricter parent control ignored")
+	}
+	policy.doc.Store(`{"fluxer":"chat_voice"}`)
 	code = approve()
 	clear(fc.sessions)
 	exchangeCode(code, http.StatusBadRequest)

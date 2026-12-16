@@ -8,7 +8,8 @@ test('voice checks include calls and stage rooms, isolate errors and verify remo
   const checks = [],
     removed = [];
   const ctx = vm.createContext({
-    opSessionAllowed: async (id) => {
+    opSessionAllowed: async (id, voice) => {
+      assert.equal(voice, true);
       checks.push(id);
       return id === 1n;
     },

@@ -22,33 +22,45 @@ func (s *Server) FluxerDirectory(ctx context.Context, home sso.HomeDirectory) (*
 }
 
 func (s *Server) FluxerHandle(ctx context.Context, id string) (string, error) {
+	handle, _, err := s.FluxerAccess(ctx, id)
+	return handle, err
+}
+
+func (s *Server) FluxerAccess(ctx context.Context, id string) (string, bool, error) {
 	if s.CommunityMember == nil || s.Identity == nil || s.Supervision == nil {
-		return "", errMissingPolicy
+		return "", false, errMissingPolicy
 	}
 	if !s.CommunityMember(id) {
-		return "", nil
+		return "", false, nil
 	}
 	a, err := s.Identity.GetAccount(ctx, id)
 	if errors.Is(err, core.ErrNotFound) {
-		return "", nil
+		return "", false, nil
 	}
 	if err != nil || a.ID != id {
-		return "", errMissingPolicy
+		return "", false, errMissingPolicy
 	}
-	return directoryHandle(ctx, a, time.Now(), s.Supervision.Lookup)
+	return directoryAccess(ctx, a, time.Now(), s.Supervision.Lookup, s.FluxerSupervision)
 }
 
-func directoryHandle(ctx context.Context, a core.Account, now time.Time, lookup func(context.Context, string) (supervision.Profile, error)) (string, error) {
+func directoryAccess(ctx context.Context, a core.Account, now time.Time, lookup func(context.Context, string) (supervision.Profile, error), enabled bool) (string, bool, error) {
 	if a.Status != "active" || a.Handle == "" || a.ID == "" || !AdultBirthday(a.Birthday, now) {
-		return "", nil
+		return "", false, nil
 	}
 	profile, err := lookup(ctx, a.ID)
 	if err != nil {
-		return "", errMissingPolicy
+		return "", false, errMissingPolicy
 	}
-	// OpenVerse read/post levels alone cannot authorize private chat and calls.
-	if profile.Supervised {
-		return "", nil
+	if !profile.Supervised {
+		return a.Handle, true, nil
 	}
-	return a.Handle, nil
+	if enabled {
+		switch profile.Fluxer {
+		case supervision.FluxerChat:
+			return a.Handle, false, nil
+		case supervision.FluxerVoice:
+			return a.Handle, true, nil
+		}
+	}
+	return "", false, nil
 }

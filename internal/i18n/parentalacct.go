@@ -35,6 +35,12 @@ func init() {
 			"parental.acct.done.linked":     "Account linked. It is supervised now.",
 			"parental.acct.done.accepted":   "Supervision accepted.",
 			"parental.acct.done.removed":    "Supervision ended.",
+
+			"parental.acct.level.chat":       "Chat",
+			"parental.acct.level.chat_voice": "Chat with voice",
+			"parental.acct.done.fluxer":      "Fluxer setting saved.",
+			"parental.acct.fluxer.hint":      "Ages 18+ only. Chat includes public posts, friend requests and private messages. Voice also allows video and screen sharing. Stricter communication limits take priority.",
+
 			"parental.acct.done.saved":      "OpenVerse setting saved.",
 			"parental.acct.err.notfound":    "No account with that handle.",
 			"parental.acct.err.conflict":    "This was changed somewhere else. Reload the page and try again.",
@@ -74,6 +80,12 @@ func init() {
 			"parental.acct.done.linked":     "Konto verknüpft. Es wird jetzt beaufsichtigt.",
 			"parental.acct.done.accepted":   "Aufsicht angenommen.",
 			"parental.acct.done.removed":    "Aufsicht beendet.",
+
+			"parental.acct.level.chat":       "Chat",
+			"parental.acct.level.chat_voice": "Chat mit Sprache",
+			"parental.acct.done.fluxer":      "Fluxer-Einstellung gespeichert.",
+			"parental.acct.fluxer.hint":      "Ab 18 Jahren. Chat umfasst öffentliche Beiträge, Freundschaftsanfragen und private Nachrichten. Sprachchat erlaubt auch Video und Bildschirmfreigabe. Strengere Kommunikationsregeln haben Vorrang.",
+
 			"parental.acct.done.saved":      "OpenVerse-Einstellung gespeichert.",
 			"parental.acct.err.notfound":    "Kein Konto mit diesem Handle.",
 			"parental.acct.err.conflict":    "Das wurde woanders geändert. Lade die Seite neu und versuch es noch einmal.",
@@ -113,6 +125,12 @@ func init() {
 			"parental.acct.done.linked":     "Cuenta vinculada. Ahora está supervisada.",
 			"parental.acct.done.accepted":   "Supervisión aceptada.",
 			"parental.acct.done.removed":    "Supervisión terminada.",
+
+			"parental.acct.level.chat":       "Chat",
+			"parental.acct.level.chat_voice": "Chat con voz",
+			"parental.acct.done.fluxer":      "Ajuste de Fluxer guardado.",
+			"parental.acct.fluxer.hint":      "Solo para mayores de 18 años. El chat incluye publicaciones públicas, solicitudes de amistad y mensajes privados. La voz también permite vídeo y compartir pantalla. Prevalecen las restricciones de comunicación más estrictas.",
+
 			"parental.acct.done.saved":      "Ajuste de OpenVerse guardado.",
 			"parental.acct.err.notfound":    "No hay ninguna cuenta con ese nombre de usuario.",
 			"parental.acct.err.conflict":    "Esto se cambió en otro sitio. Recarga la página e inténtalo de nuevo.",
@@ -152,6 +170,12 @@ func init() {
 			"parental.acct.done.linked":     "Compte lié. Il est maintenant supervisé.",
 			"parental.acct.done.accepted":   "Supervision acceptée.",
 			"parental.acct.done.removed":    "Supervision terminée.",
+
+			"parental.acct.level.chat":       "Discussion",
+			"parental.acct.level.chat_voice": "Discussion avec audio",
+			"parental.acct.done.fluxer":      "Réglage Fluxer enregistré.",
+			"parental.acct.fluxer.hint":      "À partir de 18 ans. La discussion inclut les publications publiques, les demandes d’amitié et les messages privés. L’audio permet aussi la vidéo et le partage d’écran. Les restrictions de communication plus strictes restent prioritaires.",
+
 			"parental.acct.done.saved":      "Réglage OpenVerse enregistré.",
 			"parental.acct.err.notfound":    "Aucun compte avec cet identifiant.",
 			"parental.acct.err.conflict":    "Ceci a été modifié ailleurs. Rechargez la page et réessayez.",
@@ -191,6 +215,12 @@ func init() {
 			"parental.acct.done.linked":     "Account collegato. Ora è supervisionato.",
 			"parental.acct.done.accepted":   "Supervisione accettata.",
 			"parental.acct.done.removed":    "Supervisione terminata.",
+
+			"parental.acct.level.chat":       "Chat",
+			"parental.acct.level.chat_voice": "Chat con voce",
+			"parental.acct.done.fluxer":      "Impostazione Fluxer salvata.",
+			"parental.acct.fluxer.hint":      "Solo dai 18 anni. La chat include post pubblici, richieste di amicizia e messaggi privati. La voce consente anche video e condivisione dello schermo. Prevalgono le restrizioni di comunicazione più severe.",
+
 			"parental.acct.done.saved":      "Impostazione OpenVerse salvata.",
 			"parental.acct.err.notfound":    "Nessun account con questo handle.",
 			"parental.acct.err.conflict":    "È stato modificato altrove. Ricarica la pagina e riprova.",
@@ -230,6 +260,12 @@ func init() {
 			"parental.acct.done.linked":     "Conta vinculada. Agora ela está supervisionada.",
 			"parental.acct.done.accepted":   "Supervisão aceita.",
 			"parental.acct.done.removed":    "Supervisão encerrada.",
+
+			"parental.acct.level.chat":       "Chat",
+			"parental.acct.level.chat_voice": "Chat com voz",
+			"parental.acct.done.fluxer":      "Configuração do Fluxer salva.",
+			"parental.acct.fluxer.hint":      "A partir de 18 anos. O chat inclui publicações públicas, solicitações de amizade e mensagens privadas. A voz também permite vídeo e compartilhamento de tela. Restrições de comunicação mais rígidas têm prioridade.",
+
 			"parental.acct.done.saved":      "Configuração do OpenVerse salva.",
 			"parental.acct.err.notfound":    "Nenhuma conta com esse identificador.",
 			"parental.acct.err.conflict":    "Isto foi alterado em outro lugar. Recarregue a página e tente novamente.",

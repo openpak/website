@@ -80,7 +80,7 @@ needle = '    if (parsed && this.routeStageParticipant("join", participant, pars
 assert s.count(needle) == 1
 s = s.replace(
     needle,
-    """    if (parsed && !await opCredentialAllowed(parsed.context.userId)) {
+    """    if (parsed && !await opCredentialAllowed(parsed.context.userId,true)) {
       await this.removeJoinedParticipant(
         await this.locateJoinedParticipant({ apiKey, roomName, identity: participant.identity, metadata }),
         "rejected"
@@ -95,7 +95,7 @@ assert s.count(needle) == 1
 s = s.replace(
     needle,
     needle
-    + "\n    if (!await opCredentialAllowed(params.userId)) throw new MissingPermissionsError();",
+    + "\n    if (!await opCredentialAllowed(params.userId,true)) throw new MissingPermissionsError();",
 )
 needle = "const p2pDecision = params.p2p && !stage"
 assert s.count(needle) == 1
@@ -104,7 +104,7 @@ needle = 'if (!user) {\n        denied.set(request.connectionId, "token_failed")
 assert s.count(needle) == 1
 s = s.replace(
     needle,
-    needle.replace("!user", "!user || !await opCredentialAllowed(request.userId)"),
+    needle.replace("!user", "!user || !await opCredentialAllowed(request.userId,true)"),
 )
 for module in [
     "transport.js",
@@ -145,6 +145,6 @@ inject(
     'if (apiKey) {\n      const user = await ctx.get("apiContext").services.users.findUnique(apiKey.createdById);',
     'if (apiKey && await opCredentialAllowed(apiKey.createdById)) {\n      const user = await ctx.get("apiContext").services.users.findUnique(apiKey.createdById);',
 )
-s += "\nexport async function opCredentialAllowed(id){return !opSock || !opFile || await opSessionAllowed(id);}\n"
+s += "\nexport async function opCredentialAllowed(id,voice=false){return !opSock || !opFile || await opSessionAllowed(id,voice);}\n"
 Path(sys.argv[2]).write_text(s)
 Path(sys.argv[4]).write_text(entry)

@@ -17,7 +17,7 @@ func TestDirectoryAccess(t *testing.T) {
 	var failure error
 	check := func(want string, failed bool) {
 		t.Helper()
-		got, err := directoryHandle(ctx, a, now, func(context.Context, string) (supervision.Profile, error) { return profile, failure })
+		got, _, err := directoryAccess(ctx, a, now, func(context.Context, string) (supervision.Profile, error) { return profile, failure }, true)
 		if got != want || (err != nil) != failed {
 			t.Fatalf("got %q, %v", got, err)
 		}
@@ -43,5 +43,29 @@ func TestDirectoryAccess(t *testing.T) {
 	check("", false)
 	if d, err := new(Server).FluxerDirectory(ctx, nil); d != nil || err == nil {
 		t.Fatal("unconfigured directory")
+	}
+}
+
+func TestFluxerModes(t *testing.T) {
+	a := core.Account{ID: "test", Handle: "tester", Status: "active", Birthday: "1999-01-01"}
+	for _, c := range []struct {
+		enabled     bool
+		level       string
+		chat, voice bool
+	}{
+		{false, "chat_voice", false, false}, {true, "off", false, false}, {true, "chat", true, false}, {true, "chat_voice", true, true}, {true, "unknown", false, false},
+	} {
+		lookup := func(context.Context, string) (supervision.Profile, error) {
+			return supervision.Profile{Supervised: true, Fluxer: c.level}, nil
+		}
+		handle, voice, err := directoryAccess(context.Background(), a, time.Now(), lookup, c.enabled)
+		if err != nil || (handle != "") != c.chat || voice != c.voice {
+			t.Fatal(c, handle, voice, err)
+		}
+		young := a
+		young.Birthday = time.Now().AddDate(-17, 0, 0).Format("2006-01-02")
+		if h, v, _ := directoryAccess(context.Background(), young, time.Now(), lookup, c.enabled); h != "" || v {
+			t.Fatal("age policy bypass")
+		}
 	}
 }

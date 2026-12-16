@@ -103,3 +103,11 @@ test('failed snapshot rechecks each enrolled account without deleting membership
   assert.equal(entry.revoked, true);
   assert.deepEqual(calls, ['gateway', 'sessions', 'gateway', 'kick']);
 });
+test('chat permission preserves membership and sessions without media', async () => {
+  const { ctx, service, entry, calls } = fixture();
+  ctx.opRPC = async () => ({ value: 'chat' });
+  assert.equal(await ctx.opSessionAllowed(42n), true);
+  assert.equal(await ctx.opSessionAllowed(42n, true), false);
+  await ctx.opSuspend(service, 'sub', entry);
+  assert.deepEqual(calls, []);
+});

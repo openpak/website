@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/openpak/website/internal/pctl"
+	"github.com/openpak/website/internal/supervision"
 )
 
 // The PIN is shown only after the password is given again, and never on a GET.
@@ -255,5 +256,49 @@ func TestParentalNoUserLineOnlyWhenPlayed(t *testing.T) {
 		{TitleID: "a", Minutes: 13, Players: []pctl.PlayerTime{{ID: "p1", Nickname: "Leia", Minutes: 13}}}}}}
 	if got := activityOf("en", days)[0].Titles[0].Players; len(got) != 1 || got[0].Label != "Leia" {
 		t.Fatalf("players %+v", got)
+	}
+}
+
+func TestFluxerParentalForm(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/me/supervision":
+			w.Write([]byte(`{"supervising":[{"member_id":"child","role":"owner","state":"active"}]}`))
+		case "/v1/me/members/child/profile":
+			if r.Method == "PUT" {
+				var p struct {
+					Profile map[string]string
+					Version int
+				}
+				if json.NewDecoder(r.Body).Decode(&p) != nil || p.Profile["openverse"] != "read" || p.Profile["fluxer"] != "chat" || p.Version != 7 {
+					t.Error("wrong save")
+				}
+			}
+			w.Write([]byte(`{"profile":{"openverse":"read","fluxer":"chat_voice"},"version":7}`))
+		default:
+			w.Write([]byte(`{"devices":[]}`))
+		}
+	}))
+	defer srv.Close()
+	s, fc, _ := newTestServer(t)
+	s.Parental = pctl.New(srv.URL, "k")
+	s.Supervision = &supervision.Client{HTTPURL: srv.URL, HTTP: srv.Client()}
+	email, _ := seedTwoAccounts(fc)
+	rec := login(t, s, email, "password-A-1")
+	get := func() string { return authedRequest(s, rec, "GET", "/account/parental", nil).Body.String() }
+	path := "/account/parental/accounts/fluxer"
+	if strings.Contains(get(), path) {
+		t.Fatal("exposed when disabled")
+	}
+	s.FluxerSupervision = true
+	body := get()
+	for _, want := range []string{path, `value="chat_voice" selected`, `name="version" value="7"`, "Chat with voice"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("missing %s", want)
+		}
+	}
+	resp := authedRequest(s, rec, "POST", path, &url.Values{"member": {"child"}, "level": {"chat"}, "version": {"7"}})
+	if resp.Code != 303 || !strings.Contains(resp.Header().Get("Location"), "sup=fluxer") {
+		t.Fatal(resp.Code, resp.Header().Get("Location"))
 	}
 }

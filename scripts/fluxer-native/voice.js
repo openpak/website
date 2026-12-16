@@ -27,7 +27,7 @@ async function opVoiceSweep(kit) {
           const id = BigInt(matched[1]);
           if (kit.getParticipantIdentity(id, matched[2]) !== identity) continue;
           try {
-            if (!decisions.has(id)) decisions.set(id, opSessionAllowed(id));
+            if (!decisions.has(id)) decisions.set(id, opSessionAllowed(id, true));
             if (await decisions.get(id)) continue;
             const target = { ...params, identity };
             await kit.removeParticipant(target);

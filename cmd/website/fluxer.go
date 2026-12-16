@@ -19,6 +19,10 @@ import (
 // Fluxer API. No TCP listener and no registration on the web router.
 func serveFluxer(ctx context.Context, log *slog.Logger, s *pages.Server, home sso.NativeHome) error {
 	dir := os.Getenv("FLUXER_NATIVE_DIR")
+	s.FluxerSupervision = os.Getenv("FLUXER_SUPERVISION") == "1"
+	if s.FluxerSupervision && dir == "" {
+		return errors.New("Fluxer supervision requires native directory")
+	}
 	if dir == "" {
 		return nil
 	}
@@ -51,7 +55,7 @@ func serveFluxer(ctx context.Context, log *slog.Logger, s *pages.Server, home ss
 		ln.Close()
 		return err
 	}
-	srv := &http.Server{Handler: &sso.NativeBridge{Provider: s.OIDC, Home: home, Eligible: s.FluxerHandle}, ReadTimeout: 5 * time.Second, WriteTimeout: 100 * time.Second, IdleTimeout: 15 * time.Second, MaxHeaderBytes: 4096}
+	srv := &http.Server{Handler: &sso.NativeBridge{Provider: s.OIDC, Home: home, Eligible: s.FluxerHandle, Access: s.FluxerAccess}, ReadTimeout: 5 * time.Second, WriteTimeout: 100 * time.Second, IdleTimeout: 15 * time.Second, MaxHeaderBytes: 4096}
 	go func() { <-ctx.Done(); srv.Close() }()
 	go func() {
 		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {

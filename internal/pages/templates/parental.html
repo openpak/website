@@ -57,6 +57,17 @@
       <p class="hint">{{t $.Lang "parental.acct.openverse.hint"}}</p>
       <button type="submit" class="primary">{{t $.Lang "parental.acct.save"}}</button>
     </form>
+    {{if .FluxerOptions}}
+    <form method="post" action="/account/parental/accounts/fluxer#accounts" class="form-stack max-w-md mt-4">
+      <input type="hidden" name="csrf" value="{{$.CSRF}}">
+      <input type="hidden" name="member" value="{{.MemberID}}">
+      <input type="hidden" name="version" value="{{.Version}}">
+      <label for="fluxer-{{.MemberID}}">Fluxer</label>
+      <select id="fluxer-{{.MemberID}}" name="level" aria-describedby="fluxer-hint-{{.MemberID}}">{{range .FluxerOptions}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+      <p class="hint" id="fluxer-hint-{{.MemberID}}">{{t $.Lang "parental.acct.fluxer.hint"}}</p>
+      <button type="submit" class="primary">{{t $.Lang "parental.acct.save"}}</button>
+    </form>
+    {{end}}
     <form method="post" action="/account/parental/accounts/remove#accounts" class="mt-4" onsubmit="return confirm(this.dataset.confirm)" data-confirm="{{t $.Lang "parental.acct.stop.confirm"}}">
       <input type="hidden" name="csrf" value="{{$.CSRF}}">
       <input type="hidden" name="member" value="{{.MemberID}}">

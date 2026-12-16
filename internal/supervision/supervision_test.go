@@ -53,3 +53,50 @@ func TestSetLevelKeepsOtherKeysAndVersion(t *testing.T) {
 		t.Fatal("bad level accepted")
 	}
 }
+
+func TestFluxerPolicy(t *testing.T) {
+	for doc, want := range map[string]string{
+		`{}`: LevelOff, `{"openverse":"read_post"}`: LevelOff, `{"fluxer":"unknown"}`: LevelOff, `{"fluxer":"chat"}`: FluxerChat, `{"fluxer":"chat_voice"}`: FluxerVoice,
+		`{"fluxer":"chat","communication":{"friend_requests":"blocked"}}`:                    LevelOff,
+		`{"fluxer":"chat_voice","communication":{"ugc_posting":false}}`:                      LevelOff,
+		`{"fluxer":"chat_voice","communication":{"free_communication":"restricted"}}`:        LevelOff,
+		`{"fluxer":"chat_voice","communication":{"mode":"friends_only"}}`:                    LevelOff,
+		`{"fluxer":"chat_voice","communication":{"mode":"none"}}`:                            LevelOff,
+		`{"fluxer":"chat_voice","communication":{"mode":"unrestricted","ugc_posting":true}}`: FluxerVoice,
+		`{"fluxer":"chat_voice","communication":`:                                            LevelOff,
+	} {
+		if got := EffectiveFluxer(doc); got != want {
+			t.Errorf("%s: got %s want %s", doc, got, want)
+		}
+	}
+}
+
+func TestFluxerVersion(t *testing.T) {
+	var writes int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "GET" {
+			io.WriteString(w, `{"profile":{"openverse":"read","fluxer":"off","rating_age":12},"version":3}`)
+			return
+		}
+		var data struct {
+			Profile map[string]any
+			Version uint64
+		}
+		if json.NewDecoder(r.Body).Decode(&data) != nil || data.Version != 3 || data.Profile["openverse"] != "read" || data.Profile["fluxer"] != "chat" || data.Profile["rating_age"] != float64(12) {
+			t.Error("wrong replacement")
+		}
+		writes++
+		io.WriteString(w, `{}`)
+	}))
+	defer srv.Close()
+	c := &Client{HTTPURL: srv.URL, HTTP: srv.Client()}
+	for _, n := range []uint64{2, 3} {
+		err := c.SetFluxerLevel(context.Background(), "test", "member", FluxerChat, n)
+		if (err == nil) != (n == 3) {
+			t.Fatal(n, err)
+		}
+	}
+	if writes != 1 {
+		t.Fatal(writes)
+	}
+}
