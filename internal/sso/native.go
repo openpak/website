@@ -122,6 +122,7 @@ type VerseMenuReply struct {
 }
 
 type VisibilityReply struct {
+	Card      bool   `json:"card"`
 	Value     string `json:"value"`
 	Audience  string `json:"audience,omitempty"`
 	Target    string `json:"target,omitempty"`

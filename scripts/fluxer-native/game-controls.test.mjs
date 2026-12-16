@@ -558,3 +558,22 @@ test('new tickets require current consent, a valid parent and single-use confirm
     }
   }
 });
+test('private game card is opt-in, reviewed and scoped to the current audience',async()=>{
+  const {scope,send,press,calls,sent}=homeFixture();
+  scope.opSettings.FLUXER_FRIEND_PROFILES=true;
+  const code='b'.repeat(24);
+  scope.opRPC=async(path,{action})=>{
+    assert.equal(path,'/visibility');
+    calls.push(action);
+    if(action==='!visibility')return {audience:'friends',card:false};
+    if(action==='card-review friends on')return {audience:'friends',card:false,target:'on',challenge:code};
+    assert.equal(action,'card-save friends on '+code);
+    return {audience:'friends',card:true,saved:true};
+  };
+  await send('Hi','77');await press(101,'🔒');await press(102,'🪪');
+  assert.match(sent.at(-1),/five recent games/);
+  assert(!sent.at(-1).includes(code));
+  await press(103,'✅');
+  assert.match(sent.at(-1),/Fluxer game card.*On/);
+  assert.equal(scope.opSharingCard({audience:'nobody',card:false}).actions.has('🪪'),false);
+});

@@ -790,6 +790,15 @@ server and website builds. The existing native directory, Community
 eligibility policy and companion play history service must be available.
 Remove the flag to stop serving the additional section.
 
+The website applies migration `0034_fluxer_game_card` on startup.
+Every player starts with the card off. Configure the private Pakka
+Game sharing menu below before enabling the profile feature. In that
+menu select **Fluxer game card**, review the audience and confirm.
+Only a player with a Friends or Community audience can enable it.
+Choosing Nobody clears the card preference, including through the app.
+Restoring the audience alone leaves the card off. Switching the card
+off keeps the OpenPak roster audience unchanged.
+
 Only an authenticated user session opening a mutual friend's ordinary
 profile can receive the projection. The bridge checks both linked
 subjects and uses the existing OpenPak friend profile permission checks.
@@ -807,6 +816,7 @@ and can retain a displayed profile until it closes. Access is checked on
 each server fetch. Previously displayed data cannot be recalled.
 The isolated test in `scripts/fluxer-native/check-profile.cjs` exercises
 a friend read and a subsequent policy denial after the cache expires.
+Enable the LabSouth card before running that check.
 
 ### Game sharing controls
 
@@ -845,7 +855,8 @@ above history on an authorized profile fetch. It needs the presence
 service and works without history. Disable the flag to omit live games.
 The same client cache limitations apply. Use
 `scripts/fluxer-native/check-visibility.cjs` with two disposable clients
-in an isolated lab to verify hiding, confirmation and replay rejection.
+in an isolated lab to verify the default, review, opt-in, hiding, restoration
+and replay rejection. Start LabSouth on Friends with its card disabled.
 
 ### Private account menu
 
