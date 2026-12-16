@@ -188,6 +188,14 @@ func (s *Server) lobbyCommand(ctx context.Context, id, command string, menu *sso
 	if len(args) == 0 || len(command) > 240 || strings.ContainsAny(command, "\n\r") {
 		return lobbyHelp, true
 	}
+	if command == "!lobby servers" {
+		rooms := s.publicRooms.load(ctx)
+		if ctx.Err() != nil || !s.Chat.CommunityEligible(ctx, id) {
+			return "", false
+		}
+		menu.Servers = rooms
+		return describeServerRooms(rooms), true
+	}
 	snap, ok := s.communityCall(ctx, id, communityCommand{Action: "lobbies"})
 	if !ok {
 		return "Community groups unavailable. Try again shortly.", true

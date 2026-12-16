@@ -55,6 +55,7 @@ type Server struct {
 	visibility  visibilityPrompts
 	verseDrafts fluxerDrafts
 	lobbyDrafts lobbyDrafts
+	publicRooms publicRoomCache
 	live        liveHub
 	callPush    chan callAlert
 	Core        core.HTTP

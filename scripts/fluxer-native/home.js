@@ -14,6 +14,7 @@ function opHomeRoutes(id) {
   }
   routes.set('🎮',['Game reports','/game-report','!games']);
   if (opSettings.FLUXER_VERSE_BOT===id) routes.set('🌐',['OpenVerse','/game-report','!games']);
+  if (opSettings.FLUXER_LOBBY_BOT===id && opSettings.FLUXER_LOBBY_ACTIONS===true) routes.set('🕹️',['Game servers','/lobby','!lobby servers']);
   if (opSettings.FLUXER_ACCOUNT_BOT===id) {
     routes.set('🕒',['Play history','/account','!account play']);
     routes.set('🏆',['PS3 trophies','/account','!account trophies']);
@@ -99,6 +100,9 @@ async function opHomeAction(ctx,bot,user,menu,action,menus,clientIp,attachFiles)
         content='Could not confirm the result. Check the game feed before trying again.';
       }
       next={home:true,content,actions:new Map([['🌐',{nav:'🌐',game:action.game,thread:action.thread}]])};
+    } else if (action.nav==='🕹️' && action.search) {
+      next={home:true,search:action.nav,actions:new Map(),
+        content:'**🔎 Game servers**\nSend a game title within 5 minutes. Try **Mario Kart**.\n\n🏠 Cancel search'};
     } else if (action.search && (verse || action.nav==='🎮')) {
       next={home:true,search:action.nav,actions:new Map(),
         content:'**🔎  '+(verse?'OpenVerse':'Game reports')+'**\nSend a game title or console as a new message within 5 minutes. Try **Mario Kart Switch**.\n\n🏠  Cancel search'};
@@ -138,6 +142,7 @@ async function opHomeAction(ctx,bot,user,menu,action,menus,clientIp,attachFiles)
           next=opDiscussionCard(result,action);
         } else if (verse) next=opVersePicker(result,command);
         else if (path==='/game-report' && opSettings.FLUXER_REPORT_ACTIONS===true) next=opReportMenu(result,command);
+        else if (action.nav==='🕹️') next=opServerCard(result,action);
         else if (path==='/lobby' && opSettings.FLUXER_LOBBY_ACTIONS===true) next=opGroupMenu(result);
         else if (path==='/calendar') next=opCalendarMenu(result,command);
       } catch { content='This view is unavailable. Try again from 🏠.'; }
@@ -299,4 +304,65 @@ function opHistoryCard(result,action,id) {
   }
   const content=value+(labels.length?'\n\n'+labels.join('   ·   '):'');
   if (content.length<=2000) return {home:true,content,actions};
+}
+
+// Every action reads the same public-only snapshot. A title or search term
+// never becomes a command, upstream slug or destination.
+function opServerCard(result,action) {
+  const snapshot=result?.servers;
+  const nav='🕹️';
+  const actions=new Map();
+  const lines=['**Game servers**'];
+  const filter=action.filter||'';
+  const title=action.title;
+  const current={nav,filter,title,index:action.index||0};
+  const pageSize=8;
+  if (!snapshot || !Number.isSafeInteger(snapshot.total) || snapshot.total<1 ||
+      !Number.isSafeInteger(snapshot.responding) || snapshot.responding<0 ||
+      snapshot.responding>snapshot.total || !Number.isSafeInteger(snapshot.checked) ||
+      !Array.isArray(snapshot.games) || snapshot.games.length>snapshot.responding) {
+    lines.push('Game directory unavailable. Try again shortly.');
+  } else {
+    lines.push(snapshot.responding+'/'+snapshot.total+' servers responding · <t:'+snapshot.checked+':R>','');
+    const words=filter.toLowerCase().split(/\s+/);
+    const games=snapshot.games.filter(g=>typeof g?.title==='string' && g.title.length>0 &&
+      g.title.length<=142 && !/[\r\n<>@]/.test(g.title) && !g.title.includes(String.fromCharCode(96)) &&
+      Array.isArray(g.seats) && g.seats.length && g.seats.every(pair=>Array.isArray(pair) &&
+        pair.length===2 && pair.every(Number.isInteger) && pair[0]>0 && pair[0]<=pair[1] && pair[1]<=65535) &&
+      words.every(word=>g.title.toLowerCase().includes(word)));
+    const matches=games.filter(g=>g.title===title);
+    const rows=title ? (matches.length===1 ? matches[0].seats : []) : games;
+    const pages=Math.ceil(rows.length/pageSize);
+    const index=Math.max(0,Math.min(current.index,pages-1));
+    if (title) lines.push('**'+title+'**');
+    if (!snapshot.responding) lines.push('No servers answered. Occupancy is unknown.');
+    else if (!rows.length) lines.push(title?'Room list changed. Return to games for the latest list.':
+      filter?'No matching games with public rooms.':'No occupied public rooms reported by responding servers.');
+    rows.slice(index*pageSize,(index+1)*pageSize).forEach((row,i)=>{
+      if (title) {
+        const [used,capacity]=row;
+        lines.push('Room '+(index*pageSize+i+1)+'   ·   '+used+'/'+capacity+' seats   ·   '+
+          (used===capacity?'Full':(capacity-used)+' free'));
+      } else {
+        const key=opReportKeys[i];
+        let players=0,space=0;
+        for (const [used,capacity] of row.seats) { players+=used;space+=capacity-used; }
+        lines.push(key+'  **'+row.title+'**\n'+row.seats.length+(row.seats.length===1?' room':' rooms')+
+          '   ·   '+players+' playing   ·   '+(space?space+' free seats':'Full'));
+        actions.set(key,{nav,title:row.title,filter});
+      }
+    });
+    if (pages>1) lines.push('','Page '+(index+1)+' of '+pages);
+    if (index>0) actions.set('⬅️',{...current,index:index-1});
+    if (index+1<pages) actions.set('➡️',{...current,index:index+1});
+    if (!title && rows.length) lines.push('','Tap a number for room sizes.');
+  }
+  if (title || filter) actions.set('↩️',{nav,filter:title?filter:''});
+  actions.set('🔄',current);
+  actions.set('🔎',{nav,search:true});
+  actions.set('👥',{nav:'👥'});
+  lines.push('',(title||filter?'↩️ Games   ·   ':'')+'🔄 Refresh   ·   🔎 Search   ·   👥 Groups',
+    'Public rooms only. Join in your game. Free seats do not guarantee entry.');
+  const content=lines.join('\n');
+  if (content.length<=2000) return {home:true,actions,content};
 }
