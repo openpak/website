@@ -52,16 +52,17 @@ const TokenTTL = 30 * 24 * time.Hour
 
 // Server hosts the /api/v1 routes.
 type Server struct {
-	visibility  visibilityPrompts
-	verseDrafts fluxerDrafts
-	lobbyDrafts lobbyDrafts
-	publicRooms publicRoomCache
-	live        liveHub
-	callPush    chan callAlert
-	Core        core.HTTP
-	Identity    core.Identity
-	Social      core.Social
-	Links       core.Links
+	visibility        visibilityPrompts
+	invitationReviews visibilityPrompts
+	verseDrafts       fluxerDrafts
+	lobbyDrafts       lobbyDrafts
+	publicRooms       publicRoomCache
+	live              liveHub
+	callPush          chan callAlert
+	Core              core.HTTP
+	Identity          core.Identity
+	Social            core.Social
+	Links             core.Links
 	// Moderation finds an account by exact email for "add friend by email".
 	Moderation core.Moderation
 	Invites    core.InvitationsView

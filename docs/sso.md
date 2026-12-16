@@ -913,6 +913,31 @@ view. Replies persist as ordinary DMs. Disabling sharing or the feature
 does not delete them. No account credentials or billing actions are
 supported by this menu.
 
+#### Console game invitations
+
+For an opt-in private inbox, deploy the website with
+`FLUXER_GAME_INVITES=1` and set `FLUXER_GAME_INVITES` to boolean `true`
+in the Fluxer native configuration. Enable the account and home menus
+for the same Pakka bot. Both switches default to off. Disable the website
+switch first to stop reads and declines, then remove the menu switch.
+
+The inbox uses the account service’s non-consuming ListInvitations call.
+Pakka lists five unexpired invitations per page, soonest expiry first.
+Only a currently eligible friend with messaging access can be identified
+by handle. Core IDs, display names and invitation payloads stay out of chat.
+Players must accept on their console. The private review issues a single-use,
+five-minute confirmation for one recipient and one invitation. Confirming
+checks the current inbox again before calling RejectInvitation. Restarting
+the website clears confirmations. No standalone chat command can decline.
+If verification fails, refresh before retrying. Previous replies remain in
+DM history.
+
+Run `scripts/fluxer-native/check-invitations.cjs` only with the isolated
+CalendarLab fixture and one disposable pending invitation for LabNorth.
+It cancels a decline, then confirms it and verifies the empty inbox.
+
+#### Game rankings
+
 With the same home and account settings, 📊 **Rankings** opens a private
 game picker with title and console search, then a board picker and a score table. The website uses
 the companion rankings sources. It resolves opaque selections against the
@@ -925,9 +950,11 @@ overlay. For a stock client smoke test, run
 `scripts/fluxer-native/check-rankings.cjs` with the isolated CalendarLab
 fixture, Trial Kart, a Time trial board and a personal time of 1:23.456.
 
+#### History and trophies
+
 With home controls enabled, history and trophy menus request typed page
-metadata from the private account bridge. Navigation accepts only those
-two read operations. Game shortcuts require a unique match between the
+metadata from the private account bridge. These lists accept only their
+own read operations. Game shortcuts require a unique match between the
 activity network and a catalogue title ID, including regional IDs.
 Configure the OpenVerse and report bots with the same ID as the account
 bot to allow navigation from a game to its community and report setups.

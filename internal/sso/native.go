@@ -88,13 +88,15 @@ type MissionChoice struct {
 }
 
 type AccountMenuReply struct {
-	RankChoices []string        `json:"rank_choices,omitempty"`
-	Missions    []MissionChoice `json:"missions,omitempty"`
-	Value       string          `json:"value"`
-	Section     string          `json:"section,omitempty"`
-	Page        int             `json:"page,omitempty"`
-	Pages       int             `json:"pages,omitempty"`
-	Games       []string        `json:"games,omitempty"`
+	Invitations      []string        `json:"invitations,omitempty"`
+	DeclineChallenge string          `json:"decline_challenge,omitempty"`
+	RankChoices      []string        `json:"rank_choices,omitempty"`
+	Missions         []MissionChoice `json:"missions,omitempty"`
+	Value            string          `json:"value"`
+	Section          string          `json:"section,omitempty"`
+	Page             int             `json:"page,omitempty"`
+	Pages            int             `json:"pages,omitempty"`
+	Games            []string        `json:"games,omitempty"`
 }
 
 type VerseReactionTarget struct {

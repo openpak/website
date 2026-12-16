@@ -16,6 +16,7 @@ function opHomeRoutes(id) {
   if (opSettings.FLUXER_VERSE_BOT===id) routes.set('🌐',['OpenVerse','/game-report','!games']);
   if (opSettings.FLUXER_LOBBY_BOT===id && opSettings.FLUXER_LOBBY_ACTIONS===true) routes.set('🕹️',['Game servers','/lobby','!lobby servers']);
   if (opSettings.FLUXER_ACCOUNT_BOT===id) {
+    if (opSettings.FLUXER_GAME_INVITES===true) routes.set('📨',['Game invitations','/account','!account invites']);
     routes.set('🕒',['Play history','/account','!account play']);
     if (opSettings.FLUXER_REWARD_ACTIONS===true) routes.set('🎁',['Rewards','/account','!account rewards']);
     routes.set('📊',['Rankings','/account','!account rankings']);
@@ -106,7 +107,11 @@ async function opHomeAction(ctx,bot,user,menu,action,menus,clientIp,attachFiles,
       }
     }
     const verse=action.nav==='🌐';
-    if (action.nav==='🎁' && action.mission) {
+    if (action.nav==='📨') {
+      next=await opInvitations(menu,action,async()=>menus.get(user.id)===menu &&
+        Date.now()<menu.expires && await opSessionAllowed(user.id) && await opSubject(user.id)===menu.actor);
+      if (!next) return;
+    } else if (action.nav==='🎁' && action.mission) {
       const offer=action.mission;
       if (!opMissionValid(offer)) return;
       const back={nav:'🎁',accountPage:action.accountPage};
@@ -512,4 +517,44 @@ function opRankCard(result,action) {
   }
   const content=value+(hints.length?'\n\n'+hints.join('   ·   '):'');
   if (content.length<=2000) return {home:true,content,actions};
+}
+
+// The private bridge owns each confirmation. The client never sees a core
+// invitation ID, and the standalone text parser cannot submit this operation.
+async function opInvitations(menu,action,current) {
+  const nav='📨', page=action.accountPage??1;
+  const {invite,challenge}=action;
+  if (!Number.isInteger(page) || page<1 || page>65535) return;
+  if (invite!==undefined && (typeof invite!=='string' || !/^[0-9a-f]{32}$/.test(invite))) return;
+  if (challenge!==undefined && (!invite || typeof challenge!=='string' || !/^[0-9a-f]{24}$/.test(challenge))) return;
+  const op=challenge?'decline '+invite+' '+challenge:invite?'review '+invite:String(page);
+  if (!await current()) return;
+  let result;
+  try {
+    result=await opRPC('/account',{actor:menu.actor,action:'menu !account invites '+op});
+  } catch {
+    result={section:'invites',value:'Could not verify the current invitation status. Refresh or check your console.'};
+  }
+  if (!await current() || result?.section!=='invites' || typeof result.value!=='string' ||
+      !result.value || result.value.length>1800) return;
+  const back={nav,accountPage:page};
+  const code=result.decline_challenge;
+  if (code!==undefined) {
+    if (!invite || challenge || typeof code!=='string' || !/^[0-9a-f]{24}$/.test(code)) return;
+    return {home:true,root:true,content:result.value+
+      '\n\nDeclining removes it from your console inbox.\n✅ Decline   ·   ↩️ Keep invitation',
+      actions:new Map([['✅',{...back,invite,challenge:code}],['↩️',back]])};
+  }
+  const actions=new Map();
+  if (!invite && result.page!==undefined) {
+    const {page:n,pages,invitations:keys=[]}=result;
+    if (!Number.isInteger(n) || !Number.isInteger(pages) || n<1 || n>page || n>pages || pages>65535 ||
+        !Array.isArray(keys) || keys.length>5 || new Set(keys).size!==keys.length ||
+        !keys.every(key=>typeof key==='string' && /^[0-9a-f]{32}$/.test(key))) return;
+    keys.forEach((key,i)=>actions.set(opReportKeys[i],{nav,accountPage:n,invite:key}));
+    if (n>1) actions.set('⬅️',{nav,accountPage:n-1});
+    if (n<pages) actions.set('➡️',{nav,accountPage:n+1});
+  }
+  actions.set('🔄',back);
+  return {home:true,content:result.value+'\n\n🔄 Refresh invitations',actions};
 }

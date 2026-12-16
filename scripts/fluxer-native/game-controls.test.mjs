@@ -611,3 +611,32 @@ test('ranking searches stay on the private account route across pages',async()=>
   await press(105,'↩️');
   assert.deepEqual(calls,['1','1 find Kart Wii','2 find Kart Wii','1'].map(x=>'menu !account rankings '+x));
 });
+
+test('private game invitations require explicit review and a single confirmed reaction',async()=>{
+  for (const mode of ['disabled','cancel','decline','relinked','malformed']) {
+    const {scope,send,press,sent,reactions}=homeFixture(), events=[];
+    const key='c'.repeat(32), code='a'.repeat(24);
+    scope.opSettings.FLUXER_GAME_INVITES=mode!=='disabled';
+    scope.opRPC=async(path,{action,actor})=>{
+      assert.equal(path,'/account'); assert.equal(actor,'subject');
+      events.push(action);
+      if (action.includes('review')) return {section:'invites',value:'Decline?',decline_challenge:mode==='malformed'?'invalid':code};
+      if (action.includes('decline')) return {section:'invites',value:'Invitation declined.'};
+      return {section:'invites',value:'Trial Kart',invitations:[key],page:1,pages:1};
+    };
+    await send('Hi','77');await press(101,'📨');
+    if (mode==='disabled') {assert(!reactions.includes('📨'));assert.equal(events.length,0);continue;}
+    await press(102,'1️⃣');
+    assert.deepEqual(events,['menu !account invites 1','menu !account invites review '+key]);
+    if (mode==='relinked') scope.opSubject=async()=>'other';
+    const icon=mode==='cancel'?'↩️':'✅';
+    await Promise.all([press(103,icon),press(103,icon)]);
+    if (mode==='cancel') assert.equal(events.at(-1),events[0]);
+    else if (mode==='decline') {
+      assert.equal(events.at(-1),'menu !account invites decline '+key+' '+code);
+      assert.match(sent.at(-1),/Invitation declined/);
+    } else assert.equal(events.length,2);
+    assert(events.length<=3);
+    assert(!sent.join('').includes(key) && !sent.join('').includes(code));
+  }
+});
