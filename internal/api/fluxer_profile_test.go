@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"regexp"
 	"strings"
 	"testing"
@@ -65,7 +67,7 @@ func TestFluxerVisibility(t *testing.T) {
 	read := func(want bool) {
 		t.Helper()
 		got, ok := s.FluxerProfile(ctx, viewer, "peer")
-		if ok != want || ok && got != "Playing now · Stardew Valley · Switch" {
+		if ok != want || ok && got != "Connected · Stardew Valley · Switch" {
 			t.Fatal(got, ok)
 		}
 	}
@@ -75,6 +77,17 @@ func TestFluxerVisibility(t *testing.T) {
 	read(false)
 	enableCard(t, s)
 	read(true)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"mario-kart-8-deluxe":[{"capacity":12,"players":["peer","stranger"]}]}`))
+	}))
+	defer server.Close()
+	t.Setenv("NX_INTERNAL_KEY", "key")
+	t.Setenv("COMMUNITY_LOBBY_URLS", `{"mario-kart-8-deluxe":"`+server.URL+`"}`)
+	fc.presence["peer"] = core.Presence{Namespace: "switch", TitleID: "0100152000022000"}
+	if got, ok := s.FluxerProfile(ctx, viewer, "peer"); !ok || got != "In lobby · Mario Kart 8 Deluxe · Switch" {
+		t.Fatal(got, ok)
+	}
+	fc.presence["peer"] = core.Presence{Namespace: "switch", TitleID: "0100E65002BB8000"}
 	send := func(cmd string) string {
 		t.Helper()
 		got, ok := s.FluxerVisibility(ctx, "peer", cmd)

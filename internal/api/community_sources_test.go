@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/openpak/website/internal/lobbies"
 )
 
 func TestVerseBinding(t *testing.T) {
@@ -36,7 +38,7 @@ func TestAdditionalGameFeed(t *testing.T) {
 		slug, key string
 		ok        bool
 	}{{"new-title", "test", true}, {"other", "test", false}, {"new-title", "wrong", false}} {
-		if _, ok := fetchGame(context.Background(), tc.slug, h.URL, tc.key, false); ok != tc.ok {
+		if _, ok := lobbies.FetchGame(context.Background(), tc.slug, h.URL, tc.key, false); ok != tc.ok {
 			t.Fatal(tc)
 		}
 	}
@@ -66,7 +68,7 @@ func TestPilotCounts(t *testing.T) {
 	}))
 	defer h.Close()
 	for _, pilot := range []bool{false, true} {
-		rooms, ok := fetchGame(context.Background(), "test", h.URL, "key", pilot)
+		rooms, ok := lobbies.FetchGame(context.Background(), "test", h.URL, "key", pilot)
 		if !ok || (!pilot && len(rooms) != 0) || (pilot && (len(rooms) != 1 || rooms[0].Players[0] != "")) {
 			t.Fatal(rooms)
 		}
@@ -81,7 +83,7 @@ func TestPublicLobbyRequestDoesNotForwardPilotScope(t *testing.T) {
 		w.Write([]byte(`{"test":[{"private":true,"capacity":2,"players":["secret"]}]}`))
 	}))
 	defer h.Close()
-	rooms, ok := fetchGame(context.Background(), "test", h.URL, "key", false)
+	rooms, ok := lobbies.FetchGame(context.Background(), "test", h.URL, "key", false)
 	if !ok || len(rooms) != 0 {
 		t.Fatal("private lobby exposed")
 	}
@@ -106,7 +108,7 @@ func TestRestrictedCountsOpenEnrollment(t *testing.T) {
 		w.Write([]byte(`{"test":[{"private":true,"capacity":8,"players":["member","friend"],"code":"hidden"},{"private":true,"capacity":1,"players":["a","b"]},{"private":true,"capacity":4,"players":[]},{"capacity":4,"players":["member"]}]}`))
 	}))
 	defer h.Close()
-	rooms, ok := fetchGame(context.Background(), "test", h.URL, "key", restrictedCounts("member"))
+	rooms, ok := lobbies.FetchGame(context.Background(), "test", h.URL, "key", restrictedCounts("member"))
 	if !ok || len(rooms) != 2 || !rooms[0].Private || rooms[0].Capacity != 8 || len(rooms[0].Players) != 2 || rooms[0].Players[0] != "" || rooms[0].Players[1] != "" || rooms[1].Players[0] != "member" {
 		t.Fatal("expected anonymous restricted slots and intact public room")
 	}

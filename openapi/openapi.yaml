@@ -340,7 +340,7 @@ paths:
                 roster: {type: boolean, description: Include eligible active Community members}
                 audience: {type: string, enum: [friends, community, nobody], description: Omit to keep the current game audience}
       responses:
-        "200": {description: "Selected mode, effective status, game audience and optional members with account_id, handle, avatar_url, public role, status and permitted game title"}
+        "200": {description: "Selected mode, effective status, game audience and optional members with account_id, handle, avatar_url, public role, status and permitted game title with game_activity (connected or lobby)"}
         "403": {description: Community unavailable}
   /me/community/lobbies:
     post:
@@ -4411,12 +4411,16 @@ components:
             Display name of the client, or of the platform when the client is unknown:
             `Switch`, `Ryujinx`, `Eden`, `Citron`, `Wii U`, `3DS`, `Cemu`, `Azahar`. Show
             "<title_name> on <label>", or "Online on <label>" when there is no title.
+        game_activity:
+          type: string
+          enum: [connected, lobby]
+          description: A visible title session, upgraded to lobby only for verified public room membership. Omitted without a visible title.
         title_name:
           type: string
           description: The title's name from the catalogue; empty when there is no title or nobody knows its name.
         presence:
           type: object
-          description: The same presence fields again in one object (title_id, namespace, since, platform, client, label, title_name).
+          description: The same presence fields again in one object (title_id, namespace, since, platform, client, label, title_name, game_activity).
       examples:
         - account_id: "3f1c…"
           display_name: "Leia"

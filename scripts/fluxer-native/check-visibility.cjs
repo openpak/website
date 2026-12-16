@@ -22,7 +22,7 @@ module.exports=async function checkVisibility(page,south,friends,{afterVisible}=
     await page.waitForFunction(()=>document.body.innerText.includes('User profile: LabSouth'),null,{timeout:6000});
     await page.waitForTimeout(700);
     const text=await page.locator('body').innerText();
-    assert.equal(text.includes('Playing now · Stardew Valley · Switch'),expected);
+    assert.equal(text.includes('Connected · Stardew Valley · Switch'),expected);
     assert.equal(text.includes('Trial Kart · Switch · 1h 25m'),expected);
     await page.keyboard.press('Escape');
   };

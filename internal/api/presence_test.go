@@ -57,6 +57,10 @@ func TestCommunityAvailability(t *testing.T) {
 		t.Fatal(v)
 	}
 	fc.presence = map[string]core.Presence{"acct-b@x.test": {Namespace: "switch", TitleID: "0100E65002BB8000", Since: time.Now()}}
+	set("online", false)
+	if v := list(); strings.Count(v, `"game_activity":"connected"`) != 2 {
+		t.Fatal(v)
+	}
 	set("invisible", false)
 	set("", true)
 	if v := list(); !strings.Contains(v, `"online":false`) || strings.Contains(v, "title_id") || strings.Contains(v, "invisible") || strings.Contains(rooms(), "acct-b@x.test") {
@@ -118,7 +122,7 @@ func TestRosterPrivacy(t *testing.T) {
 			t.Fatal(r.Body.String())
 		}
 		out := do(t, s, "POST", path, a, map[string]any{"roster": true, "mode": "invisible"}).Body.String()
-		if strings.Contains(out, "moderator") != tc.listed || strings.Contains(out, "Stardew Valley") != tc.game || strings.Contains(out, "private-team") || strings.Contains(out, "admin") {
+		if strings.Contains(out, "moderator") != tc.listed || strings.Contains(out, "Stardew Valley") != tc.game || strings.Contains(out, `"game_activity":"connected"`) != tc.game || strings.Contains(out, "private-team") || strings.Contains(out, "admin") {
 			t.Fatalf("%+v %s", tc, out)
 		}
 		if tc.rel == core.RelFriends && !tc.game && strings.Contains(do(t, s, "GET", "/api/v1/me/friends", a, nil).Body.String(), "title_id") {

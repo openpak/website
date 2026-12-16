@@ -89,7 +89,7 @@ func TestFriendsShowPresence(t *testing.T) {
 	a := login(t, s, emailA, "password-A-1")
 
 	body := authedRequest(s, a, http.MethodGet, "/account", nil).Body.String()
-	if strings.Count(body, ">Online<") != 1 || !strings.Contains(body, "Stardew Valley") {
+	if strings.Count(body, ">Connected<") != 1 || !strings.Contains(body, "Stardew Valley") {
 		t.Fatalf("presence is not shown for exactly the online friend:\n%s", body)
 	}
 }
