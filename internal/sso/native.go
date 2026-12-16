@@ -24,6 +24,7 @@ type NativeHome interface {
 // NativeBridge is private to the Fluxer server process. Never mount it on
 // the website router. Only verified issuer subjects are valid addresses.
 type NativeBridge struct {
+	Activity func(context.Context, string, string) (string, bool)
 	Provider *Provider
 	Home     NativeHome
 	Eligible func(context.Context, string) (string, error)
@@ -152,6 +153,28 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		json.NewEncoder(w).Encode(d)
+	case "/activity":
+		if b.Activity == nil || q.Peer != "" || (q.Action != "logs" && q.Action != "moderation" && q.Action != "admin-log") {
+			w.WriteHeader(403)
+			return
+		}
+		b.mu.RLock()
+		account, fresh := b.index[q.Actor], time.Now().Before(b.until)
+		b.mu.RUnlock()
+		if !fresh || account == "" {
+			w.WriteHeader(403)
+			return
+		}
+		if handle, err := b.Eligible(ctx, account); err != nil || handle == "" {
+			w.WriteHeader(403)
+			return
+		}
+		value, ok := b.Activity(ctx, account, q.Action)
+		if !ok {
+			w.WriteHeader(403)
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]string{"value": value})
 	case "/access":
 		if q.Action != "" {
 			w.WriteHeader(400)

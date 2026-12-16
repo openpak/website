@@ -66,6 +66,20 @@ func TestNativeBridge(t *testing.T) {
 	}
 	a := p.claims(Profile{ID: "privateA"})["sub"].(string)
 	peer := p.claims(Profile{ID: "privateB"})["sub"].(string)
+	b.Activity = func(ctx context.Context, id, view string) (string, bool) {
+		return "approved", id == "privateA" && view == "logs"
+	}
+	activity := func(sub, view string, local bool) int {
+		return call("/activity", `{"actor":"`+sub+`","action":"`+view+`"}`, local).Code
+	}
+	if activity(a, "logs", true) != 200 || activity(peer, "logs", true) != 403 || activity(a, "logs", false) != 403 || activity("privateA", "logs", true) != 403 || activity(a, "admin-log", true) != 403 {
+		t.Fatal("activity permission check")
+	}
+	denied = "privateA"
+	if activity(a, "logs", true) != 403 {
+		t.Fatal("lost access")
+	}
+	denied = ""
 	check := func(action string, ok bool) {
 		t.Helper()
 		r := call("/relationship", `{"actor":"`+a+`","peer":"`+peer+`","action":"`+action+`"}`, true)

@@ -107,8 +107,10 @@ s = s.replace(
     needle.replace("!user", "!user || !await opCredentialAllowed(request.userId,true)"),
 )
 for module in [
+    "config.js",
     "transport.js",
     "access.js",
+    "activity.js",
     "voice.js",
     "enrollment.js",
     "reconcile.js",
@@ -132,7 +134,7 @@ def inject(old, new):
     entry = entry.replace(old, new)
 
 
-inject("  getAuthSessionByToken,", "  getAuthSessionByToken, opCredentialAllowed,")
+inject("  getAuthSessionByToken,", "  getAuthSessionByToken, opCredentialAllowed, opActivityResponse,")
 inject(
     "if (!user || isSignInRefused(user)) return;",
     "if (!user || isSignInRefused(user) || !await opCredentialAllowed(user.id)) return;",
@@ -146,5 +148,18 @@ inject(
     'if (apiKey && await opCredentialAllowed(apiKey.createdById)) {\n      const user = await ctx.get("apiContext").services.users.findUnique(apiKey.createdById);',
 )
 s += "\nexport async function opCredentialAllowed(id,voice=false){return !opSock || !opFile || await opSessionAllowed(id,voice);}\n"
+# Wrap the HTTP return value only, after permissions, visibility filtering
+# and thread shaping. Internal reads and gateway fan-out remain neutral.
+for method, mode in [("listMessages", "list"), ("listMessagesBulk", "bulk"), ("getMessage", "one")]:
+    start = 'await messageRequestService.' + method + '({'
+    if entry.count(start) != 1:
+        raise SystemExit("unexpected activity controller")
+    pos = entry.index(start)
+    end = entry.index("\n      );", pos)
+    expression = entry[pos:end]
+    if not expression.endswith("})"):
+        raise SystemExit("unexpected activity result")
+    inject(expression, 'await opActivityResponse(ctx, ' + expression + ', "' + mode + '")')
+s += "\nexport { opActivityResponse };\n"
 Path(sys.argv[2]).write_text(s)
 Path(sys.argv[4]).write_text(entry)

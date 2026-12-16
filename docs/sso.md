@@ -136,10 +136,10 @@ Set `FLUXER_NATIVE_DIR` on the website to a dedicated absolute 0700
 directory shared only with the trusted Fluxer API under the same UID.
 The website creates `directory.sock` with mode 0600. This socket can
 change friendships and must never be exposed to a proxy or other clients.
-Set `FLUXER_NATIVE_SOCKET` on Fluxer to that socket and
+Set `FLUXER_NATIVE_SOCKET` in the [native configuration](#native-activity-in-stock-fluxer) to that socket and
 `FLUXER_NATIVE_STATE` to a separate private writable persistent file
 path for managed relationship pairs and sealed access references. Use a single writer. Treat the state
-as sensitive and retain it across restarts. Unset the variables and
+as sensitive and retain it across restarts. Remove the mounted configuration, unset the variables and
 restart both services to stop synchronization. Existing records remain.
 
 Build the API overlay with
@@ -231,3 +231,59 @@ expects HTTP 503 followed by 200 with the same credentials. A confirmed
 denial still blocks the session. A longer outage spanning a gateway recheck
 can disconnect clients and end calls. If the stock client displays “Missing
 SSO code” after recovery, reload and sign in again.
+
+### Native activity in stock Fluxer
+
+The bundled Fluxer supervisor filters custom environment settings before
+starting its API. Mount a read-only JSON file at
+`/etc/fluxer/openpak-native.json` in the API container. This file takes
+precedence over the equivalent environment settings used by a standalone
+API. Include both absolute native paths. The API rejects invalid files.
+Verify that the native directory actually checks in on startup. A missing
+file with no environment settings leaves the integration off.
+
+```json
+{
+  "FLUXER_NATIVE_SOCKET": "/run/openpak/directory.sock",
+  "FLUXER_NATIVE_STATE": "/var/lib/fluxer/openpak/state.json",
+  "FLUXER_ACTIVITY_GUILD": "100",
+  "FLUXER_ACTIVITY_BOT": "101",
+  "FLUXER_ACTIVITY_LOGS": "102",
+  "FLUXER_ACTIVITY_MODERATION": "103",
+  "FLUXER_ACTIVITY_ADMIN_LOG": "104"
+}
+```
+
+Replace the example IDs. The last three values are **message** IDs.
+Omit unused views. Restrict the text channels to staff before creating
+one plain, non-sensitive Pakka bot message in each. For example, use
+“Staff activity requires OpenPak access.” Keep these messages free of
+mentions and attachments. Use a dedicated channel so each marker stays
+on the first page. Restart the API after changing the mapping.
+
+The integration personalizes only signed-in session reads of those
+messages after normal Fluxer visibility checks. The OpenPak server
+resolves the verified subject and rechecks eligibility and Community
+scopes on every read. No private feed is posted to chat or indexed.
+Other access paths, including bot credentials and notifications, get
+only the original message. Leave these channels private even though
+the saved message contains no sensitive information.
+
+- `#logs` shows service actions and developer-level errors.
+- `#moderation` shows actions only in the reader's managed rooms.
+- `#admin-log` requires both site administrator and Community administrator
+  access. It combines authorized events, admin anomalies and avatar changes.
+
+A view is a snapshot, newest first. Reload to refresh. Like other already
+displayed content, a snapshot can remain on screen after permission loss.
+Verify the next fresh read returns the neutral message. Do not copy
+private content into other channels.
+
+For the isolated browser regression test, give both test users Fluxer
+read access to the same test channel. Configure a test bot message
+“Staff activity requires OpenPak access.” in `#logs`. Return “Demo server
+was restarted manually” only for LabNorth through the synthetic directory
+callback. From the Friends view call the exported function in
+`scripts/fluxer-native/check-activity.cjs` with the LabNorth page, LabSouth
+page and an async callback that toggles LabNorth’s test access. The check
+covers the two responses, permission loss and restoration.

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/openpak/website/internal/logstore"
 	"github.com/openpak/website/internal/store"
@@ -29,15 +30,46 @@ func (s *Server) handleStaffLogs(w http.ResponseWriter, r *http.Request, tok sto
 	w.Header().Set("Cache-Control", "private, no-store")
 	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 	defer cancel()
-	a, ok := s.Chat.StaffActivity(ctx, tok.AccountID)
+	rows, missing, ok := s.staffRows(ctx, tok.AccountID, "")
 	if !ok {
 		writeError(w, 403, "staff access required")
 		return
 	}
-	admin := slices.Contains(a.Scopes, "admin") && slices.Contains(s.AdminIDs, tok.AccountID)
+	writeJSON(w, 200, map[string]any{"events": rows, "unavailable": missing})
+}
+
+// An empty view is the combined app feed. Named Fluxer views can narrow
+// existing permissions only. A server role or channel name cannot grant access.
+func (s *Server) staffRows(ctx context.Context, account, view string) ([]activityRow, []string, bool) {
+	a, ok := s.Chat.StaffActivity(ctx, account)
+	if !ok {
+		return nil, nil, false
+	}
+	admin := slices.Contains(a.Scopes, "admin") && slices.Contains(s.AdminIDs, account)
+	moderation := slices.Contains(a.Scopes, "moderation")
+	services := admin || slices.Contains(a.Scopes, "services")
+	switch view {
+	case "":
+	case "admin-log":
+		if !admin {
+			return nil, nil, false
+		}
+	case "logs":
+		if !services {
+			return nil, nil, false
+		}
+		admin, moderation = false, false
+	case "moderation":
+		if !moderation {
+			return nil, nil, false
+		}
+		admin, services = false, false
+	default:
+		return nil, nil, false
+	}
 	rows := []activityRow{}
 	missing := []string{}
-	if slices.Contains(a.Scopes, "moderation") {
+	if moderation {
 		verbs := map[string]string{"remove": "Post removed", "dismiss": "Report dismissed", "pin": "Post pinned", "unpin": "Post unpinned", "warn": "Warning issued", "restrict": "Restriction applied", "restore": "Access restored", "reverse": "Decision reversed", "uphold": "Decision upheld", "slow": "Slow mode changed", "channel": "Permissions changed", "category": "Category settings changed", "allow_role": "Role access allowed", "deny_role": "Role access denied"}
 		for _, e := range a.Events {
 			if verb := verbs[e.Action]; verb != "" {
@@ -45,7 +77,7 @@ func (s *Server) handleStaffLogs(w http.ResponseWriter, r *http.Request, tok sto
 			}
 		}
 	}
-	if admin || slices.Contains(a.Scopes, "services") {
+	if services {
 		if s.StaffLogs == nil {
 			missing = append(missing, "Server errors")
 		} else {
@@ -126,5 +158,44 @@ func (s *Server) handleStaffLogs(w http.ResponseWriter, r *http.Request, tok sto
 		}
 	}
 	slices.SortStableFunc(rows, func(a, b activityRow) int { return b.At.Compare(a.At) })
-	writeJSON(w, 200, map[string]any{"events": rows[:min(len(rows), 200)], "unavailable": missing})
+	return rows[:min(len(rows), 200)], missing, true
+}
+
+// FluxerActivity returns a bounded snapshot to the verified session alone.
+func (s *Server) FluxerActivity(ctx context.Context, account, view string) (string, bool) {
+	if view == "" {
+		return "", false
+	}
+	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
+	defer cancel()
+	rows, missing, ok := s.staffRows(ctx, account, view)
+	if !ok || ctx.Err() != nil {
+		return "", false
+	}
+	var out strings.Builder
+	out.WriteString("**" + map[string]string{"logs": "Service activity", "admin-log": "Admin activity", "moderation": "Moderation activity"}[view] + "** · UTC")
+	if len(missing) > 0 {
+		out.WriteString("\nUnavailable · " + strings.Join(missing, ", "))
+	}
+	if len(rows) == 0 {
+		out.WriteString("\nNo recent activity from available sources.")
+	}
+	for i, row := range rows {
+		if row.At.IsZero() {
+			continue
+		}
+		text := strings.Map(func(r rune) rune {
+			if unicode.IsLetter(r) || unicode.IsDigit(r) || strings.ContainsRune(" ·#@._-():", r) {
+				return r
+			}
+			return ' '
+		}, row.Message)
+		line := "\n`" + row.At.UTC().Format("02 Jan 15:04") + "`  " + strings.Join(strings.Fields(text), " ")
+		if out.Len()+len(line) > 1800 {
+			fmt.Fprintf(&out, "\n%d older entries omitted", len(rows)-i)
+			break
+		}
+		out.WriteString(line)
+	}
+	return out.String(), true
 }

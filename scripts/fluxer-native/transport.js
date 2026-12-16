@@ -3,8 +3,6 @@
 import { request as opRequest } from 'node:http';
 import { readFile as opRead, writeFile as opWrite, rename as opRename } from 'node:fs/promises';
 const opIssuer = 'https://openpak.org';
-const opSock = process.env.FLUXER_NATIVE_SOCKET;
-const opFile = process.env.FLUXER_NATIVE_STATE;
 async function opSubject(id) {
   const linked = (await ssoIdentityRepository.listForUser(id)).filter((x) => x.provider_id === opIssuer);
   return linked.length === 1 ? linked[0].subject : null;

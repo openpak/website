@@ -233,3 +233,41 @@ func TestStaffLogsAnomalies(t *testing.T) {
 	fetch(403)
 	_ = store.APIToken{}
 }
+
+func TestFluxerActivityViews(t *testing.T) {
+	s, _, db := newTestAPI(t)
+	db.AddAudit(t.Context(), "secret-actor", "service.restart", "prod/server-a: secret-reason")
+	s.StaffLogs = &testStaffLogs{anomalies: []logstore.ServiceAnomaly{
+		{DisplayService: "Account", Label: "Private alert", Severity: logstore.SeverityWarn, Audience: logstore.AudienceAdmin, At: time.Now(), Count: 1},
+	}}
+	scopes := ""
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"activity_scopes":[` + scopes + `],"activity":[{"action":"remove","channel":"help","at":"2026-12-15T12:15:00Z"},{"action":"secret","channel":"hidden","at":"2026-12-15T12:15:00Z"}]}`))
+	}))
+	defer upstream.Close()
+	s.Chat = &chat.Client{BaseURL: upstream.URL, HTTP: upstream.Client(), CommunityEligible: func(context.Context, string) bool { return true }}
+	check := func(view string, allowed, services, mods, admin bool) {
+		t.Helper()
+		v, ok := s.FluxerActivity(t.Context(), "viewer", view)
+		if ok != allowed || strings.Contains(v, "server-a") != services || strings.Contains(v, "#help") != mods || strings.Contains(v, "Private alert") != admin || strings.Contains(v, "secret") || strings.Contains(v, "hidden") || len(v) > 2000 {
+			t.Fatalf("%s %v %q", view, ok, v)
+		}
+	}
+	scopes = `"services"`
+	check("logs", true, true, false, false)
+	check("moderation", false, false, false, false)
+	check("admin-log", false, false, false, false)
+	scopes = `"moderation"`
+	check("logs", false, false, false, false)
+	check("moderation", true, false, true, false)
+	scopes = `"admin","moderation"`
+	check("admin-log", false, false, false, false)
+	s.AdminIDs = []string{"viewer"}
+	check("admin-log", true, true, true, true)
+	check("logs", true, true, false, false)
+	check("moderation", true, false, true, false)
+	check("", false, false, false, false)
+	check("other", false, false, false, false)
+	scopes = ""
+	check("admin-log", false, false, false, false)
+}
