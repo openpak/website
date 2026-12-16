@@ -95,6 +95,16 @@ func (h *liveHub) direct(from, to string, typing bool) {
 	}
 }
 
+func (h *liveHub) account(accountID, kind string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for c := range h.clients {
+		if c.account == accountID {
+			c.offer(liveEvent{kind: kind})
+		}
+	}
+}
+
 // MessageStored also covers sends from the website using the shared chat client.
 func (s *Server) MessageStored(from, to string) { s.live.direct(from, to, false) }
 
@@ -184,6 +194,8 @@ func (s *Server) handleLive(w http.ResponseWriter, r *http.Request, tok store.AP
 			allow = e.target == tok.AccountID || s.Social.CanMessage(check, e.target, tok.AccountID) == nil
 		case "dm":
 			allow = s.Social.CanMessage(check, tok.AccountID, e.target) == nil
+		case "channel-prefs":
+			allow = true
 		}
 		cancel()
 		if err != nil {

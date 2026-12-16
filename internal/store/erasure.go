@@ -53,6 +53,7 @@ func (s *PG) EraseAccount(ctx context.Context, accountID string) error {
 		`DELETE FROM api_developers WHERE account_id=$1`,
 		`DELETE FROM web_sessions WHERE account_id=$1`,
 		`DELETE FROM community_presence WHERE account_id=$1`,
+		`DELETE FROM community_channel_prefs WHERE account_id=$1`,
 		`DELETE FROM verse_mentions WHERE owner=$1 OR author=$1`,
 		`DELETE FROM private_call_history WHERE owner=$1 OR (NOT is_group AND target=$1)`,
 		`DELETE FROM api_tokens WHERE account_id=$1`,
@@ -152,6 +153,7 @@ func (m *Memory) EraseAccount(_ context.Context, accountID string) error {
 		}
 	}
 	delete(m.bans, accountID)
+	delete(m.channelPrefs, accountID)
 	gone := map[int64]bool{}
 	tickets := m.support.tickets[:0]
 	for _, t := range m.support.tickets {

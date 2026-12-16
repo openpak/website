@@ -181,6 +181,8 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	g("/me/sessions", s.auth(s.handleSessions)) // GET /api/v1/me/sessions
 	d("/me/sessions/{id}", s.auth(s.handleRevokeSession))
 	h("/me/community/presence", s.auth(s.handlePresence))
+	g("/me/community/channels", s.auth(s.handleGetCommunityChannels))
+	mux.HandleFunc("PUT /api/v1/me/community/channels", s.auth(s.handlePutCommunityChannels))
 	h("/me/community/lobbies", s.auth(s.handleLobbies))
 	g("/me/friends", s.auth(s.handleFriends)) // GET /api/v1/me/friends
 	g("/me/friends/{peer}/profile", s.auth(s.handleFriendProfile))

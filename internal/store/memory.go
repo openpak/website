@@ -16,6 +16,7 @@ type Memory struct {
 	calls         []CallRecord
 	mentions      []Mention
 	presence      map[string]CommunityPresence
+	channelPrefs  map[string]CommunityChannelPrefs
 	mu            sync.Mutex
 	cfg           SiteConfig
 	tokens        map[string]APIToken // by hash

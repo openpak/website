@@ -544,6 +544,87 @@ paths:
           description: Profile unavailable
       description: The relationship is self, none, incoming, outgoing or friends. Only friends can receive recent
         game activity. Treat absent activity as undisclosed. A blocked or unavailable account can return 404.
+  /me/community/channels:
+    get:
+      tags:
+        - Community
+      summary: Read the signed-in account's subscribed sidebar game and console channels
+      operationId: getMeCommunityChannels
+      responses:
+        '200':
+          description: Subscribed game IDs, console channel slugs, and whether server preferences have been saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  games:
+                    type: array
+                    items:
+                      type: integer
+                      format: int64
+                  platforms:
+                    type: array
+                    items:
+                      type: string
+                  saved:
+                    type: boolean
+                  updated_at:
+                    type: string
+                    format: date-time
+              example:
+                games:
+                  - 29
+                  - 42
+                platforms:
+                  - switch
+                  - wii-u
+                saved: true
+    put:
+      tags:
+        - Community
+      summary: Save the signed-in account's subscribed sidebar game and console channels
+      operationId: putMeCommunityChannels
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                games:
+                  type: array
+                  items:
+                    type: integer
+                    format: int64
+                platforms:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        '200':
+          description: Normalized subscribed game IDs and console channel slugs saved for this account
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  games:
+                    type: array
+                    items:
+                      type: integer
+                      format: int64
+                  platforms:
+                    type: array
+                    items:
+                      type: string
+                  saved:
+                    type: boolean
+                  updated_at:
+                    type: string
+                    format: date-time
+        '400':
+          description: Invalid channel preferences payload
   /me/community/presence:
     post:
       tags:
