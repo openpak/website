@@ -57,9 +57,27 @@ async function opPair(svc, ids, from, to) {
 }
 async function opSync(service, svc) {
   if (!opSock || !opFile) return;
-  const snap = await opRPC('/directory');
-  if (!Array.isArray(snap.members) || !Array.isArray(snap.edges)) throw Error('invalid directory');
   await opRun(opLoad);
+  const snap = await opRPC('/directory').catch(() => null);
+  if (!Array.isArray(snap?.members) || !Array.isArray(snap?.edges)) {
+    // Even when a friend lookup breaks a full snapshot, check enrolled users
+    // independently. Never infer removals from the failure.
+    const pending = Object.entries(opState.enrolled ?? {});
+    let failed = 0;
+    async function recheck() {
+      while (pending.length) {
+        const [sub, entry] = pending.pop();
+        try {
+          await opSuspend(service, sub, entry);
+        } catch {
+          failed++;
+        }
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(8, pending.length) }, recheck));
+    getLogger().warn({ failed }, 'OpenPak native directory unavailable');
+    return;
+  }
   const ids = new Map(),
     edges = new Map();
   let failed = 0;
@@ -67,7 +85,7 @@ async function opSync(service, svc) {
   for (const [sub, entry] of Object.entries(opState.enrolled ?? {})) {
     if (current.has(sub)) continue;
     try {
-      await opRun(() => opSuspend(service, sub, entry));
+      await opSuspend(service, sub, entry);
     } catch {
       failed++;
     }
@@ -105,5 +123,6 @@ function opStart(sso, svc) {
     }
     setTimeout(tick, 60000).unref();
   }
+  void opVoiceWatch();
   void tick();
 }

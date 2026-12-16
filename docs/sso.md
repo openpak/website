@@ -130,7 +130,7 @@ Disabled by default. Keep this in an isolated test instance. Enabling it
 creates visible guild members before their first login and can generate
 friend notifications. The current policy excludes supervised accounts.
 OpenVerse permissions alone do not control voice and private messaging.
-Test every credential type and in-progress calls before rollout.
+Verify client sign-in, permission changes and voice on your instance before rollout.
 
 Set `FLUXER_NATIVE_DIR` on the website to a dedicated absolute 0700
 directory shared only with the trusted Fluxer API under the same UID.
@@ -147,7 +147,8 @@ Build the API overlay with
 using the pinned avatar build. A different input digest is rejected.
 Check both outputs with `node --check` and run
 `node --test scripts/fluxer-native/*.test.mjs` followed by
-`node scripts/fluxer-native/check-entry.mjs sync-main.mjs`. Install both outputs
+`node scripts/fluxer-native/check-entry.mjs sync-main.mjs` and
+`node scripts/fluxer-native/check-voice.mjs sync-api.mjs`. Install both outputs
 together as `chunk-SDOHEAL7.js` and `AppEntrypoint.js`, respectively. Distribute
 corresponding source for any deployed modified server.
 
@@ -167,11 +168,26 @@ so request the SSO status endpoint at startup. Linked accounts cannot
 disconnect their OpenPak identity while this integration is enabled.
 
 A successful snapshot that omits an enrolled subject triggers a separate
-policy lookup. Only a confirmed denial revokes sessions, ends gateway
-connections and removes the member. A later allowed decision restores
+policy lookup. Only a confirmed denial revokes stored sessions and removes
+the member. A later allowed decision restores
 membership only if the bridge recorded the member as present when it
 intervened and Fluxer permits the join. A new login is required. Previously
-issued roles are not recreated by the bridge. Failed snapshots delay
-disconnection of existing connections. The authorization checks for new
+issued roles are not recreated by the bridge. If the snapshot fails, the worker rechecks
+enrolled members individually. If a decision is unavailable it requests
+gateway disconnection while preserving stored sessions, membership and
+friendships. The authorization checks for new
 requests reject uncertain decisions. Monitor failed checks and the age
 of the last successful directory poll.
+
+While both native settings are active, voice uses LiveKit for server
+control, including calls that could otherwise connect peer to peer.
+The API checks eligibility when issuing voice or stage listener tokens
+and again when it receives a participant join webhook. A separate worker
+checks active LiveKit rooms five seconds after each completed pass.
+If an enrolled participant loses access or the policy check fails, the
+worker requests removal and checks the result. A policy outage can
+interrupt an ongoing call. The player can rejoin when checks succeed.
+Monitor incomplete checks. This is asynchronous enforcement and depends
+on LiveKit being reachable. A previously issued token may connect briefly
+before removal. Test with an established call, an unavailable policy
+service and a confirmed restriction separately.

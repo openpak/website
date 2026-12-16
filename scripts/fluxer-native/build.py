@@ -76,7 +76,43 @@ s = s.replace(
     needle
     + "\n    if (opSock && opFile && await opSubject(user.id)) throw new SsoRequiredError(SsoRequiredReasons.NO_ACCOUNT);",
 )
-for module in ["transport.js", "access.js", "enrollment.js", "reconcile.js"]:
+needle = '    if (parsed && this.routeStageParticipant("join", participant, parsed, roomName, apiKey)) {'
+assert s.count(needle) == 1
+s = s.replace(
+    needle,
+    """    if (parsed && !await opCredentialAllowed(parsed.context.userId)) {
+      await this.removeJoinedParticipant(
+        await this.locateJoinedParticipant({ apiKey, roomName, identity: participant.identity, metadata }),
+        "rejected"
+      );
+      return;
+    }
+"""
+    + needle,
+)
+needle = "  async getVoiceToken(params) {"
+assert s.count(needle) == 1
+s = s.replace(
+    needle,
+    needle
+    + "\n    if (!await opCredentialAllowed(params.userId)) throw new MissingPermissionsError();",
+)
+needle = "const p2pDecision = params.p2p && !stage"
+assert s.count(needle) == 1
+s = s.replace(needle, "const p2pDecision = !(opSock && opFile) && params.p2p && !stage")
+needle = 'if (!user) {\n        denied.set(request.connectionId, "token_failed");'
+assert s.count(needle) == 1
+s = s.replace(
+    needle,
+    needle.replace("!user", "!user || !await opCredentialAllowed(request.userId)"),
+)
+for module in [
+    "transport.js",
+    "access.js",
+    "voice.js",
+    "enrollment.js",
+    "reconcile.js",
+]:
     s += "\n" + Path(__file__).with_name(module).read_text()
 # The entry point validates attachment tokens, OAuth and administrative keys
 # separately from the normal user session and gateway authentication path.

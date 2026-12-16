@@ -3,7 +3,7 @@ async function opSessionAllowed(id) {
   try {
     const sub = await opSubject(id);
     if (!sub) return true;
-    await opRun(opLoad);
+    if (!opState) await opRun(opLoad);
     const entry = opState.enrolled?.[sub];
     if (!entry || entry.denied || entry.id !== String(id)) return false;
     return (await opRPC('/access', { actor: sub, peer: entry.ref })).value === 'allow';
@@ -24,11 +24,22 @@ async function opRemember(m, id) {
 }
 
 async function opSuspend(service, sub, entry) {
-  const { value } = await opRPC('/access', { actor: sub, peer: entry.ref });
+  const { value } = await opRPC('/access', { actor: sub, peer: entry.ref }).catch(() => ({
+    value: 'unavailable',
+  }));
+  return opRun(() => opApplyPolicy(service, sub, entry, value));
+}
+async function opApplyPolicy(service, sub, entry, value) {
   if (value === 'allow') return;
-  if (value !== 'deny') throw Error('unknown policy');
+
   const id = await service.ssoIdentityRepository.findUserId(opIssuer, sub);
   if (!id || entry.id !== String(id) || (await opSubject(id)) !== sub) throw Error('identity changed');
+  if (value !== 'deny') {
+    // Drop live connections on an inconclusive recheck. Keep membership,
+    // push settings, credentials and friendships unchanged.
+    await service.apiContext.services.gateway.terminateAllSessionsForUser({ userId: id });
+    throw Error('policy unavailable');
+  }
   const guildId = await service.singleCommunityService.getStockCommunityId();
   if (!guildId) throw Error('community unavailable');
   const present = await service.guildRepository.getMember(guildId, id);

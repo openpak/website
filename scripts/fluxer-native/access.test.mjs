@@ -65,7 +65,7 @@ test('only explicit denial revokes, replay is safe, restored members must still 
   ctx.opRPC = async () => ({ value: 'unknown' });
   await assert.rejects(suspend);
   assert.equal(await ctx.opSessionAllowed(42n), false);
-  assert.deepEqual(calls, []);
+  assert.deepEqual(calls.splice(0), ['gateway']);
   ctx.opRPC = async () => ({ value: 'deny' });
   await suspend();
   await suspend();
@@ -84,4 +84,22 @@ test('never revoke reassigned identities', async () => {
   service.ssoIdentityRepository.findUserId = async () => 43n;
   await assert.rejects(() => ctx.opSuspend(service, 'sub', entry));
   assert.deepEqual(calls, []);
+});
+test('failed snapshot rechecks each enrolled account without deleting membership or edges', async () => {
+  const { ctx, service, entry, calls } = fixture();
+  vm.runInContext(readFileSync(new URL('reconcile.js', import.meta.url), 'utf8'), ctx);
+  ctx.opSock = ctx.opFile = true;
+  ctx.opState.managed = { 'a:b': { from: 'a', to: 'b' } };
+  const original = JSON.stringify(ctx.opState);
+  ctx.getLogger = () => ({ warn: () => {} });
+  ctx.opRPC = async () => {
+    throw Error('offline');
+  };
+  await ctx.opSync(service, {});
+  assert.deepEqual(calls, ['gateway']);
+  assert.equal(JSON.stringify(ctx.opState), original);
+  ctx.opRPC = async (path) => (path === '/directory' ? null : { value: 'deny' });
+  await ctx.opSync(service, {});
+  assert.equal(entry.revoked, true);
+  assert.deepEqual(calls, ['gateway', 'sessions', 'gateway', 'kick']);
 });
