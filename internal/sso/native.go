@@ -18,11 +18,13 @@ import (
 )
 
 type CalendarReply struct {
-	Value string `json:"value"`
-	State string `json:"state,omitempty"`
-	Token string `json:"token,omitempty"`
-	Start int64  `json:"start,omitempty"`
-	End   int64  `json:"end,omitempty"`
+	Menu    string            `json:"menu,omitempty"`
+	Choices map[string]string `json:"choices,omitempty"`
+	Value   string            `json:"value"`
+	State   string            `json:"state,omitempty"`
+	Token   string            `json:"token,omitempty"`
+	Start   int64             `json:"start,omitempty"`
+	End     int64             `json:"end,omitempty"`
 }
 
 type NativeHome interface {

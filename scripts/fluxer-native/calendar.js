@@ -105,3 +105,75 @@ async function opCalendarWatch(sso, messages) {
   }
   setTimeout(() => opCalendarWatch(sso,messages),15000).unref();
 }
+
+// Controls exist only on Pakka's private, freshly generated schedule reply.
+// Never interpret message text, shared reactions, historical messages or
+// reaction removals as consent. Keep a single short-lived menu per user.
+const opCalendarMenus = new Map();
+const opCalendarKeys = ['1️⃣','2️⃣','3️⃣','4️⃣','➡️'];
+function opCalendarMenu(result, command) {
+  if (opSettings.FLUXER_CALENDAR_ACTIONS !== true ||
+      !/^!(events|reminders)(?: \d+)?$/.test(command) || typeof result.menu !== 'string' ||
+      !result.menu || result.menu.length > 2000 || !result.choices) return;
+  const actions = new Map();
+  for (const key of opCalendarKeys) {
+    const action = result.choices[key];
+    if (typeof action !== 'string') continue;
+    const valid = key === '➡️'
+      ? action === command.split(' ')[0] + ' ' + (Number(command.split(' ')[1] || 1) + 1)
+      : command.startsWith('!events') ? /^!remind [0-9a-f]{12}$/.test(action) : /^!forget [0-9a-f]{12}$/.test(action);
+    if (!valid || !result.menu.includes(key) || !result.menu.includes('`' + action + '`')) return;
+    actions.set(key, action);
+  }
+  if (actions.size) return {content:result.menu, actions};
+}
+
+async function opCalendarControls(ctx, bot, actor, user, channelId, sent, menu) {
+  if (!menu || sent?.author?.id !== String(bot.id) || sent.channel_id !== String(channelId) ||
+      sent.content !== menu.content || !/^[1-9]\d{0,19}$/.test(sent.id)) return;
+  const now = Date.now();
+  for (const [id, other] of opCalendarMenus) if (now >= other.expires) opCalendarMenus.delete(id);
+  if (opCalendarMenus.size >= 4096) return;
+  const record = {actor, channelId, messageId: BigInt(sent.id), actions:menu.actions, bot:bot.id, expires:now+300000};
+  opCalendarMenus.set(user,record);
+  for (const emoji of menu.actions.keys()) {
+    if (opCalendarMenus.get(user) !== record) break;
+    try {
+      await ctx.get('channelService').interactions.addReaction({
+        viewer:{kind:'user',userId:bot.id,bot:true,capable:true},userId:bot.id,
+        channelId,messageId:record.messageId,emoji,requestCache:ctx.get('requestCache'),
+      });
+    } catch { break; } // Commands in the reply still work.
+  }
+}
+
+async function opCalendarReaction(ctx, channelId, messageId, emoji) {
+  const user = ctx.get('user');
+  const menu = opCalendarMenus.get(user?.id);
+  if (!menu || menu.channelId !== channelId || menu.messageId !== messageId || user.isBot ||
+      ctx.get('authTokenType') !== 'session' || ctx.get('authSession')?.userId !== user.id ||
+      String(menu.bot) !== opSettings.FLUXER_CALENDAR_BOT || opSettings.FLUXER_CALENDAR_ACTIONS !== true ||
+      typeof emoji !== 'string') return;
+  const key = opCalendarKeys.find(k=>k===emoji || k.replace('\ufe0f','')===emoji);
+  const action = menu.actions.get(key);
+  if (!action || Date.now() >= menu.expires) return;
+  const dm = await ctx.get('channelRepository').channelData.findUnique(channelId);
+  if (dm?.type !== 1 || dm.guildId != null || dm.recipientIds?.size !== 2 ||
+      !dm.recipientIds.has(user.id) || !dm.recipientIds.has(menu.bot)) return;
+  const bot = await ctx.get('apiContext').services.users.findUnique(menu.bot);
+  if (!bot?.isBot || bot.id !== menu.bot || isSignInRefused(bot) || await opSubject(user.id) !== menu.actor ||
+      Date.now() >= menu.expires || opCalendarMenus.get(user.id) !== menu || !menu.actions.delete(key)) return;
+  const nonce = String(messageId) + opCalendarKeys.indexOf(key);
+  const result = await opCalendarCommand({actor:menu.actor,action},
+    {author:{id:String(user.id)},channel_id:String(channelId),id:nonce},String(bot.id));
+  const next = opCalendarMenu(result, action);
+  const content = next?.content ?? result.value;
+  if (typeof content !== 'string' || !content || content.length > 2000) return;
+  const sent = await ctx.get('messageRequestService').sendMessage({
+    viewer:{kind:'user',userId:bot.id,bot:true,capable:true},user:bot,channelId,requestCache:ctx.get('requestCache'),
+    data:{content,allowed_mentions:{parse:[]},nonce:'cal-' + nonce},
+  });
+  if (next && opCalendarMenus.get(user.id)===menu) {
+    await opCalendarControls(ctx,bot,menu.actor,user.id,channelId,sent,next);
+  }
+}

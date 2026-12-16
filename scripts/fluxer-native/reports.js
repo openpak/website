@@ -80,6 +80,7 @@ async function opGameReport(ctx, response, data, clientIp, attachFiles) {
   for (const [key, time] of opReportSeen) if (now - time > 65000) opReportSeen.delete(key);
   if (opReportSeen.size >= 4096) return;
   opReportSeen.set(response.id, now);
+  if (calendar && opSettings.FLUXER_CALENDAR_ACTIONS === true) opCalendarMenus.delete(actor.id);
   const request = { actor: sub, action: command };
   const preview = verse && opSettings.FLUXER_VERSE_PREVIEWS === true &&
     /^!verse [^ ]+(?: (?:popular|fresh|thread|reveal)(?: |$)|$)/.test(command);
@@ -89,7 +90,8 @@ async function opGameReport(ctx, response, data, clientIp, attachFiles) {
     : response.attachments?.length
     ? {value: await opVerseAttachment(ctx, channelId, response.attachments, request)}
     : await opRPC(account ? '/account' : visibility ? '/visibility' : lobby ? '/lobby' : preview ? '/verse-preview' : verse ? '/verse' : '/game-report', request);
-  const {value} = result;
+  const menu = calendar && opSettings.FLUXER_CALENDAR_ACTIONS === true ? opCalendarMenu(result, command) : undefined;
+  const value = menu?.content ?? result.value;
   if (typeof value !== 'string' || !value || value.length > 2000) return;
   const viewer = { kind: 'user', userId: bot.id, bot: true, capable: true };
   const reply = { content:value, allowed_mentions:{parse:[]}, nonce:response.id };
@@ -104,7 +106,8 @@ async function opGameReport(ctx, response, data, clientIp, attachFiles) {
         reply.content += '\nAttachment unavailable.';
       }
     }
-    await service.sendMessage({viewer, user:bot, channelId, requestCache:ctx.get('requestCache'), data:reply});
+    const sent = await service.sendMessage({viewer, user:bot, channelId, requestCache:ctx.get('requestCache'), data:reply});
+    if (menu) await opCalendarControls(ctx,bot,sub,actor.id,channelId,sent,menu);
   } catch (error) {
     if (staged) await staged();
     throw error;
