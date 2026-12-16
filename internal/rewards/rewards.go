@@ -25,6 +25,7 @@ type Client struct {
 	nextGames   time.Time
 	BaseURL     string // http://openpak-rewards:20180
 	InternalKey string
+	SummaryKey  string
 	AdminKey    string
 	HTTP        *http.Client
 }

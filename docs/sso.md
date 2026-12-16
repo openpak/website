@@ -597,3 +597,24 @@ Run `scripts/fluxer-native/check-account.cjs` only with disposable stock
 clients on the isolated lab instance. The synthetic sources give the
 second account nine games with one gold trophy each and the first no
 PS3 profile. Check pagination and rejection of an account selector.
+
+### Private rewards overview
+
+The optional `!account rewards` view requires the private account menu,
+`REWARDS_URL` on the website, and the matching rewards summary route.
+Use a new random `REWARDS_SUMMARY_KEY` of at least 32 characters on
+the website and rewards service. No change to the stock client or
+Fluxer server is needed after the account menu build. The website
+selects the core ID from the authenticated link. No player-provided
+account selector, core bearer or admin operation is involved.
+
+The summary credential can read any wallet's summary. Restrict it to
+these two services and keep the route private. Disable the setting and
+restart both services to remove access. Each read checks the returned
+account, rejects redirects and rechecks eligibility. Only point counts
+and mission information are rendered in the player's DM. Claims, shop
+purchases and changes to equipment still need an OpenPak session.
+
+Use `scripts/fluxer-native/check-rewards.cjs` only with two isolated
+stock clients, the synthetic linked accounts and a disposable rewards
+database. Check an existing wallet and a second account with no wallet.

@@ -4,12 +4,14 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 )
 
 const accountHelp = "**My OpenPak account**\n`!account play` · Game time and sessions\n`!account trophies` · PS3 trophies and points\n`!visibility` · Check or change game sharing\nThese replies stay in your DM history. Never send passwords or verification codes."
 
+var missionPeriod = regexp.MustCompile(`^[0-9]{4}-(W[0-9]{2}|[0-9]{2}-[0-9]{2})$`)
 var trophyCode = regexp.MustCompile(`^[A-Z]{4}[0-9]{5}(_[0-9]{2})?$`)
 
 // FluxerAccount only reads the authenticated subject. The chat transcript
@@ -21,6 +23,10 @@ func (s *Server) FluxerAccount(ctx context.Context, id, command string) (string,
 	if !allowed() {
 		return "", false
 	}
+	help := accountHelp
+	if s.Rewards.HasSummary() {
+		help = strings.Replace(help, "`!visibility`", "`!account rewards` · Points and missions\n`!visibility`", 1)
+	}
 	args := strings.Split(command, " ")
 	if args[0] != "!account" {
 		return "", false
@@ -28,7 +34,7 @@ func (s *Server) FluxerAccount(ctx context.Context, id, command string) (string,
 	if len(args) == 1 {
 		states, err := s.DB.CommunityStatuses(ctx, []string{id})
 		if err != nil {
-			return accountHelp, true
+			return help, true
 		}
 		audience := states[id].Audience
 		switch audience {
@@ -36,34 +42,82 @@ func (s *Server) FluxerAccount(ctx context.Context, id, command string) (string,
 			audience = "friends"
 		case "friends", "community", "nobody":
 		default:
-			return accountHelp, true
+			return help, true
 		}
 		if !allowed() {
 			return "", false
 		}
-		return accountHelp + "\n\nGame sharing · **" + audience + "**", true
+		return help + "\n\nGame sharing · **" + audience + "**", true
 	}
-	if len(args) > 3 || args[1] != "play" && args[1] != "trophies" {
-		return accountHelp, true
+	if len(args) > 3 || args[1] != "play" && args[1] != "trophies" && args[1] != "rewards" {
+		return help, true
 	}
 	page := 1
 	if len(args) == 3 {
 		n, err := strconv.ParseUint(args[2], 10, 16)
 		if err != nil || n == 0 {
-			return accountHelp, true
+			return help, true
 		}
 		page = int(n)
 	}
 	const size = 8
 	start := (page - 1) * size
 	const unavailable = "This account view is unavailable. Try again later."
-	if s.Companion == nil {
+	if s.Companion == nil && args[1] != "rewards" {
 		return unavailable, true
 	}
 	var header string
 	var rows []string
 	var total int
 	switch args[1] {
+	case "rewards":
+		summary, err := s.Rewards.ReadSummary(ctx, id)
+		if err != nil {
+			return unavailable, true
+		}
+		total = len(summary.Missions)
+		ready := 0
+		for _, m := range summary.Missions {
+			if m.Claimable {
+				ready++
+			}
+		}
+		sort.SliceStable(summary.Missions, func(i, j int) bool {
+			a, b := summary.Missions[i], summary.Missions[j]
+			if a.Claimable != b.Claimable {
+				return a.Claimable
+			}
+			if a.Claimed != b.Claimed {
+				return !a.Claimed
+			}
+			return !a.Locked && b.Locked
+		})
+		header = fmt.Sprintf("**My rewards** · %d points · %d earned all time\nPlay points today %d/%d · %d ready to claim", summary.Balance, summary.Lifetime, summary.PlayPoints, summary.PlayCap, ready)
+		for i := start; i < min(start+size, total); i++ {
+			m := summary.Missions[i]
+			title, _ := profileGame(m.Title, "")
+			if title == "" {
+				title = "Mission"
+			}
+			state := "In progress"
+			switch {
+			case m.Claimed:
+				state = "Claimed"
+			case m.Locked:
+				state = "Locked"
+			case m.Claimable:
+				state = "Ready to claim"
+			case m.Target > 0:
+				state = fmt.Sprintf("%d%%", int(100*float64(min(max(m.Progress, 0), m.Target))/float64(m.Target)))
+			}
+			if m.RewardPoints > 0 {
+				state += fmt.Sprintf(" · %d points", m.RewardPoints)
+			}
+			if missionPeriod.MatchString(m.Period) {
+				state += " · " + m.Period
+			}
+			rows = append(rows, "**"+title+"** · "+state)
+		}
 	case "play":
 		activity, err := s.Companion.Activity(ctx, id)
 		if err != nil {
