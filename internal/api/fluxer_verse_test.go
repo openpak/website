@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/openpak/website/internal/chat"
+	"github.com/openpak/website/internal/sso"
 	"github.com/openpak/website/internal/store"
 )
 
@@ -100,6 +101,19 @@ func TestFluxerVerse(t *testing.T) {
 		}
 		return r.Draft
 	}
+	for _, op := range []string{"", " thread 987", " reveal 987", " spoiler-reply 987 hello"} {
+		r, ok := s.FluxerVerseMenu(t.Context(), "acct-a@x.test", fmt.Sprintf("!verse %d%s", game.ID, op), nil)
+		if !ok || strings.Contains(r.Value, "!verse") || strings.Contains(r.Value, "surprise") != (op == " reveal 987") {
+			t.Fatal(op, r.Value)
+		}
+		if op == "" {
+			if len(r.Posts) != 1 || r.Posts[0] != "987" || !r.Hidden {
+				t.Fatal("missing root")
+			}
+		} else if r.Thread != "987" || len(r.Posts) != 0 {
+			t.Fatal("wrong root", op)
+		}
+	}
 	menu(fmt.Sprint(game.ID), true)
 	c := menu(fmt.Sprint(game.ID)+" spoiler test", true)
 	if c == "" {
@@ -160,7 +174,7 @@ func TestVerseDraftExpiryAndBounds(t *testing.T) {
 	for i := range 20 {
 		feed.Posts = append(feed.Posts, fluxerPost{ID: fmt.Sprint(i), Body: strings.Repeat("🎮", 280)})
 	}
-	text := formatVerse(feed, fluxerQuery{Action: "fresh"}, "fresh", "42", 1, 0, nil)
+	text := formatVerse(feed, fluxerQuery{Action: "fresh"}, "fresh", "42", 1, 0, nil, nil)
 	if !strings.Contains(text, "!verse 42 fresh 1.2") || len([]rune(text)) > 1000 {
 		t.Fatal(text)
 	}
@@ -341,5 +355,16 @@ func TestFluxerVersePreview(t *testing.T) {
 	}
 	if downloads.Load() != 5 {
 		t.Fatal("path traversal or redirect")
+	}
+}
+
+func TestFluxerVerseMenuPage(t *testing.T) {
+	feed := fluxerFeed{Posts: []fluxerPost{{ID: "invalid id"}, {ID: "a"}, {ID: "b"}, {ID: "c"}, {ID: "d"}, {ID: "e"}, {ID: "f", Spoiler: true, Body: "secret"}}}
+	var first, second sso.VerseMenuReply
+	q := fluxerQuery{Action: "fresh"}
+	formatVerse(feed, q, "fresh", "1", 1, 0, nil, &first)
+	body := formatVerse(feed, q, "fresh", "1", 1, 6, nil, &second)
+	if strings.Join(first.Posts, "") != "abcde" || first.Next != "1.7" || first.Hidden || strings.Join(second.Posts, "") != "f" || second.Next != "" || !second.Hidden || strings.Contains(body, "secret") {
+		t.Fatal(first, second)
 	}
 }

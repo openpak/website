@@ -246,7 +246,7 @@ func (s *Server) fluxerVerse(ctx context.Context, account, command string, media
 		if len(args) == 3 {
 			op, _, _ := strings.Cut(args[2], " ")
 			switch op {
-			case "fresh", "popular", "draft", "spoiler":
+			case "fresh", "popular", "draft", "spoiler", "thread", "reveal", "reply", "spoiler-reply":
 			default:
 				return "", false
 			}
@@ -369,6 +369,7 @@ func (s *Server) fluxerVerse(ctx context.Context, account, command string, media
 			kind += " · spoiler"
 		}
 		if menu != nil {
+			menu.Thread = q.Post
 			menu.Game, menu.Draft, menu.Spoiler = target, code, q.Spoiler
 			return fmt.Sprintf("**Private preview · %s** · `%s` · %s\n```\n%s\n```\n%s", kind, versePlain(feed.Name, 70), target, versePlain(q.Body, 280), attachment), true
 		}
@@ -421,15 +422,14 @@ func (s *Server) fluxerVerse(ctx context.Context, account, command string, media
 	if !ok {
 		return verseUnavailable, true
 	}
-	text := formatVerse(feed, q, op, target, page, offset, preview)
-	if menu != nil {
-		menu.Game, menu.Writable, menu.Name = target, feed.Writable, versePlain(feed.Name, 70)
-		text = strings.TrimSuffix(text, "Preview · `!verse "+target+" draft Your message`")
-	}
-	return text, true
+	return formatVerse(feed, q, op, target, page, offset, preview, menu), true
 }
 
-func formatVerse(feed fluxerFeed, q fluxerQuery, op, target string, page, offset int, preview *fluxerPost) string {
+func formatVerse(feed fluxerFeed, q fluxerQuery, op, target string, page, offset int, preview *fluxerPost, menu *sso.VerseMenuReply) string {
+	if menu != nil {
+		menu.Game, menu.Writable, menu.Name = target, feed.Writable, versePlain(feed.Name, 70)
+		menu.Thread = q.Post
+	}
 	var out strings.Builder
 	fmt.Fprintf(&out, "**OpenVerse** · `%s` · %s\n", versePlain(feed.Name, 60), target)
 	if q.Action == "thread" {
@@ -464,6 +464,16 @@ func formatVerse(feed fluxerFeed, q fluxerQuery, op, target string, page, offset
 			hearts = "heart"
 		}
 		line := fmt.Sprintf("`%s` · `%s` · %d %s · %d %s\n```\n%s\n```\n", versePlain(p.Author, 36), p.ID, p.Replies, replies, p.Yeahs, hearts, body)
+		if menu != nil {
+			if len(menu.Posts) >= 5 {
+				break
+			}
+			prefix := ""
+			if q.Action != "thread" {
+				prefix = fmt.Sprintf("%d️⃣  ", len(menu.Posts)+1)
+			}
+			line = fmt.Sprintf("%s`%s` · %d %s · %d %s\n```\n%s\n```\n", prefix, versePlain(p.Author, 36), p.Replies, replies, p.Yeahs, hearts, body)
+		}
 		if out.Len()+len(line) > 1200 && i > offset {
 			break
 		}
@@ -473,7 +483,26 @@ func formatVerse(feed fluxerFeed, q fluxerQuery, op, target string, page, offset
 			}
 			*preview = p
 		}
+		if menu != nil {
+			if q.Action != "thread" {
+				menu.Posts = append(menu.Posts, p.ID)
+			}
+			if p.Spoiler && !strings.HasPrefix(op, "reveal ") {
+				menu.Hidden = true
+			}
+		}
 		out.WriteString(line)
+	}
+	if menu != nil {
+		if i < len(feed.Posts) {
+			menu.Next = fmt.Sprintf("%d.%d", page, i+1)
+		} else if feed.More && q.Action != "thread" && page < 10000 {
+			menu.Next = strconv.Itoa(page + 1)
+		}
+		if !feed.Writable {
+			out.WriteString("Read only")
+		}
+		return out.String()
 	}
 	if i < len(feed.Posts) {
 		fmt.Fprintf(&out, "Next · `!verse %s %s %d.%d`\n", target, op, page, i+1)

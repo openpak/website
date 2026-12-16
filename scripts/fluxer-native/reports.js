@@ -67,7 +67,10 @@ async function opGameReport(ctx, response, data, clientIp, attachFiles) {
   const visibility = /^!visibility(?: |$)/.test(response?.content);
   const id = account ? opSettings.FLUXER_ACCOUNT_BOT : visibility ? opSettings.FLUXER_PROFILE_BOT : calendar ? opSettings.FLUXER_CALENDAR_BOT : lobby ? opSettings.FLUXER_LOBBY_BOT : verse ? opSettings.FLUXER_VERSE_BOT : opSettings.FLUXER_REPORT_BOT;
   if (!opSock || !opFile || typeof id !== 'string' || !/^[1-9]\d{0,19}$/.test(id)) return;
-  const command = post ? 'menu !verse '+post.game+(post.spoiler?' spoiler ':' draft ')+text : search ? '!games ' + text.trim() : text;
+  if (post && post.thread!==undefined && !opThreadRef(post.thread)) return;
+  const draftMode = post?.thread ? (post.spoiler?' spoiler-reply ':' reply ')+post.thread+' ' :
+    post?.spoiler?' spoiler ':' draft ';
+  const command = post ? 'menu !verse '+post.game+draftMode+text : search ? '!games ' + text.trim() : text;
   if (typeof command !== 'string' || (!help && !verse && !lobby && !calendar && !account && !visibility && !/^!(games?|result)(?: |$)/.test(command)) ||
       command.length > (verse ? 900 : 240) || /[\r\n]/.test(command) || data.content !== text ||
       response.type !== 0 || data.message_reference || response.message_reference ||
