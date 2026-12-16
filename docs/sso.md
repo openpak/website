@@ -499,8 +499,20 @@ match both the selected root and the game. Existing write checks run
 again when the player confirms publication.
 
 After the composer test, run `scripts/fluxer-native/check-threads.cjs`
-with the same isolated page and `{isolated: true}`. It publishes a synthetic
-spoiler reply and checks that an explicit reveal shows it under the root.
+with the same isolated page. Pass the string returned by the composer
+test as `root` alongside `isolated: true`. The test selects the first
+post, checks the exact root, publishes a synthetic spoiler reply and
+checks that the new text appears only after an explicit reveal.
+
+For cross-device tests, pair a disposable Linux Flatpak and a touch
+browser to the same LabNorth account. Open CalendarLab on both. Use
+`{isolated: true, instance: 'https://127.0.0.1:18443'}` for the desktop
+renderer and `{isolated: true, touch: true}` for a 390 × 844 touch page.
+Never attach a personal profile. The desktop URL only identifies the
+renderer, so the harness must enforce network isolation. Run the composer
+on one device and the reply check on the other, passing the returned
+root. Swap devices and repeat. Keep the fixture files together with
+`verse-fixture.cjs`. These checks send real writes to the test instance.
 
 Use a single website process for the socket. Each account can hold one
 in-memory draft for five minutes. Restarting the process discards drafts.

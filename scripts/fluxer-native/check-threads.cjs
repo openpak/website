@@ -2,35 +2,10 @@
 // Only run against the disposable OpenVerse fixture. This publishes a test reply.
 const assert=require('node:assert/strict');
 
-module.exports=async function checkThreads(page,{isolated,}={}) {
-  assert.equal(isolated,true);
-  assert.match(page.url(), /^https:\/\/127\.0\.0\.1:18443\/channels\/@me\/[0-9]+$/);
-  const text=await page.locator('body').innerText();
-  assert(text.includes('Message @CalendarLab') && text.includes('LabNorth'));
-  const last=page.locator('[id^="chat-messages-"]').last();
-  async function step(icon,expected,message) {
-    const before=await last.getAttribute('id');
-    if (message) {
-      await page.locator('[contenteditable=true]').last().click();
-      await page.keyboard.insertText(message);
-      await page.keyboard.press('Enter');
-    } else {
-      const control=last.locator('[aria-label^="'+icon+': 1 reaction"]').first();
-      await control.hover({timeout:9500});
-      await page.waitForTimeout(500);
-      await control.click();
-    }
-    await page.waitForFunction(([id,want])=>{
-      const row=[...document.querySelectorAll('[id^="chat-messages-"]')].at(-1);
-      return row && row.id!==id && row.innerText.includes(want);
-    },[before,expected],{timeout:17000});
-  }
-  await page.bringToFront();
-  await step(null,'OpenPak  ·  Pakka','Hi');
-  await step('globe_with_meridians','OpenVerse · Choose');
-  await step('one','New post');
-  assert.match(await last.innerText(),/Mario Kart 8 Deluxe/);
+module.exports=async function checkThreads(page,options={}) {
+  const {last,step}=await require('./verse-fixture.cjs')(page,options);
   await step('one','Discussion');
+  if(options.root) assert((await last.innerText()).includes(options.root));
   await step('pencil','Reply in OpenVerse');
   await step('see_no_evil','Spoiler on');
   const body='Demo reply '+Date.now();
@@ -41,4 +16,6 @@ module.exports=async function checkThreads(page,{isolated,}={}) {
   assert(!(await last.innerText()).includes(body));
   await step('eye',body);
   assert.match(await last.innerText(),/Demo post/);
+  if(options.root) assert((await last.innerText()).includes(options.root));
+  return body;
 };
