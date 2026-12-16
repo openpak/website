@@ -29,7 +29,27 @@ async function opVerseAttachment(ctx, channelId, files, request) {
     opUploadCount--;
   }
 }
+function opPakkaHelp(id) {
+  const lines = ['**Pakka · OpenPak**', 'Send one command per new message here.'];
+  if (opSettings.FLUXER_REPORT_BOT === id)
+    lines.push('**Games** · Search with `!games mario kart`. Use the number beside a game in place of 42.',
+      '**Online play** · `!game 42` shows setups and how to report a result.');
+  if (opSettings.FLUXER_VERSE_BOT === id)
+    lines.push('**OpenVerse** · `!verse 42` reads a game community. `!verse 42 draft Hello` previews a public post.');
+  if (opSettings.FLUXER_CALENDAR_BOT === id)
+    lines.push('**Calendar** · `!events` shows events and reminder codes. `!reminders` lists your reminders.');
+  if (opSettings.FLUXER_LOBBY_BOT === id)
+    lines.push('**Groups** · `!lobbies` finds groups. `!lobby games kart` starts a search to host a public group.');
+  if (opSettings.FLUXER_ACCOUNT_BOT === id)
+    lines.push('**Account** · `!account play` shows your play history. `!account trophies` shows PS3 trophies.');
+  if (opSettings.FLUXER_PROFILE_BOT === id)
+    lines.push('**Privacy** · `!visibility` checks who can see your game activity.');
+  lines.push('Use Reply for support tickets only. Never send passwords or verification codes.');
+  return lines.join('\n');
+}
+
 async function opGameReport(ctx, response, data, clientIp, attachFiles) {
+  const help = response?.content === '!help';
   const verse = /^!verse(?: |$)/.test(response?.content);
   const lobby = /^!lobb(?:y|ies)(?: |$)/.test(response?.content);
   const calendar = /^!(events|reminders|remind|forget)(?: |$)/.test(response?.content);
@@ -38,7 +58,7 @@ async function opGameReport(ctx, response, data, clientIp, attachFiles) {
   const id = account ? opSettings.FLUXER_ACCOUNT_BOT : visibility ? opSettings.FLUXER_PROFILE_BOT : calendar ? opSettings.FLUXER_CALENDAR_BOT : lobby ? opSettings.FLUXER_LOBBY_BOT : verse ? opSettings.FLUXER_VERSE_BOT : opSettings.FLUXER_REPORT_BOT;
   if (!opSock || !opFile || typeof id !== 'string' || !/^[1-9]\d{0,19}$/.test(id)) return;
   const command = response?.content;
-  if (typeof command !== 'string' || (!verse && !lobby && !calendar && !account && !visibility && !/^!(games?|result)(?: |$)/.test(command)) ||
+  if (typeof command !== 'string' || (!help && !verse && !lobby && !calendar && !account && !visibility && !/^!(games?|result)(?: |$)/.test(command)) ||
       command.length > (verse ? 900 : 240) || /[\r\n]/.test(command) || data.content !== command ||
       response.type !== 0 || data.message_reference || response.message_reference ||
       response.webhook_id || (!verse && response.attachments?.length) || response.edited_timestamp) return;
@@ -63,7 +83,9 @@ async function opGameReport(ctx, response, data, clientIp, attachFiles) {
   const request = { actor: sub, action: command };
   const preview = verse && opSettings.FLUXER_VERSE_PREVIEWS === true &&
     /^!verse [^ ]+(?: (?:popular|fresh|thread|reveal)(?: |$)|$)/.test(command);
-  const result = calendar ? await opCalendarCommand(request, response, id)
+  if (help && !(await opSessionAllowed(actor.id))) return;
+  const result = help ? {value: opPakkaHelp(id)}
+    : calendar ? await opCalendarCommand(request, response, id)
     : response.attachments?.length
     ? {value: await opVerseAttachment(ctx, channelId, response.attachments, request)}
     : await opRPC(account ? '/account' : visibility ? '/visibility' : lobby ? '/lobby' : preview ? '/verse-preview' : verse ? '/verse' : '/game-report', request);

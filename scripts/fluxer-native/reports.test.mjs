@@ -161,3 +161,36 @@ test('inline previews are opt-in, read-only and preserve text on attachment refu
   await send('!verse publish 1234');
   assert.deepEqual(paths,['/verse','/verse-preview','/verse','/verse']);
 });
+
+test('private help lists only enabled commands for this bot and cannot act for a player', async () => {
+  const sent = [];
+  let allowed = false;
+  const state = {
+    user:{id:42n}, authSession:{userId:42n}, authTokenType:'session',
+    channelRepository:{channelData:{findUnique:async () => ({type:1,recipientIds:new Set([42n,55n])})}},
+    apiContext:{services:{users:{findUnique:async () => ({id:55n,isBot:true})}}},
+    messageRequestService:{sendMessage:async msg => sent.push(msg.data.content)},
+  };
+  const scope = vm.createContext({
+    opSettings:{FLUXER_REPORT_BOT:'55', FLUXER_VERSE_BOT:'56', FLUXER_ACCOUNT_BOT:'55'},
+    opSock:true, opFile:true, isSignInRefused:()=>false, opSubject:async ()=>'subject',
+    opSessionAllowed:async id=>allowed && id===42n,
+  });
+  vm.runInContext(source,scope);
+  const msg = {type:0,author:{id:'42'},channel_id:'31',timestamp:new Date().toISOString(),content:'!help'};
+  const send = (id,patch={})=>scope.opGameReport({get:k=>state[k]},{...msg,id,...patch},{...msg,...patch});
+  await send('100');
+  allowed = true;
+  await send('101',{message_reference:{message_id:'10'}});
+  await send('102',{content:'!help !result 42 switch worked'});
+  await send('103',{attachments:[{}]});
+  await Promise.all([send('104'),send('104')]);
+  assert.equal(sent.length,1);
+  assert.match(sent[0],/!games mario kart/);
+  assert.match(sent[0],/!account play/);
+  assert.doesNotMatch(sent[0],/!verse|!events|!lobby|!visibility/);
+  for (const key of ['VERSE','CALENDAR','LOBBY','PROFILE']) scope.opSettings['FLUXER_'+key+'_BOT']='55';
+  await send('105');
+  for (const cmd of ['!verse','!events','!reminders','!lobby','!visibility']) assert.ok(sent[1].includes(cmd));
+  assert.ok(sent[1].length < 2000);
+});

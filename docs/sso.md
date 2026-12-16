@@ -345,6 +345,12 @@ No bot token is required. Omit the setting to disable this integration.
 The website's private socket accepts `/game-report` for current linked
 subjects only. Supervised accounts cannot use these commands.
 
+Send `!help` as a new private message to the configured report bot to
+discover game reports and any other command groups enabled for that same
+bot ID. The menu checks the linked session and lists examples only.
+It does not fetch player history or change settings. Ticket replies,
+edits and attachments do not trigger it.
+
 Use a disposable bot and two eligible test accounts first. In a direct
 message with the bot, send `!games`, then the `!game` command for a live
 or beta title. Send the suggested `!result` command and check for Saved.
