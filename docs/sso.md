@@ -405,6 +405,19 @@ player’s own tier and parent permissions with invitations disabled.
 After a creation attempt, refresh before retrying. Duplicate attempts
 are suppressed for a minute in the running process.
 
+Test only on the isolated two-client fixture described below. Keep
+`scripts/fluxer-native/check-tickets.cjs` beside `private-fixture.cjs`.
+With fewer than six active reports, run the ticket check in the desktop
+CalendarLab DM. It cancels once, creates one private thread and returns
+its ID. Run the same check in the touch DM with this ID as `thread`.
+It refreshes the list, checks the destination and sends a synthetic
+reply. Pass the returned `text` and `thread` to the desktop check's
+`attach` function. It captures the test text and sends that PNG. Pass
+its returned `label` and `thread` to `receive` on touch to check the image
+decodes. Keep the corresponding isolation and client options on every
+call. After a minute, return to both DMs and swap devices for the creation
+and reply checks. Use disposable profiles with no external network route.
+
 In the OpenVerse or game reports picker, tap 🔎 and send a title or
 console in a separate message. Only an explicit prompt accepts a plain
 search. The prompt applies to the current linked account and private
@@ -534,7 +547,7 @@ Never attach a personal profile. The desktop URL only identifies the
 renderer, so the harness must enforce network isolation. Run the composer
 on one device and the reply check on the other, passing the returned
 root. Swap devices and repeat. Keep the fixture files together with
-`verse-fixture.cjs`. These checks send real writes to the test instance.
+`verse-fixture.cjs` and `private-fixture.cjs`. These checks send real writes to the test instance.
 
 To check reaction sync, use a fresh composer root and the same two
 clients. Pass the exact `root` and `reactions: 'add'` to the thread check
