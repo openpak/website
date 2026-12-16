@@ -523,6 +523,15 @@ on one device and the reply check on the other, passing the returned
 root. Swap devices and repeat. Keep the fixture files together with
 `verse-fixture.cjs`. These checks send real writes to the test instance.
 
+To check reaction sync, use a fresh composer root and the same two
+clients. Pass the exact `root` and `reactions: 'add'` to the thread check
+on one device. On the other use `reactions: 'remove'`. This checks that
+one saved reaction belongs to the viewer before removing it. Use
+`reactions: 'absent'` on the first client to verify all six totals are
+zero. Swap devices and repeat. Each step opens the discussion again.
+The touch check verifies the picker fits the screen horizontally.
+This browser check does not exercise a native phone app.
+
 Use a single website process for the socket. Each account can hold one
 in-memory draft for five minutes. Restarting the process discards drafts.
 The private `/verse` operation verifies the linked account, author visibility,
