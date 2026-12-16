@@ -22,7 +22,7 @@ const ContactEmail = "contact@openpak.org"
 const TakedownEmail = "takedown@openpak.org"
 
 // Keep the Fluxer instance and the existing Discord invite distinct.
-const CommunityURL = "https://community.openpak.org"
+const CommunityURL = "https://docs.openpak.org/players/account/#sign-in-to-openpak-community"
 const DiscordURL = "https://discord.gg/dmztkueT5u"
 
 // LoadTemplates parses the embedded page templates with the i18n function

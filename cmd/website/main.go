@@ -653,13 +653,19 @@ func run(log *slog.Logger) error {
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
-	errCh := make(chan error, 1)
+	listeners := []*http.Server{metricsSrv, srv}
+	errCh := make(chan error, 2)
+	if addr := os.Getenv("RETIRED_COMMUNITY_ADDR"); addr != "" {
+		legacy := &http.Server{Addr: addr, Handler: http.HandlerFunc(retiredCommunity), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second}
+		listeners = append(listeners, legacy)
+		go func() { errCh <- legacy.ListenAndServe() }()
+	}
 	go func() { errCh <- srv.ListenAndServe() }()
 	log.Info("website listening", "addr", cfg.HTTPAddr, "environment", cfg.Environment, "lang", i18n.Lang("en"))
 
 	select {
 	case <-ctx.Done():
-		drain(6*time.Second, metricsSrv, srv)
+		drain(6*time.Second, listeners...)
 		return nil
 	case err := <-errCh:
 		if errors.Is(err, http.ErrServerClosed) {

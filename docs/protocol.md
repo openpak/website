@@ -87,7 +87,7 @@ trial uses the following record.
   "category": "Core service",
   "backend": "fluxer",
   "status": "alpha",
-  "notes": "Chat on community.openpak.org with OpenPak sign-in. Voice and Pakka are pending."
+  "notes": "Use the OpenPak Community app with OpenPak sign-in."
 }
 ```
 
@@ -154,3 +154,7 @@ subject still resolves through `Links.GetLinkBySubject`. The order lives in
 ### Xbox 360 DNS ownership
 
 The Xbox 360 DNS service owns the exact records `notice.xbox.com` and `nexus.passport.com`. Profile drift checks recognize that ownership. Neither domain is added to signed client profiles, and other unmatched names still trigger drift reports.
+
+### Retired Community host
+
+Set `RETIRED_COMMUNITY_ADDR` only when replacing an older Community frontend. Point the old hostname at that separate listener. GET and HEAD on the root lead to current sign-in instructions. All other paths and methods return 410. The listener never relays credentials or query parameters to another service.

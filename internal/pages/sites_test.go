@@ -70,7 +70,7 @@ func TestCommunityDirectoryAndFeature(t *testing.T) {
 	for _, lang := range i18n.Supported() {
 		body := page("/sites", lang)
 		for _, want := range []string{
-			`href="https://community.openpak.org" rel="noopener" aria-label="OpenPak Community"`,
+			`href="https://docs.openpak.org/players/account/#sign-in-to-openpak-community" rel="noopener" aria-label="OpenPak Community"`,
 			`/static/sites/community.svg`, "Fluxer", `href="https://discord.gg/`,
 		} {
 			if !strings.Contains(body, want) {
