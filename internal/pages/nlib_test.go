@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/openpak/website/internal/store"
 )
 
 func TestSwitchLocalIcon(t *testing.T) {
@@ -127,5 +129,38 @@ func TestSwitchTemporaryIcon(t *testing.T) {
 	(&Server{}).handleSwitchIcon(w, req)
 	if w.Code != 302 || w.Header().Get("Location") != "/static/press/openpak-icon-512.png" || w.Header().Get("Cache-Control") != "public, max-age=60" {
 		t.Fatal(w.Result())
+	}
+}
+
+func TestSwitchAliasIconFallback(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/01003A400C3DA000/icon/256/256" {
+			w.Header().Set("Content-Type", "image/jpeg")
+			_, _ = io.WriteString(w, "youtube icon")
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+	prev, dir := nlibBase, switchIconDir
+	nlibBase, switchIconDir = srv.URL+"/", t.TempDir()
+	defer func() { nlibBase, switchIconDir = prev, dir }()
+
+	db := store.NewMemory()
+	_ = db.SeedRequests(context.Background(), []store.Request{{
+		Kind:     "title",
+		Name:     "YouTube",
+		Console:  "Switch",
+		Status:   "no-multiplayer",
+		TitleID:  "01003A400C3DA000",
+		TitleIDs: []string{"01003A400C3DA000", "05003A400C3DA000"},
+	}})
+	s := &Server{DB: db}
+	req := httptest.NewRequest(http.MethodGet, "/titles/icon/05003A400C3DA000", nil)
+	req.SetPathValue("id", "05003A400C3DA000")
+	w := httptest.NewRecorder()
+	s.handleSwitchIcon(w, req)
+	if w.Code != http.StatusOK || w.Body.String() != "youtube icon" {
+		t.Fatalf("alias fallback: status=%d body=%q", w.Code, w.Body.String())
 	}
 }

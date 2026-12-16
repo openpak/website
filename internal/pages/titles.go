@@ -207,6 +207,22 @@ func hasGameServer(t store.Request) bool {
 	return false
 }
 
+type titlesPage struct {
+	baseData
+	Titles      []titleRow
+	Requestable []store.Request
+	Consoles    []string
+	Statuses    []string
+	AllStatuses []string
+	ByVotes     bool
+	Back        string
+	CountsOK    bool
+	OnlineTotal int
+	OnlineGames int
+	Featured    *titleRow
+	OnlineRows  []titleRow
+}
+
 func (s *Server) handleTitles(w http.ResponseWriter, r *http.Request) {
 	v := s.viewerOf(w, r)
 	d := s.data(r, v, i18n.T(i18n.FromRequest(r), "titles.title"))
@@ -221,10 +237,17 @@ func (s *Server) handleTitles(w http.ResponseWriter, r *http.Request) {
 	// The scoreboard (vote ranking) is internal: only admins get the sorted view.
 	byVotes := d.Admin && r.URL.Query().Get("sort") == "votes"
 	// The list is what has a server; the long tail sits behind "Request a game". The admin
-	// scoreboard view keeps everything, ranked by votes.
+	// scoreboard view keeps everything votable/active, ranked by votes (excluding non-multiplayer titles).
 	var requestable []store.Request
 	if byVotes {
-		reqs = mostRequested(reqs)
+		var scoreboard []store.Request
+		for _, t := range reqs {
+			if t.Status == "no-multiplayer" {
+				continue
+			}
+			scoreboard = append(scoreboard, t)
+		}
+		reqs = mostRequested(scoreboard)
 	} else {
 		reqs = store.CatalogOrder(reqs)
 		var served []store.Request
@@ -266,40 +289,123 @@ func (s *Server) handleTitles(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.log.Error("list playability", "err", err)
 	}
+	featuresByID, featErr := s.DB.ListTitleFeatures(r.Context())
+	if featErr != nil {
+		s.log.Error("list title features", "err", featErr)
+	}
 	var plays []core.PlayTally
+	var playErr error
 	if s.Playtime != nil {
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
-		if plays, err = s.Playtime.Playtime(ctx); err != nil {
-			s.log.Warn("playtime", "err", err) // the page still has player reports
+		if plays, playErr = s.Playtime.Playtime(ctx); playErr != nil {
+			s.log.Warn("playtime", "err", playErr) // the page still has player reports
 		}
 		cancel()
 	}
-	type titlesPage struct {
-		baseData
-		Titles      []titleRow
-		Requestable []store.Request
-		Consoles    []string
-		Statuses    []string
-		AllStatuses []string
-		ByVotes     bool
-		Back        string
+	var (
+		countsOK        bool
+		onlineTotal     int
+		onlineByTitleID = map[string]int{}
+	)
+	if s.Invites != nil {
+		ctx, cancel := context.WithTimeout(r.Context(), 1500*time.Millisecond)
+		counts, _, total, countsErr := s.Invites.PlayerCounts(ctx)
+		cancel()
+		if countsErr == nil {
+			countsOK = true
+			onlineTotal = total
+			for _, c := range counts {
+				if c.Players <= 0 || c.TitleID == "" {
+					continue
+				}
+				onlineByTitleID[strings.ToUpper(c.TitleID)] += c.Players
+			}
+		} else {
+			s.log.Warn("titles: player counts", "err", countsErr)
+		}
 	}
+
 	rows := titleRows(reqs, tallies, plays, links, playability)
 	shared := s.Rewards.SharedSwitchGames(r.Context())
 	slugs := s.companionSlugs(r.Context())
+	var onlineRows []titleRow
 	for i := range rows {
 		rows[i].Shared = rows[i].Console == "Switch" && shared[SwitchGameKey(rows[i].Name)]
-		rows[i].NoPlaytime = s.Playtime == nil || err != nil
+		rows[i].NoPlaytime = s.Playtime == nil || playErr != nil
 		rows[i].Companion = slugs[rows[i].ID]
 		rows[i].Site = siteFor(rows[i].Name, rows[i].Console)
+		rows[i].Features = featuresByID[rows[i].ID]
+		rows[i].FeaturesDone, rows[i].FeaturesTotal, rows[i].Progress = store.SummarizeFeatures(rows[i].Features)
+		if len(onlineByTitleID) > 0 {
+			seenIDs := map[string]bool{}
+			for _, id := range append([]string{rows[i].TitleID}, rows[i].TitleIDs...) {
+				for _, cand := range []string{strings.ToUpper(id), baseTitleID(id)} {
+					if cand == "" || seenIDs[cand] {
+						continue
+					}
+					seenIDs[cand] = true
+					rows[i].Online += onlineByTitleID[cand]
+				}
+			}
+			if rows[i].Online > 0 {
+				onlineRows = append(onlineRows, rows[i])
+			}
+		}
 	}
-	s.render(w, http.StatusOK, "titles.html", titlesPage{d, rows, requestable, consoles, statuses, allStatuses, byVotes, backPath("/titles", byVotes)})
+	sort.SliceStable(onlineRows, func(i, j int) bool {
+		if onlineRows[i].Online != onlineRows[j].Online {
+			return onlineRows[i].Online > onlineRows[j].Online
+		}
+		return onlineRows[i].Name < onlineRows[j].Name
+	})
+	var featured *titleRow
+	if !byVotes {
+		bestOnlineIdx, mk8Idx, firstLiveIdx := -1, -1, -1
+		for i := range rows {
+			if rows[i].Status != "live" || rows[i].FeaturesTotal == 0 {
+				continue
+			}
+			if rows[i].Console == "Switch" && rows[i].Online > 0 && (bestOnlineIdx < 0 || rows[i].Online > rows[bestOnlineIdx].Online) {
+				bestOnlineIdx = i
+			}
+			if rows[i].Name == "Mario Kart 8 Deluxe" && mk8Idx < 0 {
+				mk8Idx = i
+			}
+			if firstLiveIdx < 0 {
+				firstLiveIdx = i
+			}
+		}
+		switch {
+		case bestOnlineIdx >= 0:
+			featured = &rows[bestOnlineIdx]
+		case mk8Idx >= 0:
+			featured = &rows[mk8Idx]
+		case firstLiveIdx >= 0:
+			featured = &rows[firstLiveIdx]
+		}
+	}
+	s.render(w, http.StatusOK, "titles.html", titlesPage{
+		baseData:    d,
+		Titles:      rows,
+		Requestable: requestable,
+		Consoles:    consoles,
+		Statuses:    statuses,
+		AllStatuses: allStatuses,
+		ByVotes:     byVotes,
+		Back:        backPath("/titles", byVotes),
+		CountsOK:    countsOK,
+		OnlineTotal: onlineTotal,
+		OnlineGames: len(onlineRows),
+		Featured:    featured,
+		OnlineRows:  onlineRows,
+	})
 }
 
 // allStatuses is every status the title forms offer, in rank order. The word means the same
 // thing everywhere: live works on hardware, beta is deployed and not console-verified, alpha
-// is partial, requestable is listed for votes. store.Statuses is what a write accepts.
-var allStatuses = []string{"live", "beta", "alpha", "requestable", "not-feasible"}
+// is partial, requestable is listed for votes, no-multiplayer is single-player/library-only.
+// store.Statuses is what a write accepts.
+var allStatuses = []string{"live", "beta", "alpha", "requestable", "no-multiplayer", "not-feasible"}
 
 // TitleStatuses is allStatuses for the admin pages, as a copy so no caller can edit the rule.
 func TitleStatuses() []string { return slices.Clone(allStatuses) }
@@ -406,10 +512,14 @@ func consoleSlug(console string) string {
 // statusText is a status as a badge shows it. Only "in-development" differs
 // from its token, because the hyphen would read as a code.
 func statusText(status string) string {
-	if status == "in-development" {
+	switch status {
+	case "in-development":
 		return "in development"
+	case "no-multiplayer":
+		return "no multiplayer"
+	default:
+		return status
 	}
-	return status
 }
 
 func badgeClass(status string) string {
@@ -443,7 +553,48 @@ type titleRow struct {
 	Site  *openSite
 	links map[string]string // shop key -> product page
 	play  map[string]string // client -> playability
+
+	Features      []store.TitleFeature
+	FeaturesDone  int
+	FeaturesTotal int
+	Progress      int
+	Online        int
 }
+
+// PreviewFeatures returns up to the first 6 features for compact catalogue cards.
+func (t titleRow) PreviewFeatures() []store.TitleFeature {
+	if len(t.Features) <= 6 {
+		return t.Features
+	}
+	return t.Features[:6]
+}
+
+// ExtraFeatures reports how many features are folded beyond PreviewFeatures.
+func (t titleRow) ExtraFeatures() int {
+	if len(t.Features) <= 6 {
+		return 0
+	}
+	return len(t.Features) - 6
+}
+
+// FeaturesText formats the checklist as "[x] Label" / "[ ] Label" lines for the admin editor.
+func (t titleRow) FeaturesText() string {
+	if len(t.Features) == 0 {
+		return ""
+	}
+	lines := make([]string, len(t.Features))
+	for i, f := range t.Features {
+		mark := "[ ] "
+		if f.Supported {
+			mark = "[x] "
+		}
+		lines[i] = mark + f.Label
+	}
+	return strings.Join(lines, "\n")
+}
+
+// ArtURL returns the title's icon/cover URL for spotlight strips without duplicating cover-note fallbacks.
+func (t titleRow) ArtURL() string { return TitleArtURL(t.Request) }
 
 // playabilityPick is one line of the admin playability form: a client the title can run on,
 // and what it is set to today ("" = unknown).
@@ -805,6 +956,64 @@ func (s *Server) handleSetPlayability(w http.ResponseWriter, r *http.Request) {
 		}
 		s.log.Error("set playability", "id", id, "err", err)
 		http.Error(w, "could not save the playability", http.StatusInternalServerError)
+		return
+	}
+	http.Redirect(w, r, "/titles#t-"+strconv.FormatInt(id, 10), http.StatusSeeOther)
+}
+
+func parseFeaturesForm(raw string) []store.TitleFeature {
+	var out []store.TitleFeature
+	for _, line := range strings.Split(raw, "\n") {
+		s := strings.TrimSpace(line)
+		if s == "" {
+			continue
+		}
+		supported := false
+		switch {
+		case strings.HasPrefix(s, "[x]") || strings.HasPrefix(s, "[X]"):
+			supported = true
+			s = strings.TrimSpace(s[3:])
+		case strings.HasPrefix(s, "✓"):
+			supported = true
+			s = strings.TrimSpace(strings.TrimPrefix(s, "✓"))
+		case strings.HasPrefix(s, "✔"):
+			supported = true
+			s = strings.TrimSpace(strings.TrimPrefix(s, "✔"))
+		case strings.HasPrefix(s, "[ ]"):
+			s = strings.TrimSpace(s[3:])
+		case strings.HasPrefix(s, "[]"):
+			s = strings.TrimSpace(s[2:])
+		case strings.HasPrefix(s, "○"):
+			s = strings.TrimSpace(strings.TrimPrefix(s, "○"))
+		case strings.HasPrefix(s, "- "):
+			s = strings.TrimSpace(s[2:])
+		}
+		if s != "" {
+			out = append(out, store.TitleFeature{Label: s, Supported: supported})
+		}
+	}
+	return out
+}
+
+// handleSetTitleFeatures updates a title's per-feature checklist from the admin dialog form.
+func (s *Server) handleSetTitleFeatures(w http.ResponseWriter, r *http.Request) {
+	v, ok := s.postGuard(w, r)
+	if !ok {
+		return
+	}
+	if !slices.Contains(s.AdminAccountIDs, v.AccountID) {
+		http.Error(w, "admins only", http.StatusForbidden)
+		return
+	}
+	id, _ := strconv.ParseInt(r.PostFormValue("id"), 10, 64)
+	feats := parseFeaturesForm(r.PostFormValue("features"))
+	if err := s.DB.ReplaceTitleFeatures(r.Context(), id, feats, v.AccountID); err != nil {
+		if BadTitleEdit(err) {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		s.log.Error("set title features", "id", id, "err", err)
+		http.Error(w, "could not save the features", http.StatusInternalServerError)
 		return
 	}
 	http.Redirect(w, r, "/titles#t-"+strconv.FormatInt(id, 10), http.StatusSeeOther)

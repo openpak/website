@@ -314,3 +314,66 @@ func catalogPlayability(t *testing.T, s *Server) []map[string]string {
 	}
 	return got
 }
+
+func TestCatalogTitleFeatures(t *testing.T) {
+	t.Setenv("WEBSITE_CATALOG_KEY", "k3y")
+	s, _, _ := newTestAPI(t)
+	const key = "Bearer k3y"
+
+	rec := catalogDo(t, s, "POST", "/api/v1/admin/titles", key, map[string]any{
+		"kind": "title", "name": "Mario Kart 8 Deluxe", "console": "Switch", "backend": "NEX", "status": "live", "title_id": "0100152000022000",
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body)
+	}
+	var e entry
+	_ = json.Unmarshal(rec.Body.Bytes(), &e)
+	id := strconv.FormatInt(e.ID, 10)
+
+	// Update per-title features via PATCH.
+	rec = catalogDo(t, s, "PATCH", "/api/v1/admin/titles/"+id, key, map[string]any{
+		"features": []map[string]any{
+			{"label": "Online Play", "supported": true},
+			{"label": "Matchmaking", "supported": true},
+			{"label": "Tournaments", "supported": false},
+		},
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("patch features: %d %s", rec.Code, rec.Body)
+	}
+	var patched struct {
+		Features []store.TitleFeature `json:"features"`
+		Done     int                  `json:"features_done"`
+		Total    int                  `json:"features_total"`
+		Progress int                  `json:"progress"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &patched); err != nil {
+		t.Fatal(err)
+	}
+	if patched.Done != 2 || patched.Total != 3 || patched.Progress != 67 || len(patched.Features) != 3 {
+		t.Fatalf("patch response: %+v", patched)
+	}
+
+	// Exposed on both /api/v1/titles and /api/v1/requests?kind=title.
+	for _, endpoint := range []string{"/api/v1/titles", "/api/v1/requests?kind=title"} {
+		rec = catalogDo(t, s, "GET", endpoint, "", nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s: %d", endpoint, rec.Code)
+		}
+		if !bytes.Contains(rec.Body.Bytes(), []byte(`"features_done":2`)) ||
+			!bytes.Contains(rec.Body.Bytes(), []byte(`"features_total":3`)) ||
+			!bytes.Contains(rec.Body.Bytes(), []byte(`"progress":67`)) ||
+			!bytes.Contains(rec.Body.Bytes(), []byte(`"Online Play"`)) {
+			t.Fatalf("%s missing features payload: %s", endpoint, rec.Body.String())
+		}
+	}
+
+	// Invalid features payload is rejected with 400 and writes nothing.
+	bad := make([]map[string]any, 51)
+	for i := range bad {
+		bad[i] = map[string]any{"label": "Item " + strconv.Itoa(i), "supported": false}
+	}
+	if rec := catalogDo(t, s, "PATCH", "/api/v1/admin/titles/"+id, key, map[string]any{"features": bad}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("oversized features: %d, want 400", rec.Code)
+	}
+}

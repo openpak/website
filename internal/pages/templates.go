@@ -2,6 +2,7 @@ package pages
 
 import (
 	"embed"
+	"fmt"
 	"github.com/openpak/website/internal/fairplay"
 	"html/template"
 	"strings"
@@ -34,5 +35,22 @@ func LoadTemplates() (*template.Template, error) {
 		}
 		return *p
 	},
-		"netmapStrings": netmapStrings, "crashSourceLabel": store.CrashSourceLabel, "contactEmail": func() string { return ContactEmail }, "takedownEmail": func() string { return TakedownEmail }, "communityURL": func() string { return CommunityURL }, "discordURL": func() string { return DiscordURL }}).ParseFS(templateFS, "templates/*.html")
+		"netmapStrings": netmapStrings, "crashSourceLabel": store.CrashSourceLabel, "ringOffset": func(pct int) string {
+			if pct < 0 {
+				pct = 0
+			}
+			if pct > 100 {
+				pct = 100
+			}
+			return fmt.Sprintf("%.2f", 119.38*(1.0-float64(pct)/100.0))
+		}, "pctRingClass": func(pct int) string {
+			switch {
+			case pct >= 100:
+				return "ok"
+			case pct > 0:
+				return "warn"
+			default:
+				return "idle"
+			}
+		}, "contactEmail": func() string { return ContactEmail }, "takedownEmail": func() string { return TakedownEmail }, "communityURL": func() string { return CommunityURL }, "discordURL": func() string { return DiscordURL }}).ParseFS(templateFS, "templates/*.html")
 }

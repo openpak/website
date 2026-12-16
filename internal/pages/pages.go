@@ -421,6 +421,7 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /admin/titles/status", s.handleSetTitleStatus)
 	mux.HandleFunc("POST /admin/titles/shops", s.handleSetShopLinks)
 	mux.HandleFunc("POST /admin/titles/playability", s.handleSetPlayability)
+	mux.HandleFunc("POST /admin/titles/features", s.handleSetTitleFeatures)
 	mux.HandleFunc("GET /register", s.handleRegisterForm)
 	mux.HandleFunc("POST /register", s.handleRegisterSubmit)
 	mux.HandleFunc("GET /verify", s.handleVerify)
@@ -620,7 +621,11 @@ func (s *Server) handleLanding(w http.ResponseWriter, r *http.Request) {
 				}
 				tl := tile{Name: t.Name, Console: namespaceConsole(c.Namespace), Href: href(t), Players: c.Players}
 				if c.Namespace == "switch" && switchID.MatchString(c.TitleID) {
-					tl.Art = "/titles/icon/" + c.TitleID
+					artID := c.TitleID
+					if t.TitleID != "" {
+						artID = t.TitleID
+					}
+					tl.Art = "/titles/icon/" + artID
 				}
 				seen[t.Name] = true
 				if tl.Art == "" {

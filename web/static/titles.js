@@ -1,13 +1,24 @@
 // Replace unavailable game artwork with the console logo and coming-soon copy.
 // Register before checking complete to also catch failures before this script ran.
 (function () {
-  document.querySelectorAll("[data-title-image]").forEach(function (img) {
+  function bindFallback(img, selector) {
     function fallback() {
       img.hidden = true;
-      img.parentNode.querySelector(".art-placeholder").hidden = false;
+      var parent = img.parentNode;
+      if (!parent) return;
+      var bg = parent.querySelector(".gt-art-bg");
+      if (bg) bg.hidden = true;
+      var ph = parent.querySelector(selector);
+      if (ph) ph.hidden = false;
     }
     img.addEventListener("error", fallback);
     if (img.complete && !img.naturalWidth) fallback();
+  }
+  document.querySelectorAll("[data-title-image]").forEach(function (img) {
+    bindFallback(img, ".art-placeholder");
+  });
+  document.querySelectorAll("[data-spotlight-image]").forEach(function (img) {
+    bindFallback(img, ".gt-hero-fallback");
   });
 })();
 
@@ -83,6 +94,11 @@
     list.querySelectorAll("[data-feature-group]").forEach(function (group) {
       group.hidden = !Array.prototype.some.call(group.querySelectorAll(".titles-row"), function (row) { return !row.hidden; });
     });
+    var featured = document.getElementById("titles-featured");
+    var online = document.getElementById("titles-online");
+    var filtering = Boolean(term || c || s || (device && device.value) || (result && result.value));
+    if (featured) featured.hidden = filtering;
+    if (online) online.hidden = filtering;
     if (empty) empty.hidden = shown !== 0;
     if (count) count.textContent = showing + " " + shown + " / " + rows.length;
   }

@@ -240,6 +240,10 @@ The native OpenVerse bridge accepts the report action with a post ID, a web repo
 
 Set COMMUNITY_OPEN_ENROLLMENT=1 with the isolated Community backend configured to enroll every eligible adult, unsupervised signed-in account automatically (both on account events such as creation, handle assignment, profile updates, and restoration, and on initial channel access). Active adult and supervision checks still run. The offline-capable member roster is cached briefly (`30s` by default in production) and preserves bidirectional blocks and staff badges. This mode disables private lobby counts even if a single pilot ID remains configured. Leave the switch off for an invitation-only installation. The web feed displays the newest 20 archived Pakka announcements from COMMUNITY_NEWS_DIR.
 
+### Title catalogue and feature checklists
+
+Titles in `requests` (`kind='title'`) support the `no-multiplayer` status alongside `live`, `beta`, `alpha`, `in-development`, `planned`, `requestable`, and `not-feasible`. `no-multiplayer` titles are non-votable library entries (`Votable() == false`, refused with `409 Conflict` by `POST /api/v1/requests/{id}/vote`, and excluded from `/titles` request dialogs and `?sort=votes` scoreboards) so single-player games and media apps can resolve covers and live presence without appearing on the voting list. `GET /titles/icon/{id}` falls back to a canonical primary Switch `title_id` when upstream artwork lacks an alternate/patched ID stored in `title_ids`. Migration `0034_title_features` adds per-title tracked feature checklists (`title_features`), editable via `PATCH /api/v1/admin/titles/{id}` and `POST /admin/titles/features`, and exposed on `/titles`, `/api/v1/titles`, and `/api/v1/requests?kind=title`.
+
 ### Private welcome in Updates
 
 The first channel list that creates a new membership enables a private Pakka welcome with setup guides, rules and help. Existing memberships remain unchanged. Choosing **Got it** saves dismissal on the account across web and native clients. Visiting a guide leaves the card available. No greeting is posted to public channels or sent as a DM.

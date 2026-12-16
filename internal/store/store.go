@@ -121,6 +121,7 @@ type Store interface {
 	CompatStore
 	ShopStore
 	PlayabilityStore
+	TitleFeatureStore
 	DiscordStore
 }
 

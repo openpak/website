@@ -1176,9 +1176,16 @@ func (s *Server) handleListRequests(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
+	var feats map[int64][]store.TitleFeature
+	if kind == "" || kind == "title" {
+		feats, _ = s.DB.ListTitleFeatures(r.Context())
+	}
 	items := make([]map[string]any, 0, len(reqs))
 	for _, q := range reqs {
 		m := requestJSON(q)
+		if q.Kind == "title" {
+			attachFeatures(m, feats[q.ID])
+		}
 		m["votes"], m["voted"] = q.Votes, q.Voted
 		items = append(items, m)
 	}
@@ -1207,14 +1214,23 @@ func (s *Server) handleTitles(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
+	feats, err := s.DB.ListTitleFeatures(r.Context())
+	if err != nil {
+		s.log.Error("api: list title features", "err", err)
+		writeError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
 	idx := playabilityIndex(play)
 	titles := make([]map[string]any, 0, len(reqs))
 	for _, t := range store.CatalogOrder(reqs) {
-		titles = append(titles, map[string]any{
-			"id": t.ID, "name": t.Name, "console": t.Console, "category": t.Category, "title_id": t.TitleID,
-			"title_ids": titleIDs(t), "status": t.Status, "notes": t.Notes, "requestable": t.Votable(),
-			"playability": playabilityOf(idx, t.ID), "art_url": pages.TitleArtURL(t),
-		})
+		row := map[string]any{
+			"id": t.ID, "name": t.Name, "console": t.Console, "category": t.Category, "backend": t.Backend,
+			"title_id": t.TitleID, "title_ids": titleIDs(t), "status": t.Status, "notes": t.Notes,
+			"requestable": t.Votable(), "playability": playabilityOf(idx, t.ID), "art_url": pages.TitleArtURL(t),
+			"last_updated": t.LastUpdated.UTC().Format(time.RFC3339),
+		}
+		attachFeatures(row, feats[t.ID])
+		titles = append(titles, row)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"titles": titles})
 }
