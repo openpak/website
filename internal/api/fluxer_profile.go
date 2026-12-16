@@ -24,7 +24,7 @@ func (s *Server) FluxerProfile(ctx context.Context, viewer, peer string) (string
 			return false
 		}
 		status, err := s.DB.CommunityStatuses(ctx, []string{peer})
-		return err == nil && status[peer].CanShowGame()
+		return err == nil && status[peer].FluxerCard && status[peer].CanShowGame()
 	}
 	if !visible() {
 		return "", false

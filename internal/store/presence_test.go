@@ -82,3 +82,52 @@ func checkAudience(t *testing.T, db Store) {
 		t.Fatal(before, after)
 	}
 }
+
+func TestPGPresenceCard(t *testing.T) { checkCard(t, testPG(t)) }
+func TestMemoryCard(t *testing.T)     { checkCard(t, NewMemory()) }
+func checkCard(t *testing.T, db Store) {
+	ctx := t.Context()
+	const id = "card-user"
+	t.Cleanup(func() { db.EraseAccount(ctx, id) })
+	change := func(a string, on, want bool) {
+		t.Helper()
+		if ok, err := db.ChangeFluxerCard(ctx, id, a, on); err != nil || ok != want {
+			t.Fatal(a, on, ok, err)
+		}
+	}
+	read := func() CommunityPresence {
+		rows, err := db.CommunityStatuses(ctx, []string{id})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rows[id]
+	}
+	change("community", true, false)
+	change("friends", true, true)
+	change("friends", true, false)
+	if p := read(); !p.FluxerCard || p.Status() != "" {
+		t.Fatal(p)
+	}
+	if p, err := db.SetCommunityPresence(ctx, id, "dnd", true, PresenceOptions{Role: "admin"}); err != nil || !p.FluxerCard || p.CanShowGame() {
+		t.Fatal(p, err)
+	}
+	before := read()
+	change("friends", false, true)
+	after := read()
+	before.FluxerCard = false
+	if before != after {
+		t.Fatal(before, after)
+	}
+	change("friends", true, true)
+	if ok, err := db.ChangeGameAudience(ctx, id, "friends", "nobody"); err != nil || !ok || read().FluxerCard {
+		t.Fatal(err)
+	}
+	change("nobody", true, false)
+	if ok, err := db.ChangeGameAudience(ctx, id, "nobody", "community"); err != nil || !ok || read().FluxerCard {
+		t.Fatal(err)
+	}
+	change("community", true, true)
+	if _, err := db.SetCommunityPresence(ctx, id, "online", false, PresenceOptions{Audience: "nobody"}); err != nil || read().FluxerCard {
+		t.Fatal(err)
+	}
+}

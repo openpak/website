@@ -43,6 +43,32 @@ func (s *Server) fluxerVisibility(ctx context.Context, id, action string, menu *
 		return "Game visibility unavailable.", true
 	}
 	args := strings.Fields(action)
+	if menu != nil {
+		menu.Card = states[id].FluxerCard
+		if len(args) >= 3 && (args[0] == "card-review" || args[0] == "card-save") {
+			target := args[2]
+			enable := target == "on"
+			if args[1] != current || current == "nobody" || (!enable && target != "off") || menu.Card == enable {
+				return "Game sharing changed. Open the menu again.", true
+			}
+			if args[0] == "card-review" && len(args) == 3 {
+				code := s.visibility.issue(id, current, "card-"+target)
+				if code == "" {
+					return "Try again shortly.", true
+				}
+				menu.Audience, menu.Target, menu.Challenge = current, target, code
+				return "Review Fluxer game card", true
+			}
+			if args[0] != "card-save" || len(args) != 4 || !s.visibility.consume(id, current, "card-"+target, args[3]) {
+				return "Confirmation expired. Open Game sharing again.", true
+			}
+			if ok, err := s.DB.ChangeFluxerCard(ctx, id, current, enable); err != nil || !ok {
+				return "Check Game sharing again.", true
+			}
+			menu.Audience, menu.Saved, menu.Card = current, true, enable
+			return "Saved", true
+		}
+	}
 	if menu != nil && len(args) >= 3 && (args[0] == "preview" || args[0] == "apply") {
 		from, next := args[1], args[2]
 		if rank[from] == 0 || rank[next] == 0 || next == from {
@@ -69,6 +95,9 @@ func (s *Server) fluxerVisibility(ctx context.Context, id, action string, menu *
 			return "Could not verify the change. Check Game sharing.", true
 		}
 		menu.Audience, menu.Saved = next, true
+		if next == "nobody" {
+			menu.Card = false
+		}
 		return "Saved", true
 	}
 	if len(args) == 0 || args[0] != "!visibility" {

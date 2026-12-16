@@ -33,6 +33,8 @@ func TestFluxerFriendHistory(t *testing.T) {
 	}
 	read(false)
 	fc.friends[viewer] = []string{"peer"}
+	read(false)
+	enableCard(t, s)
 	read(true)
 	for _, m := range []string{"away", "dnd", "invisible", "online"} {
 		if _, err := db.SetCommunityPresence(ctx, "peer", m, false, store.PresenceOptions{}); err != nil {
@@ -70,6 +72,8 @@ func TestFluxerVisibility(t *testing.T) {
 	t.Setenv("FLUXER_LIVE_GAMES", "")
 	read(false)
 	t.Setenv("FLUXER_LIVE_GAMES", "1")
+	read(false)
+	enableCard(t, s)
 	read(true)
 	send := func(cmd string) string {
 		t.Helper()
@@ -96,6 +100,8 @@ func TestFluxerVisibility(t *testing.T) {
 	cmd = prompt()
 	read(false)
 	send(cmd)
+	read(false)
+	enableCard(t, s)
 	read(true)
 	send("!visibility nobody")
 	send(cmd)
@@ -163,4 +169,23 @@ func TestFluxerSharingMenu(t *testing.T) {
 	apply("peer", strings.Replace(cmd, "friends", "community", 1), false)
 	apply("peer", cmd, false)
 	audience("nobody")
+}
+
+func enableCard(t *testing.T, s *Server) {
+	t.Helper()
+	ctx := t.Context()
+	r, ok := s.FluxerVisibilityMenu(ctx, "peer", "card-review friends on")
+	if !ok || r.Card || r.Saved || len(r.Challenge) != 24 {
+		t.Fatal("failed review")
+	}
+	cmd := "card-save friends on " + r.Challenge
+	if x, _ := s.FluxerVisibilityMenu(ctx, "other", cmd); x.Saved {
+		t.Fatal("wrong actor")
+	}
+	if x, _ := s.FluxerVisibilityMenu(ctx, "peer", cmd); !x.Saved || !x.Card {
+		t.Fatal("not saved")
+	}
+	if x, _ := s.FluxerVisibilityMenu(ctx, "peer", cmd); x.Saved {
+		t.Fatal("replay")
+	}
 }

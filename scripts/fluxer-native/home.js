@@ -90,11 +90,12 @@ async function opHomeAction(ctx,bot,user,menu,action,menus,clientIp,attachFiles,
     }
     if (action.sharing) {
       const {from,target,challenge}=action.sharing;
-      if (path!=='/visibility' || !opAudiences.has(from) || !opAudiences.has(target) || from===target) return;
-      command='preview '+from+' '+target;
+      const card=opSettings.FLUXER_FRIEND_PROFILES===true && from!=='nobody' && (target==='on'||target==='off');
+      if (path!=='/visibility' || !opAudiences.has(from) || (!card && !opAudiences.has(target)) || from===target) return;
+      command=(card?'card-review ':'preview ')+from+' '+target;
       if (challenge!==undefined) {
         if (typeof challenge!=='string' || !/^[a-f0-9]{24}$/.test(challenge)) return;
-        command='apply '+from+' '+target+' '+challenge;
+        command=(card?'card-save ':'apply ')+from+' '+target+' '+challenge;
       }
     }
     const verse=action.nav==='🌐';
@@ -203,25 +204,39 @@ function opSharingCard(result, request) {
   if (!opAudiences.has(from)) return;
   const actions=new Map();
   const lines=['**OpenPak game sharing**  ·  '+opAudiences.get(from)[1]];
+  const available=opSettings.FLUXER_FRIEND_PROFILES===true && typeof result.card==='boolean' && from!=='nobody';
+  const card=available && (request?.target==='on'||request?.target==='off');
   if (request?.target && !request.challenge) {
     const target=request.target;
-    if (from!==request.from || !opAudiences.has(target) || target===from ||
+    if (from!==request.from || (!card && !opAudiences.has(target)) || target===from ||
         result.target!==target || typeof result.challenge!=='string' ||
         !/^[a-f0-9]{24}$/.test(result.challenge) || result.saved) return;
-    const [,label,description]=opAudiences.get(target);
-    lines.push('','**Change to '+label+'?**',description);
-    if (target!=='nobody') lines.push('Only eligible friends can see shared game details on Fluxer.');
+    if (card) {
+      if (result.card===(target==='on')) return;
+      lines.push('',target==='on'?'**Show games on your Fluxer profile?**':'**Hide games on your Fluxer profile?**',
+        target==='on'?'Friends on both services can see your current game when available, plus up to five recent games, consoles and playtimes.':'Your OpenPak audience stays the same.',
+        'Open profiles may keep the previous view for about a minute.');
+    } else {
+      const [,label,description]=opAudiences.get(target);
+      lines.push('','**Change to '+label+'?**',description);
+      if (target!=='nobody') lines.push('Only eligible friends can see shared game details on Fluxer.');
+      if (target==='nobody' && result.card) lines.push('This also switches off your Fluxer game card until you turn it on again.');
+    }
     lines.push('','✅  Confirm within 5 minutes','↩️  Cancel');
     actions.set('✅',{nav:'🔒',sharing:{from,target,challenge:result.challenge}});
     actions.set('↩️',{nav:'🔒'});
   } else {
     if (result.target || result.challenge || (request?.challenge &&
-        (result.saved!==true || from!==request.target))) return;
+        (result.saved!==true || (card ? from!==request.from || result.card!==(request.target==='on') : from!==request.target)))) return;
     if (result.saved) lines.push('Saved.');
     lines.push('','**Who can see your current game?**');
     for (const [target,[icon,label]] of opAudiences) {
       lines.push(icon+'  '+label+(target===from?'  ·  Current':''));
       if (target!==from) actions.set(icon,{nav:'🔒',sharing:{from,target}});
+    }
+    if (available) {
+      lines.push('','🪪  **Fluxer game card**  ·  '+(result.card?'On':'Off'),'Friends only · Tap to review');
+      actions.set('🪪',{nav:'🔒',sharing:{from,target:result.card?'off':'on'}});
     }
     lines.push('','Choose a different audience to review it. Your online status stays the same.');
   }
