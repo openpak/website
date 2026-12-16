@@ -56,7 +56,7 @@ func serveFluxer(ctx context.Context, log *slog.Logger, s *pages.Server, home ss
 		ln.Close()
 		return err
 	}
-	srv := &http.Server{Handler: &sso.NativeBridge{Visibility: srvAPI.FluxerVisibility, FriendProfile: srvAPI.FluxerProfile, Calendar: srvAPI.FluxerCalendar, Lobby: srvAPI.FluxerLobby, GameExcerpt: srvAPI.FluxerGameExcerpt, VersePreview: srvAPI.FluxerVersePreview, VerseMedia: srvAPI.FluxerVerseMedia, Verse: srvAPI.FluxerVerse, GameReport: s.FluxerGameReport, Activity: srvAPI.FluxerActivity, StaffRoles: srvAPI.FluxerRoles, Provider: s.OIDC, Home: home, Eligible: s.FluxerHandle, Access: s.FluxerAccess}, ReadTimeout: 5 * time.Second, WriteTimeout: 100 * time.Second, IdleTimeout: 15 * time.Second, MaxHeaderBytes: 4096}
+	srv := &http.Server{Handler: &sso.NativeBridge{Account: srvAPI.FluxerAccount, Visibility: srvAPI.FluxerVisibility, FriendProfile: srvAPI.FluxerProfile, Calendar: srvAPI.FluxerCalendar, Lobby: srvAPI.FluxerLobby, GameExcerpt: srvAPI.FluxerGameExcerpt, VersePreview: srvAPI.FluxerVersePreview, VerseMedia: srvAPI.FluxerVerseMedia, Verse: srvAPI.FluxerVerse, GameReport: s.FluxerGameReport, Activity: srvAPI.FluxerActivity, StaffRoles: srvAPI.FluxerRoles, Provider: s.OIDC, Home: home, Eligible: s.FluxerHandle, Access: s.FluxerAccess}, ReadTimeout: 5 * time.Second, WriteTimeout: 100 * time.Second, IdleTimeout: 15 * time.Second, MaxHeaderBytes: 4096}
 	go func() { <-ctx.Done(); srv.Close() }()
 	go func() {
 		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {

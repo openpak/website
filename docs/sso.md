@@ -570,3 +570,30 @@ service and works without history. Disable the flag to omit live games.
 The same client cache limitations apply. Use
 `scripts/fluxer-native/check-visibility.cjs` with two disposable clients
 in an isolated lab to verify hiding, confirmation and replay rejection.
+
+### Private account menu
+
+Testing only. In the native JSON configuration, set `FLUXER_ACCOUNT_BOT`
+to Pakka's decimal ID as a string. Configure the profile bot with the
+same ID for the separate visibility command. Restart both matching
+builds. Remove the account bot key to disable the menu.
+
+Only an eligible, linked user sending a new standalone one-to-one
+message can request `!account`, `!account play` or `!account trophies`.
+The private bridge resolves the sender, rejects peer selectors and
+rechecks eligibility before returning records. It uses the website's
+existing companion history and PS3 trophy sources. Configure them as
+for the mobile API. No core login session or credentials enter chat.
+
+The menu reads game sharing. History uses up to 20 titles per responding
+network. Trophy records use game communication codes and omit the linked
+online ID. Both lists support a one-based page number and eight games per
+page. Missing services can leave a partial history or an unavailable
+view. Replies persist as ordinary DMs. Disabling sharing or the feature
+does not delete them. No account credentials or billing actions are
+supported by this menu.
+
+Run `scripts/fluxer-native/check-account.cjs` only with disposable stock
+clients on the isolated lab instance. The synthetic sources give the
+second account nine games with one gold trophy each and the first no
+PS3 profile. Check pagination and rejection of an account selector.

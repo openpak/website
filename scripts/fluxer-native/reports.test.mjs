@@ -81,6 +81,16 @@ test('only fresh standalone DMs to Pakka invoke reports, once per message', asyn
   assert.equal(calls.length,4);
   await send(v,v);
   assert.deepEqual(calls[4],["/visibility","subject",v.content]);
+  const a={id:'83',content:'!account play'};
+  await send(a,a);
+  scope.opSettings.FLUXER_ACCOUNT_BOT='55';
+  channel.type=0; await send(a,a);
+  channel.type=3; await send(a,a);
+  channel.type=1; await send({...a,attachments:[{}]},a);
+  await send(a,{...a,message_reference:{message_id:'10'}});
+  assert.equal(calls.length,5);
+  await send(a,a);
+  assert.deepEqual(calls[5],['/account','subject',a.content]);
 });
 
 test('OpenVerse reads only the stored attachment of the validated DM', async () => {

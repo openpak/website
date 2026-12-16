@@ -36,6 +36,7 @@ type NativeHome interface {
 // NativeBridge is private to the Fluxer server process. Never mount it on
 // the website router. Only verified issuer subjects are valid addresses.
 type NativeBridge struct {
+	Account       func(context.Context, string, string) (string, bool)
 	Visibility    func(context.Context, string, string) (string, bool)
 	FriendProfile func(context.Context, string, string) (string, bool)
 	GameExcerpt   func(context.Context, string, int64) string
@@ -243,7 +244,7 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		json.NewEncoder(w).Encode(map[string]any{"grants": grants})
-	case "/visibility", "/calendar", "/lobby", "/game", "/verse-preview", "/verse-media", "/verse", "/game-report", "/activity":
+	case "/account", "/visibility", "/calendar", "/lobby", "/game", "/verse-preview", "/verse-media", "/verse", "/game-report", "/activity":
 		var attachment []byte
 		handler := b.Activity
 		if r.URL.Path == "/calendar" {
@@ -312,8 +313,11 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				w.WriteHeader(403)
 				return
 			}
-		} else if r.URL.Path == "/game-report" || r.URL.Path == "/lobby" || r.URL.Path == "/visibility" {
+		} else if r.URL.Path == "/game-report" || r.URL.Path == "/lobby" || r.URL.Path == "/visibility" || r.URL.Path == "/account" {
 			handler = b.GameReport
+			if r.URL.Path == "/account" {
+				handler = b.Account
+			}
 			if r.URL.Path == "/visibility" {
 				handler = b.Visibility
 			}

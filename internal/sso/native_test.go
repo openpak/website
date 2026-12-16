@@ -161,7 +161,7 @@ func TestNativeBridge(t *testing.T) {
 	}
 	denied = ""
 	b.Visibility = func(_ context.Context, id, action string) (string, bool) {
-		return "visibilitys", id == "privateA" && action == "!visibility"
+		return "visibility", id == "privateA" && action == "!visibility"
 	}
 	visQuery := strings.Replace(game, "!games", "!visibility", 1)
 	if call("/visibility", visQuery, true).Code != 200 || call("/visibility", visQuery, false).Code != 403 || call("/visibility", strings.Replace(visQuery, "}", `,"peer":"privateB"}`, 1), true).Code != 403 {
@@ -170,6 +170,18 @@ func TestNativeBridge(t *testing.T) {
 	denied = "privateA"
 	if call("/visibility", visQuery, true).Code != 403 {
 		t.Fatal("visibility after revocation")
+	}
+	denied = ""
+	b.Account = func(_ context.Context, id, action string) (string, bool) {
+		return "account", id == "privateA" && action == "!account"
+	}
+	accountQuery := strings.Replace(game, "!games", "!account", 1)
+	if call("/account", accountQuery, true).Code != 200 || call("/account", accountQuery, false).Code != 403 || call("/account", strings.Replace(accountQuery, "}", `,"peer":"privateB"}`, 1), true).Code != 403 {
+		t.Fatal("account attribution")
+	}
+	denied = "privateA"
+	if call("/account", accountQuery, true).Code != 403 {
+		t.Fatal("account after revocation")
 	}
 	denied = ""
 	b.Calendar = func(_ context.Context, id, action string) (CalendarReply, bool) {
