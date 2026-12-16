@@ -53,6 +53,10 @@ func TestFluxerRewards(t *testing.T) {
 		t.Fatal(msg)
 	}
 	s.Rewards.SummaryKey = key
+	overview, ok := s.FluxerAccountMenu(ctx, "private-subject", "!account rewards")
+	if !ok || overview.Page != 1 || overview.Pages != 2 || overview.Section != "rewards" || len(overview.Missions) > 0 || strings.Contains(overview.Value, "!account") {
+		t.Fatal(overview)
+	}
 	for cmd, expected := range map[string]string{"!account": "!account rewards", "!account rewards": "150 points", "!account rewards 2": "Page 2 of 2", "!account rewards 3": "No such page", "!account rewards someone": "My OpenPak account"} {
 		got, ok := s.FluxerAccount(ctx, "private-subject", cmd)
 		if !ok || !strings.Contains(got, expected) || strings.Contains(got, "private") || strings.Contains(got, "@") {
@@ -118,6 +122,15 @@ func TestFluxerConfirmMission(t *testing.T) {
 		s.FluxerAccount(ctx, "owner", cmd)
 	}
 	s.Rewards.ClaimKey = claimKey
+	overview, ok := s.FluxerAccountMenu(ctx, "owner", "!account rewards")
+	if !ok || len(overview.Missions) != 1 || overview.Missions[0].Code != code || !overview.Missions[0].Item || !strings.Contains(overview.Missions[0].Label, "Welcome") || strings.Contains(overview.Value, code) || strings.Contains(overview.Value, "!account") || !strings.Contains(overview.Value, "1 ready to claim") {
+		t.Fatal(overview)
+	}
+	for _, bad := range []string{cmd, "!account rewards other", "!account rewards 1 other"} {
+		if _, ok := s.FluxerAccountMenu(ctx, "owner", bad); ok {
+			t.Fatal("menu accepted invalid command")
+		}
+	}
 	msg, _ := s.FluxerAccount(ctx, "owner", "!account rewards")
 	if strings.Count(msg, cmd) != 1 || !strings.Contains(msg, "OpenVerse") {
 		t.Fatal(msg)

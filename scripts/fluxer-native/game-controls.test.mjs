@@ -405,3 +405,38 @@ test('account pages are suppressed after a binding change during lookup',async()
   await send('Hi','77');await press(101,'🏆');
   assert.equal(sent.length,1);
 });
+
+test('mission controls preview a private offer and confirm at most once',async()=>{
+  for (const mode of ['off','read','confirm','cancel','rebind','revoke','expired','superseded','tampered','uncertain']) {
+    const {scope,send,press,calls,sent,reactions}=homeFixture();
+    scope.opSettings.FLUXER_REWARD_ACTIONS=mode!=='off';
+    const rpc=scope.opRPC;
+    const code='0123456789abcdef0123456789abcdef';
+    scope.opRPC=async(path,req)=>{
+      await rpc(path,req);
+      if(req.action==='menu !account rewards')return {
+        value:'First game · 3 points',section:'rewards',page:1,pages:2,
+        missions:mode==='read'?[]:[{label:'First game · 3 points',code:mode==='tampered'?'wrong':code,item:true}]};
+      if(mode==='uncertain')throw Error('timed out');
+      return {value:'Balance · 30 points'};
+    };
+    await send('Hi','77');await press(101,'🎁');
+    if(mode==='off'){assert(!reactions.includes('🎁'));assert.equal(calls.length,0);continue;}
+    assert.equal(calls[0][1],'menu !account rewards');
+    await press(102,'1️⃣');
+    if(mode==='read'||mode==='tampered'){assert.equal(sent.length,2);continue;}
+    assert.match(sent.at(-1),/Claim this mission/);
+    assert.match(sent.at(-1),/OpenVerse/);
+    assert.equal(calls.length,1);
+    if(mode==='cancel')await press(103,'↩️');
+    if(mode==='rebind')scope.opSubject=async()=>'other';
+    if(mode==='revoke')scope.opSessionAllowed=async()=>false;
+    if(mode==='expired')vm.runInContext('opHomeMenus.get(42n).actions.get("✅").mission.until=1',scope);
+    if(mode==='superseded')await send('Hi','78');
+    await Promise.all([press(103,'✅'),press(103,'✅')]);
+    assert.equal(calls.filter(([,a])=>a==='!account claim '+code).length,['confirm','uncertain'].includes(mode)?1:0);
+    if(mode==='confirm')assert.match(sent.at(-1),/Balance · 30/);
+    if(mode==='uncertain')assert.match(sent.at(-1),/Check your balance/);
+    assert(!sent.join('').includes(code));
+  }
+});

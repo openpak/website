@@ -25,7 +25,7 @@ func (s *Server) FluxerAccount(ctx context.Context, id, command string) (string,
 func (s *Server) FluxerAccountMenu(ctx context.Context, id, command string) (sso.AccountMenuReply, bool) {
 	var m sso.AccountMenuReply
 	parts := strings.Split(command, " ")
-	if len(parts) < 2 || len(parts) > 3 || parts[0] != "!account" || parts[1] != "play" && parts[1] != "trophies" {
+	if len(parts) < 2 || len(parts) > 3 || parts[0] != "!account" || parts[1] != "play" && parts[1] != "trophies" && !(parts[1] == "rewards" && s.Rewards.HasSummary()) {
 		return m, false
 	}
 	if len(parts) == 3 {
@@ -124,7 +124,7 @@ func (s *Server) fluxerAccount(ctx context.Context, id, command string, menu *ss
 		total = len(summary.Missions)
 		ready := 0
 		for _, m := range summary.Missions {
-			if m.Claimable {
+			if m.Claimable && !m.Locked && !m.Claimed {
 				ready++
 			}
 		}
@@ -164,17 +164,23 @@ func (s *Server) fluxerAccount(ctx context.Context, id, command string, menu *ss
 			if missionPeriod.MatchString(m.Period) {
 				state += " · " + m.Period
 			}
+			prefix := ""
 			if m.Claimable && !m.Claimed && !m.Locked && s.Rewards.CanConfirm(m.ClaimCode) {
 				hasClaims = true
 				if m.IncludesItem {
 					hasItems = true
 					state += " · Item"
 				}
-				state += "\n`!account claim " + m.ClaimCode + "`"
+				if menu != nil {
+					menu.Missions = append(menu.Missions, sso.MissionChoice{Code: m.ClaimCode, Label: title + " · " + state, Item: m.IncludesItem})
+					prefix = fmt.Sprintf("%d️⃣  ", len(menu.Missions))
+				} else {
+					state += "\n`!account claim " + m.ClaimCode + "`"
+				}
 			}
-			rows = append(rows, "**"+title+"** · "+state)
+			rows = append(rows, prefix+"**"+title+"** · "+state)
 		}
-		if hasClaims {
+		if hasClaims && menu == nil {
 			header += "\nTo confirm, send the command below the mission within five minutes."
 			if hasItems {
 				header += " Badge activity follows your OpenVerse sharing setting."

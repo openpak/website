@@ -827,6 +827,25 @@ account, rejects redirects and rechecks eligibility. Only point counts
 and mission information are rendered in the player's DM. Without the optional claim key, claims, shop
 purchases and changes to equipment still need an OpenPak session.
 
+To add 🎁 Rewards in the home menu, enable `FLUXER_REWARD_ACTIONS`
+as a JSON boolean alongside `FLUXER_HOME_ACTIONS` and use the same
+Pakka account for the report and account bots. Restart the matching
+Fluxer and website builds. The menu is off by default. Removing the
+menu flag hides the shortcut. Remove the service credentials to disable
+the underlying operations, including typed commands.
+
+The guided menu lists eight missions per page. Where claims are enabled,
+a numbered reaction opens a private review. Only ✅ on that review
+submits the server-provided offer. ↩️ requests a fresh list. The code
+stays server-side in this flow. Changing accounts, starting another
+menu or letting the offer expire invalidates confirmation.
+
+Run `scripts/fluxer-native/check-missions.cjs` in isolated CalendarLab
+DMs with `{isolated: true}` for LabNorth and add `earned: true` for
+LabSouth. Seed the latter with 27 points, 42 earned and an unclaimed
+three-point first-online mission. This check issues a real claim against
+the disposable rewards database.
+
 Use `scripts/fluxer-native/check-rewards.cjs` only with two isolated
 stock clients, the synthetic linked accounts and a disposable rewards
 database. Check an existing wallet and a second account with no wallet.
@@ -840,7 +859,7 @@ earned rewards for any account. Keep them out of clients, Fluxer and
 Pakka configuration. Remove the claim key on both services and restart
 to return to read-only summaries.
 
-For each eligible mission, the website displays the rewards service's
+For each eligible mission in the typed command flow, the website displays the rewards service's
 five-minute confirmation command. Only a fresh message from an eligible
 linked player in the private bot conversation can submit it. The bridge
 resolves the sender again. Claims use the existing rewards transaction

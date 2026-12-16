@@ -67,12 +67,19 @@ type NativeHome interface {
 	RemoveFriend(context.Context, string, string) error
 }
 
+type MissionChoice struct {
+	Code  string `json:"code"`
+	Label string `json:"label"`
+	Item  bool   `json:"item,omitempty"`
+}
+
 type AccountMenuReply struct {
-	Value   string   `json:"value"`
-	Section string   `json:"section,omitempty"`
-	Page    int      `json:"page,omitempty"`
-	Pages   int      `json:"pages,omitempty"`
-	Games   []string `json:"games,omitempty"`
+	Missions []MissionChoice `json:"missions,omitempty"`
+	Value    string          `json:"value"`
+	Section  string          `json:"section,omitempty"`
+	Page     int             `json:"page,omitempty"`
+	Pages    int             `json:"pages,omitempty"`
+	Games    []string        `json:"games,omitempty"`
 }
 
 type VerseMenuReply struct {

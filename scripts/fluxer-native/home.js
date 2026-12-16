@@ -16,6 +16,7 @@ function opHomeRoutes(id) {
   if (opSettings.FLUXER_VERSE_BOT===id) routes.set('🌐',['OpenVerse','/game-report','!games']);
   if (opSettings.FLUXER_ACCOUNT_BOT===id) {
     routes.set('🕒',['Play history','/account','!account play']);
+    if (opSettings.FLUXER_REWARD_ACTIONS===true) routes.set('🎁',['Rewards','/account','!account rewards']);
     routes.set('🏆',['PS3 trophies','/account','!account trophies']);
   }
   if (opSettings.FLUXER_PROFILE_BOT===id) routes.set('🔒',['Game sharing','/visibility','!visibility']);
@@ -86,7 +87,29 @@ async function opHomeAction(ctx,bot,user,menu,action,menus,clientIp,attachFiles)
       }
     }
     const verse=action.nav==='🌐';
-    if (verse && action.compose) {
+    if (action.nav==='🎁' && action.mission) {
+      const offer=action.mission;
+      if (!opMissionValid(offer)) return;
+      const back={nav:'🎁',accountPage:action.accountPage};
+      if (Date.now()>=offer.until) {
+        next={home:true,content:'Offer expired. Tap 🎁 to refresh missions.',actions:new Map([['🎁',back]])};
+      } else if (action.confirm===true) {
+        if (await opSubject(user.id)!==menu.actor || menus.get(user.id)!==menu ||
+            Date.now()>=Math.min(offer.until,menu.expires)) return;
+        try {
+          content=(await opRPC('/account',{actor:menu.actor,action:'!account claim '+offer.code})).value;
+        } catch {
+          content='Could not confirm the claim. Check your balance before trying again.';
+        }
+        if (!(await opSessionAllowed(user.id)) || await opSubject(user.id)!==menu.actor) return;
+        next={home:true,content:content+'\n\n🎁 My rewards',actions:new Map([['🎁',{nav:'🎁'}]])};
+      } else {
+        const warning=offer.item?'\nBadge activity follows your OpenVerse sharing setting.':'';
+        next={home:true,root:true,content:'**Claim this mission?**\n'+offer.label+warning+
+          '\n\n✅ Claim reward   ·   ↩️ Cancel\nOffers expire five minutes after the list was requested.',
+          actions:new Map([['✅',{...action,confirm:true}],['↩️',back]])};
+      }
+    } else if (verse && action.compose) {
       const {game,spoiler}=action.compose;
       if (!/^[1-9]\d{0,18}$/.test(game) || typeof spoiler!=='boolean') return;
       if (action.compose.thread!==undefined && !opThreadRef(action.compose.thread)) return;
@@ -276,13 +299,21 @@ function opPostReview(result, post) {
 // Only server-provided catalogue matches produce game actions. Never infer
 // a game or an account command from the rendered history or trophy text.
 function opHistoryCard(result,action,id) {
-  const section=action.nav==='🕒'?'play':action.nav==='🏆'?'trophies':null;
+  const section=action.nav==='🕒'?'play':action.nav==='🏆'?'trophies':action.nav==='🎁'?'rewards':null;
   const {value,page,pages,games=[]}=result;
   if (!section || result.section!==section || typeof value!=='string' || !value ||
       page!==(action.accountPage??1) || !Number.isInteger(page) || page<1 ||
       !Number.isInteger(pages) || pages<page || pages>65535) return;
   const actions=new Map(),labels=[];
   const verse=opSettings.FLUXER_VERSE_BOT===id;
+  if (section==='rewards' && opSettings.FLUXER_REWARD_ACTIONS===true && opSettings.FLUXER_ACCOUNT_BOT===id &&
+      Array.isArray(result.missions) && result.missions.length && result.missions.length<=opReportKeys.length) {
+    const offers=result.missions.map(m=>({...m,until:Date.now()+300000}));
+    if (offers.every(opMissionValid) && new Set(offers.map(m=>m.code)).size===offers.length) {
+      offers.forEach((mission,i)=>actions.set(opReportKeys[i],{nav:'🎁',mission,accountPage:page}));
+      labels.push('Tap a number to review a reward');
+    }
+  }
   if (section==='play' && (verse || opSettings.FLUXER_REPORT_ACTIONS===true) &&
       Array.isArray(games) && games.length && games.length<=opReportKeys.length &&
       games.every(game=>typeof game==='string' && /^[1-9]\d{0,18}$/.test(game))) {
@@ -299,4 +330,11 @@ function opHistoryCard(result,action,id) {
   }
   const content=value+(labels.length?'\n\n'+labels.join('   ·   '):'');
   if (content.length<=2000) return {home:true,content,actions};
+}
+
+function opMissionValid(m) {
+  return typeof m.code==='string' && /^[a-f0-9]{32}$/.test(m.code) &&
+    typeof m.label==='string' && m.label.length>0 && m.label.length<=220 &&
+    !/[\r\n<>@]/.test(m.label) && !m.label.includes(String.fromCharCode(96)) &&
+    (m.item===undefined || typeof m.item==='boolean') && Number.isSafeInteger(m.until);
 }
