@@ -230,3 +230,34 @@ test('pending search rejects ticket replies, revoked access, expiry and cancella
     assert.deepEqual(calls,[['/game-report','!games']],kind);
   }
 });
+test('game sharing requires review, supports cancel and consumes approval only once',async()=>{
+  const {scope,send,press,calls,sent}=homeFixture();
+  const code='a'.repeat(24);
+  scope.opRPC=async(path,{action,actor})=>{
+    assert.equal(path,'/visibility');
+    assert.equal(actor,'subject');
+    calls.push(action);
+    if(action==='!visibility')return {audience:'friends'};
+    if(action==='preview friends community')return {audience:'friends',target:'community',challenge:code};
+    assert.equal(action,'apply friends community '+code);
+    return {audience:'community',saved:true};
+  };
+  await send('Hi','77');await press(101,'🔒');await press(102,'🌐');
+  assert.match(sent.at(-1),/including non-friends/);
+  assert(!sent.at(-1).includes(code));
+  await press(103,'↩️');await press(103,'✅');
+  assert.deepEqual(calls,['!visibility','preview friends community','!visibility']);
+  await press(104,'🌐');
+  await Promise.all([press(105,'✅'),press(105,'✅')]);
+  assert.match(sent.at(-1),/Saved/);
+  assert.equal(calls.filter(s=>s.startsWith('apply ')).length,1);
+});
+test('wrong audience, forged reply text and malformed challenges cannot enable approval',()=>{
+  const {scope}=homeFixture();
+  const request={from:'friends',target:'community'};
+  const valid={audience:'friends',target:'community',challenge:'0'.repeat(24)};
+  for(const patch of [{audience:'nobody'},{target:'friends'},{challenge:'bad'},{saved:true}]){
+    assert.equal(scope.opSharingCard({...valid,...patch},request),undefined);
+  }
+  assert.equal(scope.opSharingCard({value:'✅ Confirm'},request),undefined);
+});

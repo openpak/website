@@ -682,7 +682,7 @@ a friend read and a subsequent policy denial after the cache expires.
 
 ### Game sharing controls
 
-Testing only. Set `FLUXER_PROFILE_BOT` in the native JSON configuration
+Set `FLUXER_PROFILE_BOT` in the native JSON configuration
 to Pakka's decimal bot ID as a string. Restart the matching Fluxer and
 website builds. A standalone DM of `!visibility` reads the linked
 player's own game audience. Append `nobody`, `friends` or `community`
@@ -690,7 +690,19 @@ to change it. This uses the private bridge and requires Community
 eligibility. Removing the bot setting disables the commands without
 resetting stored preferences.
 
-Widening visibility requires a second standalone DM with the returned
+Use the same bot for `FLUXER_REPORT_BOT` and enable `FLUXER_HOME_ACTIONS`
+to offer Game sharing in the private menu. Choosing an audience previews
+the change. Confirm is always required in this flow. The private website
+bridge returns a one-use challenge bound to the account, current audience
+and selected audience. Pakka keeps the challenge out of the message.
+Cancel or Home retires the pending reaction controls. A different menu
+or a restart also makes old reactions inactive. Check the result in
+Game sharing if a response was interrupted. In a disposable instance
+start LabNorth on Friends and run `scripts/fluxer-native/check-sharing.cjs`
+with its stock browser page in the CalendarLab DM and `{isolated: true}`.
+The check cancels Community, saves Nobody and restores Friends.
+
+For typed commands, widening visibility requires a second standalone DM with the returned
 one-use command. The five-minute challenge is held by the issuing
 website process. A restart loses pending confirmations. The write
 compares the expected audience and preserves the presence lease, role,

@@ -8,11 +8,25 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/openpak/website/internal/sso"
 )
 
 const visibilityHelp = "Send `!visibility nobody`, `!visibility friends` or `!visibility community`. Your online status stays the same."
 
 func (s *Server) FluxerVisibility(ctx context.Context, id, action string) (string, bool) {
+	return s.fluxerVisibility(ctx, id, action, nil)
+}
+
+// Preview and apply are private reaction operations. They cannot be invoked
+// by the standalone DM parser. Challenges never appear in the rendered menu.
+func (s *Server) FluxerVisibilityMenu(ctx context.Context, id, action string) (sso.VisibilityReply, bool) {
+	var reply sso.VisibilityReply
+	value, ok := s.fluxerVisibility(ctx, id, action, &reply)
+	reply.Value = value
+	return reply, ok
+}
+func (s *Server) fluxerVisibility(ctx context.Context, id, action string, menu *sso.VisibilityReply) (string, bool) {
 	if id == "" || s.Chat == nil || s.Chat.CommunityEligible == nil || !s.Chat.CommunityEligible(ctx, id) {
 		return "", false
 	}
@@ -29,6 +43,34 @@ func (s *Server) FluxerVisibility(ctx context.Context, id, action string) (strin
 		return "Game visibility unavailable.", true
 	}
 	args := strings.Fields(action)
+	if menu != nil && len(args) >= 3 && (args[0] == "preview" || args[0] == "apply") {
+		from, next := args[1], args[2]
+		if rank[from] == 0 || rank[next] == 0 || next == from {
+			return "", false
+		}
+		if args[0] == "preview" && len(args) == 3 {
+			if current != from {
+				return "Game sharing changed. Open the menu again.", true
+			}
+			code := s.visibility.issue(id, current, next)
+			if code == "" {
+				return "Could not prepare the change. Try again shortly.", true
+			}
+			menu.Audience, menu.Target, menu.Challenge = current, next, code
+			return "Review game sharing", true
+		}
+		if args[0] != "apply" || len(args) != 4 {
+			return "", false
+		}
+		if !s.visibility.consume(id, current, next, args[3]) || current != from {
+			return "Confirmation expired or preference changed. Open Game sharing again.", true
+		}
+		if ok, err := s.DB.ChangeGameAudience(ctx, id, current, next); err != nil || !ok {
+			return "Could not verify the change. Check Game sharing.", true
+		}
+		menu.Audience, menu.Saved = next, true
+		return "Saved", true
+	}
 	if len(args) == 0 || args[0] != "!visibility" {
 		return "", false
 	}
@@ -45,6 +87,9 @@ func (s *Server) FluxerVisibility(ctx context.Context, id, action string) (strin
 		return text + "\nFluxer game details remain friends-only when shared. App play history is separate.\n" + visibilityHelp
 	}
 	if len(args) == 1 {
+		if menu != nil {
+			menu.Audience = current
+		}
 		return show(current), true
 	}
 	next := args[1]
