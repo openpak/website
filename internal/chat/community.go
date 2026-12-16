@@ -171,3 +171,34 @@ func (c *Client) CanReadChannel(ctx context.Context, id, slug string) bool {
 	ch, ok := c.channelAccess(ctx, id, slug)
 	return ok && ch.History
 }
+
+// CommunityRoster fetches enrolled community members and their public role badge.
+func (c *Client) CommunityRoster(ctx context.Context) map[string]string {
+	if c == nil {
+		return nil
+	}
+	if c.CommunityBackend != nil {
+		c = c.CommunityBackend
+	}
+	if c.HTTP == nil || c.BaseURL == "" {
+		return nil
+	}
+	req, err := http.NewRequestWithContext(ctx, "GET", c.BaseURL+"/internal/community/roster", nil)
+	if err != nil {
+		return nil
+	}
+	req.Header.Set("X-Internal-Key", c.Key)
+	res, err := c.HTTP.Do(req)
+	if err != nil {
+		return nil
+	}
+	defer res.Body.Close()
+	if res.StatusCode != 200 {
+		return nil
+	}
+	var out map[string]string
+	if json.NewDecoder(io.LimitReader(res.Body, 512<<10)).Decode(&out) != nil {
+		return nil
+	}
+	return out
+}

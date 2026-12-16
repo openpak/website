@@ -98,6 +98,13 @@ func (s *PG) ActiveCommunity(ctx context.Context) ([]string, error) {
 	}
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
+func (s *PG) CommunityRoster(ctx context.Context) ([]string, error) {
+	rows, err := s.pool.Query(ctx, `SELECT account_id FROM community_presence ORDER BY (expires>now() AND mode!='invisible') DESC, expires DESC LIMIT 200`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
 func (m *Memory) ActiveCommunity(_ context.Context) ([]string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -106,6 +113,15 @@ func (m *Memory) ActiveCommunity(_ context.Context) ([]string, error) {
 		if st := p.Status(); st != "" && st != "invisible" {
 			ids = append(ids, id)
 		}
+	}
+	return ids, nil
+}
+func (m *Memory) CommunityRoster(_ context.Context) ([]string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var ids []string
+	for id := range m.presence {
+		ids = append(ids, id)
 	}
 	return ids, nil
 }

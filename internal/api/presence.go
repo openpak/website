@@ -18,9 +18,10 @@ func (s *Server) handlePresence(w http.ResponseWriter, r *http.Request, tok stor
 		return
 	}
 	var input struct {
-		Mode         string
-		Idle, Roster bool
-		Audience     string
+		Mode           string
+		Idle, Roster   bool
+		IncludeOffline bool `json:"include_offline"`
+		Audience       string
 	}
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 512)).Decode(&input) != nil || !slices.Contains([]string{"", "friends", "community", "nobody"}, input.Audience) || !slices.Contains([]string{"", "online", "away", "dnd", "invisible"}, input.Mode) {
 		writeError(w, 400, "unknown status")
@@ -38,13 +39,35 @@ func (s *Server) handlePresence(w http.ResponseWriter, r *http.Request, tok stor
 	if input.Roster {
 		ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
 		defer cancel()
-		out["members"] = s.communityMembers(ctx, tok.AccountID)
+		out["members"] = s.communityMembers(ctx, tok.AccountID, input.IncludeOffline)
 	}
 	writeJSON(w, 200, out)
 }
 
-func (s *Server) communityMembers(ctx context.Context, viewer string) []map[string]string {
-	ids, err := s.DB.ActiveCommunity(ctx)
+func (s *Server) communityMembers(ctx context.Context, viewer string, includeOffline bool) []map[string]string {
+	var (
+		ids         []string
+		err         error
+		rosterRoles map[string]string
+	)
+	if includeOffline {
+		ids, err = s.DB.CommunityRoster(ctx)
+		if err == nil && s.Chat != nil {
+			rosterRoles = s.Chat.CommunityRoster(ctx)
+			seen := make(map[string]bool, len(ids))
+			for _, id := range ids {
+				seen[id] = true
+			}
+			for id := range rosterRoles {
+				if !seen[id] {
+					ids = append(ids, id)
+					seen[id] = true
+				}
+			}
+		}
+	} else {
+		ids, err = s.DB.ActiveCommunity(ctx)
+	}
 	if err != nil {
 		return nil
 	}
@@ -57,7 +80,14 @@ func (s *Server) communityMembers(ctx context.Context, viewer string) []map[stri
 	for _, id := range ids {
 		p := states[id]
 		status := p.Status()
-		if status == "" || status == "invisible" || !s.Chat.CommunityEligible(ctx, id) {
+		onlineVisible := status != "" && status != "invisible"
+		if !onlineVisible {
+			if !includeOffline {
+				continue
+			}
+			status = "offline"
+		}
+		if !s.Chat.CommunityEligible(ctx, id) {
 			continue
 		}
 		friend := viewer == id
@@ -72,9 +102,16 @@ func (s *Server) communityMembers(ctx context.Context, viewer string) []map[stri
 		if e != nil || acct.Status != "active" || acct.ID != id || acct.Handle == "" {
 			continue
 		}
-		row := map[string]string{"account_id": id, "handle": acct.Handle, "avatar_url": s.avatarURL(ctx, id), "role": p.Role, "status": status}
+		role := p.Role
+		if r := rosterRoles[id]; r != "" {
+			role = r
+		}
+		if role == "" {
+			role = "member"
+		}
+		row := map[string]string{"account_id": id, "handle": acct.Handle, "avatar_url": s.avatarURL(ctx, id), "role": role, "status": status}
 		members = append(members, row)
-		if p.CanShowGame() && (friend || p.Audience == "community") {
+		if onlineVisible && p.CanShowGame() && (friend || p.Audience == "community") {
 			playing = append(playing, id)
 		}
 	}

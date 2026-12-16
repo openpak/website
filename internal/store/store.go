@@ -67,6 +67,7 @@ type Store interface {
 	RecentCalls(context.Context, string) ([]CallRecord, error)
 	ClearCalls(context.Context, string) error
 	ActiveCommunity(context.Context) ([]string, error)
+	CommunityRoster(context.Context) ([]string, error)
 	SetCommunityPresence(context.Context, string, string, bool, PresenceOptions) (CommunityPresence, error)
 	CommunityStatuses(context.Context, []string) (map[string]CommunityPresence, error)
 	PutWebSession(ctx context.Context, s WebSession) error
