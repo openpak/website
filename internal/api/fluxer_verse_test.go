@@ -68,6 +68,9 @@ func TestFluxerVerse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if card := s.FluxerGameExcerpt(t.Context(), "acct-a@x.test", game.ID); !strings.Contains(card, "Spoiler hidden") || strings.Contains(card, "surprise") || strings.Contains(card, "acct-") {
+		t.Fatal(card)
+	}
 	run := func(command, want string) string {
 		t.Helper()
 		v, ok := s.FluxerVerse(t.Context(), "acct-a@x.test", "!verse "+command)

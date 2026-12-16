@@ -99,6 +99,32 @@ func TestNativeBridge(t *testing.T) {
 		t.Fatal("report after revocation")
 	}
 	denied = ""
+	b.GameReport = func(ctx context.Context, id, action string) (string, bool) {
+		if action != "!game 12" || id != "privateA" {
+			t.Fatal("unexpected report lookup")
+		}
+		return "**Game**\nCounts\n\nSend command", true
+	}
+	b.GameExcerpt = func(ctx context.Context, id string, n int64) string {
+		if id != "privateA" || n != 12 {
+			t.Fatal("wrong reader")
+		}
+		return "Example excerpt"
+	}
+	card := strings.Replace(game, "!games", "12", 1)
+	if res := call("/game", card, true); res.Code != 200 || !strings.Contains(res.Body.String(), "Example excerpt") || strings.Contains(res.Body.String(), "Send command") {
+		t.Fatal("game card")
+	}
+	for _, bad := range []string{"012", "-12", "0", "12 !result", "99999999999999999999"} {
+		if call("/game", strings.Replace(game, "!games", bad, 1), true).Code != 403 {
+			t.Fatal(bad)
+		}
+	}
+	denied = "privateA"
+	if call("/game", card, true).Code != 403 {
+		t.Fatal("game after revocation")
+	}
+	denied = ""
 	b.StaffRoles = func(context.Context) (map[string][]string, error) {
 		return map[string][]string{"privateA": {"developer", "owner"}}, nil
 	}

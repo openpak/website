@@ -16,16 +16,46 @@ function opActivityConfig(env) {
   }
   return messages.size ? { guild, bot, messages } : null;
 }
+function opGamesConfig(env) {
+  const guild = env.FLUXER_GAMES_GUILD;
+  const forum = env.FLUXER_GAMES_FORUM;
+  const bot = env.FLUXER_GAMES_BOT;
+  if (![guild,forum,bot].every(v => typeof v === 'string' && /^[1-9]\d{0,19}$/.test(v))) return null;
+  return {guild,forum,bot};
+}
+const opGamesSettings = opGamesConfig(opSettings);
 const opActivitySettings = opActivityConfig(opSettings);
 async function opActivityResponse(ctx, result, mode) {
   const settings = opActivitySettings;
-  if (!settings || !opSock || !opFile) return result;
+  if ((!settings && !opGamesSettings) || !opSock || !opFile) return result;
   const user = ctx.get('user');
   if (ctx.get('authTokenType') !== 'session' || !user || user.isBot ||
       ctx.get('authSession')?.userId !== user.id) return result;
   const values = new Map();
   async function render(message) {
-    const view = settings.messages.get(message?.id);
+    const games = opGamesSettings;
+    // Keep search and bulk forum previews neutral. Only a native bot-owned
+    // starter in the exact configured game forum is eligible on open.
+    if (games && mode !== 'bulk' && message?.id && message.id === message.channel_id &&
+        message.author?.id === games.bot && message.author.bot && !message.webhook_id &&
+        message.type === 0 && typeof message.content === 'string') {
+      const match = /^OpenPak game · ([1-9]\d{0,18})\n/.exec(message.content);
+      if (!match) return message;
+      ctx.header('Cache-Control', 'private, no-store');
+      try {
+        const channel = await ctx.get('channelRepository').channelData.findUnique(BigInt(message.id));
+        if (channel?.type !== 11 || String(channel.guildId) !== games.guild ||
+            String(channel.parentId) !== games.forum || String(channel.ownerId) !== games.bot) return message;
+        const sub = await opSubject(user.id);
+        if (!sub) return message;
+        const {value} = await opRPC('/game', {actor:sub, action:match[1]});
+        if (typeof value !== 'string' || !value || value.length > 2000) return message;
+        return {...message,content:value};
+      } catch {
+        return message;
+      }
+    }
+    const view = settings?.messages.get(message?.id);
     if (!view || message.author?.id !== settings.bot || !message.author.bot ||
         message.webhook_id || message.type !== 0 || !message.channel_id) return message;
     ctx.header('Cache-Control', 'private, no-store');

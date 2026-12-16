@@ -469,3 +469,42 @@ func formatVerse(feed fluxerFeed, q fluxerQuery, op, target string, page, offset
 	}
 	return out.String()
 }
+
+// FluxerGameExcerpt is a per-reader projection. Do not copy it to a
+// persistent forum post, search index, shared cache or gateway event.
+func (s *Server) FluxerGameExcerpt(ctx context.Context, account string, game int64) string {
+	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
+	defer cancel()
+	feed, ok := s.fluxerFeed(ctx, account, fluxerQuery{Game: game, Action: "fresh", Page: 1}, "")
+	if !ok {
+		return "\n\nOpenVerse unavailable."
+	}
+	var out strings.Builder
+	out.WriteString("\n\n**Latest on OpenVerse**")
+	shown := 0
+	for _, p := range feed.Posts {
+		if !verseRef.MatchString(p.ID) {
+			continue
+		}
+		body := versePlain(p.Body, 100)
+		switch {
+		case p.Spoiler:
+			body = "[Spoiler hidden]"
+		case p.Video:
+			body += " [Video]"
+		case p.Attachment:
+			body += " [Image]"
+		case body == "":
+			body = "[Media]"
+		}
+		fmt.Fprintf(&out, "\n`%s` · `%s`\n```\n%s\n```", versePlain(p.Author, 32), p.ID, body)
+		shown++
+		if shown == 3 {
+			break
+		}
+	}
+	if shown == 0 {
+		out.WriteString("\nNo visible posts yet.")
+	}
+	return out.String()
+}

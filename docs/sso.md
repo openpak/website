@@ -426,3 +426,22 @@ Previews use the standard Fluxer upload permissions and file limits.
 Budget storage accordingly. Copies persist independently of OpenVerse
 deletion or changes in access. Turning previews off stops future copies
 and leaves existing messages in place.
+
+### Native Games forum
+
+Optional, off by default. In the native bridge configuration set
+`FLUXER_GAMES_GUILD`, `FLUXER_GAMES_FORUM` and `FLUXER_GAMES_BOT`
+to decimal strings identifying the guild, its Games forum and the Pakka
+account. Enable the matching Pakka Games publisher separately. Use the same
+Pakka account for the game report and OpenVerse DM commands.
+
+The ordinary authorized message read can decorate an original Pakka
+starter in that forum. The private socket accepts only a positive decimal
+game ID for this lookup. It checks the linked reader's eligibility, uses
+the existing report grid and requests a fresh OpenVerse feed for that
+reader. It never submits a vote or publishes a reply. Do not cache these
+responses. Bulk previews, gateway events and search use the shared
+catalogue text. OpenVerse content can remain on a client until refreshed.
+If access or connectivity is lost, the starter can revert to public
+instructions or omit the feed. Disable by removing the three settings and
+restarting the server. Existing forum posts remain.

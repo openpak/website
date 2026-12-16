@@ -20,7 +20,7 @@ function opRPC(path, data = {}, media) {
           'Content-Length': media.length,
           'X-OpenPak-Command': Buffer.from(JSON.stringify(data)).toString('base64'),
         } : undefined,
-        signal: AbortSignal.timeout(path === '/directory' ? 95000 : path.startsWith('/verse') ? 85000 : 8000),
+        signal: AbortSignal.timeout(path === '/directory' ? 95000 : path.startsWith('/verse') ? 85000 : path === '/game' ? 14000 : 8000),
       },
       (res) => {
         if (res.statusCode !== 200) {

@@ -9,6 +9,8 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -26,6 +28,7 @@ type NativeHome interface {
 // NativeBridge is private to the Fluxer server process. Never mount it on
 // the website router. Only verified issuer subjects are valid addresses.
 type NativeBridge struct {
+	GameExcerpt  func(context.Context, string, int64) string
 	VersePreview func(context.Context, string, string) (string, []byte, bool)
 	VerseMedia   func(context.Context, string, string, []byte) (string, bool)
 	Verse        func(context.Context, string, string) (string, bool)
@@ -202,10 +205,28 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		json.NewEncoder(w).Encode(map[string]any{"grants": grants})
-	case "/verse-preview", "/verse-media", "/verse", "/game-report", "/activity":
+	case "/game", "/verse-preview", "/verse-media", "/verse", "/game-report", "/activity":
 		var attachment []byte
 		handler := b.Activity
-		if r.URL.Path == "/verse" || r.URL.Path == "/verse-media" || r.URL.Path == "/verse-preview" {
+		if r.URL.Path == "/game" {
+			game, err := strconv.ParseInt(q.Action, 10, 64)
+			if b.GameReport == nil || q.Peer != "" || err != nil || game <= 0 || strconv.FormatInt(game, 10) != q.Action {
+				w.WriteHeader(403)
+				return
+			}
+			handler = func(ctx context.Context, id, action string) (string, bool) {
+				reports, ok := b.GameReport(ctx, id, "!game "+action)
+				if !ok || !strings.HasPrefix(reports, "**") {
+					return "", false
+				}
+				reports, _, _ = strings.Cut(reports, "\n\nSend ")
+				card := reports + "\n\nMessage Pakka · `!game " + action + "` to vote · `!verse " + action + "` to read or post publicly.\nReplies here stay in Fluxer."
+				if b.GameExcerpt != nil {
+					card += b.GameExcerpt(ctx, id, game)
+				}
+				return card, true
+			}
+		} else if r.URL.Path == "/verse" || r.URL.Path == "/verse-media" || r.URL.Path == "/verse-preview" {
 			handler = b.Verse
 			if r.URL.Path == "/verse-preview" {
 				if b.VersePreview == nil {
