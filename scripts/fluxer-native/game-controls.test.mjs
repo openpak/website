@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-const source=['menus','calendar','game-controls','group-controls','home','reports'].map(n=>readFileSync(new URL('./'+n+'.js',import.meta.url),'utf8')).join('\n');
+const source=['menus','calendar','game-controls','group-controls','tickets','home','reports'].map(n=>readFileSync(new URL('./'+n+'.js',import.meta.url),'utf8')).join('\n');
 const game={game:'17',title:'Kart · Switch'};
 const setup={...game,device:'Harbor · Linux',setup:'harbor-linux',worked:3,failed:1};
 function fixture(groupRPC){
@@ -37,7 +37,7 @@ function fixture(groupRPC){
   });
   vm.runInContext(source,scope);
   const send=(content,id)=>scope.opGameReport(ctx,{id,type:0,author:{id:'42'},channel_id:'70',timestamp:new Date().toISOString(),content},{content});
-  const press=(id,key)=>scope.opPrivateReaction(ctx,70n,BigInt(id),key);
+  const press=(id,key)=>scope.opPrivateReaction(ctx,70n,BigInt(id),key,null,null,()=>({userId:42n}));
   return {scope,state,dm,calls,sent,reactions,send,press};
 }
 
@@ -499,5 +499,62 @@ test('OpenVerse add and remove use only the selected discussion target, once',as
     assert.deepEqual(calls.slice(3),[['/verse','!verse 17 '+(mode==='remove'?'unreact':'react')+' r2 🔥']]);
     assert.match(sent.at(-1),mode==='failure'?/Could not confirm/:mode==='remove'?/Removed/:/Added/);
     await press(106,'↩️');assert.equal(calls.at(-1)[1],'menu !verse 17 thread root');
+  }
+});
+
+function ticketFixture() {
+  const f=homeFixture();
+  Object.assign(f.scope.opSettings,{FLUXER_TICKET_GUILD:'123',FLUXER_TICKET_BOT:'55',FLUXER_TICKET_PARENT:'456'});
+  const thread={id:'789',type:12,guild_id:'123',parent_id:'456',owner_id:'42',
+    thread_metadata:{archived:false,locked:false,invitable:false}};
+  const result={threads:[],members:[]},created=[];
+  const svc=f.state.threadService={
+    lists:{listGuildActive:async({userId,guildId})=>{
+      assert.equal(userId,42n);assert.equal(guildId,123n);return result;
+    }},
+    creation:{
+      authenticateParent:async(viewer,userId,id)=>{
+        assert.equal(viewer.userId,42n);assert.equal(userId,42n);assert.equal(id,456n);
+        return {channel:{type:0,id,guildId:123n}};
+      },
+      createTextThread:async req=>{
+        created.push(req);assert.equal(req.user,f.state.user);assert.equal(req.type,12);
+        assert.equal(req.invitable,false);assert.equal(req.parentAuth.channel.id,456n);
+        return thread;
+      },
+    },
+  };
+  return {...f,thread,result,created,svc};
+}
+test('My tickets requires active private membership even for moderators',async()=>{
+  const {thread,result,send,press,sent,calls}=ticketFixture();
+  result.threads=[thread,{...thread,owner_id:'55',id:'790'},{...thread,id:'791'},
+    {...thread,id:'792',type:11},{...thread,id:'793',guild_id:'99'},{...thread,id:'794',parent_id:'4'},
+    {...thread,id:'795',owner_id:'44'},{...thread,id:'796',thread_metadata:{locked:true,archived:false}},
+    {...thread,id:'797',thread_metadata:{locked:false,archived:true}}];
+  result.members=result.threads.map(({id})=>({id,user_id:id==='791'?'43':'42'}));
+  await send('Hi','77');await press(101,'🎫');
+  assert.match(sent.at(-1),/2 active/);
+  assert.deepEqual(sent.at(-1).match(/<#\d+>/g),['<#790>','<#789>']);
+  result.members=[];
+  await press(102,'🔄');assert.match(sent.at(-1),/No active/);assert.deepEqual(calls,[]);
+});
+test('new tickets require current consent, a valid parent and single-use confirmation',async()=>{
+  for(const mode of ['create','cancel','denied','wrong parent','expired','uncertain']){
+    const {scope,svc,created,send,press,sent}=ticketFixture();
+    await send('Hi','77');await press(101,'🎫');await press(102,'➕');
+    assert.match(sent.at(-1),/Staff can read/);assert.equal(created.length,0);
+    if(mode==='denied')svc.creation.authenticateParent=async()=>{throw Error('denied');};
+    if(mode==='expired')scope.opSessionAllowed=async()=>false;
+    if(mode==='wrong parent')svc.creation.authenticateParent=async()=>({channel:{type:0,id:456n,guildId:555n}});
+    if(mode==='uncertain')svc.creation.createTextThread=async()=>{created.push(1);throw Error('unknown');};
+    if(mode==='cancel')await press(103,'↩️');
+    await Promise.all([press(103,'✅'),press(103,'✅')]);
+    assert.equal(created.length,['create','uncertain'].includes(mode)?1:0);
+    assert.equal(sent.at(-1).includes('<#789>'),mode==='create');
+    if(mode==='uncertain'){
+      await send('Hi','78');await press(105,'🎫');await press(106,'➕');await press(107,'✅');
+      assert.equal(created.length,1);assert.match(sent.at(-1),/wait a minute/);
+    }
   }
 });
