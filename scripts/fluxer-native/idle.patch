@@ -1,0 +1,26 @@
+--- a/src/fluxer_gateway/presence/rpc.gleam
++++ b/src/fluxer_gateway/presence/rpc.gleam
+@@ -8,0 +9,2 @@
++import fluxer_gateway/core/packed_ids
++import fluxer_gateway/core/presence.{Online}
+@@ -9,0 +12 @@
++import fluxer_gateway/presence/cache
+@@ -11,0 +15 @@
++import fluxer_gateway/presence/display
+@@ -73,0 +78 @@
++    "presence.openpak_game_card" -> openpak_game_card(params)
+@@ -179,0 +185,14 @@
++}
++
++// Single-node only. Never return the display, user wire or session details.
++// The caller separately checks friendship, consent and saved preferences.
++fn openpak_game_card(params: Dynamic) -> Result(Json, RpcError) {
++  use user <- result.try(user_param(params))
++  let key = id.user_id_to_int(user)
++  let ids = packed_ids.from_list([key]) |> packed_ids.to_bits
++  let allowed = case cache.bulk_get_local(ids) {
++    [#(found, row)] if found == key ->
++      display.status(row.display) == Online && !display.afk(row.display)
++    _ -> False
++  }
++  Ok(json.object([#("allowed", json.bool(allowed))]))
