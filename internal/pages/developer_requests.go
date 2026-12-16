@@ -44,7 +44,7 @@ func registerDeveloperRequests(mux *http.ServeMux, transport http.RoundTripper) 
 				http.Error(w, "Invalid request", 400)
 				return
 			}
-			for _, k := range []string{"Authorization", "Accept", "Content-Type", "If-None-Match", "Accept-Language", "X-OpenVerse-Post"} {
+			for _, k := range []string{"Authorization", "Accept", "Content-Type", "If-None-Match", "Idempotency-Key", "Accept-Language", "X-OpenVerse-Post"} {
 				if v := r.Header.Get(k); v != "" {
 					req.Header.Set(k, v)
 				}

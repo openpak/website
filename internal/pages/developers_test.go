@@ -31,7 +31,7 @@ func TestDeveloperAccess(t *testing.T) {
 		}
 		return rec
 	}
-	for _, p := range []string{"/openapi.yaml", "/sites.yaml", "/registry.yaml", "/scalar.js", "/init.js"} {
+	for _, p := range []string{"/openpak.postman_collection.json", "/openapi.yaml", "/sites.yaml", "/registry.yaml", "/scalar.js", "/init.js"} {
 		visit(p, nil, 401)
 	}
 	begin := visit("/", nil, 303)
@@ -65,6 +65,7 @@ func TestDeveloperAccess(t *testing.T) {
 	change(member, 403)
 	change(admin, 303)
 	visit("/", session, 200)
+	visit("/openpak.postman_collection.json", session, 200)
 	if !strings.Contains(visit("/openapi.yaml", session, 200).Body.String(), "/companion/titles") {
 		t.Fatal("missing contract")
 	}
@@ -88,7 +89,7 @@ func TestDeveloperRequests(t *testing.T) {
 	count := 0
 	registerDeveloperRequests(mux, devTransport(func(r *http.Request) (*http.Response, error) {
 		count++
-		if r.URL.String() != "https://openpak.org/api/v1/companion/titles?x=1" || r.Header.Get("Cookie") != "" || r.Header.Get("X-Internal-Key") != "" || r.Header.Get("Authorization") != "Bearer test" {
+		if r.URL.String() != "https://openpak.org/api/v1/companion/titles?x=1" || r.Header.Get("Idempotency-Key") != "example" || r.Header.Get("Cookie") != "" || r.Header.Get("X-Internal-Key") != "" || r.Header.Get("Authorization") != "Bearer test" {
 			t.Fatal("unexpected forwarded request")
 		}
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("{}")), Header: http.Header{"Set-Cookie": {"unexpected=true"}, "Content-Type": {"application/json"}}}, nil
@@ -109,6 +110,7 @@ func TestDeveloperRequests(t *testing.T) {
 		r.Header.Set("Authorization", "Bearer test")
 		r.Header.Set("Cookie", "secret=1")
 		r.Header.Set("X-Internal-Key", "private")
+		r.Header.Set("Idempotency-Key", "example")
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, r)
 		if rec.Code != tc.want || rec.Header().Get("Set-Cookie") != "" {

@@ -2,13 +2,12 @@ openapi: 3.1.0
 info:
   title: Open sites, status and emulator delivery
   version: 1.0.0
-  description: OpenKart and OpenMaker serve web pages. Use the v1 companion title
-    catalogue and rankings for their game data. For OpenVerse posts and replies use
-    POST /api/v1/me/community/verse. OpenSplat site sessions cover the Wii U title.
-    Browser sessions are host-specific and are never forwarded by the explorer. These
-    site response schemas are partial.
+  description: |-
+    OpenKart and OpenMaker serve web pages. Use the v1 companion title catalogue and rankings for their game data. For OpenVerse posts and replies use POST /api/v1/me/community/verse. OpenSplat site sessions cover the Wii U title. Browser sessions are host-specific and are never forwarded by the explorer. These site response schemas are partial.
+
+    Examples use synthetic data. Replace placeholders, dates and identifiers with values from your own test account. Credential and signed-document examples are deliberately unusable. Requests target live services.
 servers:
-- url: https://openpak.org
+  - url: https://openpak.org
 paths:
   /api/stages:
     get:
@@ -21,15 +20,105 @@ paths:
               schema:
                 type: object
                 properties:
+                  DateTime:
+                    type: string
+                  AfterFesBonusStart:
+                    type: string
+                  Version:
+                    type: integer
+                  AddFirstMatchingTime:
+                    type: integer
+                  AddMatchingTime:
+                    type: integer
+                  TimeoutAfterJoin:
+                    type: integer
+                  WaitMatchingTime:
+                    type: integer
+                  DisconnectByMemoryHash:
+                    type: boolean
                   Phases:
                     type: array
-                    items: {}
+                    items:
+                      type: object
+                      properties:
+                        Date:
+                          type: string
+                        RegularRule:
+                          type: string
+                        GachiRule:
+                          type: string
+                        Direction:
+                          type: string
+                        Blend:
+                          type: string
+                        Time:
+                          type: integer
+                        RegularStages:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              MapID:
+                                type: integer
+                        GachiStages:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              MapID:
+                                type: integer
+                  ByamlInfo:
+                    type: object
+                    properties:
+                      BaseByamlStartTime:
+                        type: string
+                      GenerationTime:
+                        type: string
+                      Generator:
+                        type: string
+                      RandomSeed:
+                        type: string
+                      PhaseLength:
+                        type: integer
+                      ScheduleLength:
+                        type: integer
+                  MapFirstAppear:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        Date:
+                          type: string
+                        MapID:
+                          type: integer
+                  RuleFirstAppear:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        Date:
+                          type: string
+                        GachiRule:
+                          type: string
+              example:
+                Version: 1
+                Phases:
+                  - Date: Wed Dec 16 2026 22:00:00 GMT+0000
+                    GachiStages:
+                      - MapID: 4
+                    RegularStages:
+                      - MapID: 5
+                    GachiRule: cVlf
+                    RegularRule: cPnt
         '503':
           description: Source unavailable
       tags:
-      - OpenSplat
+        - OpenSplat
+      description: Wii U schedule. Use Phases in rotation order. Stage references use MapID. Date is a display string
+        with a timezone and may differ from RFC 3339. Results can be cached for 15 seconds.
+      operationId: getApiStages
     servers:
-    - url: https://splat.openpak.org
+      - url: https://splat.openpak.org
   /api/matches:
     get:
       summary: Open matches
@@ -43,18 +132,34 @@ paths:
                 items:
                   type: object
                   properties:
+                    id:
+                      type: string
+                    game_mode:
+                      type: integer
+                    capacity:
+                      type: integer
                     participants:
                       type: array
                       items:
-                        type:
-                        - string
-                        - 'null'
+                        anyOf:
+                          - type: string
+                          - type: 'null'
+              example:
+                - id: example-room
+                  game_mode: 1
+                  capacity: 8
+                  participants:
+                    - Example Player
+                    - null
         '503':
           description: Source unavailable
       tags:
-      - OpenSplat
+        - OpenSplat
+      description: Open gatherings are cached for 15 seconds. A null participant name means the name could not be
+        resolved. Preserve the occupied slot.
+      operationId: getApiMatches
     servers:
-    - url: https://splat.openpak.org
+      - url: https://splat.openpak.org
   /api/splatfest:
     get:
       summary: Festival schedule and results
@@ -66,32 +171,155 @@ paths:
               schema:
                 type: object
                 properties:
+                  juddAvailable:
+                    type: boolean
+                  nexAvailable:
+                    type: boolean
+                  scheduleAvailable:
+                    type: boolean
+                  selected:
+                    anyOf:
+                      - type: integer
+                      - type: 'null'
                   fests:
                     type: array
                     items:
                       type: object
-                  selected:
-                    type:
-                    - integer
-                    - 'null'
+                      properties:
+                        festId:
+                          type: integer
+                        matches:
+                          type: integer
+                        players:
+                          type: integer
+                  judd:
+                    anyOf:
+                      - type: object
+                        properties:
+                          festId:
+                            type: integer
+                          matches:
+                            type: integer
+                          players:
+                            type: integer
+                          teams:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                team:
+                                  type: integer
+                                players:
+                                  type: integer
+                                matches:
+                                  type: integer
+                                wins:
+                                  type: integer
+                                paint:
+                                  type: integer
+                                kills:
+                                  type: integer
+                                deaths:
+                                  type: integer
+                                bestPower:
+                                  type: integer
+                                winPercent:
+                                  type: number
+                          leader:
+                            anyOf:
+                              - type: integer
+                              - type: 'null'
+                          firstUpload:
+                            anyOf:
+                              - type: string
+                              - type: 'null'
+                          lastUpload:
+                            anyOf:
+                              - type: string
+                              - type: 'null'
+                      - type: 'null'
+                  nex:
+                    anyOf:
+                      - type: object
+                        properties:
+                          festId:
+                            type: integer
+                          players:
+                            type: integer
+                          leaders:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                score:
+                                  type: integer
+                                team:
+                                  type: integer
+                                name:
+                                  anyOf:
+                                    - type: string
+                                    - type: 'null'
+                          votes:
+                            type: array
+                            items:
+                              type: integer
+                          wins:
+                            type: array
+                            items:
+                              type: integer
+                      - type: 'null'
+                  schedule:
+                    anyOf:
+                      - type: object
+                        properties:
+                          start:
+                            type: string
+                          end:
+                            type: string
+                          result:
+                            type: string
+                          id:
+                            type: integer
+                          stages:
+                            type: array
+                            items:
+                              type: integer
+                          teams:
+                            type: array
+                            items:
+                              type: string
+                      - type: 'null'
+              example:
+                fests: []
+                selected: null
+                judd: null
+                nex: null
+                schedule: null
+                juddAvailable: true
+                nexAvailable: true
+                scheduleAvailable: true
         '503':
           description: Source unavailable
       parameters:
-      - in: query
-        name: id
-        schema:
-          type: integer
-        description: Festival ID. Check selected in the response.
+        - in: query
+          name: id
+          schema:
+            type: integer
+          description: Festival ID. Check selected in the response.
       tags:
-      - OpenSplat
+        - OpenSplat
+      description: Use the selected festival ID from the response. When a requested ID is unavailable the site can
+        choose the scheduled or newest festival. Source availability flags are independent. Null results can mean
+        no festival has been selected.
+      operationId: getApiSplatfest
     servers:
-    - url: https://splat.openpak.org
+      - url: https://splat.openpak.org
   /api/session:
     servers:
-    - url: https://splat.openpak.org
+      - url: https://splat.openpak.org
     get:
       tags:
-      - OpenSplat
+        - OpenSplat
       summary: Check session and Wii U link
       responses:
         '200':
@@ -109,12 +337,20 @@ paths:
                     type: boolean
                   linked:
                     type: boolean
+              example:
+                enabled: true
+                signedIn: false
+                linked: false
+                name: ''
+      description: Read this on the site to distinguish a disabled sign-in service, a signed-out visitor and a signed-in
+        visitor without a Wii U link.
+      operationId: getApiSession
   /api/friends:
     servers:
-    - url: https://splat.openpak.org
+      - url: https://splat.openpak.org
     get:
       tags:
-      - OpenSplat
+        - OpenSplat
       summary: List Wii U friends
       responses:
         '200':
@@ -130,16 +366,35 @@ paths:
                     type: array
                     items:
                       type: object
+                      properties:
+                        name:
+                          type: string
+                        gathering:
+                          type: string
+                        pid:
+                          type: integer
+                        online:
+                          anyOf:
+                            - type: boolean
+                            - type: 'null'
+              example:
+                linked: false
+                friends: []
         '401':
           description: Sign in on the site
+        '503':
+          description: Source unavailable. Keep the last known list separate from an empty result.
       security:
-      - opensplat: []
+        - opensplat: []
+      description: Requires the OpenSplat site session. If the Wii U link is missing the list is empty. Check /api/session
+        before presenting a sign-in or linking prompt.
+      operationId: getApiFriends
   /api/history:
     servers:
-    - url: https://splat.openpak.org
+      - url: https://splat.openpak.org
     get:
       tags:
-      - OpenSplat
+        - OpenSplat
       summary: Recent battles for the linked Wii U account
       responses:
         '200':
@@ -150,78 +405,227 @@ paths:
                 type: array
                 items:
                   type: object
+                  properties:
+                    uploaded:
+                      type: string
+                    festId:
+                      type: integer
+                    team:
+                      type: integer
+                    paint:
+                      type: integer
+                    kills:
+                      type: integer
+                    deaths:
+                      type: integer
+                    power:
+                      type: integer
+                    stage:
+                      type: integer
+                    weapon:
+                      type: integer
+                    level:
+                      type: integer
+                    rank:
+                      type: integer
+                    head:
+                      type: integer
+                    clothes:
+                      type: integer
+                    shoes:
+                      type: integer
+                    won:
+                      type: boolean
+              example:
+                - uploaded: '2026-01-15T12:00:00Z'
+                  festId: 1
+                  team: 0
+                  won: true
+                  paint: 700
+                  kills: 2
+                  deaths: 1
+                  power: 100
+                  stage: 5
+                  weapon: 1
+                  level: 10
+                  rank: 1
+                  head: 1
+                  clothes: 1
+                  shoes: 1
         '401':
           description: Sign in on the site
+        '503':
+          description: Source unavailable. Keep the last known list separate from an empty result.
       security:
-      - opensplat: []
+        - opensplat: []
+      description: Requires the OpenSplat site session. If the Wii U link is missing the list is empty. Check /api/session
+        before presenting a sign-in or linking prompt.
+      operationId: getApiHistory
   /posts/{id}/oembed.json:
     servers:
-    - url: https://verse.openpak.org
+      - url: https://verse.openpak.org
     get:
       tags:
-      - OpenVerse
+        - OpenVerse
       summary: Get post embed metadata
       responses:
         '200':
           description: Get post embed metadata
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  version:
+                    type: string
+                  type:
+                    type: string
+                  title:
+                    type: string
+                  author_name:
+                    type: string
+                  author_url:
+                    type: string
+                  provider_name:
+                    type: string
+                  provider_url:
+                    type: string
+              example:
+                version: '1.0'
+                type: link
+                title: Example post
+                author_name: ExamplePlayer
+                author_url: https://verse.openpak.org/users/example
+                provider_name: OpenVerse
+                provider_url: https://verse.openpak.org
+        '404':
+          description: Post or requested resource unavailable.
       parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      description: Returns link metadata for a public post. Use title as plain text. A removed or missing post returns
+        404.
+      operationId: getPostsIdOembedJson
   /posts/{id}/media:
     servers:
-    - url: https://verse.openpak.org
+      - url: https://verse.openpak.org
     get:
       tags:
-      - OpenVerse
+        - OpenVerse
       summary: Read media
       responses:
         '200':
           description: Read media
+          content:
+            video/mp4:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/gif:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: Post or requested resource unavailable.
       parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      description: Use the returned Content-Type when rendering the attachment. Do not retain private media in a
+        shared cache.
+      operationId: getPostsIdMedia
   /posts/{id}/video:
     servers:
-    - url: https://verse.openpak.org
+      - url: https://verse.openpak.org
     get:
       tags:
-      - OpenVerse
+        - OpenVerse
       summary: Read video
       responses:
         '200':
           description: Read video
+          content:
+            video/mp4:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/gif:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: Post or requested resource unavailable.
       parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      description: Use the returned Content-Type when rendering the attachment. Do not retain private media in a
+        shared cache.
+      operationId: getPostsIdVideo
   /users/downloadUserData.json:
     servers:
-    - url: https://verse.openpak.org
+      - url: https://verse.openpak.org
     get:
       tags:
-      - OpenVerse
+        - OpenVerse
       summary: Export your account data
       responses:
         '200':
           description: Export your account data
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    anyOf:
+                      - type: object
+                        additionalProperties: true
+                      - type: 'null'
+                  posts:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+              example:
+                user: null
+                posts: []
         '401':
           description: Sign in on the site
       security:
-      - openverse: []
+        - openverse: []
+      description: Download in a signed-in OpenVerse browser session. Keep the file out of shared workspaces and
+        logs.
+      operationId: getUsersDownloadUserDataJson
   /notifications/count:
     servers:
-    - url: https://verse.openpak.org
+      - url: https://verse.openpak.org
     get:
       tags:
-      - OpenVerse
+        - OpenVerse
       summary: Unread notifications
       responses:
         '200':
@@ -233,102 +637,488 @@ paths:
                 properties:
                   count:
                     type: integer
+              example:
+                count: 0
       security:
-      - {}
-      - openverse: []
+        - {}
+        - openverse: []
+      description: A signed-out request returns zero. Check the site session independently before treating zero
+        as a signed-in unread count.
+      operationId: getNotificationsCount
   /api/status:
     servers:
-    - url: https://status.openpak.org
+      - url: https://status.openpak.org
     get:
       tags:
-      - Status
+        - Status
       summary: Current service status
       responses:
         '200':
           description: Current service status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  Headline:
+                    type: string
+                  Sub:
+                    type: string
+                  State:
+                    type: string
+                  Generated:
+                    type: string
+                  Window:
+                    type: string
+                  Down:
+                    type: integer
+                  Total:
+                    type: integer
+                  Search:
+                    type: boolean
+                  Problems:
+                    anyOf:
+                      - type: array
+                        items:
+                          type: string
+                      - type: 'null'
+                  Issues:
+                    anyOf:
+                      - type: array
+                        items:
+                          type: object
+                          properties:
+                            Network:
+                              type: string
+                            Name:
+                              type: string
+                            Game:
+                              type: boolean
+                      - type: 'null'
+                  Networks:
+                    anyOf:
+                      - type: array
+                        items:
+                          type: object
+                          properties:
+                            ID:
+                              type: string
+                            Title:
+                              type: string
+                            Note:
+                              type: string
+                            Family:
+                              type: string
+                            State:
+                              type: string
+                            Label:
+                              type: string
+                            Sum:
+                              type: string
+                            Up:
+                              type: integer
+                            Total:
+                              type: integer
+                            NewFamily:
+                              type: boolean
+                            Open:
+                              type: boolean
+                            Cats:
+                              anyOf:
+                                - type: array
+                                  items:
+                                    type: object
+                                - type: 'null'
+                      - type: 'null'
+                  Groups:
+                    anyOf:
+                      - type: array
+                        items:
+                          type: object
+                          properties:
+                            Title:
+                              type: string
+                            Note:
+                              type: string
+                            Services:
+                              anyOf:
+                                - type: array
+                                  items:
+                                    type: object
+                                - type: 'null'
+                            Ports:
+                              anyOf:
+                                - type: array
+                                  items:
+                                    type: object
+                                - type: 'null'
+                      - type: 'null'
+              example:
+                Headline: Example
+                State: up
+                Total: 1
+                Down: 0
+                Networks: []
+                Groups: []
+                Issues: []
+                Problems: []
+      description: Read the aggregate State before listing Issues. Treat a null list as empty. Field names are case-sensitive.
+      operationId: getApiStatus
   /status/live.json:
     servers:
-    - url: https://openpak.org
+      - url: https://openpak.org
     get:
       tags:
-      - Status
+        - Status
       summary: Live website status
       responses:
         '200':
           description: Live website status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  State:
+                    type: string
+                  Headline:
+                    type: string
+                  Sub:
+                    type: string
+                  Quiet:
+                    type: string
+                  Updated:
+                    type: string
+                  Online:
+                    type: integer
+                  Playing:
+                    type: integer
+                  CountsOK:
+                    type: boolean
+                  Ext:
+                    type: boolean
+                  Problems:
+                    anyOf:
+                      - type: array
+                        items:
+                          type: string
+                      - type: 'null'
+                  Networks:
+                    anyOf:
+                      - type: array
+                        items:
+                          type: object
+                          properties:
+                            ID:
+                              type: string
+                            Name:
+                              type: string
+                            Stage:
+                              type: string
+                            State:
+                              type: string
+                            Label:
+                              type: string
+                            Text:
+                              type: string
+                            Family:
+                              type: string
+                            Players:
+                              type: integer
+                            Counted:
+                              type: boolean
+                            NewFamily:
+                              type: boolean
+                      - type: 'null'
+                  Titles:
+                    anyOf:
+                      - type: array
+                        items:
+                          type: object
+                          properties:
+                            ID:
+                              type: string
+                            Name:
+                              type: string
+                            Console:
+                              type: string
+                            Slug:
+                              type: string
+                            Art:
+                              type: string
+                            Text:
+                              type: string
+                            Players:
+                              type: integer
+                      - type: 'null'
+              example:
+                Headline: Example
+                Online: 1
+                Playing: 1
+                CountsOK: true
+                Titles: []
+                Networks: []
+      description: Check CountsOK before displaying totals. Use Counted to distinguish an unavailable count from
+        a quiet network.
+      operationId: getStatusLiveJson
   /status/map.json:
     servers:
-    - url: https://openpak.org
+      - url: https://openpak.org
     get:
       tags:
-      - Status
+        - Status
       summary: Public network map
       responses:
         '200':
           description: Public network map
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  generated:
+                    type: string
+                  nodes:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        stageLabel:
+                          type: string
+                        label:
+                          type: string
+                        kind:
+                          type: string
+                        net:
+                          type: string
+                        desc:
+                          type: string
+                        state:
+                          type: string
+                        detail:
+                          type: string
+                        stage:
+                          type: string
+                  edges:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        from:
+                          type: string
+                        to:
+                          type: string
+                  networks:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        label:
+                          type: string
+                        stage:
+                          type: string
+                        family:
+                          type: integer
+              example:
+                generated: '2026-01-15T12:00:00Z'
+                nodes:
+                  - id: example
+                    label: Example
+                edges: []
+                networks: []
+      description: Join edge endpoints to node IDs. This graph describes visible dependencies, not API base URLs.
+      operationId: getStatusMapJson
   /ca.pem:
     servers:
-    - url: https://openpak.org
+      - url: https://openpak.org
     get:
       tags:
-      - Emulators
+        - Emulators
       summary: OpenPak public CA certificate
       responses:
         '200':
           description: OpenPak public CA certificate
+          content:
+            application/x-pem-file:
+              schema:
+                type: string
+                format: binary
+      description: Returns a PEM-encoded public certificate. Use the intended client trust configuration. Cache
+        the file for up to one hour.
+      operationId: getCaPem
   /api/emulator/v1/bcat/titles:
     servers:
-    - url: https://openpak.org
+      - url: https://openpak.org
     get:
       tags:
-      - Emulators
+        - Emulators
       summary: List title datasets
       responses:
         '200':
           description: List title datasets
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  titles:
+                    type: array
+                    items:
+                      type: string
+              example:
+                titles:
+                  - '0100152000022000'
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Opaque validator for this representation.
+        '304':
+          description: Reuse the cached representation. The body is empty.
+        '503':
+          description: Emulator delivery is not configured.
+      parameters:
+        - name: If-None-Match
+          in: header
+          schema:
+            type: string
+          description: Send the exact ETag from a previous successful response.
+      description: Preserve the title ID as a string. Follow each manifest file URL as supplied, including nested
+        path segments. Check size in bytes and SHA-256 before use. A 304 carries no replacement body.
+      operationId: getApiEmulatorV1BcatTitles
   /api/emulator/v1/bcat/titles/{title}:
     servers:
-    - url: https://openpak.org
+      - url: https://openpak.org
     get:
       tags:
-      - Emulators
+        - Emulators
       summary: Read the title manifest
       responses:
         '200':
           description: Read the title manifest
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  title_id:
+                    type: string
+                  format:
+                    type: integer
+                  valid_from:
+                    type: string
+                    format: date-time
+                  valid_until:
+                    anyOf:
+                      - type: string
+                        format: date-time
+                      - type: 'null'
+                  files:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        path:
+                          type: string
+                        sha256:
+                          type: string
+                        url:
+                          type: string
+                        size:
+                          type: integer
+              example:
+                format: 1
+                title_id: '0100152000022000'
+                valid_from: '2026-01-15T12:00:00Z'
+                valid_until: null
+                files:
+                  - path: news/index.json
+                    url: /api/emulator/v1/bcat/titles/0100152000022000/files/news/index.json
+                    size: 128
+                    sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Opaque validator for this representation.
+        '304':
+          description: Reuse the cached representation. The body is empty.
+        '503':
+          description: Emulator delivery is not configured.
       parameters:
-      - name: title
-        in: path
-        required: true
-        schema:
-          type: string
+        - name: title
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Title identifier from the dataset index.
+        - name: If-None-Match
+          in: header
+          schema:
+            type: string
+          description: Send the exact ETag from a previous successful response.
+      description: Preserve the title ID as a string. Follow each manifest file URL as supplied, including nested
+        path segments. Check size in bytes and SHA-256 before use. A 304 carries no replacement body.
+      operationId: getApiEmulatorV1BcatTitlesTitle
   /api/emulator/v1/bcat/titles/{title}/files/{path}:
     servers:
-    - url: https://openpak.org
+      - url: https://openpak.org
     get:
       tags:
-      - Emulators
+        - Emulators
       summary: Download a dataset file using its relative path
       responses:
         '200':
           description: Download a dataset file using its relative path
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Opaque validator for this representation.
+            X-Content-SHA256:
+              schema:
+                type: string
+              description: Hex digest of the downloaded content.
+        '304':
+          description: Reuse the cached representation. The body is empty.
+        '503':
+          description: Emulator delivery is not configured.
       parameters:
-      - name: title
-        in: path
-        required: true
-        schema:
-          type: string
-      - name: path
-        in: path
-        required: true
-        schema:
-          type: string
+        - name: title
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Title identifier from the dataset index.
+        - name: path
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Relative path from the dataset manifest, possibly containing slashes.
+        - name: If-None-Match
+          in: header
+          schema:
+            type: string
+          description: Send the exact ETag from a previous successful response.
+      description: Preserve the title ID as a string. Follow each manifest file URL as supplied, including nested
+        path segments. Check size in bytes and SHA-256 before use. A 304 carries no replacement body.
+      operationId: getApiEmulatorV1BcatTitlesTitleFilesPath
   /themes/{id}:
     servers:
-    - url: https://openpak.org
+      - url: https://openpak.org
     get:
       tags:
-      - Rewards
+        - Rewards
       summary: Preview validated theme colors
       responses:
         '200':
@@ -346,18 +1136,28 @@ paths:
                     type: object
                   dark:
                     type: object
+              example:
+                id: example
+                name: Sample
+                light:
+                  ink: '#102030'
+                dark:
+                  ink: '#ffffff'
       parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      description: Use light and dark as maps of color tokens. Unknown IDs return 404. Keep a default theme if a
+        preview is unavailable.
+      operationId: getThemesId
   /feed/titles.xml:
     servers:
-    - url: https://openpak.org
+      - url: https://openpak.org
     get:
       tags:
-      - Feeds
+        - Feeds
       summary: Titles Atom feed
       responses:
         '200':
@@ -366,12 +1166,15 @@ paths:
             application/atom+xml:
               schema:
                 type: string
+      description: Parse as Atom XML. Deduplicate entries by their Atom IDs and use the published links to open
+        the corresponding pages.
+      operationId: getFeedTitlesXml
   /feed/news.xml:
     servers:
-    - url: https://openpak.org
+      - url: https://openpak.org
     get:
       tags:
-      - Feeds
+        - Feeds
       summary: News Atom feed
       responses:
         '200':
@@ -380,12 +1183,15 @@ paths:
             application/atom+xml:
               schema:
                 type: string
+      description: Parse as Atom XML. Deduplicate entries by their Atom IDs and use the published links to open
+        the corresponding pages.
+      operationId: getFeedNewsXml
   /browse:
     servers:
-    - url: https://maker.openpak.org
+      - url: https://maker.openpak.org
     get:
       tags:
-      - OpenMaker
+        - OpenMaker
       summary: Browse courses (web page)
       responses:
         '200':
@@ -394,12 +1200,47 @@ paths:
             text/html:
               schema:
                 type: string
+      parameters:
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum:
+              - newest
+              - stars
+              - plays
+              - weekly
+              - trending
+            default: newest
+          description: Course ordering.
+        - name: game
+          in: query
+          schema:
+            type: string
+            enum:
+              - smm1
+              - smm2
+          description: Restrict to one game.
+        - name: q
+          in: query
+          schema:
+            type: string
+          description: Search text for courses.
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+          description: One-based results page.
+      description: OpenMaker uses smm1 for Super Mario Maker and smm2 for Super Mario Maker 2. Open the course page
+        for details. For structured leaderboard data discover the game in Core v1 under /companion/titles.
+      operationId: getBrowse
   /course/{game}/{id}:
     servers:
-    - url: https://maker.openpak.org
+      - url: https://maker.openpak.org
     get:
       tags:
-      - OpenMaker
+        - OpenMaker
       summary: Read a course (web page)
       responses:
         '200':
@@ -409,22 +1250,29 @@ paths:
               schema:
                 type: string
       parameters:
-      - name: game
-        in: path
-        required: true
-        schema:
-          type: string
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
+        - name: game
+          in: path
+          required: true
+          schema:
+            type: string
+            enum:
+              - smm1
+              - smm2
+          description: Game code on this site.
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      description: OpenMaker uses smm1 for Super Mario Maker and smm2 for Super Mario Maker 2. Open the course page
+        for details. For structured leaderboard data discover the game in Core v1 under /companion/titles.
+      operationId: getCourseGameId
   /maker/{game}/{id}:
     servers:
-    - url: https://maker.openpak.org
+      - url: https://maker.openpak.org
     get:
       tags:
-      - OpenMaker
+        - OpenMaker
       summary: View a creator (web page)
       responses:
         '200':
@@ -434,22 +1282,41 @@ paths:
               schema:
                 type: string
       parameters:
-      - name: game
-        in: path
-        required: true
-        schema:
-          type: string
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
+        - name: game
+          in: path
+          required: true
+          schema:
+            type: string
+            enum:
+              - smm1
+              - smm2
+          description: Game code on this site.
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum:
+              - newest
+              - stars
+              - plays
+              - weekly
+              - trending
+            default: newest
+          description: Course ordering.
+      description: OpenMaker uses smm1 for Super Mario Maker and smm2 for Super Mario Maker 2. Open the course page
+        for details. For structured leaderboard data discover the game in Core v1 under /companion/titles.
+      operationId: getMakerGameId
   /thumb/{game}/{file}:
     servers:
-    - url: https://maker.openpak.org
+      - url: https://maker.openpak.org
     get:
       tags:
-      - OpenMaker
+        - OpenMaker
       summary: Course image
       responses:
         '200':
@@ -460,22 +1327,30 @@ paths:
                 type: string
                 format: binary
       parameters:
-      - name: game
-        in: path
-        required: true
-        schema:
-          type: string
-      - name: file
-        in: path
-        required: true
-        schema:
-          type: string
+        - name: game
+          in: path
+          required: true
+          schema:
+            type: string
+            enum:
+              - smm1
+              - smm2
+          description: Game code on this site.
+        - name: file
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Image filename from the course listing.
+      description: OpenMaker uses smm1 for Super Mario Maker and smm2 for Super Mario Maker 2. Open the course page
+        for details. For structured leaderboard data discover the game in Core v1 under /companion/titles.
+      operationId: getThumbGameFile
   /preview/{game}/{id}:
     servers:
-    - url: https://maker.openpak.org
+      - url: https://maker.openpak.org
     get:
       tags:
-      - OpenMaker
+        - OpenMaker
       summary: Course image
       responses:
         '200':
@@ -486,22 +1361,29 @@ paths:
                 type: string
                 format: binary
       parameters:
-      - name: game
-        in: path
-        required: true
-        schema:
-          type: string
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
+        - name: game
+          in: path
+          required: true
+          schema:
+            type: string
+            enum:
+              - smm1
+              - smm2
+          description: Game code on this site.
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      description: OpenMaker uses smm1 for Super Mario Maker and smm2 for Super Mario Maker 2. Open the course page
+        for details. For structured leaderboard data discover the game in Core v1 under /companion/titles.
+      operationId: getPreviewGameId
   /cups:
     servers:
-    - url: https://kart.openpak.org
+      - url: https://kart.openpak.org
     get:
       tags:
-      - OpenKart
+        - OpenKart
       summary: Weekend Cups (web page)
       responses:
         '200':
@@ -510,12 +1392,15 @@ paths:
             text/html:
               schema:
                 type: string
+      description: OpenKart uses top-level paths for Mario Kart 8. Other games use mk8d, mk7 or mkw where supported.
+        For JSON rankings use the catalogue slug with Core v1 GET /rankings/{slug}/{board}.
+      operationId: getCups
   /courses:
     servers:
-    - url: https://kart.openpak.org
+      - url: https://kart.openpak.org
     get:
       tags:
-      - OpenKart
+        - OpenKart
       summary: Mario Kart 8 courses (web page)
       responses:
         '200':
@@ -524,12 +1409,15 @@ paths:
             text/html:
               schema:
                 type: string
+      description: OpenKart uses top-level paths for Mario Kart 8. Other games use mk8d, mk7 or mkw where supported.
+        For JSON rankings use the catalogue slug with Core v1 GET /rankings/{slug}/{board}.
+      operationId: getCourses
   /courses/{course}:
     servers:
-    - url: https://kart.openpak.org
+      - url: https://kart.openpak.org
     get:
       tags:
-      - OpenKart
+        - OpenKart
       summary: Mario Kart 8 results (web page)
       responses:
         '200':
@@ -539,17 +1427,33 @@ paths:
               schema:
                 type: string
       parameters:
-      - name: course
-        in: path
-        required: true
-        schema:
-          type: string
+        - name: course
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Numeric course identifier from the course list.
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+          description: One-based ranking page.
+        - name: ghost_page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+          description: One-based ghost page.
+      description: OpenKart uses top-level paths for Mario Kart 8. Other games use mk8d, mk7 or mkw where supported.
+        For JSON rankings use the catalogue slug with Core v1 GET /rankings/{slug}/{board}.
+      operationId: getCoursesCourse
   /{game}/courses:
     servers:
-    - url: https://kart.openpak.org
+      - url: https://kart.openpak.org
     get:
       tags:
-      - OpenKart
+        - OpenKart
       summary: Game courses (web page)
       responses:
         '200':
@@ -559,17 +1463,25 @@ paths:
               schema:
                 type: string
       parameters:
-      - name: game
-        in: path
-        required: true
-        schema:
-          type: string
+        - name: game
+          in: path
+          required: true
+          schema:
+            type: string
+            enum:
+              - mk8d
+              - mk7
+              - mkw
+          description: Game code on this site.
+      description: OpenKart uses top-level paths for Mario Kart 8. Other games use mk8d, mk7 or mkw where supported.
+        For JSON rankings use the catalogue slug with Core v1 GET /rankings/{slug}/{board}.
+      operationId: getGameCourses
   /{game}/courses/{course}:
     servers:
-    - url: https://kart.openpak.org
+      - url: https://kart.openpak.org
     get:
       tags:
-      - OpenKart
+        - OpenKart
       summary: Course results (web page)
       responses:
         '200':
@@ -579,22 +1491,43 @@ paths:
               schema:
                 type: string
       parameters:
-      - name: game
-        in: path
-        required: true
-        schema:
-          type: string
-      - name: course
-        in: path
-        required: true
-        schema:
-          type: string
+        - name: game
+          in: path
+          required: true
+          schema:
+            type: string
+            enum:
+              - mk8d
+              - mk7
+              - mkw
+          description: Game code on this site.
+        - name: course
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Numeric course identifier from the course list.
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+          description: One-based ranking page.
+        - name: ghost_page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+          description: One-based ghost page.
+      description: OpenKart uses top-level paths for Mario Kart 8. Other games use mk8d, mk7 or mkw where supported.
+        For JSON rankings use the catalogue slug with Core v1 GET /rankings/{slug}/{board}.
+      operationId: getGameCoursesCourse
   /{game}/ghosts:
     servers:
-    - url: https://kart.openpak.org
+      - url: https://kart.openpak.org
     get:
       tags:
-      - OpenKart
+        - OpenKart
       summary: Ghost downloads (web page)
       responses:
         '200':
@@ -604,17 +1537,25 @@ paths:
               schema:
                 type: string
       parameters:
-      - name: game
-        in: path
-        required: true
-        schema:
-          type: string
+        - name: game
+          in: path
+          required: true
+          schema:
+            type: string
+            enum:
+              - mk8d
+              - mk7
+              - mkw
+          description: Game code on this site.
+      description: OpenKart uses top-level paths for Mario Kart 8. Other games use mk8d, mk7 or mkw where supported.
+        For JSON rankings use the catalogue slug with Core v1 GET /rankings/{slug}/{board}.
+      operationId: getGameGhosts
   /{game}/tournaments:
     servers:
-    - url: https://kart.openpak.org
+      - url: https://kart.openpak.org
     get:
       tags:
-      - OpenKart
+        - OpenKart
       summary: Tournaments where available (web page)
       responses:
         '200':
@@ -624,17 +1565,25 @@ paths:
               schema:
                 type: string
       parameters:
-      - name: game
-        in: path
-        required: true
-        schema:
-          type: string
+        - name: game
+          in: path
+          required: true
+          schema:
+            type: string
+            enum:
+              - mk8d
+              - mk7
+              - mkw
+          description: Game code on this site.
+      description: OpenKart uses top-level paths for Mario Kart 8. Other games use mk8d, mk7 or mkw where supported.
+        For JSON rankings use the catalogue slug with Core v1 GET /rankings/{slug}/{board}.
+      operationId: getGameTournaments
   /media/{id}:
     servers:
-    - url: https://kart.openpak.org
+      - url: https://kart.openpak.org
     get:
       tags:
-      - OpenKart
+        - OpenKart
       summary: Download available game media
       responses:
         '200':
@@ -645,17 +1594,20 @@ paths:
                 type: string
                 format: binary
       parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      description: OpenKart uses top-level paths for Mario Kart 8. Other games use mk8d, mk7 or mkw where supported.
+        For JSON rankings use the catalogue slug with Core v1 GET /rankings/{slug}/{board}.
+      operationId: getMediaId
   /{game}/media/{id}:
     servers:
-    - url: https://kart.openpak.org
+      - url: https://kart.openpak.org
     get:
       tags:
-      - OpenKart
+        - OpenKart
       summary: Download available game media
       responses:
         '200':
@@ -666,16 +1618,24 @@ paths:
                 type: string
                 format: binary
       parameters:
-      - name: game
-        in: path
-        required: true
-        schema:
-          type: string
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
+        - name: game
+          in: path
+          required: true
+          schema:
+            type: string
+            enum:
+              - mk8d
+              - mk7
+              - mkw
+          description: Game code on this site.
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      description: OpenKart uses top-level paths for Mario Kart 8. Other games use mk8d, mk7 or mkw where supported.
+        For JSON rankings use the catalogue slug with Core v1 GET /rankings/{slug}/{board}.
+      operationId: getGameMediaId
 components:
   securitySchemes:
     opensplat:

@@ -47,3 +47,19 @@ values, personal data or production credentials in examples.
 
 Run `go test ./...` and validate all three contracts with
 `openapi-spec-validator openapi/*.yaml` after route changes.
+
+## Export and update
+
+The authenticated [Postman collection](https://developer.openpak.org/openpak.postman_collection.json)
+is generated in memory from the embedded contracts. The first download after a restart
+builds the collection. Exported requests include a synthetic default JSON body where
+applicable. Additional examples and alternate content types are in Scalar. The
+collection never reads the browser session or fills in credentials. Configure
+`openpakToken` privately in the importing client. Optional parameters start disabled.
+
+When changing a handler, keep its method, route and media types in sync with the
+appropriate YAML file. Give each operation a stable operation ID, a tag, a description
+and an example for each JSON success response. Give JSON requests an example or a
+named default. Use synthetic values and document fields omitted for privacy or
+permissions. A response without a body should not have a JSON example.
+Run the contract tests and the example validation script before releasing.
