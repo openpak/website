@@ -53,7 +53,7 @@ var (
 		"nn-sssl-dns", "x360-dns", "xb-dns")
 	coreIDs = set("account", "chat", "saves", "mods", "leaderboards", "rewards", "achievements", "title-storage", "matchmaking",
 		"parental", "pokemon-legality", "news-experiment", "bcat", "voice", "turn", "pakka", "registry", "connectivity")
-	siteIDs   = set("website", "openverse", "mktv", "splatnet", "mario-maker")
+	siteIDs   = set("website", "openverse", "mktv", "splatnet", "mario-maker", "open-smash")
 	vendorIDs = set("eos", "demonware", "photon", "playfab", "klei", "shiro", "t17", "ugs", "battlenet")
 )
 
@@ -195,7 +195,7 @@ var coreLabels = map[string]string{
 	"rewards": "Rewards", "achievements": "Achievements", "title-storage": "Title storage", "matchmaking": "Matchmaking", "parental": "Parental controls",
 	"news-experiment": "News", "bcat": "BCAT", "voice": "Voice", "turn": "TURN relay", "pakka": "Pakka",
 	"registry": "Network registry", "connectivity": "Connectivity", "website": "Website", "openverse": "OpenVerse",
-	"mktv": "OpenKart", "splatnet": "OpenSplat", "mario-maker": "OpenMaker", "postgres": "Postgres", "redis": "Redis",
+	"mktv": "OpenKart", "splatnet": "OpenSplat", "mario-maker": "OpenMaker", "open-smash": "OpenSmash", "postgres": "Postgres", "redis": "Redis",
 	"mongo": "Mongo", "pokemon-legality": "Pokemon legality check", "minio": "MinIO", "mailpit": "Mailpit", "traefik": "Traefik", "edge": "Edge", "switch-bridge": "Switch bridge",
 	"status": "Status page", "app-api": "App API", "logs": "Logs", "zerotier": "ZeroTier",
 	"nn-sssl-dns": "Console DNS (Nintendo)", "x360-dns": "Console DNS (Xbox 360)", "xb-dns": "Console DNS (Xbox)",

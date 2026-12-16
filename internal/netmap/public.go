@@ -89,6 +89,7 @@ var publicCore = map[string][2]string{
 	"mktv":            {"OpenKart", "The Mario Kart site: highlights, ghosts, rankings and tournaments."},
 	"splatnet":        {"OpenSplat", "The Splatoon site: stage rotations and gatherings."},
 	"mario-maker":     {"OpenMaker", "The Super Mario Maker course site."},
+	"open-smash":      {"OpenSmash", "The Super Smash Bros. Ultimate Shared Content site."},
 	"app-api":         {"App and API", "What the OpenPak app and your console use to reach your account."},
 }
 
