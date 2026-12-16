@@ -82,6 +82,8 @@ async function opGameReport(ctx, response, data, clientIp, attachFiles) {
   opReportSeen.set(response.id, now);
   if (calendar && opSettings.FLUXER_CALENDAR_ACTIONS === true) opCalendarMenus.delete(actor.id);
   const reports = opSettings.FLUXER_REPORT_ACTIONS === true && /^!(games?|result)(?: |$)/.test(command);
+  const groups = lobby && opSettings.FLUXER_LOBBY_ACTIONS === true;
+  if (groups) opGroupMenus.delete(actor.id);
   if (reports) opReportMenus.delete(actor.id);
   const request = { actor: sub, action: command };
   const preview = verse && opSettings.FLUXER_VERSE_PREVIEWS === true &&
@@ -92,7 +94,7 @@ async function opGameReport(ctx, response, data, clientIp, attachFiles) {
     : response.attachments?.length
     ? {value: await opVerseAttachment(ctx, channelId, response.attachments, request)}
     : await opRPC(account ? '/account' : visibility ? '/visibility' : lobby ? '/lobby' : preview ? '/verse-preview' : verse ? '/verse' : '/game-report', request);
-  const menu = reports ? opReportMenu(result,command) : calendar && opSettings.FLUXER_CALENDAR_ACTIONS === true ? opCalendarMenu(result, command) : undefined;
+  const menu = groups ? opGroupMenu(result) : reports ? opReportMenu(result,command) : calendar && opSettings.FLUXER_CALENDAR_ACTIONS === true ? opCalendarMenu(result, command) : undefined;
   const value = menu?.content ?? (reports && result.receipt ? result.receipt : result.value);
   if (typeof value !== 'string' || !value || value.length > 2000) return;
   const viewer = { kind: 'user', userId: bot.id, bot: true, capable: true };

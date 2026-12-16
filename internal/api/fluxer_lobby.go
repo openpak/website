@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/openpak/website/internal/sso"
 	"net/http"
 	"os"
 	"strconv"
@@ -104,9 +105,11 @@ func (s *Server) communityCall(ctx context.Context, id string, cmd communityComm
 	return out, true
 }
 
-func (snap communitySnapshot) list(page int, event calendarEntry) string {
+func (snap communitySnapshot) list(page int, event calendarEntry, menu *sso.LobbyReply) string {
+	menu.Heading = "Public groups"
 	next := "!lobbies"
 	if event.ID != "" {
+		menu.Heading = event.label()
 		next = "!lobby event " + event.token() + " page"
 	}
 	var out strings.Builder
@@ -127,18 +130,28 @@ func (snap communitySnapshot) list(page int, event calendarEntry) string {
 			continue
 		}
 		if shown > 4*page {
+			menu.Next = fmt.Sprintf("%s %d", next, page+1)
 			fmt.Fprintf(&out, "\nNext · `%s %d`", next, page+1)
 			break
 		}
+		op := "join"
 		button := fmt.Sprintf("`!lobby join %d`", room.ID)
 		switch {
 		case room.Own:
+			op = "close"
 			button = fmt.Sprintf("Hosting · `!lobby close %d`", room.ID)
 		case room.Joined:
+			op = "leave"
 			button = fmt.Sprintf("Joined · `!lobby leave %d`", room.ID)
 		case room.Count >= room.Capacity:
+			op = ""
 			button = "Full"
 		}
+		action := ""
+		if op != "" {
+			action = fmt.Sprintf("!lobby %s %d", op, room.ID)
+		}
+		menu.Groups = append(menu.Groups, sso.GroupChoice{Label: versePlain(room.Body, 100), Action: action, Detail: fmt.Sprintf("%s · %d/%d · Ends <t:%d:R>", versePlain(room.Channel, 24), room.Count, room.Capacity, room.Expires.Unix())})
 		fmt.Fprintf(&out, "\n`%s` · `%s`\n%d/%d · Ends <t:%d:R> · %s\n", versePlain(room.Body, 100), versePlain(room.Channel, 24), room.Count, room.Capacity, room.Expires.Unix(), button)
 	}
 	if shown <= 4*(page-1) {
@@ -146,6 +159,7 @@ func (snap communitySnapshot) list(page int, event calendarEntry) string {
 	}
 	if event.ID != "" {
 		if snap.canPlan(event) {
+			menu.Groups = append(menu.Groups, sso.GroupChoice{Label: event.label(), Action: "!lobby event " + event.token() + " 4"})
 			fmt.Fprintf(&out, "\nHost a group · `!lobby event %s 4` · Change the size or add a plan.", event.token())
 		}
 	} else {
@@ -157,6 +171,16 @@ func (snap communitySnapshot) list(page int, event calendarEntry) string {
 // FluxerLobby accepts standalone Pakka DMs. The account comes exclusively
 // from the private bridge. No channel, role or membership is caller supplied.
 func (s *Server) FluxerLobby(ctx context.Context, id, command string) (string, bool) {
+	reply, ok := s.FluxerLobbyMenu(ctx, id, command)
+	return reply.Value, ok
+}
+func (s *Server) FluxerLobbyMenu(ctx context.Context, id, command string) (sso.LobbyReply, bool) {
+	var menu sso.LobbyReply
+	value, ok := s.lobbyCommand(ctx, id, command, &menu)
+	menu.Value = value
+	return menu, ok
+}
+func (s *Server) lobbyCommand(ctx context.Context, id, command string, menu *sso.LobbyReply) (string, bool) {
 	if id == "" || s.Chat == nil || s.Chat.CommunityEligible == nil || !s.Chat.CommunityEligible(ctx, id) {
 		return "", false
 	}
@@ -176,14 +200,14 @@ func (s *Server) FluxerLobby(ctx context.Context, id, command string) (string, b
 		if page < 1 || page > 25 {
 			return lobbyHelp, true
 		}
-		return snap.list(page, calendarEntry{}), true
+		return snap.list(page, calendarEntry{}, menu), true
 	}
 	if args[0] != "!lobby" || len(args) < 2 {
 		return lobbyHelp, true
 	}
 	op := args[1]
 	if op == "events" || op == "event" {
-		return s.eventGroups(id, args, snap), true
+		return s.eventGroups(id, args, snap, menu), true
 	}
 	if op == "join" || op == "leave" || op == "close" {
 		if len(args) != 3 {
@@ -291,6 +315,7 @@ func (s *Server) FluxerLobby(ctx context.Context, id, command string) (string, b
 			continue
 		}
 		if op == "games" {
+			menu.Heading = "Choose a game"
 			label := t.Name + " · " + t.Console
 			if !strings.Contains(strings.ToLower(label), strings.ToLower(query)) {
 				continue
@@ -300,9 +325,11 @@ func (s *Server) FluxerLobby(ctx context.Context, id, command string) (string, b
 				continue
 			}
 			if found == 6*page {
-				fmt.Fprintf(&results, "Next · `%s`\n", strings.TrimSpace(fmt.Sprintf("!lobby games page=%d %s", page+1, query)))
+				menu.Next = strings.TrimSpace(fmt.Sprintf("!lobby games page=%d %s", page+1, query))
+				fmt.Fprintf(&results, "Next · `%s`\n", menu.Next)
 				break
 			}
+			menu.Groups = append(menu.Groups, sso.GroupChoice{Label: versePlain(label, 82), Action: fmt.Sprintf("!lobby host %d 4", t.ID)})
 			fmt.Fprintf(&results, "`%s` · `!lobby host %d 4`\n", versePlain(label, 82), t.ID)
 			found++
 			continue
@@ -316,7 +343,7 @@ func (s *Server) FluxerLobby(ctx context.Context, id, command string) (string, b
 			}
 			return s.publishGroup(ctx, id, draft), true
 		}
-		return s.previewGroup(id, args, lobbyDraft{game: game, title: t.Name, cmd: communityCommand{Action: "host_lobby", Channel: channel}}), true
+		return s.previewGroup(id, args, menu, lobbyDraft{game: game, title: t.Name, cmd: communityCommand{Action: "host_lobby", Channel: channel}}), true
 	}
 	if results.Len() > 0 {
 		return results.String() + "Replace 4 with the group size. Add an optional plan after the size.", true
@@ -331,7 +358,7 @@ func (s *Server) publishGroup(ctx context.Context, id string, draft lobbyDraft) 
 	return "Public group hosted. Use `!lobbies` to manage it."
 }
 
-func (s *Server) previewGroup(id string, args []string, draft lobbyDraft) string {
+func (s *Server) previewGroup(id string, args []string, menu *sso.LobbyReply, draft lobbyDraft) string {
 	capacity, err := strconv.Atoi(args[3])
 	plan := strings.Join(args[4:], " ")
 	if err != nil || capacity < 2 || capacity > 64 || utf8.RuneCountInString(plan) > 100 {
@@ -358,5 +385,6 @@ func (s *Server) previewGroup(id string, args []string, draft lobbyDraft) string
 	if !s.lobbyDrafts.save(id, draft) {
 		return "Drafts busy. Try again shortly."
 	}
+	menu.Draft = code
 	return fmt.Sprintf("**Public group preview** · `%s` · %d players · %s\n```\n%s\n```\nMembers are visible in the app. Keep private codes and personal details out.\nWithin five minutes · `!lobby confirm %s` or `!lobby cancel %s`", versePlain(draft.cmd.Channel, 24), capacity, duration, versePlain(body, 300), code, code)
 }
