@@ -67,6 +67,15 @@ async function opHomeAction(ctx,bot,user,menu,action,menus) {
     const route=opHomeRoutes(id).get(action.nav);
     if (!route) return;
     let [,path,command]=route;
+    if (action.sharing) {
+      const {from,target,challenge}=action.sharing;
+      if (path!=='/visibility' || !opAudiences.has(from) || !opAudiences.has(target) || from===target) return;
+      command='preview '+from+' '+target;
+      if (challenge!==undefined) {
+        if (typeof challenge!=='string' || !/^[a-f0-9]{24}$/.test(challenge)) return;
+        command='apply '+from+' '+target+' '+challenge;
+      }
+    }
     const verse=action.nav==='🌐';
     if (action.search && (verse || action.nav==='🎮')) {
       next={home:true,search:action.nav,actions:new Map(),
@@ -83,7 +92,10 @@ async function opHomeAction(ctx,bot,user,menu,action,menus) {
       try {
         const result=await opRPC(path,{actor:menu.actor,action:command});
         content=result.value;
-        if (path==='/verse') {
+        if (path==='/visibility') {
+          next=opSharingCard(result,action.sharing);
+          if (!next && action.sharing) content='Check Game sharing again. The change could not be verified.';
+        } else if (path==='/verse') {
           const icon=action.popular?'🕒':'⭐';
           const label=action.popular?'Latest':'Popular';
           const footer='\n\n'+icon+' '+label+'   ·   🌐 Games   ·   `!verse '+action.game+' draft Hello` to preview a post';
@@ -109,4 +121,42 @@ async function opHomeAction(ctx,bot,user,menu,action,menus) {
   if (menus.get(user.id)!==menu) return;
   opClearMenus(user.id);
   await opPrivateControls(ctx,bot,menu.actor,user.id,channelId,sent,next ?? {home:true,content,actions:new Map()});
+}
+
+// Audience and challenge come from the private bridge, never from DM text.
+// Selecting an audience only prepares a change. The latest confirmation
+// owns the sole action that can submit it.
+const opAudiences = new Map([
+  ['nobody',['🔒','Nobody','Hide your live game and the games section on your Fluxer profile.']],
+  ['friends',['👥','Friends','Share your current game with eligible OpenPak friends.']],
+  ['community',['🌐','Community','Share your live game with eligible OpenPak members, including non-friends in the OpenPak roster.']],
+]);
+function opSharingCard(result, request) {
+  const from = result?.audience;
+  if (!opAudiences.has(from)) return;
+  const actions=new Map();
+  const lines=['**OpenPak game sharing**  ·  '+opAudiences.get(from)[1]];
+  if (request?.target && !request.challenge) {
+    const target=request.target;
+    if (from!==request.from || !opAudiences.has(target) || target===from ||
+        result.target!==target || typeof result.challenge!=='string' ||
+        !/^[a-f0-9]{24}$/.test(result.challenge) || result.saved) return;
+    const [,label,description]=opAudiences.get(target);
+    lines.push('','**Change to '+label+'?**',description);
+    if (target!=='nobody') lines.push('Only eligible friends can see shared game details on Fluxer.');
+    lines.push('','✅  Confirm within 5 minutes','↩️  Cancel');
+    actions.set('✅',{nav:'🔒',sharing:{from,target,challenge:result.challenge}});
+    actions.set('↩️',{nav:'🔒'});
+  } else {
+    if (result.target || result.challenge || (request?.challenge &&
+        (result.saved!==true || from!==request.target))) return;
+    if (result.saved) lines.push('Saved.');
+    lines.push('','**Who can see your current game?**');
+    for (const [target,[icon,label]] of opAudiences) {
+      lines.push(icon+'  '+label+(target===from?'  ·  Current':''));
+      if (target!==from) actions.set(icon,{nav:'🔒',sharing:{from,target}});
+    }
+    lines.push('','Choose a different audience to review it. Your online status stays the same.');
+  }
+  return {home:true,actions,content:lines.join('\n')};
 }

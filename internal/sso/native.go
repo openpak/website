@@ -67,31 +67,40 @@ type NativeHome interface {
 	RemoveFriend(context.Context, string, string) error
 }
 
+type VisibilityReply struct {
+	Value     string `json:"value"`
+	Audience  string `json:"audience,omitempty"`
+	Target    string `json:"target,omitempty"`
+	Challenge string `json:"challenge,omitempty"`
+	Saved     bool   `json:"saved,omitempty"`
+}
+
 // NativeBridge is private to the Fluxer server process. Never mount it on
 // the website router. Only verified issuer subjects are valid addresses.
 type NativeBridge struct {
-	ReportMenu    func(context.Context, string, string) (ReportReply, bool)
-	Account       func(context.Context, string, string) (string, bool)
-	Visibility    func(context.Context, string, string) (string, bool)
-	FriendProfile func(context.Context, string, string) (string, bool)
-	GameExcerpt   func(context.Context, string, int64) string
-	VersePreview  func(context.Context, string, string) (string, []byte, bool)
-	VerseMedia    func(context.Context, string, string, []byte) (string, bool)
-	Verse         func(context.Context, string, string) (string, bool)
-	Calendar      func(context.Context, string, string) (CalendarReply, bool)
-	LobbyMenu     func(context.Context, string, string) (LobbyReply, bool)
-	Lobby         func(context.Context, string, string) (string, bool)
-	GameReport    func(context.Context, string, string) (string, bool)
-	StaffRoles    func(context.Context) (map[string][]string, error)
-	Activity      func(context.Context, string, string) (string, bool)
-	Provider      *Provider
-	Home          NativeHome
-	Eligible      func(context.Context, string) (string, error)
-	Access        func(context.Context, string) (string, bool, error)
-	mu            sync.RWMutex
-	index         map[string]string
-	until         time.Time
-	refresh       sync.Mutex
+	ReportMenu     func(context.Context, string, string) (ReportReply, bool)
+	Account        func(context.Context, string, string) (string, bool)
+	VisibilityMenu func(context.Context, string, string) (VisibilityReply, bool)
+	Visibility     func(context.Context, string, string) (string, bool)
+	FriendProfile  func(context.Context, string, string) (string, bool)
+	GameExcerpt    func(context.Context, string, int64) string
+	VersePreview   func(context.Context, string, string) (string, []byte, bool)
+	VerseMedia     func(context.Context, string, string, []byte) (string, bool)
+	Verse          func(context.Context, string, string) (string, bool)
+	Calendar       func(context.Context, string, string) (CalendarReply, bool)
+	LobbyMenu      func(context.Context, string, string) (LobbyReply, bool)
+	Lobby          func(context.Context, string, string) (string, bool)
+	GameReport     func(context.Context, string, string) (string, bool)
+	StaffRoles     func(context.Context) (map[string][]string, error)
+	Activity       func(context.Context, string, string) (string, bool)
+	Provider       *Provider
+	Home           NativeHome
+	Eligible       func(context.Context, string) (string, error)
+	Access         func(context.Context, string) (string, bool, error)
+	mu             sync.RWMutex
+	index          map[string]string
+	until          time.Time
+	refresh        sync.Mutex
 }
 
 func (b *NativeBridge) directory(ctx context.Context) (*Directory, error) {
@@ -377,6 +386,15 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if handle, err := b.Eligible(ctx, account); err != nil || handle == "" {
 			w.WriteHeader(403)
+			return
+		}
+		if r.URL.Path == "/visibility" && b.VisibilityMenu != nil {
+			result, ok := b.VisibilityMenu(ctx, account, q.Action)
+			if !ok {
+				w.WriteHeader(403)
+				return
+			}
+			json.NewEncoder(w).Encode(result)
 			return
 		}
 		if r.URL.Path == "/lobby" && b.LobbyMenu != nil {

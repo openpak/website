@@ -108,3 +108,59 @@ func TestFluxerVisibility(t *testing.T) {
 	eligible = true
 	read(false)
 }
+
+func TestFluxerSharingMenu(t *testing.T) {
+	s, _, _ := newTestAPI(t)
+	ctx := t.Context()
+	eligible := true
+	s.Chat = &chat.Client{CommunityEligible: func(context.Context, string) bool { return eligible }}
+	audience := func(want string) {
+		t.Helper()
+		r, ok := s.FluxerVisibilityMenu(ctx, "peer", "!visibility")
+		if !ok || r.Audience != want || r.Saved || r.Challenge != "" {
+			t.Fatal("unexpected audience", r.Audience)
+		}
+	}
+	preview := func(from, to string) string {
+		t.Helper()
+		r, ok := s.FluxerVisibilityMenu(ctx, "peer", "preview "+from+" "+to)
+		if !ok || r.Saved || r.Audience != from || r.Target != to || len(r.Challenge) != 24 || strings.Contains(r.Value, r.Challenge) {
+			t.Fatal("invalid review")
+		}
+		audience(from)
+		return "apply " + from + " " + to + " " + r.Challenge
+	}
+	apply := func(id, cmd string, want bool) {
+		t.Helper()
+		r, ok := s.FluxerVisibilityMenu(ctx, id, cmd)
+		if r.Saved != want || ok != eligible || r.Challenge != "" {
+			t.Fatal("unexpected result", id, r.Saved, ok)
+		}
+	}
+	audience("friends")
+	old := preview("friends", "community")
+	cmd := preview("friends", "nobody")
+	apply("peer", old, false)
+	apply("other", cmd, false)
+	apply("peer", cmd, true)
+	audience("nobody")
+	apply("peer", cmd, false)
+	cmd = preview("nobody", "community")
+	eligible = false
+	apply("peer", cmd, false)
+	eligible = true
+	audience("nobody")
+	apply("peer", cmd, true)
+	audience("community")
+	cmd = preview("community", "friends")
+	s.FluxerVisibility(ctx, "peer", "!visibility nobody")
+	apply("peer", cmd, false)
+	audience("nobody")
+	if r, ok := s.FluxerVisibilityMenu(ctx, "peer", "preview community friends"); !ok || r.Challenge != "" {
+		t.Fatal("stale audience")
+	}
+	cmd = preview("nobody", "friends")
+	apply("peer", strings.Replace(cmd, "friends", "community", 1), false)
+	apply("peer", cmd, false)
+	audience("nobody")
+}
