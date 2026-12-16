@@ -208,7 +208,10 @@ A visible channel does not guarantee a media path. Check
 bundled server, review the [Fluxer settings](https://docs.fluxer.com/operator/settings/)
 for `FLUXER_LIVEKIT_ENABLED` and the advertised node IP. A web tunnel
 alone cannot deliver the default direct media traffic on UDP 7882 and
-TCP 7881. Keep the control API private.
+TCP 7881. Keep the control API private. Bind both media ports to the
+interface behind the advertised address. Verify the firewall permits
+each transport and that a call exchanges media between eligible clients.
+The public discovery flag alone does not establish connectivity.
 
 Run `scripts/fluxer-native/check-call.cjs` only with disposable Playwright
 pages in an isolated network. Launch Chromium with
@@ -377,6 +380,9 @@ the worker from verifying ownership.
 
 Verify an ordinary account cannot open a test channel before granting
 View Channel to a dedicated role. Do not grant unrelated capabilities.
+Grant staff chat access only on the chat channel. Map Developers to
+the service logs view and Moderators to the moderation view. Deny
+sending on these two views and leave ticket and admin overrides alone.
 Private staff views still check each reader's OpenPak access separately.
 An OpenPak Admin needs both Community admin scope and site admin access.
 Moderators and developers need their explicit role and the relevant
