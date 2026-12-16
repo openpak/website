@@ -2,6 +2,33 @@
 // Only a fresh, standalone direct message accepted by the stock service can
 // invoke Pakka. Never consume a ticket reply, edit, forwarded message or group.
 const opReportSeen = new Map();
+let opUploadCount = 0;
+
+// The stock message service has already accepted the DM. Use its own
+// attachment ID and storage path, never a URL or a client-supplied key.
+async function opVerseAttachment(ctx, channelId, files, request) {
+  if (opSettings.FLUXER_VERSE_UPLOADS !== true) return 'OpenVerse uploads are disabled.';
+  if (files.length !== 1 || !/^!verse [^ ]+ (draft|reply|spoiler|spoiler-reply) /.test(request.action))
+    return 'Attach one file to a new OpenVerse draft or reply.';
+  const file = files[0];
+  const limit = 16 * 1024 * 1024;
+  if (!file || !/^[1-9]\d{0,19}$/.test(file.id) || typeof file.filename !== 'string' ||
+      !file.filename || file.filename === '.' || file.filename === '..' || /[\/\\\x00-\x1f]/.test(file.filename) ||
+      !Number.isSafeInteger(file.size) || file.size < 1 || file.size > limit)
+    return 'Choose a PNG, JPEG or GIF up to 8 MiB or an MP4 up to 16 MiB.';
+  if (opUploadCount >= 2) return 'Media busy. Please try again shortly.';
+  opUploadCount++;
+  try {
+    const key = makeAttachmentCdnKey(channelId, file.id, file.filename);
+    const bytes = await ctx.get('storageService').readObject(Config.s3.buckets.cdn, key, file.size);
+    if (bytes.length !== file.size) return 'Attachment unavailable. Please try again.';
+    return (await opRPC('/verse-media', request, bytes)).value;
+  } catch {
+    return 'Could not preview this attachment. Check the file and try again.';
+  } finally {
+    opUploadCount--;
+  }
+}
 async function opGameReport(ctx, response, data) {
   const verse = /^!verse(?: |$)/.test(response?.content);
   const id = verse ? opSettings.FLUXER_VERSE_BOT : opSettings.FLUXER_REPORT_BOT;
@@ -10,7 +37,7 @@ async function opGameReport(ctx, response, data) {
   if (typeof command !== 'string' || (!verse && !/^!(games?|result)(?: |$)/.test(command)) ||
       command.length > (verse ? 900 : 240) || /[\r\n]/.test(command) || data.content !== command ||
       response.type !== 0 || data.message_reference || response.message_reference ||
-      response.webhook_id || response.attachments?.length || response.edited_timestamp) return;
+      response.webhook_id || (!verse && response.attachments?.length) || response.edited_timestamp) return;
   const actor = ctx.get('user');
   if (!actor || actor.isBot || ctx.get('authTokenType') !== 'session' ||
       ctx.get('authSession')?.userId !== actor.id || response.author?.id !== String(actor.id)) return;
@@ -29,7 +56,10 @@ async function opGameReport(ctx, response, data) {
   for (const [key, time] of opReportSeen) if (now - time > 65000) opReportSeen.delete(key);
   if (opReportSeen.size >= 4096) return;
   opReportSeen.set(response.id, now);
-  const { value } = await opRPC(verse ? '/verse' : '/game-report', { actor: sub, action: command });
+  const request = { actor: sub, action: command };
+  const value = response.attachments?.length
+    ? await opVerseAttachment(ctx, channelId, response.attachments, request)
+    : (await opRPC(verse ? '/verse' : '/game-report', request)).value;
   if (typeof value !== 'string' || !value || value.length > 2000) return;
   await ctx.get('messageRequestService').sendMessage({
     viewer: { kind: 'user', userId: bot.id, bot: true, capable: true },

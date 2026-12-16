@@ -382,3 +382,26 @@ Confirm it once, retry the same code and verify only one post. Check a
 spoiler reply stays hidden until reveal. The stock-client check in
 `scripts/fluxer-native/check-verse.cjs` expects the local demo store,
 one synthetic user in a bot DM and a writable mapped English channel.
+
+#### Optional OpenVerse attachments
+
+Set the boolean `FLUXER_VERSE_UPLOADS` to `true` in the same native JSON
+to allow one attachment on a draft or reply. Leave it absent or false to
+keep only text. Deploy the website and both matching Fluxer API files.
+Configure OpenVerse with writable `OPENVERSE_CLIP_DIR`, ffmpeg and ffprobe.
+Respect the existing upload, moderation and retention limits of both services.
+
+Fluxer reads the accepted DM attachment from its own storage using the
+channel, attachment ID and filename. The private socket receives the bytes
+on `/verse-media`. Two uploads per process can run together. Pending drafts
+share a 64 MiB attachment budget on the website. The preview identifies
+the stored copy by MIME type, length and the first 16 hexadecimal digits
+of SHA-256. Only confirmation forwards that copy for OpenVerse validation
+and processing. Cancelling, replacing or expiring a draft releases the
+pending copy. The original DM upload follows Fluxer retention separately.
+
+For an isolated smoke test enable the demo media directory, place synthetic
+`clip-test.png`, `clip-test.jpg`, `clip-test.gif` and `clip-test.mp4` under
+the lab runtime directory and call the stock-client check with its media
+argument set to true. It confirms each post and reads each served file
+from the isolated OpenVerse endpoint.

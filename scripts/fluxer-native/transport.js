@@ -7,7 +7,7 @@ async function opSubject(id) {
   const linked = (await ssoIdentityRepository.listForUser(id)).filter((x) => x.provider_id === opIssuer);
   return linked.length === 1 ? linked[0].subject : null;
 }
-function opRPC(path, data = {}) {
+function opRPC(path, data = {}, media) {
   return new Promise((resolve, reject) => {
     const req = opRequest(
       {
@@ -15,7 +15,12 @@ function opRPC(path, data = {}) {
         path,
         method: 'POST',
         agent: false,
-        signal: AbortSignal.timeout(path === '/directory' ? 95000 : path === '/verse' ? 35000 : 8000),
+        headers: media ? {
+          'Content-Type': 'application/octet-stream',
+          'Content-Length': media.length,
+          'X-OpenPak-Command': Buffer.from(JSON.stringify(data)).toString('base64'),
+        } : undefined,
+        signal: AbortSignal.timeout(path === '/directory' ? 95000 : path.startsWith('/verse') ? 85000 : 8000),
       },
       (res) => {
         if (res.statusCode !== 200) {
@@ -41,7 +46,7 @@ function opRPC(path, data = {}) {
       },
     );
     req.on('error', reject);
-    req.end(JSON.stringify(data));
+    req.end(media ?? JSON.stringify(data));
   });
 }
 async function opRelation(actor, peer, action) {

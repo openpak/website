@@ -1,7 +1,9 @@
 package sso
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
@@ -24,6 +26,7 @@ type NativeHome interface {
 // NativeBridge is private to the Fluxer server process. Never mount it on
 // the website router. Only verified issuer subjects are valid addresses.
 type NativeBridge struct {
+	VerseMedia func(context.Context, string, string, []byte) (string, bool)
 	Verse      func(context.Context, string, string) (string, bool)
 	GameReport func(context.Context, string, string) (string, bool)
 	StaffRoles func(context.Context) (map[string][]string, error)
@@ -127,6 +130,9 @@ func (b *NativeBridge) apply(ctx context.Context, q nativeRequest) (string, erro
 	}
 	return "ok", nil
 }
+
+var verseUploads = make(chan struct{}, 2)
+
 func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "application/json")
@@ -140,7 +146,16 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/verse" {
 		limit = 4096
 	}
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
+	var input io.Reader = http.MaxBytesReader(w, r.Body, limit)
+	if r.URL.Path == "/verse-media" {
+		meta, err := base64.StdEncoding.DecodeString(r.Header.Get("X-OpenPak-Command"))
+		if err != nil || len(meta) > 2800 || r.ContentLength <= 0 || r.ContentLength > 16<<20 || r.Header.Get("Content-Type") != "application/octet-stream" {
+			w.WriteHeader(400)
+			return
+		}
+		input = bytes.NewReader(meta)
+	}
+	dec := json.NewDecoder(input)
 	dec.DisallowUnknownFields()
 	if dec.Decode(&q) != nil || dec.Decode(new(any)) != io.EOF {
 		w.WriteHeader(400)
@@ -186,10 +201,29 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		json.NewEncoder(w).Encode(map[string]any{"grants": grants})
-	case "/verse", "/game-report", "/activity":
+	case "/verse-media", "/verse", "/game-report", "/activity":
 		handler := b.Activity
-		if r.URL.Path == "/verse" {
+		if r.URL.Path == "/verse" || r.URL.Path == "/verse-media" {
 			handler = b.Verse
+			if r.URL.Path == "/verse-media" {
+				if b.VerseMedia == nil {
+					w.WriteHeader(403)
+					return
+				}
+				handler = func(ctx context.Context, id, command string) (string, bool) {
+					select {
+					case verseUploads <- struct{}{}:
+						defer func() { <-verseUploads }()
+					default:
+						return "Media busy. Please try again shortly.", true
+					}
+					raw := make([]byte, r.ContentLength)
+					if _, err := io.ReadFull(r.Body, raw); err != nil {
+						return "", false
+					}
+					return b.VerseMedia(ctx, id, command, raw)
+				}
+			}
 			if handler == nil || q.Peer != "" || len(q.Action) > 1800 || q.Action == "" {
 				w.WriteHeader(403)
 				return

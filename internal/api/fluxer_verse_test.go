@@ -2,8 +2,10 @@ package api
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -150,5 +152,82 @@ func TestFluxerVerseConfirmOnce(t *testing.T) {
 	wg.Wait()
 	if n.Load() != 1 {
 		t.Fatal(n.Load())
+	}
+}
+
+func TestFluxerVerseAttachment(t *testing.T) {
+	s, _, db := newTestAPI(t)
+	s.Identity = mentionIdentity{&handleIdentity{Identity: s.Identity}}
+	var writes atomic.Int32
+	const file = "GIF89aTEST"
+	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Content-Type") == "application/json" {
+			var in struct{ Community string }
+			json.NewDecoder(r.Body).Decode(&in)
+			fmt.Fprintf(w, `{"community":%q,"name":"Demo","writable":true,"posts":[],"bindings":{}}`, in.Community)
+			return
+		}
+		metadata, err := base64.URLEncoding.DecodeString(r.Header.Get("X-OpenVerse-Post"))
+		var in struct {
+			Account, Body, Action, Community string
+			Spoiler                          bool
+		}
+		raw, e := io.ReadAll(r.Body)
+		if err != nil || e != nil || json.Unmarshal(metadata, &in) != nil || in.Account != "acct-a@x.test" || in.Body != "Race" || in.Action != "post" || !in.Spoiler || r.Header.Get("Content-Type") != "image/gif" || string(raw) != file {
+			t.Error("wrong attachment or caption")
+		}
+		writes.Add(1)
+		fmt.Fprintf(w, `{"community":%q,"posts":[{"id":"456","body":"Race","attachment":true}],"bindings":{"456":{"account":"acct-a@x.test"}}}`, in.Community)
+	}))
+	defer mock.Close()
+	t.Setenv("COMMUNITY_VERSE_URL", mock.URL)
+	t.Setenv("COMMUNITY_VERSE_KEY", "test")
+	s.Chat = chat.New(mock.URL, "test")
+	s.Chat.CommunityEligible = func(ctx context.Context, id string) bool { return id == "acct-a@x.test" }
+	game, err := db.CreateRequest(t.Context(), store.Request{Kind: "title", Console: "Switch", Status: "live", Name: "Race"}, "admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor := "acct-a@x.test"
+	cmd := fmt.Sprintf("!verse %d spoiler Race", game.ID)
+	for _, bad := range [][]byte{[]byte("not an image"), append([]byte(file), make([]byte, 8<<20)...)} {
+		if v, _ := s.FluxerVerseMedia(t.Context(), actor, cmd, bad); strings.Contains(v, "publish") {
+			t.Fatal(v)
+		}
+	}
+	preview, ok := s.FluxerVerseMedia(t.Context(), actor, cmd, []byte(file))
+	if !ok || !strings.Contains(preview, "image/gif") || !strings.Contains(preview, "spoiler") || writes.Load() != 0 {
+		t.Fatal(preview)
+	}
+	_, tail, found := strings.Cut(preview, "!verse publish ")
+	if !found {
+		t.Fatal("missing confirmation")
+	}
+	publish := "!verse publish " + strings.Split(tail, "`")[0]
+	if v, _ := s.FluxerVerseMedia(t.Context(), actor, publish, []byte("GIF89aOTHER")); !strings.Contains(v, "only") {
+		t.Fatal("attachment substitution")
+	}
+	if v, _ := s.FluxerVerse(t.Context(), actor, publish); !strings.Contains(v, "Published publicly") {
+		t.Fatal(v)
+	}
+	s.FluxerVerse(t.Context(), actor, publish)
+	if writes.Load() != 1 {
+		t.Fatal(writes.Load())
+	}
+}
+
+func TestFluxerVerseDraftByteBudget(t *testing.T) {
+	var d fluxerDrafts
+	q := fluxerQuery{media: make([]byte, 16<<20)}
+	for _, id := range []string{"a", "b", "c", "d", "a"} {
+		if d.save(id, q, "123") == "" {
+			t.Fatal("valid draft or replacement refused")
+		}
+	}
+	if d.save("e", q, "123") != "" {
+		t.Fatal("draft storage limit")
+	}
+	if d.save("a", fluxerQuery{}, "123") == "" || d.save("e", q, "123") == "" {
+		t.Fatal("replaced attachment retained")
 	}
 }

@@ -56,3 +56,36 @@ test('only fresh standalone DMs to Pakka invoke reports, once per message', asyn
   await send(verse,verse);
   assert.deepEqual(calls[1],['/verse','subject',verse.content]);
 });
+
+test('OpenVerse reads only the stored attachment of the validated DM', async () => {
+  const calls = [];
+  const scope = vm.createContext({
+    opSettings: {}, Config:{s3:{buckets:{cdn:'bucket'}}},
+    makeAttachmentCdnKey:(channel,id,name)=>[channel,id,name].join('/'),
+    opRPC: async (path,request,bytes)=>{
+      calls.push([path,request.actor,...bytes]);
+      return {value:'Preview'};
+    },
+  });
+  vm.runInContext(source,scope);
+  const ctx={get:key=>{
+    assert.equal(key,'storageService');
+    return {readObject:async (...args)=>{
+      calls.push(args);
+      return new Uint8Array([8,9]);
+    }};
+  }};
+  const file={id:'88',filename:'kart.gif',size:2,url:'https://invalid.test/'};
+  const upload=(files,action='!verse 7 draft Race')=>scope.opVerseAttachment(ctx,31n,files,{actor:'subject',action});
+  await upload([file]);
+  scope.opSettings.FLUXER_VERSE_UPLOADS=true;
+  await upload([file,file]);
+  await upload([file],'!verse publish hello');
+  await upload([{...file,filename:'../key'}]);
+  await upload([{...file,size:16777217}]);
+  assert.equal(calls.length,0);
+  assert.equal(await upload([file]),'Preview');
+  assert.deepEqual(calls,[['bucket','31/88/kart.gif',2],['/verse-media','subject',8,9]]);
+  await upload([{...file,size:4}]);
+  assert.equal(calls.length,3);
+});

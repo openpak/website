@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -21,9 +23,10 @@ import (
 
 // Fluxer receives only the fields needed for text discussions.
 type fluxerPost struct {
-	ID, Author, Body string
-	Spoiler          bool
-	Replies, Yeahs   int
+	Attachment, Video bool
+	ID, Author, Body  string
+	Spoiler           bool
+	Replies, Yeahs    int
 }
 type fluxerFeed struct {
 	Community, Name string
@@ -31,6 +34,7 @@ type fluxerFeed struct {
 	Posts           []fluxerPost
 }
 type fluxerQuery struct {
+	media                              []byte
 	Game                               int64
 	Channel, Action, Post, Body, Emoji string
 	Spoiler                            bool
@@ -63,7 +67,14 @@ func (d *fluxerDrafts) save(account string, q fluxerQuery, community string) str
 			delete(d.entries, id)
 		}
 	}
-	if len(d.entries) >= 2048 {
+	// Enforce a separate byte budget, excluding the draft being replaced.
+	size := len(q.media)
+	for id, v := range d.entries {
+		if id != account {
+			size += len(v.query.media)
+		}
+	}
+	if size > 64<<20 || len(d.entries) >= 2048 {
 		return ""
 	}
 	d.entries[account] = fluxerDraft{q, code, community, now.Add(5 * time.Minute)}
@@ -93,9 +104,17 @@ func (b *verseBuffer) Header() http.Header    { return b.header }
 func (b *verseBuffer) WriteHeader(status int) { b.status = status }
 func (s *Server) fluxerFeed(ctx context.Context, account string, q fluxerQuery, expected string) (fluxerFeed, bool) {
 	raw, _ := json.Marshal(q)
-	r, err := http.NewRequestWithContext(ctx, "POST", "/me/community/verse", bytes.NewReader(raw))
+	body := raw
+	if len(q.media) > 0 {
+		body = q.media
+	}
+	r, err := http.NewRequestWithContext(ctx, "POST", "/me/community/verse", bytes.NewReader(body))
 	if err != nil {
 		return fluxerFeed{}, false
+	}
+	if len(q.media) > 0 {
+		r.Header.Set("Content-Type", http.DetectContentType(q.media))
+		r.Header.Set("X-OpenVerse-Post", base64.URLEncoding.EncodeToString(raw))
 	}
 	b := verseBuffer{status: 200, header: make(http.Header)}
 	s.communityVerse(&b, r, store.APIToken{AccountID: account, ID: "fluxer-" + account}, expected)
@@ -138,6 +157,12 @@ func verseRead(q fluxerQuery) fluxerQuery {
 }
 
 func (s *Server) FluxerVerse(ctx context.Context, account, command string) (string, bool) {
+	return s.FluxerVerseMedia(ctx, account, command, nil)
+}
+
+// FluxerVerseMedia takes ownership of one bounded file from the private
+// socket. It never follows a message URL or sends a draft to OpenVerse.
+func (s *Server) FluxerVerseMedia(ctx context.Context, account, command string, media []byte) (string, bool) {
 	if account == "" || s.Chat == nil || s.Chat.CommunityEligible == nil || !s.Chat.CommunityEligible(ctx, account) {
 		return "", false
 	}
@@ -146,6 +171,33 @@ func (s *Server) FluxerVerse(ctx context.Context, account, command string) (stri
 		return verseHelp, true
 	}
 	target := args[1]
+	attachment := ""
+	if media != nil {
+		if len(args) != 3 || target == "publish" || target == "cancel" {
+			return "Attach a file only to a new draft or reply.", true
+		}
+		action, _, _ := strings.Cut(args[2], " ")
+		switch action {
+		case "draft", "reply", "spoiler", "spoiler-reply":
+		default:
+			return "Attach a file only to a new draft or reply.", true
+		}
+		mime := http.DetectContentType(media)
+		switch mime {
+		case "image/png", "image/jpeg", "image/gif":
+			if len(media) > 8<<20 {
+				return "Images and GIFs must be at most 8 MiB.", true
+			}
+		case "video/mp4":
+			if len(media) > 16<<20 {
+				return "MP4 videos must be at most 16 MiB.", true
+			}
+		default:
+			return "Unsupported attachment. Choose a PNG, JPEG, GIF or MP4.", true
+		}
+		digest := sha256.Sum256(media)
+		attachment = fmt.Sprintf("Attachment · %s · %d bytes · SHA-256 `%x`\n", mime, len(media), digest[:8])
+	}
 	if target == "publish" || target == "cancel" {
 		if len(args) != 3 {
 			return verseHelp, true
@@ -164,6 +216,13 @@ func (s *Server) FluxerVerse(ctx context.Context, account, command string) (stri
 		published, ok := s.fluxerFeed(ctx, account, d.query, d.community)
 		if !ok || len(published.Posts) != 1 || !verseRef.MatchString(published.Posts[0].ID) {
 			return "Publication unconfirmed. Check the feed before trying again.", true
+		}
+		if len(d.query.media) > 0 {
+			post := published.Posts[0]
+			video := http.DetectContentType(d.query.media) == "video/mp4"
+			if video != post.Video || video == post.Attachment {
+				return "Post created, but the attachment was not confirmed. Check OpenVerse before trying again.", true
+			}
 		}
 		return fmt.Sprintf("Published publicly in OpenVerse · `%s` · post `%s`.", versePlain(feed.Name, 70), published.Posts[0].ID), true
 	}
@@ -203,6 +262,7 @@ func (s *Server) FluxerVerse(ctx context.Context, account, command string) (stri
 		if !ok || !feed.Writable {
 			return "This destination is read-only or unavailable.", true
 		}
+		q.media = media
 		code := s.verseDrafts.save(account, q, feed.Community)
 		if code == "" {
 			return "Could not save this draft.", true
@@ -214,7 +274,7 @@ func (s *Server) FluxerVerse(ctx context.Context, account, command string) (stri
 		if q.Spoiler {
 			kind += " · spoiler"
 		}
-		return fmt.Sprintf("**Public OpenVerse %s** · `%s` · %s\n```\n%s\n```\nPublishes under your OpenPak account. Within 5 minutes send `!verse publish %s` or `!verse cancel %s`.", kind, versePlain(feed.Name, 70), target, versePlain(q.Body, 280), code, code), true
+		return fmt.Sprintf("**Public OpenVerse %s** · `%s` · %s\n```\n%s\n```\n%sPublishes under your OpenPak account. Within 5 minutes send `!verse publish %s` or `!verse cancel %s`.", kind, versePlain(feed.Name, 70), target, versePlain(q.Body, 280), attachment, code, code), true
 	case "thread", "reveal":
 		q.Post, rest, _ = strings.Cut(rest, " ")
 		if !verseRef.MatchString(q.Post) {
@@ -282,6 +342,11 @@ func formatVerse(feed fluxerFeed, q fluxerQuery, op, target string, page, offset
 			continue
 		}
 		body := versePlain(p.Body, 280)
+		if p.Video {
+			body += " [Video]"
+		} else if p.Attachment {
+			body += " [Image]"
+		}
 		if p.Spoiler && !strings.HasPrefix(op, "reveal ") {
 			body = "[Spoiler hidden]"
 		}

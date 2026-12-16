@@ -2,6 +2,7 @@ package sso
 
 import (
 	"context"
+	"encoding/base64"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -66,6 +67,26 @@ func TestNativeBridge(t *testing.T) {
 	}
 	a := p.claims(Profile{ID: "privateA"})["sub"].(string)
 	peer := p.claims(Profile{ID: "privateB"})["sub"].(string)
+	b.VerseMedia = func(_ context.Context, id, action string, data []byte) (string, bool) {
+		return "preview", id == "privateA" && action == "!verse 7 draft Hi" && string(data) == "data"
+	}
+	media := func(actor string, size int64) int {
+		r := httptest.NewRequest("POST", "/verse-media", strings.NewReader("data"))
+		r.ContentLength = size
+		r.Header.Set("Content-Type", "application/octet-stream")
+		r.Header.Set("X-OpenPak-Command", base64.StdEncoding.EncodeToString([]byte(`{"actor":"`+actor+`","action":"!verse 7 draft Hi"}`)))
+		rec := httptest.NewRecorder()
+		b.ServeHTTP(rec, r.WithContext(context.WithValue(r.Context(), http.LocalAddrContextKey, &net.UnixAddr{Net: "unix"})))
+		return rec.Code
+	}
+	if media(a, 4) != 200 || media(a, 9) != 403 || media(a, 0) != 400 || media(a, 16<<20+1) != 400 || media(peer, 4) != 403 {
+		t.Fatal("media socket limits or attribution")
+	}
+	denied = "privateA"
+	if media(a, 4) != 403 {
+		t.Fatal("revoked media access")
+	}
+	denied = ""
 	b.GameReport = func(ctx context.Context, id, action string) (string, bool) {
 		return "Games", id == "privateA" && action == "!games"
 	}
