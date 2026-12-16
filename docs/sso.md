@@ -492,6 +492,16 @@ a writable clip directory and the client fixture needs
 `/lab/runtime/clip-test.gif`. The test cancels a spoiler, then publishes
 a synthetic post in the game community. Omit media to test text only.
 
+Feed cards offer numbered reactions for up to five visible roots.
+The bridge returns only the references of displayed posts. Thread pages
+hide spoilers by default, including after paging. A reply preview must
+match both the selected root and the game. Existing write checks run
+again when the player confirms publication.
+
+After the composer test, run `scripts/fluxer-native/check-threads.cjs`
+with the same isolated page and `{isolated: true}`. It publishes a synthetic
+spoiler reply and checks that an explicit reveal shows it under the root.
+
 Use a single website process for the socket. Each account can hold one
 in-memory draft for five minutes. Restarting the process discards drafts.
 The private `/verse` operation verifies the linked account, author visibility,

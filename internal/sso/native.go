@@ -68,6 +68,11 @@ type NativeHome interface {
 }
 
 type VerseMenuReply struct {
+	Posts  []string `json:"posts,omitempty"`
+	Thread string   `json:"thread,omitempty"`
+	Next   string   `json:"next,omitempty"`
+	Hidden bool     `json:"hidden,omitempty"`
+
 	Name     string `json:"name,omitempty"`
 	Value    string `json:"value"`
 	Game     string `json:"game,omitempty"`

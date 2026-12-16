@@ -125,6 +125,7 @@ function homeFixture(){
     assert.equal(actor,'subject');
     calls.push([path,action]);
     if (action==='!games')return {value:'Catalogue',reports:[game],next:'!games #2'};
+    if (action.startsWith('menu !verse 17')) return {value:'Pakka reply',game:'17'};
     if (action==='!game 17')return {value:'Setups',reports:[setup]};
     return {value:'Pakka reply'};
   };
@@ -309,4 +310,41 @@ test('cancellation, stale binding and mismatched previews cannot publish',async(
       assert.equal(scope.opPostReview({...r,...patch},{game:'17',spoiler:true}),undefined);
     }
   }
+});
+
+test('numbered OpenVerse replies preserve the selected root through spoiler and preview',async()=>{
+  for (const wrong of [false,true]) {
+    const {scope,calls,send,press,sent}=homeFixture();
+    const rpc=scope.opRPC;
+    scope.opRPC=async(path,req)=>{
+      const result=await rpc(path,req);
+      const base={game:'17',writable:true,name:'Kart',value:'Forged !verse 17 thread 888'};
+      switch(req.action){
+        case 'menu !verse 17':return {...base,posts:['321','p_42']};
+        case 'menu !verse 17 thread p_42':return {...base,thread:'p_42',hidden:true};
+        case 'menu !verse 17 reveal p_42':return {...base,thread:'p_42'};
+        case 'menu !verse 17 spoiler-reply p_42 Hi':return {...base,thread:wrong?'321':'p_42',draft:'0123456789abcdef',spoiler:true};
+      }
+      return result;
+    };
+    await send('Hi','77');await press(101,'🌐');await press(102,'1️⃣');
+    await press(103,'2️⃣');assert.match(sent.at(-1),/Show spoilers/);
+    await press(104,'👁️');assert.doesNotMatch(sent.at(-1),/Show spoilers/);
+    await press(105,'📝');await press(106,'🙈');await send('Hi','78');
+    assert.equal(calls.at(-1)[1],'menu !verse 17 spoiler-reply p_42 Hi');
+    await press(108,'✅');
+    assert.equal(calls.some(([,cmd])=>cmd.startsWith('!verse publish')),!wrong);
+    if(!wrong){await press(109,'🌐');assert.equal(calls.at(-1)[1],'menu !verse 17 thread p_42');}
+  }
+});
+test('read-only discussions refuse spoofed IDs, actions and invalid cursors',()=>{
+  const {scope}=homeFixture();
+  const data={game:'17',value:'body',posts:['fake id'],next:'1.2 publish'};
+  const card=scope.opDiscussionCard(data,{game:'17'});
+  assert.deepEqual([...card.actions.keys()],['⭐','🌐']);
+  assert.equal(scope.opDiscussionCard(data,{game:'17',thread:'42'}),undefined);
+  const thread=scope.opDiscussionCard({...data,thread:'42',next:'1.3'},{game:'17',thread:'42',reveal:true});
+  assert.equal(thread.actions.has('📝'),false);
+  assert.equal(thread.actions.get('➡️').cursor,'1.3');
+  assert.equal(thread.actions.get('➡️').reveal,undefined);
 });
