@@ -110,6 +110,8 @@ async function opHomeAction(ctx,bot,user,menu,action,menus,clientIp,attachFiles)
           '\n\n✅ Claim reward   ·   ↩️ Cancel\nOffers expire five minutes after the list was requested.',
           actions:new Map([['✅',{...action,confirm:true}],['↩️',back]])};
       }
+    } else if (verse && action.reaction) {
+      next=await opVerseReaction(menu.actor,action);
     } else if (verse && action.compose) {
       const {game,spoiler}=action.compose;
       if (!/^[1-9]\d{0,18}$/.test(game) || typeof spoiler!=='boolean') return;
@@ -259,6 +261,13 @@ function opDiscussionCard(result,action) {
   }
   if (thread) {
     add('↩️','Feed',base);
+    if (Array.isArray(result.targets) && result.targets.length && result.targets.length<=5 &&
+        result.targets.every(t=>opThreadRef(t?.id) && typeof t.label==='string' && t.label.length<=300)) {
+      result.targets.forEach((reaction,i)=>actions.set(opReportKeys[i],{
+        ...base,thread,cursor,reveal:action.reveal===true,reaction,
+      }));
+      labels.push('Tap a number to choose a reaction');
+    }
     if (opSettings.FLUXER_VERSE_PREVIEWS===true && opThreadRef(result.file))
       add('📎',result.video?'Copy video to DM':'Copy image to DM',{...base,thread,cursor,reveal:action.reveal===true,file:result.file});
     if (result.hidden===true) add('👁️','Show spoilers on this page',{...base,thread,cursor,reveal:true});
@@ -403,4 +412,35 @@ function opServerCard(result,action) {
     'Public rooms only. Join in your game. Free seats do not guarantee entry.');
   const content=lines.join('\n');
   if (content.length<=2000) return {home:true,actions,content};
+}
+
+const opVerseEmoji=['👍','🔥','😂','🎮','🎉','😮'];
+
+async function opVerseReaction(actor,action) {
+  const {reaction,choice,...back}=action;
+  if (!/^[1-9]\d{0,18}$/.test(back.game) || !opThreadRef(back.thread) || !opThreadRef(reaction.id)) return;
+  const actions=new Map();
+  const lines=['**Public OpenVerse reaction**','`'+reaction.label+'`',''];
+  if (choice===undefined) {
+    lines.push('Tap an emoji below to add or remove your public reaction.','');
+    for (const emoji of opVerseEmoji) {
+      const count=reaction.counts?.[emoji]??0;
+      if (!Number.isSafeInteger(count) || count<0) continue;
+      const mine=reaction.mine?.[emoji]===true;
+      lines.push(emoji+'  '+(mine?'Remove yours':'Add')+'   ·   '+count);
+      actions.set(emoji,{...action,choice:emoji});
+    }
+  } else {
+    if (!opVerseEmoji.includes(choice)) return;
+    const remove=reaction.mine?.[choice]===true;
+    const command='!verse '+back.game+(remove?' unreact ':' react ')+reaction.id+' '+choice;
+    let saved=false;
+    try {
+      saved=(await opRPC('/verse',{actor,action:command})).value==='Reaction updated.';
+    } catch { /* Never retry a write with an unknown outcome. */ }
+    lines.push(saved?choice+(remove?'  Removed':'  Added'):'Could not confirm the change. Reopen the discussion to check.');
+  }
+  actions.set('↩️',back);
+  lines.push('','↩️ Discussion');
+  return {home:true,content:lines.join('\n'),actions};
 }

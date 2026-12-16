@@ -395,3 +395,32 @@ func TestFluxerVerseDiscussionFile(t *testing.T) {
 		t.Fatal(visible, revealed)
 	}
 }
+
+func TestFluxerVerseReactionTargets(t *testing.T) {
+	feed := fluxerFeed{CanReactEmoji: true, Posts: []fluxerPost{
+		{ID: "root", Body: "Demo", MyReactions: map[string]bool{"🔥": true, "other": true}, Reactions: map[string]int{"🔥": 3, "other": 4}},
+		{ID: "hidden", Spoiler: true, Body: "secret"},
+		{ID: "reply", Body: "Second"},
+	}}
+	q := fluxerQuery{Action: "thread", Post: "root"}
+	var m sso.VerseMenuReply
+	content := formatVerse(feed, q, "thread", "17", 1, 0, nil, &m)
+	if len(m.Targets) != 2 || m.Targets[1].ID != "reply" || !strings.Contains(content, "2️⃣") || strings.Contains(content, "secret") {
+		t.Fatal(m, content)
+	}
+	first := m.Targets[0]
+	if len(first.Mine) != 1 || !first.Mine["🔥"] || len(first.Counts) != 1 || first.Counts["🔥"] != 3 {
+		t.Fatal(first)
+	}
+	m = sso.VerseMenuReply{}
+	formatVerse(feed, q, "reveal", "17", 1, 0, nil, &m)
+	if len(m.Targets) != 3 || m.Targets[1].ID != "hidden" {
+		t.Fatal(m)
+	}
+	feed.CanReactEmoji = false
+	m = sso.VerseMenuReply{}
+	formatVerse(feed, q, "reveal", "17", 1, 0, nil, &m)
+	if len(m.Targets) != 0 {
+		t.Fatal(m)
+	}
+}

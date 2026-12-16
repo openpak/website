@@ -96,9 +96,17 @@ type AccountMenuReply struct {
 	Games    []string        `json:"games,omitempty"`
 }
 
+type VerseReactionTarget struct {
+	ID     string          `json:"id"`
+	Label  string          `json:"label"`
+	Counts map[string]int  `json:"counts,omitempty"`
+	Mine   map[string]bool `json:"mine,omitempty"`
+}
+
 type VerseMenuReply struct {
-	File  string `json:"file,omitempty"`
-	Video bool   `json:"video,omitempty"`
+	Targets []VerseReactionTarget `json:"targets,omitempty"`
+	File    string                `json:"file,omitempty"`
+	Video   bool                  `json:"video,omitempty"`
 
 	Posts  []string `json:"posts,omitempty"`
 	Thread string   `json:"thread,omitempty"`
