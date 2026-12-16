@@ -17,6 +17,23 @@ import (
 	"github.com/openpak/website/internal/core"
 )
 
+// ReportReply keeps plaintext for earlier servers. Interactive controls
+// use only these typed choices, never commands extracted from message text.
+type ReportReply struct {
+	Receipt string         `json:"receipt,omitempty"`
+	Value   string         `json:"value"`
+	Choices []ReportChoice `json:"reports,omitempty"`
+	Next    string         `json:"next,omitempty"`
+}
+type ReportChoice struct {
+	Game   string `json:"game"`
+	Title  string `json:"title"`
+	Setup  string `json:"setup,omitempty"`
+	Device string `json:"device,omitempty"`
+	Worked int    `json:"worked"`
+	Failed int    `json:"failed"`
+}
+
 type CalendarReply struct {
 	Menu    string            `json:"menu,omitempty"`
 	Choices map[string]string `json:"choices,omitempty"`
@@ -38,6 +55,7 @@ type NativeHome interface {
 // NativeBridge is private to the Fluxer server process. Never mount it on
 // the website router. Only verified issuer subjects are valid addresses.
 type NativeBridge struct {
+	ReportMenu    func(context.Context, string, string) (ReportReply, bool)
 	Account       func(context.Context, string, string) (string, bool)
 	Visibility    func(context.Context, string, string) (string, bool)
 	FriendProfile func(context.Context, string, string) (string, bool)
@@ -343,6 +361,15 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if handle, err := b.Eligible(ctx, account); err != nil || handle == "" {
 			w.WriteHeader(403)
+			return
+		}
+		if r.URL.Path == "/game-report" && b.ReportMenu != nil {
+			result, ok := b.ReportMenu(ctx, account, q.Action)
+			if !ok {
+				w.WriteHeader(403)
+				return
+			}
+			json.NewEncoder(w).Encode(result)
 			return
 		}
 		if r.URL.Path == "/calendar" {

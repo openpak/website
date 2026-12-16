@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-const source=readFileSync(new URL('./calendar.js',import.meta.url),'utf8');
+const source=['menus','calendar'].map(n=>readFileSync(new URL('./'+n+'.js',import.meta.url),'utf8')).join('\n');
 
 function fixture(){
   const sent=[];
@@ -83,9 +83,9 @@ test('number controls consume only one private, current, eligible calendar actio
   const action='!remind 123456789abc';
   const page={menu:'1️⃣ Calendar · `'+action+'`\n➡️ Next · `!events 2`',choices:{'1️⃣':action,'➡️':'!events 2'}};
   const menu=()=>scope.opCalendarMenu(page,'!events');
-  const issue=id=>scope.opCalendarControls(ctx,bot,'actor',42n,70n,
+  const issue=id=>scope.opPrivateControls(ctx,bot,'actor',42n,70n,
     {id,channel_id:'70',author:{id:'55'},content:page.menu},menu());
-  const press=(id=91n,key='1️⃣',channel=70n)=>scope.opCalendarReaction(ctx,channel,id,key);
+  const press=(id=91n,key='1️⃣',channel=70n)=>scope.opPrivateReaction(ctx,channel,id,key);
   scope.opRPC=async (path,req)=>{
     calls.push([path,req.actor,req.action]);
     return {value:'Saved',token:'123456789abc',state:'pending',start:100,end:200};

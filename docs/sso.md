@@ -351,6 +351,20 @@ bot ID. The menu checks the linked session and lists examples only.
 It does not fetch player history or change settings. Ticket replies,
 edits and attachments do not trigger it.
 
+To enable reaction controls set `FLUXER_REPORT_ACTIONS` to boolean `true`
+in the native JSON. Run one API process with the matching website build.
+Send `!games kart` privately. Choose a title and setup using numbered
+reactions below the latest reply. Only the final thumbs-up or thumbs-down
+on the private ballot submits a result. Each choice expires after five
+minutes or a new selection. Removing a reaction leaves the saved result
+unchanged. Existing text commands remain available.
+
+The bridge sends structured catalogue IDs and setup keys. Only the
+server creates ballots. Test the stock client with two disposable users
+using `scripts/fluxer-native/check-report-actions.cjs`. Verify totals
+after replacement on one setup and a separate vote on another. Disable
+the option and restart to revert to commands alone.
+
 Use a disposable bot and two eligible test accounts first. In a direct
 message with the bot, send `!games`, then the `!game` command for a live
 or beta title. Send the suggested `!result` command and check for Saved.

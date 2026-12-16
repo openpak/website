@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+const opReportMenus = new Map();
+
+async function opPrivateControls(ctx, bot, actor, user, channelId, sent, menu) {
+  if (!menu || sent?.author?.id !== String(bot.id) || sent.channel_id !== String(channelId) ||
+      sent.content !== menu.content || !/^[1-9]\d{0,19}$/.test(sent.id)) return;
+  const menus = menu.reports ? opReportMenus : opCalendarMenus;
+  const now = Date.now();
+  for (const [id, other] of menus) if (now >= other.expires) menus.delete(id);
+  if (menus.size >= 4096) return;
+  const record = {actor, channelId, messageId: BigInt(sent.id), actions:menu.actions, bot:bot.id, expires:now+300000};
+  menus.set(user,record);
+  for (const emoji of menu.actions.keys()) {
+    if (menus.get(user) !== record) break;
+    try {
+      await ctx.get('channelService').interactions.addReaction({
+        viewer:{kind:'user',userId:bot.id,bot:true,capable:true},userId:bot.id,
+        channelId,messageId:record.messageId,emoji,requestCache:ctx.get('requestCache'),
+      });
+    } catch { break; } // Commands in the reply still work.
+  }
+}
+
+async function opPrivateReaction(ctx, channelId, messageId, emoji) {
+  const user = ctx.get('user');
+  const reports = opReportMenus.get(user?.id)?.messageId === messageId;
+  const menus = reports ? opReportMenus : opCalendarMenus;
+  const menu = menus.get(user?.id);
+  const id = reports ? opSettings.FLUXER_REPORT_BOT : opSettings.FLUXER_CALENDAR_BOT;
+  const enabled = reports ? opSettings.FLUXER_REPORT_ACTIONS : opSettings.FLUXER_CALENDAR_ACTIONS;
+  if (!menu || menu.channelId !== channelId || menu.messageId !== messageId || user.isBot ||
+      ctx.get('authTokenType') !== 'session' || ctx.get('authSession')?.userId !== user.id ||
+      String(menu.bot) !== id || enabled !== true ||
+      typeof emoji !== 'string') return;
+  const keys = [...menu.actions.keys()];
+  const key = keys.find(k=>k===emoji || k.replace('\ufe0f','')===emoji);
+  const action = menu.actions.get(key);
+  if (!action || Date.now() >= menu.expires) return;
+  const dm = await ctx.get('channelRepository').channelData.findUnique(channelId);
+  if (dm?.type !== 1 || dm.guildId != null || dm.recipientIds?.size !== 2 ||
+      !dm.recipientIds.has(user.id) || !dm.recipientIds.has(menu.bot)) return;
+  const bot = await ctx.get('apiContext').services.users.findUnique(menu.bot);
+  if (!bot?.isBot || bot.id !== menu.bot || isSignInRefused(bot) || await opSubject(user.id) !== menu.actor ||
+      Date.now() >= menu.expires || menus.get(user.id) !== menu || !menu.actions.delete(key)) return;
+  if (reports) {
+    // All choices on a report card are mutually exclusive. Consume before
+    // awaiting I/O so competing thumbs cannot record two different votes.
+    menu.actions.clear();
+    await opReportAction(ctx, bot, user, menu, action);
+    return;
+  }
+  const nonce = String(messageId) + opCalendarKeys.indexOf(key);
+  const result = await opCalendarCommand({actor:menu.actor,action},
+    {author:{id:String(user.id)},channel_id:String(channelId),id:nonce},String(bot.id));
+  const next = opCalendarMenu(result, action);
+  const content = next?.content ?? result.value;
+  if (typeof content !== 'string' || !content || content.length > 2000) return;
+  const sent = await ctx.get('messageRequestService').sendMessage({
+    viewer:{kind:'user',userId:bot.id,bot:true,capable:true},user:bot,channelId,requestCache:ctx.get('requestCache'),
+    data:{content,allowed_mentions:{parse:[]},nonce:'cal-' + nonce},
+  });
+  if (next && menus.get(user.id)===menu) {
+    await opPrivateControls(ctx,bot,menu.actor,user.id,channelId,sent,next);
+  }
+}
