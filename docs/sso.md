@@ -445,3 +445,28 @@ catalogue text. OpenVerse content can remain on a client until refreshed.
 If access or connectivity is lost, the starter can revert to public
 instructions or omit the feed. Disable by removing the three settings and
 restarting the server. Existing forum posts remain.
+
+### Native Community groups
+
+Optional, off by default. In the native bridge settings, set
+`FLUXER_LOBBY_BOT` to Pakka's decimal bot ID as a string and restart
+Fluxer with the matching website bridge. The website needs its normal
+Community backend, title catalogue and eligibility checks. Only enable
+`COMMUNITY_OPEN_ENROLLMENT=1` for an installation already accepting
+eligible new members. A denied first lobby read can then initialize
+membership through the usual list action. Existing restrictions still apply.
+
+Only fresh standalone session DMs to that bot invoke the private
+`/lobby` socket route. Use `!lobbies` to browse and `!lobby games` to
+search the catalogue. The bridge derives the platform from the selected
+title and checks current group permissions. Hosting requires a single-use,
+account-bound confirmation of the public preview within five minutes.
+Drafts are in memory on the website instance and expire on restart.
+A host can close the group. Other members can leave. Chat enforces
+membership and capacity. No account IDs or member rosters are included
+in list replies. The group is shared with Community and does not create
+or connect a game server session.
+
+Remove the bot setting to disable the commands. Existing groups retain
+their ordinary expiry. The isolated two-client check is in
+`scripts/fluxer-native/check-groups.cjs`.

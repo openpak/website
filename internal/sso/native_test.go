@@ -125,6 +125,18 @@ func TestNativeBridge(t *testing.T) {
 		t.Fatal("game after revocation")
 	}
 	denied = ""
+	b.Lobby = func(_ context.Context, id, action string) (string, bool) {
+		return "groups", id == "privateA" && action == "!lobbies"
+	}
+	list := strings.Replace(game, "!games", "!lobbies", 1)
+	if call("/lobby", list, true).Code != 200 || call("/lobby", list, false).Code != 403 || call("/lobby", strings.Replace(list, "}", `,"peer":"privateB"}`, 1), true).Code != 403 {
+		t.Fatal("group attribution")
+	}
+	denied = "privateA"
+	if call("/lobby", list, true).Code != 403 {
+		t.Fatal("group after revocation")
+	}
+	denied = ""
 	b.StaffRoles = func(context.Context) (map[string][]string, error) {
 		return map[string][]string{"privateA": {"developer", "owner"}}, nil
 	}

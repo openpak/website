@@ -32,6 +32,7 @@ type NativeBridge struct {
 	VersePreview func(context.Context, string, string) (string, []byte, bool)
 	VerseMedia   func(context.Context, string, string, []byte) (string, bool)
 	Verse        func(context.Context, string, string) (string, bool)
+	Lobby        func(context.Context, string, string) (string, bool)
 	GameReport   func(context.Context, string, string) (string, bool)
 	StaffRoles   func(context.Context) (map[string][]string, error)
 	Activity     func(context.Context, string, string) (string, bool)
@@ -205,7 +206,7 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		json.NewEncoder(w).Encode(map[string]any{"grants": grants})
-	case "/game", "/verse-preview", "/verse-media", "/verse", "/game-report", "/activity":
+	case "/lobby", "/game", "/verse-preview", "/verse-media", "/verse", "/game-report", "/activity":
 		var attachment []byte
 		handler := b.Activity
 		if r.URL.Path == "/game" {
@@ -269,8 +270,11 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				w.WriteHeader(403)
 				return
 			}
-		} else if r.URL.Path == "/game-report" {
+		} else if r.URL.Path == "/game-report" || r.URL.Path == "/lobby" {
 			handler = b.GameReport
+			if r.URL.Path == "/lobby" {
+				handler = b.Lobby
+			}
 			if handler == nil || q.Peer != "" || q.Action == "" || len(q.Action) > 240 {
 				w.WriteHeader(403)
 				return

@@ -53,6 +53,7 @@ const TokenTTL = 30 * 24 * time.Hour
 // Server hosts the /api/v1 routes.
 type Server struct {
 	verseDrafts fluxerDrafts
+	lobbyDrafts lobbyDrafts
 	live        liveHub
 	callPush    chan callAlert
 	Core        core.HTTP
