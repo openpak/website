@@ -14,7 +14,7 @@ module.exports = async function checkFlatpak(page, {instance, isolated, capture}
     assert(text.includes('Message @CalendarLab') && text.includes('LabNorth'));
     assert.equal(await page.evaluate(() => navigator.onLine), true);
   }
-  async function step(icon, expected) {
+  async function step(icon, expected, message = 'Hi') {
     await checkSession();
     const before = await last.getAttribute('id');
     if (icon) {
@@ -24,7 +24,7 @@ module.exports = async function checkFlatpak(page, {instance, isolated, capture}
       await control.click({timeout:15000});
     } else {
       await page.locator('[contenteditable=true]').last().click();
-      await page.keyboard.insertText('!help');
+      await page.keyboard.insertText(message);
       await page.keyboard.press('Enter');
     }
     await page.waitForFunction(([id,pattern]) => {
@@ -48,11 +48,22 @@ module.exports = async function checkFlatpak(page, {instance, isolated, capture}
     ['lock', /sharing|current game/i],
   ]) {
     await step(icon, expected);
-    if (icon === 'globe_with_meridians') assert.match(await last.innerText(), /Trial Kart/);
+    if (icon === 'video_game' || icon === 'globe_with_meridians') {
+      assert.match(await last.innerText(), /Trial Kart/);
+      await step('mag_right', /Cancel search/);
+      await step(null, /No matching games/, 'Nonexistent fixture game');
+      await step(null, expected, 'Trial Kart');
+      assert.match(await last.innerText(), /Trial Kart/);
+      if (icon === 'video_game') await step('one', /Choose your setup/);
+    }
     if (icon === 'globe_with_meridians') {
       await step('one', /OpenVerse · Mario Kart 8 Deluxe · 1/);
       await step('star', /Latest/);
     }
     await step('house', home);
   }
+  await step(null, home, '👋');
+  await step('video_game', /Online play/);
+  await step('mag_right', /Cancel search/);
+  await step('house', home);
 };
