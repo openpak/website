@@ -886,7 +886,19 @@ Optionally enable `FLUXER_LIVE_GAMES=1` on the website with friend
 profiles enabled on Fluxer. This adds a known current title and network
 above history on an authorized profile fetch. It needs the presence
 service and works without history. Disable the flag to omit live games.
-The same client cache limitations apply. Use
+The same client cache limitations apply.
+
+Live cards, Community members and the friends API use Connected for a
+visible title session. In lobby requires the same account in the matching
+Switch title's public directory. Configure `COMMUNITY_LOBBY_URLS` and
+`NX_INTERNAL_KEY` as for public rooms. Unknown titles, private rooms and
+lookups exceeding 500 ms keep the Connected label. No room ID, occupancy
+or roster is added to the card. The API uses `game_activity` values
+`connected` and `lobby` and omits the field without a visible game.
+Update the Fluxer profile projection before the website so both old and
+new live lines stay separate from history.
+
+Use
 `scripts/fluxer-native/check-visibility.cjs` with two disposable clients
 in an isolated lab to verify the default, review, opt-in, hiding, restoration
 and replay rejection. Start LabSouth on Friends with its card disabled.

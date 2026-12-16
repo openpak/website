@@ -3,26 +3,20 @@ package api
 import (
 	"context"
 	"encoding/json"
-	"io"
 	"net/http"
 	"os"
 	"sort"
 	"strings"
 	"sync"
-	"time"
 
+	"github.com/openpak/website/internal/lobbies"
 	"github.com/openpak/website/internal/store"
 )
 
-type lobbyRoom struct {
-	Private  bool     `json:"private,omitempty"`
-	Capacity int      `json:"capacity"`
-	Players  []string `json:"players"`
-}
 type lobbyGame struct {
-	Title     string      `json:"title"`
-	Available bool        `json:"available"`
-	Rooms     []lobbyRoom `json:"rooms"`
+	Title     string         `json:"title"`
+	Available bool           `json:"available"`
+	Rooms     []lobbies.Room `json:"rooms"`
 }
 
 func pilotCounts(account string) bool {
@@ -33,42 +27,6 @@ func pilotCounts(account string) bool {
 // never enables restricted counts, even when a pilot flag was left in place.
 func restrictedCounts(account string) bool {
 	return account != "" && (os.Getenv("COMMUNITY_RESTRICTED_COUNTS") == "1" || pilotCounts(account))
-}
-
-func fetchGame(ctx context.Context, slug, base, key string, counts bool) ([]lobbyRoom, bool) {
-	if key == "" || base == "" {
-		return nil, false
-	}
-	req, e := http.NewRequestWithContext(ctx, "GET", strings.TrimRight(base, "/")+"/internal/community/lobbies", nil)
-	if e != nil {
-		return nil, false
-	}
-	req.Header.Set("X-Internal-Key", key)
-	if counts {
-		req.Header.Set("X-Community-Scope", "pilot-counts")
-	}
-	client := http.Client{Timeout: 2500 * time.Millisecond, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	res, e := client.Do(req)
-	if e != nil {
-		return nil, false
-	}
-	defer res.Body.Close()
-	var games map[string][]lobbyRoom
-	if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&games) != nil || games[slug] == nil {
-		return nil, false
-	}
-	rooms := games[slug][:0]
-	for _, room := range games[slug] {
-		if room.Private {
-			if !counts || len(room.Players) == 0 || len(room.Players) > room.Capacity {
-				continue
-			}
-			// Rebuild the anonymous record even if an upstream sends identities.
-			room = lobbyRoom{Private: true, Capacity: room.Capacity, Players: make([]string, len(room.Players))}
-		}
-		rooms = append(rooms, room)
-	}
-	return rooms, true
 }
 
 func (s *Server) handleLobbies(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
@@ -185,7 +143,7 @@ func startLobbyBatch(ctx context.Context, counts bool) *lobbyBatch {
 			if title == "" {
 				title = strings.ReplaceAll(slug, "-", " ")
 			}
-			rooms, ok := fetchGame(ctx, slug, urls[slug], os.Getenv("NX_INTERNAL_KEY"), counts)
+			rooms, ok := lobbies.FetchGame(ctx, slug, urls[slug], os.Getenv("NX_INTERNAL_KEY"), counts)
 			batch.games[i] = lobbyGame{title, ok, rooms}
 		}()
 	}

@@ -42,7 +42,7 @@ async function opFriendProfile(ctx, viewer, target, profile, restricted) {
     let bio = original;
     let count = 0;
     const lines = value.split('\n');
-    const live = lines[0].startsWith('Playing now · ');
+    const live = /^(Playing now|Connected|In lobby) · /.test(lines[0]);
     for (const line of lines.slice(0,live ? 6 : 5)) {
       if (!line || /[\x00-\x1f`@<>]/.test(line)) break;
       const heading = live && count === 0 ? '**OpenPak**' :

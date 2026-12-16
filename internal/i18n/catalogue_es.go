@@ -411,6 +411,8 @@ var catalogueES = Catalogue{
 	"friends.pending":                   "Pendiente",
 	"friends.online":                    "En línea",
 	"friends.offline":                   "Sin conexión",
+	"friends.connected":                 "Conectado",
+	"friends.lobby":                     "En la sala",
 	"friends.ingame":                    "Jugando",
 	"friends.session.since":             "Jugando desde",
 	"friends.accept":                    "Aceptar",

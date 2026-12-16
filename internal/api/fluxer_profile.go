@@ -9,6 +9,8 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/openpak/website/internal/core"
+	"github.com/openpak/website/internal/lobbies"
 	"github.com/openpak/website/internal/pages"
 	"github.com/openpak/website/internal/store"
 )
@@ -53,7 +55,11 @@ func (s *Server) FluxerProfile(ctx context.Context, viewer, peer string) (string
 			if active, ok := presence[peer]; ok && active.TitleID != "" {
 				name, _ := pages.FriendGame(ctx, pages.TitleCatalogue(ctx, s.DB), active.Namespace, active.TitleID)
 				if title, network := profileGame(name, active.Namespace); title != "" && network != "" {
-					lines = append(lines, "Playing now · "+title+" · "+network)
+					label := "Connected"
+					if lobbies.Activity(ctx, map[string]core.Presence{peer: active})[peer] == "lobby" {
+						label = "In lobby"
+					}
+					lines = append(lines, label+" · "+title+" · "+network)
 				}
 			}
 		}

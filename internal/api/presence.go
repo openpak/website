@@ -3,12 +3,14 @@ package api
 import (
 	"context"
 	"encoding/json"
-	"github.com/openpak/website/internal/core"
-	"github.com/openpak/website/internal/pages"
-	"github.com/openpak/website/internal/store"
 	"net/http"
 	"slices"
 	"time"
+
+	"github.com/openpak/website/internal/core"
+	"github.com/openpak/website/internal/lobbies"
+	"github.com/openpak/website/internal/pages"
+	"github.com/openpak/website/internal/store"
 )
 
 func (s *Server) handlePresence(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
@@ -80,11 +82,17 @@ func (s *Server) communityMembers(ctx context.Context, viewer string) []map[stri
 	}
 	if len(playing) > 0 {
 		if games, e := s.Invites.Presence(ctx, playing); e == nil && len(games) > 0 {
+			visible := map[string]core.Presence{}
+			for _, id := range playing {
+				visible[id] = games[id]
+			}
+			activity := lobbies.Activity(ctx, visible)
 			titles := pages.TitleCatalogue(ctx, s.DB)
 			for _, m := range members {
 				if g, ok := games[m["account_id"]]; ok && slices.Contains(playing, m["account_id"]) {
 					if name, _ := pages.FriendGame(ctx, titles, g.Namespace, g.TitleID); name != "" {
 						m["game"] = name
+						m["game_activity"] = activity[m["account_id"]]
 					}
 				}
 			}

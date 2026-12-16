@@ -28,6 +28,7 @@ import (
 	"github.com/openpak/website/internal/companion"
 	"github.com/openpak/website/internal/core"
 	"github.com/openpak/website/internal/discordlink"
+	"github.com/openpak/website/internal/lobbies"
 	"github.com/openpak/website/internal/media"
 	"github.com/openpak/website/internal/netprofile"
 	"github.com/openpak/website/internal/news"
@@ -670,6 +671,7 @@ func (s *Server) handleFriends(w http.ResponseWriter, r *http.Request, tok store
 	if len(presence) > 0 {
 		catalogue = pages.TitleCatalogue(r.Context(), s.DB)
 	}
+	activity := lobbies.FriendActivity(r.Context(), ids, presence, statuses, statusErr)
 	out := make([]map[string]any, 0, len(friends))
 	for _, f := range friends {
 		row := map[string]any{"account_id": f.AccountID, "display_name": f.DisplayName, "online": false, "avatar_url": s.avatarURL(r.Context(), f.AccountID)}
@@ -685,6 +687,9 @@ func (s *Server) handleFriends(w http.ResponseWriter, r *http.Request, tok store
 		if p, ok := presence[f.AccountID]; ok && statuses[f.AccountID].CanShowGame() {
 			row["online"] = true
 			pj := s.presenceJSON(r.Context(), catalogue, p)
+			if a := activity[f.AccountID]; a != "" {
+				pj["game_activity"] = a
+			}
 			// Flat on the row, as the fields always were, and as one object
 			// for clients that want presence in one place.
 			for k, v := range pj {

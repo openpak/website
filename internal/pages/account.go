@@ -13,6 +13,7 @@ import (
 	"github.com/openpak/website/internal/adapter"
 	"github.com/openpak/website/internal/core"
 	"github.com/openpak/website/internal/i18n"
+	"github.com/openpak/website/internal/lobbies"
 	"github.com/openpak/website/internal/media"
 	"github.com/openpak/website/internal/miistudio"
 	"github.com/openpak/website/internal/store"
@@ -564,6 +565,7 @@ type friendsData struct {
 // (or empty, when even the catalogue and nlib do not know the id), and
 // TitleID exists only to build the /titles/icon/{id} art URL.
 type friendCard struct {
+	Activity string
 	core.Friend
 	Online    bool
 	Platform  string // "Nintendo Switch", from the presence namespace; "" when offline
@@ -603,6 +605,7 @@ func (s *Server) loadFriends(ctx context.Context, accountID string) friendsData 
 	// Built once for every friend row, not once per friend: the requests
 	// catalogue names a title even when the small static map does not.
 	catalogue := TitleCatalogue(ctx, s.DB)
+	activity := lobbies.FriendActivity(ctx, ids, presence, statuses, statusErr)
 	d.Friends = make([]friendCard, len(friends))
 	for i, f := range friends {
 		row := friendCard{Friend: f}
@@ -618,6 +621,7 @@ func (s *Server) loadFriends(ctx context.Context, accountID string) friendsData 
 			if label := p.Label(); label != core.ClientLabel(p.Namespace, "") {
 				row.Via = label
 			}
+			row.Activity = activity[f.AccountID]
 			row.TitleID = p.TitleID
 			row.Game, row.HasIcon = FriendGame(ctx, catalogue, p.Namespace, p.TitleID)
 			if !p.Since.IsZero() {
