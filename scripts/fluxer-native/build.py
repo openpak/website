@@ -126,6 +126,7 @@ for module in [
     "calendar.js",
     "game-controls.js",
     "group-controls.js",
+    "tickets.js",
     "home.js",
     "reports.js",
     "roles.js",
@@ -194,7 +195,10 @@ at = entry.index('await ctx.get("channelService").interactions.addReaction({')
 end = entry.index("      return ctx.body(null, 204);", at)
 reaction = entry[at:end]
 inject(reaction, reaction + """      try {
-        await opPrivateReaction(ctx,channelId,messageId,emoji,requireRequestClientIp,attachStoredFiles);
+        await opPrivateReaction(ctx,channelId,messageId,emoji,requireRequestClientIp,attachStoredFiles, () => {
+          assertTierAllows(ctx.get("user"), TierGatedActions.MESSAGE, NO_TIER_CONTEXT);
+          return viewerFromCtx(ctx);
+        });
       } catch {
         console.warn("OpenPak private action unavailable");
       }

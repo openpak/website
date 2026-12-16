@@ -20,6 +20,7 @@ function opHomeRoutes(id) {
     routes.set('🏆',['PS3 trophies','/account','!account trophies']);
   }
   if (opSettings.FLUXER_PROFILE_BOT===id) routes.set('🔒',['Game sharing','/visibility','!visibility']);
+  if (opTicketConfig(id)) routes.set('🎫',['My tickets']);
   return routes;
 }
 
@@ -58,12 +59,22 @@ function opVersePicker(result,command) {
   return {home:true,actions,content:lines.join('\n')};
 }
 
-async function opHomeAction(ctx,bot,user,menu,action,menus,clientIp,attachFiles) {
+async function opHomeAction(ctx,bot,user,menu,action,menus,clientIp,attachFiles,ticketViewer) {
   const id=String(bot.id);
   if (!opHomeEnabled(id) || !(await opSessionAllowed(user.id)) ||
       menus.get(user.id)!==menu || Date.now()>=menu.expires) return;
   let next,content,preview;
   if (action.nav==='🏠') next=opHomeCard(id);
+  else if (action.nav==='🎫') {
+    const current=async()=>await opSessionAllowed(user.id) && await opSubject(user.id)===menu.actor &&
+      menus.get(user.id)===menu && Date.now()<menu.expires;
+    try {
+      next=await opTicketCard(ctx,user,id,action,ticketViewer,current);
+    } catch {
+      content='Could not verify your tickets. Refresh My tickets before trying again.';
+    }
+    if (!await current()) return;
+  }
   else {
     const route=opHomeRoutes(id).get(action.nav);
     if (!route) return;

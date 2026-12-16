@@ -392,6 +392,19 @@ enable interactive navigation on that bot. Restart Fluxer and send
 `Hi`, `Hello`, `Menu`, 👋 or `!help` in a new private message.
 Configure the same bot for each section you want shown.
 
+For 🎫 My tickets, configure Pakka’s bug intake first. Set
+`FLUXER_TICKET_BOT`, `FLUXER_TICKET_GUILD` and `FLUXER_TICKET_PARENT`
+to the decimal strings for the same bot, guild and Bugs text channel.
+Omit these keys to disable the menu. The parent must allow private threads
+and replies. Keep public threads and ordinary messages disabled.
+The menu lists active, unlocked private threads joined by the caller
+and owned by the caller or Pakka. Moderator access alone does not count.
+The list excludes other support systems. Selecting a thread opens it
+in Fluxer. Only explicit confirmation creates a thread. Creation uses the
+player’s own tier and parent permissions with invitations disabled.
+After a creation attempt, refresh before retrying. Duplicate attempts
+are suppressed for a minute in the running process.
+
 In the OpenVerse or game reports picker, tap 🔎 and send a title or
 console in a separate message. Only an explicit prompt accepts a plain
 search. The prompt applies to the current linked account and private
