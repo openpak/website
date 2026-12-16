@@ -1,0 +1,10 @@
+[Unit]
+Description=Keep Sharkord membership current
+
+[Timer]
+OnStartupSec=90
+OnUnitInactiveSec=3min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

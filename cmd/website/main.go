@@ -581,6 +581,9 @@ func run(log *slog.Logger) error {
 	}
 	pageSrv.RegisterRoutes(mux)
 	if pageSrv.Sharkord != nil && os.Getenv("SHARKORD_AUTO_CONNECT") == "1" {
+		if key := os.Getenv("SHARKORD_DIRECTORY_KEY"); len(key) >= 32 {
+			mux.Handle("POST /internal/community/sharkord-directory", pageSrv.Sharkord.SharkordDirectory(key, coreGRPC, pageSrv.FluxerHandle))
+		}
 		resolve := pageSrv.Sharkord.SharkordResolver(coreGRPC)
 		apiSrv.SharkordIdentity = func(ctx context.Context, subject string) string {
 			id := resolve(ctx, subject)

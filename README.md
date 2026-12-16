@@ -248,7 +248,7 @@ Customer-facing support responses use Pakka's identity. Ticket messages retain t
 
 For a single trusted Sharkord test instance, enable the connection with a dedicated random `COMMUNITY_SHARKORD_KEY` of at least 32 bytes shared only with that server. Both routes are absent by default. Keep the server endpoint private, use TLS between hosts and keep the key and request bodies out of logs. Do not share a key across instances. Keep a single website process for this preview.
 
-The plugin server uses POST `/internal/community/sharkord` with its service credential and the authenticated Sharkord caller. A start request returns a private device secret and a five-minute approval code. The player signs in at `/account/community/connect`, enters the code and approves the connection. The form requires the website session and its CSRF token. A device grant authorizes only the linked caller, subject to Community eligibility, for up to eight hours. Supported operations include a read-only calendar filtered by channel history permissions, player cards, friend handles, lobby discovery and membership, and game-specific OpenVerse interactions. Direct messages, staff views and general app access are excluded.
+The plugin server uses POST `/internal/community/sharkord` with its service credential and the authenticated Sharkord caller. A start request returns a private device secret and a five-minute approval code. The player signs in at `/account/community/connect`, enters the code and approves the connection. The form requires the website session and its CSRF token. A device grant authorizes only the linked caller, subject to Community eligibility, for up to eight hours. Supported operations include a read-only calendar filtered by channel history permissions, player cards, friend handles, lobby discovery, and game-specific OpenVerse interactions. Direct messages, staff views and general app access are excluded.
 
 The plugin can disconnect its link. The player can revoke all links on the approval page. The website validates the original account session on protected requests. Restarting this process discards approvals. Do not enable this preview for public accounts without reviewing the plugin host and lifecycle. Test locally using `go test -race ./internal/api ./internal/pages`.
 
@@ -299,7 +299,7 @@ the website. Existing Sharkord sessions must be ended on Sharkord itself.
 ### Automatic Sharkord page access
 
 For the trusted hosted instance use SHARKORD_AUTO_CONNECT=1 with the
-Sharkord issuer, plugin 0.5.0 in automatic mode and a fresh
+Sharkord issuer, plugin 0.6.0 in automatic mode and a fresh
 COMMUNITY_SHARKORD_KEY. The plugin server resolves each caller from the
 local authenticated user ID. The website matches the issuer-specific
 subject to an active account and checks Community and supervision policy
@@ -309,7 +309,29 @@ accept these claims directly from browsers or share the service key.
 This mode removes the manual connection page and ignores all legacy links.
 The approval page at sign-in describes the available actions. A member can
 browse the schedule and lobbies immediately. A write still needs an action
-such as joining a group. Sign out of Sharkord to end access on a shared
+such as publishing an OpenVerse post. Sign out of Sharkord to end access on a shared
 device. An OpenPak website logout alone leaves the separate Sharkord
 session active. The upstream server currently imports approved avatars on
 new profile creation only.
+
+### Sharkord directory and Find players
+
+Plugin 0.6.0 uses the signed-in member's OpenPak friend list. The network
+and title totals use the same aggregate source as the homepage, independent
+of open rooms. Only the Switch NEX feeds currently provide room occupancy.
+The website matches per-request proofs to friends with visible game activity
+in automatic mode. A private room never exposes other participants or codes.
+The Sharkord bridge no longer offers player-hosted group commands.
+
+For pre-enrollment use a dedicated random SHARKORD_DIRECTORY_KEY (at least
+32 bytes), shared only by the website and the host reconciler. Keep the
+internal endpoint private. Install scripts/sharkord/directory.py and the
+example user service and timer after checking paths, local login lockout,
+backups, issuer and the stock 0.0.34 database schema. Run the tests with
+`python3 -B -m unittest` in that directory. The host synchronizes handles
+every three minutes. The job rejects incomplete, empty or unrelated snapshots,
+preserves local bans and roles, and never enables a password. Loss of
+eligibility invalidates sessions and restarts Sharkord to close live sockets.
+Other clients may need to reload for membership changes. Picture tickets
+are limited to recent sign-in consent and never overwrite an existing image.
+Recheck the schema and permissions before upgrading Sharkord.

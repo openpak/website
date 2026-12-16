@@ -97,13 +97,9 @@ func TestSharkordGrant(t *testing.T) {
 	}
 	call(1, device, "/me/community/verse", map[string]any{"action": "post", "channel": "staff"}, key, 400)
 	call(1, device, "/me/community", map[string]string{"action": "send"}, key, 400)
-	got := call(1, device, "/me/community", map[string]string{"action": "lobbies"}, key, 200)
-	if strings.Contains(got, "hidden") || strings.Contains(got, "PRIVATE") || !strings.Contains(got, "Race") || !strings.Contains(got, "wii-u") {
-		t.Fatal("wrong projection")
+	for _, action := range []string{"lobbies", "host_lobby", "join", "leave"} {
+		call(1, device, "/me/community", map[string]string{"action": action}, key, 400)
 	}
-	call(1, device, "/me/community", map[string]any{"action": "host_lobby", "channel": "staff"}, key, 403)
-	call(1, device, "/me/community", map[string]any{"action": "join", "channel": "wii-u", "post": 10}, key, 403)
-	call(1, device, "/me/community", map[string]any{"action": "join", "channel": "wii-u", "post": 9}, key, 200)
 	call(1, device, "disconnect", nil, key, 200)
 	call(1, device, "viewer", nil, key, 401)
 	code, device = start()

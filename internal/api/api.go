@@ -650,6 +650,9 @@ func (s *Server) handleRevokeSession(w http.ResponseWriter, r *http.Request, tok
 }
 
 func (s *Server) handleFriends(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
+	s.writeFriends(w, r, tok, false)
+}
+func (s *Server) writeFriends(w http.ResponseWriter, r *http.Request, tok store.APIToken, handlesOnly bool) {
 	friends, err := s.Social.ListFriends(r.Context(), tok.AccountID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal error")
@@ -676,6 +679,10 @@ func (s *Server) handleFriends(w http.ResponseWriter, r *http.Request, tok store
 	out := make([]map[string]any, 0, len(friends))
 	for _, f := range friends {
 		row := map[string]any{"account_id": f.AccountID, "display_name": f.DisplayName, "online": false, "avatar_url": s.avatarURL(r.Context(), f.AccountID)}
+		if handlesOnly {
+			delete(row, "display_name")
+			row["handle"] = f.Handle
+		}
 		status := statuses[f.AccountID].Status()
 		if statusErr != nil || status == "invisible" {
 			out = append(out, row)

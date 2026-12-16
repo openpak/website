@@ -9,7 +9,9 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/openpak/website/internal/core"
 	"github.com/openpak/website/internal/lobbies"
+	"github.com/openpak/website/internal/pages"
 	"github.com/openpak/website/internal/store"
 )
 
@@ -30,6 +32,9 @@ func restrictedCounts(account string) bool {
 }
 
 func (s *Server) handleLobbies(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
+	s.writeLobbies(w, r, tok, false)
+}
+func (s *Server) writeLobbies(w http.ResponseWriter, r *http.Request, tok store.APIToken, matchFriends bool) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	ctx := r.Context()
 	if s.Chat == nil || s.Chat.CommunityEligible == nil || !s.Chat.CommunityEligible(ctx, tok.AccountID) {
@@ -38,11 +43,6 @@ func (s *Server) handleLobbies(w http.ResponseWriter, r *http.Request, tok store
 	}
 	counts := restrictedCounts(tok.AccountID)
 	games := []lobbyGame{}
-	batch := startLobbyBatch(ctx, counts)
-	if batch == nil {
-		writeError(w, 503, "game directory unavailable")
-		return
-	}
 	friends, e := s.Social.ListFriends(ctx, tok.AccountID)
 	allowed := map[string]bool{}
 	if e == nil {
@@ -56,6 +56,14 @@ func (s *Server) handleLobbies(w http.ResponseWriter, r *http.Request, tok store
 				allowed[id] = statuses[id].CanShowGame()
 			}
 		}
+	}
+	var visible map[string]bool
+	if matchFriends {
+		visible = allowed
+	}
+	batch := startFriendBatch(ctx, counts, visible)
+	if batch == nil {
+		batch = &lobbyBatch{}
 	}
 	batch.wg.Wait()
 	for _, game := range batch.games {
@@ -77,7 +85,17 @@ func (s *Server) handleLobbies(w http.ResponseWriter, r *http.Request, tok store
 		}
 		games = append(games, game)
 	}
-	writeJSON(w, 200, map[string]any{"games": games})
+	out := map[string]any{"games": games}
+	if s.Invites != nil {
+		if counts, networks, total, err := s.Invites.PlayerCounts(ctx); err == nil {
+			out["networks"] = networks
+			out["online"] = total
+			if names := pages.TitleCatalogue(ctx, s.DB); names != nil {
+				out["playing"] = playingTitles(counts, names)
+			}
+		}
+	}
+	writeJSON(w, 200, out)
 }
 
 var lobbyTitles = map[string]string{
@@ -119,6 +137,9 @@ type lobbyBatch struct {
 }
 
 func startLobbyBatch(ctx context.Context, counts bool) *lobbyBatch {
+	return startFriendBatch(ctx, counts, nil)
+}
+func startFriendBatch(ctx context.Context, counts bool, visible map[string]bool) *lobbyBatch {
 	var urls map[string]string
 	if json.Unmarshal([]byte(os.Getenv("COMMUNITY_LOBBY_URLS")), &urls) != nil {
 		return nil
@@ -143,7 +164,7 @@ func startLobbyBatch(ctx context.Context, counts bool) *lobbyBatch {
 			if title == "" {
 				title = strings.ReplaceAll(slug, "-", " ")
 			}
-			rooms, ok := lobbies.FetchGame(ctx, slug, urls[slug], os.Getenv("NX_INTERNAL_KEY"), counts)
+			rooms, ok := lobbies.FetchFriends(ctx, slug, urls[slug], os.Getenv("NX_INTERNAL_KEY"), counts, visible)
 			batch.games[i] = lobbyGame{title, ok, rooms}
 		}()
 	}
@@ -191,4 +212,32 @@ func (s *Server) handleLobbyBoard(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, 200, result)
+}
+
+// Network totals include people outside rooms. Never add room occupancy to them.
+type playingTitle struct {
+	Network string `json:"network"`
+	Title   string `json:"title"`
+	Console string `json:"console"`
+	Players int    `json:"players"`
+}
+
+func playingTitles(counts []core.TitlePlayers, names map[string]string) []playingTitle {
+	out := []playingTitle{}
+	indexes := map[[2]string]int{}
+	for _, c := range counts {
+		name := pages.CatalogueTitleName(names, c.TitleID)
+		if name == "" || c.Players <= 0 {
+			continue
+		}
+		system := map[string]string{"switch": "Switch", "wiiu": "Wii U", "3ds": "3DS", "wii": "Wii", "ds": "DS", "ps3": "PS3", "ps4": "PS4", "ps5": "PS5", "xbox": "Xbox", "xbox360": "Xbox 360"}[c.Namespace]
+		k := [2]string{name, c.Namespace}
+		if i, ok := indexes[k]; ok {
+			out[i].Players += c.Players
+			continue
+		}
+		indexes[k] = len(out)
+		out = append(out, playingTitle{c.Namespace, name, system, c.Players})
+	}
+	return out
 }

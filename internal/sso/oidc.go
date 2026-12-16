@@ -19,12 +19,14 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 )
 
 // Provider is a confidential, single-client authorization-code provider.
 // Its codes and profile tokens never enter the legacy subsite code store.
 type Provider struct {
+	avatarConsents            sync.Map // pending consent for pre-enrolled Sharkord members
 	AvatarPNG                 func(context.Context, string) ([]byte, error)
 	issuer, callback, kid     string
 	client                    Client
@@ -160,6 +162,13 @@ func (p *Provider) Register(mux *http.ServeMux, authorize http.HandlerFunc, reso
 		if ok && valid {
 			if a, ok := resolve(r.Context(), g.SessionID); ok && a.ID == g.AccountID && a.Handle != "" {
 				info := p.claims(a)
+				if p.client.ID == "sharkord" && os.Getenv("SHARKORD_DIRECTORY_KEY") != "" {
+					if g.ShareAvatar {
+						p.avatarConsents.Store(info["sub"], pendingAvatar{g, time.Now().Add(10 * time.Minute)})
+					} else {
+						p.avatarConsents.Delete(info["sub"])
+					}
+				}
 				if g.ShareAvatar && p.AvatarPNG != nil && p.pictures != nil {
 					// Sharkord imports HTTP picture claims only on initial signup.
 					ticket := p.pictures.issue(Grant{Client: p.client.ID, AccountID: a.ID, SessionID: g.SessionID})

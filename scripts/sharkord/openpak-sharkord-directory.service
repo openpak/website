@@ -1,0 +1,11 @@
+[Unit]
+Description=Reconcile eligible OpenPak members with Sharkord
+After=openpak-website.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/openpak/sharkord-468
+EnvironmentFile=%h/openpak/sharkord-468/directory.env
+ExecStart=/usr/bin/python3 directory.py
+UMask=0077
+TimeoutStartSec=150

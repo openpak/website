@@ -38,6 +38,10 @@ var errDirectory = errors.New("incomplete community directory")
 // Snapshot returns no partial results on service failure. eligible returns an
 // empty handle on a definitive denial, and an error on an uncertain decision.
 func (p *Provider) Snapshot(ctx context.Context, home HomeDirectory, eligible func(context.Context, string) (string, error)) (*Directory, error) {
+	return p.snapshot(ctx, home, eligible, true)
+}
+
+func (p *Provider) snapshot(ctx context.Context, home HomeDirectory, eligible func(context.Context, string) (string, error), withEdges bool) (*Directory, error) {
 	if home == nil || eligible == nil || len(p.subjectKey) == 0 {
 		return nil, errDirectory
 	}
@@ -79,6 +83,9 @@ func (p *Provider) Snapshot(ctx context.Context, home HomeDirectory, eligible fu
 			break
 		}
 		after = next
+	}
+	if !withEdges {
+		return d, ctx.Err()
 	}
 	emitted := map[[2]string]bool{}
 	for _, id := range ids {

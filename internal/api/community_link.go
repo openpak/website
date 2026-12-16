@@ -294,9 +294,13 @@ func (l *communityLinks) dispatchCommunity(w http.ResponseWriter, r *http.Reques
 		writeJSON(w, 200, snap)
 		return
 	case "/me/community/lobbies":
-		l.handleLobbies(w, r, tok)
+		l.writeLobbies(w, r, tok, l.SharkordIdentity != nil)
 		return
 	case "/me/friends":
+		if l.SharkordIdentity != nil {
+			l.writeFriends(w, r, tok, true)
+			return
+		}
 		friends, e := l.Social.ListFriends(r.Context(), g.account)
 		if e != nil {
 			writeError(w, 503, "unavailable")
@@ -323,9 +327,6 @@ func (l *communityLinks) dispatchCommunity(w http.ResponseWriter, r *http.Reques
 			l.handleCommunityVerse(w, r, tok)
 			return
 		}
-	case "/me/community":
-		l.groups(w, r, g.account, call.Payload)
-		return
 	default:
 		if peer, found := strings.CutPrefix(call.Path, "/me/community/players/"); found && peer != "" && !strings.ContainsAny(peer, "/?.#") {
 			r.SetPathValue("peer", peer)
@@ -334,89 +335,4 @@ func (l *communityLinks) dispatchCommunity(w http.ResponseWriter, r *http.Reques
 		}
 	}
 	writeError(w, 400, "unsupported action")
-}
-
-func (l *communityLinks) groups(w http.ResponseWriter, r *http.Request, account string, raw []byte) {
-	var cmd struct {
-		Action   string `json:"action"`
-		Channel  string `json:"channel,omitempty"`
-		Body     string `json:"body,omitempty"`
-		Capacity int    `json:"capacity,omitempty"`
-		Nonce    string `json:"nonce,omitempty"`
-		Post     int64  `json:"post,omitempty"`
-	}
-	if json.Unmarshal(raw, &cmd) != nil {
-		writeError(w, 400, "invalid group")
-		return
-	}
-	switch cmd.Action {
-	case "lobbies":
-		cmd.Channel = ""
-	case "host_lobby", "join", "leave":
-	default:
-		writeError(w, 400, "invalid group")
-		return
-	}
-	rec := httptest.NewRecorder()
-	if !l.Chat.ForwardCommunity(rec, r.Context(), account, `{"action":"lobbies"}`) {
-		writeError(w, rec.Code, "group unavailable")
-		return
-	}
-	var snap struct {
-		Channels []struct {
-			Name       string `json:"name"`
-			Category   string `json:"category"`
-			GroupWrite bool   `json:"group_write"`
-			Private    bool   `json:"private"`
-		} `json:"channels"`
-		Lobbies []struct {
-			ID       int64    `json:"id"`
-			Channel  string   `json:"channel"`
-			Body     string   `json:"body"`
-			Host     string   `json:"host"`
-			Capacity int      `json:"capacity"`
-			Expires  string   `json:"expires"`
-			Members  []string `json:"members"`
-			Own      bool     `json:"own"`
-			Joined   bool     `json:"joined"`
-			Count    int      `json:"count"`
-		} `json:"lobbies"`
-	}
-	if json.Unmarshal(rec.Body.Bytes(), &snap) != nil {
-		writeError(w, 503, "groups unavailable")
-		return
-	}
-	writable := false
-	channels := snap.Channels[:0]
-	for _, c := range snap.Channels {
-		if c.Category == "platforms" && !c.Private {
-			channels = append(channels, c)
-			if c.Name == cmd.Channel && c.GroupWrite {
-				writable = true
-			}
-		}
-	}
-	snap.Channels = channels
-	if cmd.Action == "lobbies" {
-		writeJSON(w, 200, snap)
-		return
-	}
-	allowed := cmd.Action == "host_lobby" && writable
-	for _, room := range snap.Lobbies {
-		if room.Channel == cmd.Channel && room.ID == cmd.Post && cmd.Post > 0 {
-			allowed = cmd.Action == "join" || cmd.Action == "leave"
-			break
-		}
-	}
-	if !allowed {
-		writeError(w, 403, "group unavailable")
-		return
-	}
-	body, _ := json.Marshal(cmd)
-	result := httptest.NewRecorder()
-	if !l.Chat.ForwardCommunity(result, r.Context(), account, string(body)) {
-		writeError(w, result.Code, "group unavailable")
-		return
-	}
-	writeJSON(w, 200, struct{}{})
 }
