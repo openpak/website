@@ -134,6 +134,15 @@ func TestFluxerOIDC(t *testing.T) {
 	}
 	request("/oidc/userinfo", nil, access, 401)
 
+	t.Setenv("FLUXER_SOURCE_ARCHIVE", "community-test-1.tar.gz")
+	if !strings.Contains(request(target, nil, "", 200), `href="/static/community-test-1.tar.gz"`) {
+		t.Fatal("source missing without avatar sharing")
+	}
+	t.Setenv("FLUXER_SOURCE_ARCHIVE", "../wrong.tar.gz")
+	if strings.Contains(request(target, nil, "", 200), "wrong.tar.gz") {
+		t.Fatal("accepted a path instead of a filename")
+	}
+	t.Setenv("FLUXER_SOURCE_ARCHIVE", "community-test-2.tar.gz")
 	p.AvatarPNG = func(_ context.Context, id string) ([]byte, error) {
 		if id != a.ID {
 			t.Fatal("wrong avatar owner")
@@ -142,6 +151,9 @@ func TestFluxerOIDC(t *testing.T) {
 	}
 	request(target, approval, "", 403)
 	form := request(target, nil, "", 200)
+	if !strings.Contains(form, `href="/static/community-test-2.tar.gz"`) {
+		t.Fatal("wrong source archive")
+	}
 	if !strings.Contains(form, `name="avatar"`) {
 		t.Fatal("missing avatar choice")
 	}

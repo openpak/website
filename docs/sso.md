@@ -150,7 +150,13 @@ Check both outputs with `node --check` and run
 `node scripts/fluxer-native/check-entry.mjs sync-main.mjs` and
 `node scripts/fluxer-native/check-voice.mjs sync-api.mjs`. Install both outputs
 together as `chunk-SDOHEAL7.js` and `AppEntrypoint.js`, respectively. Distribute
-corresponding source for any deployed modified server.
+corresponding source for any deployed modified server. Place that release’s
+archive under the website’s static directory and set `FLUXER_SOURCE_ARCHIVE`
+on the website to its filename, for example `community-release-1.tar.gz`.
+Use a lowercase filename with letters, digits, underscores or hyphens before
+the suffix. Verify the sign-in page links to the matching archive when
+upgrading. A missing or invalid filename leaves avatar-enabled deployments
+with a link to the public setup guide instead.
 
 Once SSO initializes, the worker checks the full directory at one-minute intervals. It
 provisions by issuer and subject, rechecks eligibility and relationship

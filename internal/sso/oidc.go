@@ -133,6 +133,11 @@ func (p *Provider) Register(mux *http.ServeMux, authorize http.HandlerFunc, reso
 }
 
 var pkceVerifier = regexp.MustCompile("^[a-zA-Z0-9._~-]{43,128}$")
+
+// Only link to an immutable local archive selected by the operator.
+// Keep the source link independent of the optional avatar permission.
+var archiveName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,110}\.tar\.gz$`)
+
 var approvalPage = template.Must(template.New("consent").Parse(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OpenPak · Sign in to Fluxer</title>
 <link rel="stylesheet" href="/static/site.css">
 <main class="mx-auto w-full max-w-sm mt-6">
@@ -145,7 +150,7 @@ var approvalPage = template.Must(template.New("consent").Parse(`<!doctype html><
   {{if .Avatar}}<label><input type="checkbox" name="avatar" value="yes" checked> Use my OpenPak avatar if my Fluxer profile has no picture.</label>{{end}}
   <button class="btn primary" name="allow" value="yes">Continue to Fluxer</button>
   <a href="/account">Cancel</a>
-  {{if .Avatar}}<a href="/static/fluxer-members-468-1.tar.gz">Download Fluxer server source (AGPL)</a>{{end}}
+  {{if .Source}}<a href="/static/{{.Source}}">Download Fluxer server source (AGPL)</a>{{else if .Avatar}}<a href="https://docs.openpak.org/players/account/#sign-in-to-fluxer">Fluxer server source and setup (AGPL)</a>{{end}}
  </form>
 </main></html>`))
 
@@ -187,7 +192,11 @@ func (p *Provider) Authorize(w http.ResponseWriter, r *http.Request, sid, csrf s
 	if r.Method == "GET" {
 		u, _ := url.Parse(p.callback)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_ = approvalPage.Execute(w, fields{"Handle": a.Handle, "Host": u.Host, "CSRF": proof, "Avatar": p.AvatarPNG != nil})
+		source := os.Getenv("FLUXER_SOURCE_ARCHIVE")
+		if !archiveName.MatchString(source) {
+			source = ""
+		}
+		_ = approvalPage.Execute(w, fields{"Source": source, "Handle": a.Handle, "Host": u.Host, "CSRF": proof, "Avatar": p.AvatarPNG != nil})
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 2048)
