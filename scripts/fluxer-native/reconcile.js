@@ -22,7 +22,7 @@ async function opPair(svc, ids, from, to) {
   const local = af ? 'friend' : ao ? 'outgoing' : ai ? 'incoming' : 'none';
   const remote = await opRelation(from, to, 'state');
   if (!['friend', 'outgoing', 'incoming', 'none', 'blocked'].includes(remote)) throw Error('unknown state');
-  if (local === remote || (!managed && local !== 'none')) return;
+  if (local !== 'none' && (local === remote || !managed)) return;
   if (local !== 'none' && remote !== 'friend') {
     if (af) await svc.endFriendship(a, b);
     else await svc.deleteFriendRequest(ao ? a : b, ao ? b : a);
@@ -109,7 +109,50 @@ async function opSync(service, svc) {
       failed++;
     }
   }
+  opCurrentMembers=ids;
   getLogger().info({ members: ids.size, pairs: edges.size, failed }, 'OpenPak native directory checked');
+}
+// Use the last successful directory, never IDs obtained from a hint.
+// The normal worker remains responsible for enrollment, bans and recovery.
+let opCurrentMembers=new Map();
+async function opFriendChanges(svc) {
+  const batch=await opRPC('/friend-changes');
+  if (batch?.ready!==true) return false;
+  if (!Array.isArray(batch.pairs) || batch.pairs.length>64) throw Error('invalid friend hints');
+  let failed=0;
+  for (const {from,to} of batch.pairs) {
+    try {
+      await opRun(async()=>{
+        const ids=opCurrentMembers;
+        const a=ids.get(from),b=ids.get(to);
+        if (!a || !b || a===b) return;
+        for (const [sub,id] of [[from,a],[to,b]]) {
+          const record=opState.enrolled?.[sub];
+          if (!record || record.denied || record.id!==String(id) || await opSubject(id)!==sub) return;
+        }
+        await opPair(svc,ids,from,to);
+      });
+    } catch { failed++; }
+  }
+  if (batch.pairs.length) getLogger().info({pairs:batch.pairs.length,failed},'OpenPak friend changes checked');
+  return true;
+}
+async function opFriendWatch(svc) {
+  let healthy=false;
+  async function poll() {
+    let delay=3000;
+    try {
+      const ready=await opFriendChanges(svc);
+      if (ready && !healthy) getLogger().info('OpenPak friend changes ready');
+      healthy=ready;
+    } catch {
+      if (healthy) getLogger().warn('OpenPak friend changes unavailable');
+      healthy=false;
+      delay=15000;
+    }
+    setTimeout(poll,delay).unref();
+  }
+  await poll();
 }
 let opStarted = false;
 function opStart(sso, svc, messages) {
@@ -126,5 +169,6 @@ function opStart(sso, svc, messages) {
   if (opSettings.FLUXER_CALENDAR_BOT) void opCalendarWatch(sso, messages);
   void opVoiceWatch();
   void opRoleWatch(sso);
+  void opFriendWatch(svc);
   void tick();
 }

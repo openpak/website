@@ -107,3 +107,48 @@ async function checkRecovery(page, whileOffline) {
   await list(page, ['LabWest', 'LabSouth']);
 }
 module.exports.checkRecovery = checkRecovery;
+
+// Supply a disposable account-side fixture that updates the South -> North
+// pair and emits normal account events. Never inject Fluxer relationships.
+module.exports.changes = async function changes(north,south,change) {
+  for (const [page,name] of [[north,'LabNorth'],[south,'LabSouth']]) {
+    assert.equal(new URL(page.url()).origin,'https://127.0.0.1:18443');
+    assert((await page.locator('body').innerText()).includes(name));
+  }
+  const elapsed=[];
+  async function check(state,expected) {
+    const start=Date.now();
+    await change(state);
+    await Promise.all([north,south].map((page,i)=>text(page,expected[i]).waitFor({timeout:12500})));
+    elapsed.push(Date.now()-start);
+  }
+  const pending=async()=>Promise.all([north,south].map(p=>text(p,/^Pending/).click()));
+  const request=()=>check('pending',['Incoming friend requests — 1','Outgoing friend requests — 1']);
+  await pending();
+  await request();
+  await check('none',['No pending requests','No pending requests']);
+  await request();
+  await Promise.all([north,south].map(p=>text(p,'All').click()));
+  await check('accepted',['All friends — 2','All friends — 1']);
+  await list(north,['LabWest','LabSouth']);
+  await list(south,['LabNorth']);
+  const start=Date.now();
+  await change('none');
+  await text(north,'All friends — 1').waitFor({timeout:12500});
+  await list(north,['LabWest']);
+  await text(south,'All friends — 1').waitFor({state:'hidden',timeout:12500});
+  elapsed.push(Date.now()-start);
+  return elapsed;
+};
+
+module.exports.remove = async function remove(north,south) {
+  await list(north,['LabWest','LabSouth']);
+  await list(south,['LabNorth']);
+  await north.bringToFront();
+  await text(north,'LabSouth').last().click({button:'right'});
+  await text(north,'Remove friend').click();
+  await text(north,'Remove LabSouth from your friends?').waitFor();
+  await text(north,'Remove friend').click();
+  await list(north,['LabWest']);
+  await text(south,'All friends — 1').waitFor({state:'hidden',timeout:12500});
+};
