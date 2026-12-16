@@ -152,10 +152,19 @@ Check both outputs with `node --check` and run
 together as `chunk-SDOHEAL7.js` and `AppEntrypoint.js`, respectively. Distribute
 corresponding source for any deployed modified server.
 
-Once SSO initializes, the worker polls at one-minute intervals. It
+Once SSO initializes, the worker checks the full directory at one-minute intervals. It
 provisions by issuer and subject, rechecks eligibility and relationship
 direction, preserves local blocks and only removes managed relationships
 after an explicit state check. A missing member is never a deletion signal.
+A second worker polls the private `/friend-changes` socket route every
+three seconds. The website skips historical events on startup and sends
+only pairs of opaque subjects from its current directory. Each hint
+triggers an authoritative relationship check for already enrolled accounts.
+The API logs aggregate counts and never receives event bodies. Local
+blocks take priority. After an error the fast check retries in 15 seconds.
+A missed hint, a restart or new enrollment can require the next full scan.
+There is no public webhook or separate account service to configure.
+
 Requests between linked users go through OpenPak. The two stores do not
 commit atomically. Check aggregate failure counts after interruptions.
 
@@ -257,8 +266,16 @@ Do not connect it to a live account directory. Seed LabNorth and LabWest
 as friends and give LabSouth no friends or requests. In two separate
 Playwright browser contexts, select each synthetic identity on the issuer
 before calling `open(page, handle)` from `scripts/fluxer-native/check-friends.cjs`.
+First run `changes(north, south, change)` with a callback that sets the
+synthetic South-to-North request to pending, none or accepted and emits
+the corresponding account event. Check both stock clients without reloading.
+The function returns elapsed milliseconds for the five transitions and
+leaves both accounts without a mutual relationship.
+
 Run `exercise(north, south)` to send, cancel, ignore and accept requests.
 Check the directory for the accepted pair and verify both lists after reload.
+Use `remove(north, south)` to check removal from Fluxer and verify the
+fixture no longer has the pair.
 
 Open a populated channel as LabNorth and call `checkRecovery(north, whileOffline)`.
 The fixture's async `whileOffline(read)` must pause only the test policy socket,

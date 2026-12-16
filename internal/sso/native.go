@@ -150,6 +150,7 @@ type NativeBridge struct {
 	index          map[string]string
 	until          time.Time
 	refresh        sync.Mutex
+	friendEvents   friendCursor
 }
 
 func (b *NativeBridge) directory(ctx context.Context) (*Directory, error) {
@@ -275,6 +276,24 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 	defer cancel()
 	switch r.URL.Path {
+	case "/friend-changes":
+		if q != (nativeRequest{}) {
+			w.WriteHeader(400)
+			return
+		}
+		events, ok := b.Home.(core.Events)
+		if !ok {
+			w.WriteHeader(503)
+			return
+		}
+		bounded, stop := context.WithTimeout(ctx, 5*time.Second)
+		defer stop()
+		changes, err := b.friendChanges(bounded, events)
+		if err != nil {
+			w.WriteHeader(503)
+			return
+		}
+		json.NewEncoder(w).Encode(changes)
 	case "/friend-profile":
 		b.mu.RLock()
 		viewer, peer := b.index[q.Actor], b.index[q.Peer]

@@ -65,3 +65,33 @@ test('unmanaged and blocked relationships survive reconciliation', async () => {
   assert.deepEqual(await pair({ remote: 'friend', blocked: true }), []);
   await assert.rejects(pair({ remote: 'error', local: 'friend', managed: true }));
 });
+
+test('completed managed removal stops further tracking without another write to Fluxer',async()=>{
+  assert.deepEqual(await pair({local:'none',remote:'none',managed:true}),['save']);
+  assert.deepEqual(await pair({local:'none',remote:'none'}),[]);
+});
+
+test('friend hints can only trigger authoritative reads of current linked pairs',async()=>{
+  const applied=[], batch={ready:true,pairs:[{from:'a',to:'b',action:'accept'}]};
+  const enrolled={a:{id:'1'},b:{id:'2'}};
+  const ctx=vm.createContext({
+    opRPC:async path=>{assert.equal(path,'/friend-changes');return batch;},
+    opSubject:async id=>id===1?'a':'b',opState:{enrolled},opRun:fn=>fn(),
+    getLogger:()=>({info(){}}),
+  });
+  vm.runInContext(script+";opCurrentMembers=new Map([['a',1],['b',2]])",ctx);
+  ctx.opPair=async(_svc,ids,from,to)=>applied.push([ids.get(from),ids.get(to)]);
+  await ctx.opFriendChanges({});
+  assert.deepEqual(applied,[[1,2]]);
+  enrolled.a.denied=true;
+  await ctx.opFriendChanges({});
+  enrolled.a.denied=false;
+  enrolled.b.id='3';
+  await ctx.opFriendChanges({});
+  enrolled.b.id='2';
+  ctx.opSubject=async()=>'wrong';
+  await ctx.opFriendChanges({});
+  batch.pairs=Array(65).fill({});
+  await assert.rejects(ctx.opFriendChanges({}));
+  assert.equal(applied.length,1);
+});
