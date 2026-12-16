@@ -577,3 +577,21 @@ test('private game card is opt-in, reviewed and scoped to the current audience',
   assert.match(sent.at(-1),/Fluxer game card.*On/);
   assert.equal(scope.opSharingCard({audience:'nobody',card:false}).actions.has('🪪'),false);
 });
+
+test('rankings bind opaque game and board keys, retain parent pages and reject command injection',async()=>{
+  const {scope,send,press,sent}=homeFixture(), calls=[];
+  const g='a'.repeat(24),b='b'.repeat(24);
+  scope.opRPC=async(path,{action,actor})=>{
+    assert.equal(path,'/account'); assert.equal(actor,'subject'); calls.push(action);
+    const [,,,page,game,board]=action.split(' ');
+    return {section:'rankings',value:board?'Your rank':game?'Boards':'Games',
+      page:Number(page),pages:2,rank_choices:board?[]:game?[b]:[g]};
+  };
+  await send('Hi','77');
+  for(const [i,key] of ['📊','➡️','1️⃣','1️⃣','➡️','↩️','↩️'].entries()) await press(101+i,key);
+  assert.deepEqual(calls,['1','2','1 '+g,'1 '+g+' '+b,'2 '+g+' '+b,'1 '+g,'2'].map(k=>'menu !account rankings '+k));
+  assert.match(sent.at(-1),/Games/);
+  for(const bad of [['!account claim'],[g,g],[42],[''],[g+' ']]) {
+    assert.equal(scope.opRankCard({section:'rankings',page:1,pages:1,value:'x',rank_choices:bad},{}),undefined);
+  }
+});

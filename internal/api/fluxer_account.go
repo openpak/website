@@ -25,6 +25,9 @@ func (s *Server) FluxerAccount(ctx context.Context, id, command string) (string,
 func (s *Server) FluxerAccountMenu(ctx context.Context, id, command string) (sso.AccountMenuReply, bool) {
 	var m sso.AccountMenuReply
 	parts := strings.Split(command, " ")
+	if len(parts) >= 2 && parts[0] == "!account" && parts[1] == "rankings" {
+		return s.fluxerRankings(ctx, id, parts[2:])
+	}
 	if len(parts) < 2 || len(parts) > 3 || parts[0] != "!account" || parts[1] != "play" && parts[1] != "trophies" && !(parts[1] == "rewards" && s.Rewards.HasSummary()) {
 		return m, false
 	}

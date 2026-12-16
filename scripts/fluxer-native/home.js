@@ -18,6 +18,7 @@ function opHomeRoutes(id) {
   if (opSettings.FLUXER_ACCOUNT_BOT===id) {
     routes.set('🕒',['Play history','/account','!account play']);
     if (opSettings.FLUXER_REWARD_ACTIONS===true) routes.set('🎁',['Rewards','/account','!account rewards']);
+    routes.set('📊',['Rankings','/account','!account rankings']);
     routes.set('🏆',['PS3 trophies','/account','!account trophies']);
   }
   if (opSettings.FLUXER_PROFILE_BOT===id) routes.set('🔒',['Game sharing','/visibility','!visibility']);
@@ -83,7 +84,11 @@ async function opHomeAction(ctx,bot,user,menu,action,menus,clientIp,attachFiles,
     if (path==='/account') {
       const page=action.accountPage??1;
       if (!Number.isInteger(page) || page<1 || page>65535) return;
-      command='menu '+command+(page===1?'':' '+page);
+      if (action.nav==='📊') {
+        const keys=action.rankPath??[];
+        if (!opRankPath(keys)) return;
+        command=['menu',command,page,...keys].join(' ');
+      } else command='menu '+command+(page===1?'':' '+page);
     }
     if (action.nav==='🎮' && action.game!==undefined) {
       if (opSettings.FLUXER_REPORT_ACTIONS!==true || typeof action.game!=='string' || !/^[1-9]\d{0,18}$/.test(action.game)) return;
@@ -166,7 +171,7 @@ async function opHomeAction(ctx,bot,user,menu,action,menus,clientIp,attachFiles,
         content=result.value;
         if (path==='/account') {
           if (!(await opSessionAllowed(user.id)) || await opSubject(user.id)!==menu.actor || Date.now()>=menu.expires) return;
-          next=opHistoryCard(result,action,id);
+          next=action.nav==='📊'?opRankCard(result,action):opHistoryCard(result,action,id);
         } else if (path==='/visibility') {
           next=opSharingCard(result,action.sharing);
           if (!next && action.sharing) content='Check Game sharing again. The change could not be verified.';
@@ -469,4 +474,33 @@ async function opVerseReaction(actor,action) {
   actions.set('↩️',back);
   lines.push('','↩️ Discussion');
   return {home:true,content:lines.join('\n'),actions};
+}
+
+function opRankPath(keys) {
+  return Array.isArray(keys) && keys.length<=2 &&
+    keys.every(k=>typeof k==='string' && /^[0-9a-f]{24}$/.test(k));
+}
+
+function opRankCard(result,action) {
+  const {section,value,page,pages,rank_choices:choices=[]}=result;
+  const keys=action.rankPath??[];
+  if (section!=='rankings' || !opRankPath(keys) || typeof value!=='string' || !value ||
+      page!==(action.accountPage??1) || !Number.isInteger(page) || page<1 ||
+      !Number.isInteger(pages) || pages<page || pages>65535 ||
+      !Array.isArray(choices) || choices.length>opReportKeys.length ||
+      new Set(choices).size!==choices.length || !choices.every(k=>opRankPath([...keys,k]))) return;
+  const actions=new Map(), hints=[];
+  const nav=(rankPath,accountPage)=>({nav:'📊',rankPath,accountPage,parents:action.parents??[]});
+  choices.forEach((key,i)=>actions.set(opReportKeys[i],{
+    ...nav([...keys,key],1),parents:[...(action.parents??[]),page],
+  }));
+  if (choices.length) hints.push(keys.length?'Choose a board':'Choose a game');
+  if (page>1) actions.set('⬅️',nav(keys,page-1));
+  if (page<pages) actions.set('➡️',nav(keys,page+1));
+  if (keys.length) {
+    actions.set('↩️',{...nav(keys.slice(0,-1),action.parents.at(-1)),parents:action.parents.slice(0,-1)});
+    hints.push(keys.length===2?'↩️ Boards':'↩️ Games');
+  }
+  const content=value+(hints.length?'\n\n'+hints.join('   ·   '):'');
+  if (content.length<=2000) return {home:true,content,actions};
 }

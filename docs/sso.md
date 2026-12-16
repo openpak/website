@@ -913,6 +913,18 @@ view. Replies persist as ordinary DMs. Disabling sharing or the feature
 does not delete them. No account credentials or billing actions are
 supported by this menu.
 
+With the same home and account settings, 📊 **Rankings** opens a private
+game picker, then a board picker and a score table. The website uses
+the companion rankings sources. It resolves opaque selections against the
+current catalogue on each request. Choices and scores are paged in groups
+of eight. The bridge sends ranks and scores, marking the requesting
+player when the game identifies them. It omits player names, account IDs
+and avatars. Results remain in DM history. No extra credentials, routes
+or database changes are required. Deploy the website before the server
+overlay. For a stock client smoke test, run
+`scripts/fluxer-native/check-rankings.cjs` with the isolated CalendarLab
+fixture, Trial Kart, a Time trial board and a personal time of 1:23.456.
+
 With home controls enabled, history and trophy menus request typed page
 metadata from the private account bridge. Navigation accepts only those
 two read operations. Game shortcuts require a unique match between the
