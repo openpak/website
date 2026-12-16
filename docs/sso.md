@@ -361,7 +361,23 @@ rechecks the linked account and current chat access. Navigation uses
 read-only requests. Personal results remain in the player's DM history.
 Keep credentials and sign-in codes out of chat. The two-session test
 `scripts/fluxer-native/check-home.cjs` requires disposable accounts, a
-Trial Kart catalogue entry and separate trophy histories.
+Trial Kart catalogue entry and separate trophy histories. The desktop fixture maps
+Trial Kart (ID 1) to the demo community named Mario Kart 8 Deluxe.
+
+For the desktop check, use a fresh profile in an isolated network with a
+private display, a working non-loopback interface and no route to real
+accounts. Provide a trusted server certificate with an IP subject alternative
+name for the test instance. The native gateway validates certificates
+independently of the browser. A CA certificate used directly as the server
+certificate can leave the app stuck at connection issues after sign-in.
+
+Pair the stock Linux Flatpak to the disposable instance, verify the expected
+friend under **All**, restart the test profile and open the CalendarLab DM
+as LabNorth. Pass the Playwright page for that desktop renderer to
+`scripts/fluxer-native/check-flatpak.cjs` with
+`{instance: 'https://127.0.0.1:18443', isolated: true}`. The check sends
+`!help` and uses reactions to read each section. Never use a production
+profile or live credentials.
 
 To enable reaction controls set `FLUXER_REPORT_ACTIONS` to boolean `true`
 in the native JSON. Run one API process with the matching website build.
