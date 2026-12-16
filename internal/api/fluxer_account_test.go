@@ -10,6 +10,7 @@ import (
 	"github.com/openpak/website/internal/chat"
 	"github.com/openpak/website/internal/companion"
 	"github.com/openpak/website/internal/core"
+	"github.com/openpak/website/internal/store"
 )
 
 type hubSource struct{}
@@ -61,6 +62,19 @@ func TestFluxerAccount(t *testing.T) {
 	check("!account trophies", "9 earned", "810 points", "Next", "NPWR00002_00")
 	check("!account trophies 2", "Page 2 of 2", "Previous", "PS3 game")
 	check("!account trophies 3", "No such page")
+	for _, bad := range []string{"!account claim token", "!account play 1 owner", "!account play 00", "!account trophies -1", "!account rewards", "!account trophies 65536"} {
+		if _, ok := s.FluxerAccountMenu(ctx, "owner", bad); ok {
+			t.Fatal(bad)
+		}
+	}
+	menu, ok := s.FluxerAccountMenu(ctx, "owner", "!account trophies 2")
+	if !ok || menu.Section != "trophies" || menu.Page != 2 || menu.Pages != 2 || strings.Contains(menu.Value, "!account") || strings.Contains(menu.Value, "PRIVATE") {
+		t.Fatal(menu)
+	}
+	play, ok := s.FluxerAccountMenu(ctx, "owner", "!account play")
+	if !ok || play.Section != "play" || play.Page != 1 || len(play.Games) > 0 || strings.Contains(play.Value, "PRIVATE") {
+		t.Fatal(play)
+	}
 	for _, bad := range []string{"!account play 0", "!account play 65536", "!account play -1", "!account trophies other", "!account play 1 owner"} {
 		check(bad, "My OpenPak account")
 	}
@@ -73,5 +87,22 @@ func TestFluxerAccount(t *testing.T) {
 	}
 	if got, ok := s.FluxerAccount(ctx, "owner", "!account"); ok || got != "" {
 		t.Fatal(got)
+	}
+}
+
+func TestHistoryGames(t *testing.T) {
+	titles := []store.Request{
+		{ID: 1, Kind: "title", Console: "Switch", Status: "live", Name: "Kart", TitleID: "AB", TitleIDs: []string{"AB", "cd", "ef"}},
+		{ID: 2, Kind: "title", Console: "Wii U", Status: "beta", Name: "Kart", TitleID: "AB"},
+		{ID: 3, Kind: "title", Console: "Switch", Status: "live", Name: "Kart 2", TitleID: "EF"},
+		{ID: 5, Kind: "title", Console: "PlayStation 3", Status: "live", Name: "Trial", TitleID: "NPWR00001_00"},
+		{ID: 4, Kind: "title", Console: "Switch", Status: "planned", Name: "Kart 3", TitleID: "XY"},
+	}
+	games := historyGames(titles)
+	if games[historyKey{"np", "NPWR00001_00"}] != "5" {
+		t.Fatal(games)
+	}
+	if games[historyKey{"switch", "AB"}] != "1" || games[historyKey{"switch", "CD"}] != "1" || games[historyKey{"wiiu", "AB"}] != "2" || games[historyKey{"switch", "EF"}] != "" || games[historyKey{"switch", "XY"}] != "" {
+		t.Fatal(games)
 	}
 }

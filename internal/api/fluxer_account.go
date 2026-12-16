@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/openpak/website/internal/sso"
 )
 
 const accountHelp = "**My OpenPak account**\n`!account play` · Game time and sessions\n`!account trophies` · PS3 trophies and points\n`!visibility` · Check or change game sharing\nThese replies stay in your DM history. Never send passwords or verification codes."
@@ -17,6 +19,30 @@ var trophyCode = regexp.MustCompile(`^[A-Z]{4}[0-9]{5}(_[0-9]{2})?$`)
 // FluxerAccount only acts for the authenticated subject. The chat transcript
 // must not contain login identifiers, console links or raw presence IDs.
 func (s *Server) FluxerAccount(ctx context.Context, id, command string) (string, bool) {
+	return s.fluxerAccount(ctx, id, command, nil)
+}
+
+func (s *Server) FluxerAccountMenu(ctx context.Context, id, command string) (sso.AccountMenuReply, bool) {
+	var m sso.AccountMenuReply
+	parts := strings.Split(command, " ")
+	if len(parts) < 2 || len(parts) > 3 || parts[0] != "!account" || parts[1] != "play" && parts[1] != "trophies" {
+		return m, false
+	}
+	if len(parts) == 3 {
+		n, err := strconv.ParseUint(parts[2], 10, 16)
+		if err != nil || n < 1 || strconv.FormatUint(n, 10) != parts[2] {
+			return m, false
+		}
+	}
+	value, ok := s.fluxerAccount(ctx, id, command, &m)
+	if !ok {
+		return sso.AccountMenuReply{}, false
+	}
+	m.Value = value
+	return m, true
+}
+
+func (s *Server) fluxerAccount(ctx context.Context, id, command string, menu *sso.AccountMenuReply) (string, bool) {
 	allowed := func() bool {
 		return ctx.Err() == nil && id != "" && s.Chat != nil && s.Chat.CommunityEligible != nil && s.Chat.CommunityEligible(ctx, id)
 	}
@@ -160,6 +186,12 @@ func (s *Server) FluxerAccount(ctx context.Context, id, command string) (string,
 			return unavailable, true
 		}
 		total = len(activity.Titles)
+		var games map[historyKey]string
+		if menu != nil && start < total {
+			if titles, err := s.DB.ListRequests(ctx, "title", ""); err == nil {
+				games = historyGames(titles)
+			}
+		}
 		header = fmt.Sprintf("**My play history** · %s · %d sessions\nRecent titles from responding networks, newest first.", accountTime(activity.TotalSeconds), activity.Sessions)
 		for i := start; i < min(start+size, total); i++ {
 			g := activity.Titles[i]
@@ -170,11 +202,18 @@ func (s *Server) FluxerAccount(ctx context.Context, id, command string) (string,
 			if network == "" {
 				network = "Other"
 			}
+			prefix := ""
+			if menu != nil {
+				if game := games[historyKey{g.Network, strings.ToUpper(g.TitleID)}]; game != "" {
+					menu.Games = append(menu.Games, game)
+					prefix = fmt.Sprintf("%d️⃣  ", len(menu.Games))
+				}
+			}
 			date := ""
 			if !g.Last.IsZero() {
 				date = " · " + g.Last.UTC().Format("2 Jan 2006")
 			}
-			rows = append(rows, fmt.Sprintf("**%s** · %s\n%s · %d sessions%s", title, network, accountTime(g.Seconds), g.Sessions, date))
+			rows = append(rows, prefix+fmt.Sprintf("**%s** · %s\n%s · %d sessions%s", title, network, accountTime(g.Seconds), g.Sessions, date))
 		}
 	case "trophies":
 		card, err := s.Companion.Trophies(ctx, id)
@@ -217,6 +256,10 @@ func (s *Server) FluxerAccount(ctx context.Context, id, command string) (string,
 	}
 	pages := (total + size - 1) / size
 	footer := fmt.Sprintf("Page %d of %d · UTC", page, pages)
+	if menu != nil {
+		menu.Section, menu.Page, menu.Pages = args[1], page, pages
+		return header + "\n\n" + strings.Join(rows, "\n") + "\n\n" + footer, true
+	}
 	if page > 1 {
 		footer += fmt.Sprintf(" · Previous `!account %s %d`", args[1], page-1)
 	}

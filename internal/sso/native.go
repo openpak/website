@@ -67,6 +67,14 @@ type NativeHome interface {
 	RemoveFriend(context.Context, string, string) error
 }
 
+type AccountMenuReply struct {
+	Value   string   `json:"value"`
+	Section string   `json:"section,omitempty"`
+	Page    int      `json:"page,omitempty"`
+	Pages   int      `json:"pages,omitempty"`
+	Games   []string `json:"games,omitempty"`
+}
+
 type VerseMenuReply struct {
 	File  string `json:"file,omitempty"`
 	Video bool   `json:"video,omitempty"`
@@ -96,6 +104,7 @@ type VisibilityReply struct {
 // the website router. Only verified issuer subjects are valid addresses.
 type NativeBridge struct {
 	ReportMenu     func(context.Context, string, string) (ReportReply, bool)
+	AccountMenu    func(context.Context, string, string) (AccountMenuReply, bool)
 	Account        func(context.Context, string, string) (string, bool)
 	VisibilityMenu func(context.Context, string, string) (VisibilityReply, bool)
 	Visibility     func(context.Context, string, string) (string, bool)
@@ -419,6 +428,15 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if handle, err := b.Eligible(ctx, account); err != nil || handle == "" {
 			w.WriteHeader(403)
+			return
+		}
+		if r.URL.Path == "/account" && b.AccountMenu != nil && strings.HasPrefix(q.Action, "menu !account ") {
+			result, ok := b.AccountMenu(ctx, account, strings.TrimPrefix(q.Action, "menu "))
+			if !ok {
+				w.WriteHeader(403)
+				return
+			}
+			json.NewEncoder(w).Encode(result)
 			return
 		}
 		if r.URL.Path == "/visibility" && b.VisibilityMenu != nil {
