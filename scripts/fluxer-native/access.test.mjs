@@ -9,6 +9,7 @@ function fixture() {
   const entry = { id: '42', ref: 'sealed' };
   const state = { enrolled: { sub: entry } };
   const ctx = vm.createContext({
+    ServiceUnavailableError: class extends Error {},
     opIssuer: 'issuer',
     opState: state,
     opSave: async () => {},
@@ -64,7 +65,7 @@ test('only explicit denial revokes, replay is safe, restored members must still 
   assert.equal(await ctx.opSessionAllowed(42n), true);
   ctx.opRPC = async () => ({ value: 'unknown' });
   await assert.rejects(suspend);
-  assert.equal(await ctx.opSessionAllowed(42n), false);
+  await assert.rejects(ctx.opSessionAllowed(42n), ctx.ServiceUnavailableError);
   assert.deepEqual(calls.splice(0), ['gateway']);
   ctx.opRPC = async () => ({ value: 'deny' });
   await suspend();
@@ -110,4 +111,16 @@ test('chat permission preserves membership and sessions without media', async ()
   assert.equal(await ctx.opSessionAllowed(42n, true), false);
   await ctx.opSuspend(service, 'sub', entry);
   assert.deepEqual(calls, []);
+});
+test('a policy outage is a temporary error for credentials and ends voice', async () => {
+  const { ctx } = fixture();
+  ctx.opRPC = async () => {
+    throw Error('offline');
+  };
+  await assert.rejects(ctx.opSessionAllowed(42n), ctx.ServiceUnavailableError);
+  assert.equal(await ctx.opSessionAllowed(42n, true), false);
+  ctx.opRPC = async () => ({ value: 'deny' });
+  assert.equal(await ctx.opSessionAllowed(42n), false);
+  ctx.opRPC = async () => ({ value: 'allow' });
+  assert.equal(await ctx.opSessionAllowed(42n), true);
 });

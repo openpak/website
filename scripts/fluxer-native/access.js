@@ -5,10 +5,15 @@ async function opSessionAllowed(id, voice = false) {
     if (!sub) return true;
     if (!opState) await opRun(opLoad);
     const entry = opState.enrolled?.[sub];
-    if (!entry || entry.denied || entry.id !== String(id)) return false;
+    if (!entry) throw Error('directory not ready');
+    if (entry.denied || entry.id !== String(id)) return false;
     const { value } = await opRPC('/access', { actor: sub, peer: entry.ref });
+    if (!['allow', 'chat', 'deny'].includes(value)) throw Error('unknown policy');
     return value === 'allow' || (!voice && value === 'chat');
   } catch {
+    // Voice must stop on uncertainty. For HTTP authentication, distinguish
+    // policy service failure from an invalid token without granting access.
+    if (!voice) throw new ServiceUnavailableError();
     return false;
   }
 }

@@ -212,3 +212,22 @@ Test a downgrade during an active call. Chat should keep the signed-in
 session and end media. Off should revoke sessions and remove membership
 on reconciliation. During rollback, disable supervised access and confirm
 revocations before removing the native worker or its private socket.
+
+### Stock client regression check
+
+Use an isolated, disposable English-language fixture with the stock client
+on HTTPS loopback port 18443 and a test OpenPak issuer on port 19443.
+Do not connect it to a live account directory. Seed LabNorth and LabWest
+as friends and give LabSouth no friends or requests. In two separate
+Playwright browser contexts, select each synthetic identity on the issuer
+before calling `open(page, handle)` from `scripts/fluxer-native/check-friends.cjs`.
+Run `exercise(north, south)` to send, cancel, ignore and accept requests.
+Check the directory for the accepted pair and verify both lists after reload.
+
+Open a populated channel as LabNorth and call `checkRecovery(north, whileOffline)`.
+The fixture's async `whileOffline(read)` must pause only the test policy socket,
+return the awaited read and restore the socket in a finally block. The test
+expects HTTP 503 followed by 200 with the same credentials. A confirmed
+denial still blocks the session. A longer outage spanning a gateway recheck
+can disconnect clients and end calls. If the stock client displays “Missing
+SSO code” after recovery, reload and sign in again.
