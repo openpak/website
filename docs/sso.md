@@ -517,3 +517,29 @@ whichever comes first. The ordinary group commands manage membership.
 No game-server room is created. The two-client test in
 `scripts/fluxer-native/check-event-groups.cjs` requires a short synthetic
 event in a disposable Chat database.
+
+### Native friend profiles
+
+Optional, off by default. In the native bridge settings set
+`FLUXER_FRIEND_PROFILES` to boolean true, then restart the matching Fluxer
+server and website builds. The existing native directory, Community
+eligibility policy and companion play history service must be available.
+Remove the flag to stop serving the additional section.
+
+Only an authenticated user session opening a mutual friend's ordinary
+profile can receive the projection. The bridge checks both linked
+subjects and uses the existing OpenPak friend profile permission checks.
+Blocks in either direction, unavailable services, a restricted profile,
+a hidden game audience or an ineligible account suppress the section.
+The target needs an online Fluxer status setting. OpenPak idle, away,
+DND and invisible modes also suppress history. This does not publish
+real-time presence.
+
+The HTTP response appends complete game, network and playtime lines
+within the default bio budget. It never writes to the original profile,
+user cache or gateway. Preserve private no-store headers. The stock
+client separately retains profile objects in memory for about a minute,
+and can retain a displayed profile until it closes. Access is checked on
+each server fetch. Previously displayed data cannot be recalled.
+The isolated test in `scripts/fluxer-native/check-profile.cjs` exercises
+a friend read and a subsequent policy denial after the cache expires.

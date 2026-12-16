@@ -67,6 +67,29 @@ func TestNativeBridge(t *testing.T) {
 	}
 	a := p.claims(Profile{ID: "privateA"})["sub"].(string)
 	peer := p.claims(Profile{ID: "privateB"})["sub"].(string)
+	profileBody := `{"actor":"` + a + `","peer":"` + peer + `"}`
+	b.FriendProfile = func(_ context.Context, id, target string) (string, bool) {
+		return "Trial Kart", id == "privateA" && target == "privateB"
+	}
+	profile := func(want bool) {
+		t.Helper()
+		result := call("/friend-profile", profileBody, true)
+		if strings.Contains(result.Body.String(), "Trial Kart") != want {
+			t.Fatal(result.Body.String())
+		}
+	}
+	profile(false)
+	home.state = core.RelFriends
+	profile(true)
+	denied = "privateB"
+	profile(false)
+	denied = ""
+	b.FriendProfile = func(_ context.Context, id, target string) (string, bool) {
+		home.state = core.RelBlockedByOther
+		return "Trial Kart", true
+	}
+	profile(false)
+	home.state = core.RelNone
 	b.VerseMedia = func(_ context.Context, id, action string, data []byte) (string, bool) {
 		return "preview", id == "privateA" && action == "!verse 7 draft Hi" && string(data) == "data"
 	}

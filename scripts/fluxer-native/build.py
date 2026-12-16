@@ -106,11 +106,22 @@ s = s.replace(
     needle,
     needle.replace("!user", "!user || !await opCredentialAllowed(request.userId,true)"),
 )
+# Only decorate the authorized HTTP profile, never a partial user or DB row.
+needle = "    const guildMemberProfile = mapGuildMemberToProfileResponse(profile.guildMemberDomain ?? null, {"
+assert s.count(needle) == 1
+at = s.index(needle)
+end = s.index("  async previewProfileBadges(", at)
+section = s[at:end]
+assert section.count("user_profile: userProfile,") == 1
+section = section.replace("user_profile: userProfile,", """user_profile: await opFriendProfile(params.openpakContext, params.currentUserId, profileUser,
+        userProfile, restrictProfile || hidden),""")
+s = s[:at] + section + s[end:]
 for module in [
     "config.js",
     "transport.js",
     "access.js",
     "activity.js",
+    "profile.js",
     "calendar.js",
     "reports.js",
     "roles.js",
@@ -137,6 +148,7 @@ def inject(old, new):
     entry = entry.replace(old, new)
 
 
+inject("await userAccountRequestService.getUserProfile({", "await userAccountRequestService.getUserProfile({openpakContext:ctx,")
 inject("  getAuthSessionByToken,", "  getAuthSessionByToken, opCredentialAllowed, opActivityResponse, opGameReport,")
 inject(
     "if (!user || isSignInRefused(user)) return;",

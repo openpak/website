@@ -36,23 +36,24 @@ type NativeHome interface {
 // NativeBridge is private to the Fluxer server process. Never mount it on
 // the website router. Only verified issuer subjects are valid addresses.
 type NativeBridge struct {
-	GameExcerpt  func(context.Context, string, int64) string
-	VersePreview func(context.Context, string, string) (string, []byte, bool)
-	VerseMedia   func(context.Context, string, string, []byte) (string, bool)
-	Verse        func(context.Context, string, string) (string, bool)
-	Calendar     func(context.Context, string, string) (CalendarReply, bool)
-	Lobby        func(context.Context, string, string) (string, bool)
-	GameReport   func(context.Context, string, string) (string, bool)
-	StaffRoles   func(context.Context) (map[string][]string, error)
-	Activity     func(context.Context, string, string) (string, bool)
-	Provider     *Provider
-	Home         NativeHome
-	Eligible     func(context.Context, string) (string, error)
-	Access       func(context.Context, string) (string, bool, error)
-	mu           sync.RWMutex
-	index        map[string]string
-	until        time.Time
-	refresh      sync.Mutex
+	FriendProfile func(context.Context, string, string) (string, bool)
+	GameExcerpt   func(context.Context, string, int64) string
+	VersePreview  func(context.Context, string, string) (string, []byte, bool)
+	VerseMedia    func(context.Context, string, string, []byte) (string, bool)
+	Verse         func(context.Context, string, string) (string, bool)
+	Calendar      func(context.Context, string, string) (CalendarReply, bool)
+	Lobby         func(context.Context, string, string) (string, bool)
+	GameReport    func(context.Context, string, string) (string, bool)
+	StaffRoles    func(context.Context) (map[string][]string, error)
+	Activity      func(context.Context, string, string) (string, bool)
+	Provider      *Provider
+	Home          NativeHome
+	Eligible      func(context.Context, string) (string, error)
+	Access        func(context.Context, string) (string, bool, error)
+	mu            sync.RWMutex
+	index         map[string]string
+	until         time.Time
+	refresh       sync.Mutex
 }
 
 func (b *NativeBridge) directory(ctx context.Context) (*Directory, error) {
@@ -178,6 +179,32 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 	defer cancel()
 	switch r.URL.Path {
+	case "/friend-profile":
+		b.mu.RLock()
+		viewer, peer := b.index[q.Actor], b.index[q.Peer]
+		fresh := time.Now().Before(b.until)
+		b.mu.RUnlock()
+		bounded, stop := context.WithTimeout(ctx, 2400*time.Millisecond)
+		defer stop()
+		friends := func() bool {
+			if !fresh || viewer == "" || peer == "" || viewer == peer || q.Action != "" || b.FriendProfile == nil {
+				return false
+			}
+			for _, id := range []string{viewer, peer} {
+				if handle, err := b.Eligible(bounded, id); err != nil || handle == "" {
+					return false
+				}
+			}
+			state, err := b.Home.Relationship(bounded, viewer, peer)
+			return err == nil && state == core.RelFriends
+		}
+		value := ""
+		if friends() {
+			if text, ok := b.FriendProfile(bounded, viewer, peer); ok && friends() && bounded.Err() == nil {
+				value = text
+			}
+		}
+		json.NewEncoder(w).Encode(map[string]string{"value": value})
 	case "/directory":
 		if q != (nativeRequest{}) {
 			w.WriteHeader(400)
