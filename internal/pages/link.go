@@ -78,8 +78,8 @@ func linkNext(raw string) string {
 	if u.Path == "/account/sso/authorize" && len(u.RawQuery) <= 1024 {
 		return "/account/sso/authorize?" + u.RawQuery
 	}
-	if u.Path == "/account/oidc/authorize" && len(u.RawQuery) <= 1024 {
-		return "/account/oidc/authorize?" + u.RawQuery
+	if (u.Path == "/account/oidc/authorize" || u.Path == "/sharkord/account/oidc/authorize") && len(u.RawQuery) <= 1024 {
+		return u.Path + "?" + u.RawQuery
 	}
 	if u.Path == "/account/community/connect" {
 		return "/account/community/connect"

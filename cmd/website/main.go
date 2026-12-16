@@ -258,6 +258,10 @@ func run(log *slog.Logger) error {
 	}
 	// Subsite sign-in: only clients with SSO_CLIENT_<NAME>_SECRET set are registered.
 	pageSrv.SSO = sso.New(sso.FromEnv())
+	pageSrv.Sharkord, err = sso.SharkordFromEnv()
+	if err != nil {
+		return err
+	}
 	pageSrv.OIDC, err = sso.ProviderFromEnv()
 	if err != nil {
 		return err

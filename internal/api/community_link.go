@@ -241,6 +241,31 @@ func (l *communityLinks) bridge(w http.ResponseWriter, r *http.Request) {
 	case "viewer":
 		writeJSON(w, 200, map[string]string{"account_id": g.account})
 		return
+	case "/me/community/calendar":
+		// Never forward caller-selected actions or the rest of the snapshot.
+		rec := httptest.NewRecorder()
+		if !l.Chat.ForwardCommunity(rec, r.Context(), g.account, `{"action":"list"}`) {
+			writeError(w, rec.Code, "schedule unavailable")
+			return
+		}
+		var snap struct {
+			Events []struct {
+				ID     string    `json:"id"`
+				Game   string    `json:"game"`
+				Title  string    `json:"title"`
+				Start  time.Time `json:"start"`
+				End    time.Time `json:"end"`
+				Detail string    `json:"detail,omitempty"`
+				Code   string    `json:"code,omitempty"`
+			} `json:"events"`
+			Offline []string `json:"offline"`
+		}
+		if json.Unmarshal(rec.Body.Bytes(), &snap) != nil {
+			writeError(w, 502, "invalid schedule")
+			return
+		}
+		writeJSON(w, 200, snap)
+		return
 	case "/me/community/lobbies":
 		l.handleLobbies(w, r, tok)
 		return

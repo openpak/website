@@ -25,6 +25,10 @@ func (s *Server) oidcProfile(ctx context.Context, sid string) (sso.Profile, bool
 }
 
 func (s *Server) handleOIDC(w http.ResponseWriter, r *http.Request) {
+	s.authorizeCommunity(s.OIDC, w, r)
+}
+
+func (s *Server) authorizeCommunity(provider *sso.Provider, w http.ResponseWriter, r *http.Request) {
 	var a sso.Profile
 	var sid, csrf string
 	if v := s.viewerOf(w, r); v != nil {
@@ -36,5 +40,5 @@ func (s *Server) handleOIDC(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	s.OIDC.Authorize(w, r, sid, csrf, a)
+	provider.Authorize(w, r, sid, csrf, a)
 }

@@ -73,8 +73,9 @@ type Server struct {
 	themes    themeCache // equipped themes and theme assets, kept briefly (theme.go)
 	// SSO signs subsites (splatnet.openpak.org, ...) in with this site's login; nil or with no
 	// client registered, the /account/sso routes are 404.
-	SSO  *sso.Service
-	OIDC *sso.Provider
+	SSO      *sso.Service
+	OIDC     *sso.Provider
+	Sharkord *sso.Provider
 	// NNAdapter is nn-account, which knows the Wii U / 3DS PID of an account; nil leaves it out of SSO.
 	NNAdapter *adapter.Client
 	// Companion serves the per-title pages (rankings, stats) and the play history; nil leaves
@@ -496,6 +497,7 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /account/rewards/preview/{id}", s.handleRewardsPreview)
 	mux.HandleFunc("GET /themes/{id}", s.handleTheme)
 	s.OIDC.Register(mux, s.handleOIDC, s.oidcProfile)
+	s.Sharkord.Register(mux, func(w http.ResponseWriter, r *http.Request) { s.authorizeCommunity(s.Sharkord, w, r) }, s.oidcProfile)
 	mux.HandleFunc("GET /account/sso/authorize", s.handleSSOAuthorize)
 	mux.HandleFunc("GET /account/sso/logout", s.handleSSOLogoutForm)
 	mux.HandleFunc("POST /account/sso/logout", s.handleSSOLogout)

@@ -248,7 +248,7 @@ Customer-facing support responses use Pakka's identity. Ticket messages retain t
 
 For a single trusted Sharkord test instance, enable the connection with a dedicated random `COMMUNITY_SHARKORD_KEY` of at least 32 bytes shared only with that server. Both routes are absent by default. Keep the server endpoint private, use TLS between hosts and keep the key and request bodies out of logs. Do not share a key across instances. Keep a single website process for this preview.
 
-The plugin server uses POST `/internal/community/sharkord` with its service credential and the authenticated Sharkord caller. A start request returns a private device secret and a five-minute approval code. The player signs in at `/account/community/connect`, enters the code and approves the connection. The form requires the website session and its CSRF token. A device grant authorizes only the linked caller, subject to Community eligibility, for up to eight hours. Supported operations include player cards, friend handles, lobby discovery and membership, and game-specific OpenVerse interactions. Direct messages, staff views and general app access are excluded.
+The plugin server uses POST `/internal/community/sharkord` with its service credential and the authenticated Sharkord caller. A start request returns a private device secret and a five-minute approval code. The player signs in at `/account/community/connect`, enters the code and approves the connection. The form requires the website session and its CSRF token. A device grant authorizes only the linked caller, subject to Community eligibility, for up to eight hours. Supported operations include a read-only calendar filtered by channel history permissions, player cards, friend handles, lobby discovery and membership, and game-specific OpenVerse interactions. Direct messages, staff views and general app access are excluded.
 
 The plugin can disconnect its link. The player can revoke all links on the approval page. The website validates the original account session on protected requests. Restarting this process discards approvals. Do not enable this preview for public accounts without reviewing the plugin host and lifecycle. Test locally using `go test -race ./internal/api ./internal/pages`.
 
@@ -275,3 +275,23 @@ route off the public proxy. It uses the same server directory as Community
 rooms only. The endpoint never requests restricted counts. No room
 identifiers, account identifiers or join codes are returned. Treat zero
 responders as unavailable, even when the games array is empty.
+
+### Sharkord pilot sign-in
+
+Leave SHARKORD_OIDC_SECRET unset to keep this issuer off. For the hosted pilot
+set it and SHARKORD_OIDC_SUBJECT_KEY to distinct random secrets of at least
+32 bytes. Keep the subject key stable. Point SHARKORD_OIDC_KEY_FILE at an RSA
+PKCS8 private key of at least 2048 bits. Sharkord uses client ID sharkord,
+issuer https://openpak.org/sharkord and the fixed callback
+https://community.openpak.org/oidc/callback. Use HTTPS, enable OIDC, disable
+local login and keep the setup credential private. With registration open,
+eligible accounts are created on first successful sign-in. Use a fresh
+database. No Fluxer account data is imported.
+
+The authorization code flow checks the OpenPak session and Community policy
+at approval and exchange. Sharkord requests email but receives only a
+pairwise subject and handle. The server maintains its own login sessions.
+Signing out of OpenPak alone does not end a Sharkord session. The scoped
+connection above is separate. Use only a trusted plugin server on a private
+network. To disable new sign-ins, remove the issuer configuration and restart
+the website. Existing Sharkord sessions must be ended on Sharkord itself.

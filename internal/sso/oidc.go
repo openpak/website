@@ -48,9 +48,26 @@ func ProviderFromEnv() (*Provider, error) {
 }
 
 func NewProvider(issuer, callback, secret, subjectKey, file string) (*Provider, error) {
+	return newProvider("fluxer", issuer, callback, secret, subjectKey, file)
+}
+
+// Sharkord has its own issuer, pairwise subjects, client secret and code stores.
+func SharkordFromEnv() (*Provider, error) {
+	secret := os.Getenv("SHARKORD_OIDC_SECRET")
+	if secret == "" {
+		return nil, nil
+	}
+	return newProvider("sharkord", "https://openpak.org/sharkord", "https://community.openpak.org/oidc/callback", secret, os.Getenv("SHARKORD_OIDC_SUBJECT_KEY"), os.Getenv("SHARKORD_OIDC_KEY_FILE"))
+}
+
+func newProvider(id, issuer, callback, secret, subjectKey, file string) (*Provider, error) {
+	suffix := "/auth/sso/callback"
+	if id == "sharkord" {
+		suffix = "/oidc/callback"
+	}
 	u, err := url.Parse(callback)
-	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || callback != "https://"+u.Host+"/auth/sso/callback" || len(secret) < 32 || len(subjectKey) < 32 || secret == subjectKey {
-		return nil, errors.New("invalid Fluxer OIDC callback or secrets")
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || callback != "https://"+u.Host+suffix || len(secret) < 32 || len(subjectKey) < 32 || secret == subjectKey {
+		return nil, errors.New("invalid Community OIDC callback or secrets")
 	}
 	raw, err := os.ReadFile(file)
 	if err != nil {
@@ -66,7 +83,7 @@ func NewProvider(issuer, callback, secret, subjectKey, file string) (*Provider, 
 		return nil, errors.New("OIDC needs a PKCS8 RSA key of at least 2048 bits")
 	}
 	digest := sha256.Sum256(x509.MarshalPKCS1PublicKey(&key.PublicKey))
-	return &Provider{issuer: issuer, callback: callback, kid: b64(digest[:]), client: Client{ID: "fluxer", Secret: secret}, subjectKey: []byte(subjectKey), key: key, codes: New(nil), profiles: New(nil)}, nil
+	return &Provider{issuer: issuer, callback: callback, kid: b64(digest[:]), client: Client{ID: id, Secret: secret}, subjectKey: []byte(subjectKey), key: key, codes: New(nil), profiles: New(nil)}, nil
 }
 
 func b64(b []byte) string { return base64.RawURLEncoding.EncodeToString(b) }
@@ -85,7 +102,11 @@ func (p *Provider) Register(mux *http.ServeMux, authorize http.HandlerFunc, reso
 	if p == nil {
 		return
 	}
-	mux.HandleFunc("GET /.well-known/openid-configuration", func(w http.ResponseWriter, _ *http.Request) {
+	prefix := ""
+	if p.client.ID == "sharkord" {
+		prefix = "/sharkord"
+	}
+	mux.HandleFunc("GET "+prefix+"/.well-known/openid-configuration", func(w http.ResponseWriter, _ *http.Request) {
 		respond(w, 200, fields{
 			"issuer":                                p.issuer,
 			"authorization_endpoint":                p.issuer + "/account/oidc/authorize",
@@ -102,13 +123,13 @@ func (p *Provider) Register(mux *http.ServeMux, authorize http.HandlerFunc, reso
 			"claims_supported":                      []string{"iss", "sub", "aud", "iat", "exp", "nonce", "preferred_username"},
 		})
 	})
-	mux.HandleFunc("GET /oidc/jwks", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("GET "+prefix+"/oidc/jwks", func(w http.ResponseWriter, _ *http.Request) {
 		respond(w, 200, fields{"keys": []fields{{"kty": "RSA", "use": "sig", "alg": "RS256", "kid": p.kid, "n": b64(p.key.N.Bytes()), "e": b64(big.NewInt(int64(p.key.E)).Bytes())}}})
 	})
-	mux.HandleFunc("GET /account/oidc/authorize", authorize)
-	mux.HandleFunc("POST /account/oidc/authorize", authorize)
-	mux.HandleFunc("POST /oidc/token", func(w http.ResponseWriter, r *http.Request) { p.token(w, r, resolve) })
-	mux.HandleFunc("GET /oidc/userinfo", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET "+prefix+"/account/oidc/authorize", authorize)
+	mux.HandleFunc("POST "+prefix+"/account/oidc/authorize", authorize)
+	mux.HandleFunc("POST "+prefix+"/oidc/token", func(w http.ResponseWriter, r *http.Request) { p.token(w, r, resolve) })
+	mux.HandleFunc("GET "+prefix+"/oidc/userinfo", func(w http.ResponseWriter, r *http.Request) {
 		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		g, valid := p.profiles.Redeem(p.client.ID, token, "", "")
 		if ok && valid {
@@ -138,17 +159,17 @@ var pkceVerifier = regexp.MustCompile("^[a-zA-Z0-9._~-]{43,128}$")
 // Keep the source link independent of the optional avatar permission.
 var archiveName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,110}\.tar\.gz$`)
 
-var approvalPage = template.Must(template.New("consent").Parse(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OpenPak · Sign in to Fluxer</title>
+var approvalPage = template.Must(template.New("consent").Parse(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OpenPak · Sign in to {{.Service}}</title>
 <link rel="stylesheet" href="/static/site.css">
 <main class="mx-auto w-full max-w-sm mt-6">
  <p class="text-sm text-muted">OpenPak Community</p>
- <h1>Sign in to Fluxer?</h1>
+ <h1>Sign in to {{.Service}}?</h1>
  <p class="mt-6">Share your OpenPak handle <strong>@{{.Handle}}</strong> and a unique account identifier with <strong>{{.Host}}</strong>.</p>
  <p class="mt-6">Your email and password stay with OpenPak. Continue only if you started sign-in on this device.</p>
  <form method="post" class="form-stack mt-6">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   {{if .Avatar}}<label><input type="checkbox" name="avatar" value="yes" checked> Use my OpenPak avatar if my Fluxer profile has no picture.</label>{{end}}
-  <button class="btn primary" name="allow" value="yes">Continue to Fluxer</button>
+  <button class="btn primary" name="allow" value="yes">Continue to {{.Service}}</button>
   <a href="/account">Cancel</a>
   {{if .Source}}<a href="/static/{{.Source}}">Download Fluxer server source (AGPL)</a>{{else if .Avatar}}<a href="https://docs.openpak.org/players/account/#sign-in-to-fluxer">Fluxer server source and setup (AGPL)</a>{{end}}
  </form>
@@ -159,11 +180,16 @@ func (p *Provider) Authorize(w http.ResponseWriter, r *http.Request, sid, csrf s
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'")
 	q, err := url.ParseQuery(r.URL.RawQuery)
+	service, scope := "Fluxer", "openid profile"
+	if p.client.ID == "sharkord" {
+		// The stock client requests email. Grant only openid and profile.
+		service, scope = "Sharkord", "openid profile email"
+	}
 	ch := q.Get("code_challenge")
 	decoded, e := base64.RawURLEncoding.Strict().DecodeString(ch)
 	if err != nil || len(r.URL.RawQuery) > 1024 || len(q) != 8 ||
 		q.Get("client_id") != p.client.ID || q.Get("response_type") != "code" ||
-		q.Get("scope") != "openid profile" || q.Get("redirect_uri") != p.callback ||
+		q.Get("scope") != scope || q.Get("redirect_uri") != p.callback ||
 		q.Get("code_challenge_method") != "S256" || len(ch) != 43 || e != nil ||
 		len(decoded) != 32 || q.Get("state") == "" || q.Get("nonce") == "" {
 		http.Error(w, "Invalid OpenPak sign-in request", 400)
@@ -193,10 +219,10 @@ func (p *Provider) Authorize(w http.ResponseWriter, r *http.Request, sid, csrf s
 		u, _ := url.Parse(p.callback)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		source := os.Getenv("FLUXER_SOURCE_ARCHIVE")
-		if !archiveName.MatchString(source) {
+		if p.client.ID != "fluxer" || !archiveName.MatchString(source) {
 			source = ""
 		}
-		_ = approvalPage.Execute(w, fields{"Source": source, "Handle": a.Handle, "Host": u.Host, "CSRF": proof, "Avatar": p.AvatarPNG != nil})
+		_ = approvalPage.Execute(w, fields{"Service": service, "Source": source, "Handle": a.Handle, "Host": u.Host, "CSRF": proof, "Avatar": p.AvatarPNG != nil})
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 2048)

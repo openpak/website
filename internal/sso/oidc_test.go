@@ -187,3 +187,77 @@ func TestFluxerOIDC(t *testing.T) {
 		request("/oidc/userinfo", nil, token, 401)
 	}
 }
+
+func TestSharkordSignIn(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "oidc.pem")
+	if err := os.WriteFile(file, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SHARKORD_OIDC_SECRET", strings.Repeat("a", 43))
+	t.Setenv("SHARKORD_OIDC_SUBJECT_KEY", strings.Repeat("b", 43))
+	t.Setenv("SHARKORD_OIDC_KEY_FILE", file)
+	p, err := SharkordFromEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	user := Profile{ID: "private", Handle: "Pilot"}
+	p.Register(mux, func(w http.ResponseWriter, r *http.Request) { p.Authorize(w, r, "sid", "csrf", user) }, func(context.Context, string) (Profile, bool) { return user, true })
+	request := func(addr string, f url.Values, want int) *httptest.ResponseRecorder {
+		method := "GET"
+		if f != nil {
+			method = "POST"
+		}
+		r := httptest.NewRequest(method, "/sharkord"+addr, strings.NewReader(f.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("status %d want %d", w.Code, want)
+		}
+		return w
+	}
+	request("/.well-known/openid-configuration", nil, 200)
+	request("/oidc/jwks", nil, 200)
+	verifier := strings.Repeat("v", 43)
+	sum := sha256.Sum256([]byte(verifier))
+	q := url.Values{"client_id": {"sharkord"}, "state": {"bound"}, "response_type": {"code"}, "scope": {"openid profile email"}, "nonce": {"nonce"}, "redirect_uri": {p.callback}, "code_challenge": {b64(sum[:])}, "code_challenge_method": {"S256"}}
+	target := "/account/oidc/authorize?" + q.Encode()
+	request(strings.Replace(target, "client_id=sharkord", "client_id=fluxer", 1), nil, 400)
+	form := request(target, nil, 200).Body.String()
+	if strings.Contains(form, "Fluxer") || !strings.Contains(form, "Continue to Sharkord") {
+		t.Fatal("wrong client")
+	}
+	proof := regexp.MustCompile(`name="csrf" value="([^"]+)"`).FindStringSubmatch(form)
+	if len(proof) != 2 {
+		t.Fatal("no proof")
+	}
+	result := request(target, url.Values{"allow": {"yes"}, "csrf": {proof[1]}}, 303)
+	u, err := url.Parse(result.Header().Get("Location"))
+	if err != nil || u.Path != "/oidc/callback" {
+		t.Fatal("bad callback")
+	}
+	token := url.Values{"client_id": {"sharkord"}, "client_secret": {p.client.Secret}, "code": {u.Query().Get("code")}, "code_verifier": {verifier}, "grant_type": {"authorization_code"}, "redirect_uri": {p.callback}}
+	body := request("/oidc/token", token, 200)
+	request("/oidc/token", token, 400)
+	var data map[string]string
+	var response fields
+	if json.Unmarshal(body.Body.Bytes(), &response) != nil || response["scope"] != "openid profile" {
+		t.Fatal("scope")
+	}
+	r := httptest.NewRequest("GET", "/sharkord/oidc/userinfo", nil)
+	r.Header.Set("Authorization", "Bearer "+response["access_token"].(string))
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, r)
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &data) != nil || len(data) != 2 || data["preferred_username"] != "Pilot" || data["sub"] == "" || data["sub"] == user.ID {
+		t.Fatal("unexpected identity")
+	}
+}

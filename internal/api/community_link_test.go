@@ -22,7 +22,7 @@ func TestSharkordGrant(t *testing.T) {
 		if !strings.Contains(r.URL.Path, "acct-a@x.test") {
 			t.Error("wrong principal")
 		}
-		w.Write([]byte(`{"channels":[{"category":"staff","name":"hidden"},{"category":"platforms","name":"wii-u","group_write":true}],"posts":[{"body":"PRIVATE"}],"lobbies":[{"body":"Race","id":9,"channel":"wii-u","private_data":"PRIVATE"}]}`))
+		w.Write([]byte(`{"events":[{"title":"Test Cup","private":"PRIVATE"}],"channels":[{"category":"staff","name":"hidden"},{"category":"platforms","name":"wii-u","group_write":true}],"posts":[{"body":"PRIVATE"}],"lobbies":[{"body":"Race","id":9,"channel":"wii-u","private_data":"PRIVATE"}]}`))
 	}))
 	defer upstream.Close()
 	allowed := true
@@ -91,6 +91,10 @@ func TestSharkordGrant(t *testing.T) {
 	}
 	call(2, device, "viewer", nil, key, 401)
 	call(1, device, "/me", nil, key, 400)
+	call(2, device, "/me/community/calendar", nil, key, 401)
+	if schedule := call(1, device, "/me/community/calendar", nil, key, 200); !strings.Contains(schedule, "Test Cup") || strings.Contains(schedule, "PRIVATE") || strings.Contains(schedule, "channels") {
+		t.Fatal("wrong schedule projection")
+	}
 	call(1, device, "/me/community/verse", map[string]any{"action": "post", "channel": "staff"}, key, 400)
 	call(1, device, "/me/community", map[string]string{"action": "send"}, key, 400)
 	got := call(1, device, "/me/community", map[string]string{"action": "lobbies"}, key, 200)
