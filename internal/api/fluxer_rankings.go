@@ -55,9 +55,30 @@ func (s *Server) fluxerRankings(ctx context.Context, id string, args []string) (
 	if err != nil {
 		return none, false
 	}
-	if len(args) == 0 {
+	filtered := len(args) == 2 && args[0] == "find"
+	if filtered {
+		if len(args[1]) > 160 || strings.TrimSpace(args[1]) == "" {
+			return none, false
+		}
+		terms := strings.Fields(strings.ToLower(args[1]))
+		var matches []companion.Title
+	gamesLoop:
+		for _, g := range games {
+			label := strings.ToLower(g.Name + " " + g.Console)
+			for _, term := range terms {
+				if !strings.Contains(label, term) {
+					continue gamesLoop
+				}
+			}
+			matches = append(matches, g)
+		}
+		games = matches
+	}
+	if len(args) == 0 || filtered {
 		text.WriteString("**Rankings · Choose a game**\n")
-		if len(games) == 0 {
+		if len(games) == 0 && filtered {
+			text.WriteString("No matching games. Try a shorter search.")
+		} else if len(games) == 0 {
 			text.WriteString("No ranked games yet.")
 		}
 		for i := start; i < min(start+size, len(games)); i++ {

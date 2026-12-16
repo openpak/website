@@ -88,6 +88,7 @@ async function opHomeAction(ctx,bot,user,menu,action,menus,clientIp,attachFiles,
         const keys=action.rankPath??[];
         if (!opRankPath(keys)) return;
         command=['menu',command,page,...keys].join(' ');
+        if (!keys.length && action.filter) command+=' find '+action.filter;
       } else command='menu '+command+(page===1?'':' '+page);
     }
     if (action.nav==='🎮' && action.game!==undefined) {
@@ -145,9 +146,9 @@ async function opHomeAction(ctx,bot,user,menu,action,menus,clientIp,attachFiles,
     } else if (action.nav==='🕹️' && action.search) {
       next={home:true,search:action.nav,actions:new Map(),
         content:'**🔎 Game servers**\nSend a game title within 5 minutes. Try **Mario Kart**.\n\n🏠 Cancel search'};
-    } else if (action.search && (verse || action.nav==='🎮')) {
+    } else if (action.search && (verse || action.nav==='🎮' || action.nav==='📊')) {
       next={home:true,search:action.nav,actions:new Map(),
-        content:'**🔎  '+(verse?'OpenVerse':'Game reports')+'**\nSend a game title or console as a new message within 5 minutes. Try **Mario Kart Switch**.\n\n🏠  Cancel search'};
+        content:'**🔎  '+(verse?'OpenVerse':action.nav==='📊'?'Rankings':'Game reports')+'**\nSend a game title or console as a new message within 5 minutes. Try **Mario Kart Switch**.\n\n🏠  Cancel search'};
     } else {
       if (verse && action.game) {
         if (!/^[1-9]\d{0,18}$/.test(action.game)) return;
@@ -490,10 +491,18 @@ function opRankCard(result,action) {
       !Array.isArray(choices) || choices.length>opReportKeys.length ||
       new Set(choices).size!==choices.length || !choices.every(k=>opRankPath([...keys,k]))) return;
   const actions=new Map(), hints=[];
-  const nav=(rankPath,accountPage)=>({nav:'📊',rankPath,accountPage,parents:action.parents??[]});
+  const nav=(rankPath,accountPage)=>({nav:'📊',rankPath,accountPage,filter:action.filter,parents:action.parents??[]});
   choices.forEach((key,i)=>actions.set(opReportKeys[i],{
     ...nav([...keys,key],1),parents:[...(action.parents??[]),page],
   }));
+  if (!keys.length) {
+    actions.set('🔎',{nav:'📊',search:true});
+    hints.push('🔎 Search');
+    if (action.filter) {
+      actions.set('↩️',{nav:'📊'});
+      hints.push('↩️ All games');
+    }
+  }
   if (choices.length) hints.push(keys.length?'Choose a board':'Choose a game');
   if (page>1) actions.set('⬅️',nav(keys,page-1));
   if (page<pages) actions.set('➡️',nav(keys,page+1));

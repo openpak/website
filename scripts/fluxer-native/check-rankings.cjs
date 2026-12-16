@@ -28,6 +28,8 @@ module.exports=async function checkRankings(page,{isolated}={}) {
   await page.bringToFront();
   await step(null,'OpenPak  ·  Pakka','Hi');
   await step('bar_chart','Trial Kart');
+  await step('mag_right','Cancel search');
+  await step(null,'Trial Kart','kart switch');
   await step('one','Time trial');
   await step('one','1:23.456');
   assert.match(await last.innerText(),/You/);

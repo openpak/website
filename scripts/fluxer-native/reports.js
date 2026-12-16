@@ -64,14 +64,15 @@ async function opGameReport(ctx, response, data, clientIp, attachFiles) {
   const serverSearch = search==='🕹️';
   const lobby = serverSearch || /^!lobb(?:y|ies)(?: |$)/.test(response?.content);
   const calendar = /^!(events|reminders|remind|forget)(?: |$)/.test(response?.content);
-  const account = /^!account(?: |$)/.test(response?.content);
+  const rankSearch = search==='📊';
+  const account = rankSearch || /^!account(?: |$)/.test(response?.content);
   const visibility = /^!visibility(?: |$)/.test(response?.content);
   const id = account ? opSettings.FLUXER_ACCOUNT_BOT : visibility ? opSettings.FLUXER_PROFILE_BOT : calendar ? opSettings.FLUXER_CALENDAR_BOT : lobby ? opSettings.FLUXER_LOBBY_BOT : verse ? opSettings.FLUXER_VERSE_BOT : opSettings.FLUXER_REPORT_BOT;
   if (!opSock || !opFile || typeof id !== 'string' || !/^[1-9]\d{0,19}$/.test(id)) return;
   if (post && post.thread!==undefined && !opThreadRef(post.thread)) return;
   const draftMode = post?.thread ? (post.spoiler?' spoiler-reply ':' reply ')+post.thread+' ' :
     post?.spoiler?' spoiler ':' draft ';
-  const command = post ? 'menu !verse '+post.game+draftMode+text : serverSearch ? '!lobby servers' : search ? '!games ' + text.trim() : text;
+  const command = post ? 'menu !verse '+post.game+draftMode+text : rankSearch ? 'menu !account rankings 1 find '+text.trim() : serverSearch ? '!lobby servers' : search ? '!games ' + text.trim() : text;
   if (typeof command !== 'string' || (!help && !verse && !lobby && !calendar && !account && !visibility && !/^!(games?|result)(?: |$)/.test(command)) ||
       command.length > (verse ? 900 : 240) || /[\r\n]/.test(command) || data.content !== text ||
       response.type !== 0 || data.message_reference || response.message_reference ||
@@ -105,7 +106,7 @@ async function opGameReport(ctx, response, data, clientIp, attachFiles) {
   if ((help || search || post) && !(await opSessionAllowed(actor.id))) return;
   if ((search || post) && (pending.actor !== sub || pending.channelId !== channelId ||
       pending.bot !== botId || Date.now() >= pending.expires || opHomeMenus.get(actor.id) !== pending ||
-      ((post || search === '🌐') ? opSettings.FLUXER_VERSE_BOT !== id : serverSearch ? !groups || !opHomeEnabled(id) : !reports))) return;
+      ((post || search === '🌐') ? opSettings.FLUXER_VERSE_BOT !== id : rankSearch ? !opHomeEnabled(id) : serverSearch ? !groups || !opHomeEnabled(id) : !reports))) return;
   const navigation=opSettings.FLUXER_HOME_ACTIONS===true && opHomeEnabled(id);
   if (navigation) opClearMenus(actor.id);
   let result = help ? {value: opPakkaHelp(id)}
@@ -114,7 +115,8 @@ async function opGameReport(ctx, response, data, clientIp, attachFiles) {
     ? await opVerseAttachment(ctx, channelId, response.attachments, request)
     : await opRPC(account ? '/account' : visibility ? '/visibility' : lobby ? '/lobby' : preview ? '/verse-preview' : verse ? '/verse' : '/game-report', request);
   if (typeof result==='string') result={value:result};
-  const menu = navigation && groups && command==='!lobby servers'
+  if (rankSearch && (!(await opSessionAllowed(actor.id)) || await opSubject(actor.id)!==sub || Date.now()>=pending.expires)) return;
+  const menu = rankSearch ? opRankCard(result,{filter:text.trim()}) : navigation && groups && command==='!lobby servers'
     ? opServerCard(result,{filter:serverSearch?text.trim():''})
     : post ? opPostReview(result,post) : search ? ((search === '🌐' ? opVersePicker(result,command) : opReportMenu(result,command)) ??
     {home:true,search,actions:new Map(),content:'**No matching games**\nSend a shorter title or console, or tap 🏠 to cancel.'})

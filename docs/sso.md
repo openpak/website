@@ -914,7 +914,7 @@ does not delete them. No account credentials or billing actions are
 supported by this menu.
 
 With the same home and account settings, 📊 **Rankings** opens a private
-game picker, then a board picker and a score table. The website uses
+game picker with title and console search, then a board picker and a score table. The website uses
 the companion rankings sources. It resolves opaque selections against the
 current catalogue on each request. Choices and scores are paged in groups
 of eight. The bridge sends ranks and scores, marking the requesting

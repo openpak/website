@@ -43,6 +43,12 @@ func TestFluxerRankings(t *testing.T) {
 		t.Fatal(game)
 	}
 	g := game.RankChoices[0]
+	for query, want := range map[string]int{"kart Wii": 1, "Xbox": 0, "wii MARIO": 1} {
+		r, ok := s.FluxerAccountMenu(ctx, "owner", prefix+"1 find "+query)
+		if !ok || len(r.RankChoices) != want {
+			t.Fatal(query, r)
+		}
+	}
 	boards, ok := s.FluxerAccountMenu(ctx, "owner", prefix+"1 "+g)
 	if !ok || len(boards.RankChoices) != 2 || !strings.Contains(boards.Value, "New` · No scores") {
 		t.Fatal(boards)

@@ -595,3 +595,19 @@ test('rankings bind opaque game and board keys, retain parent pages and reject c
     assert.equal(scope.opRankCard({section:'rankings',page:1,pages:1,value:'x',rank_choices:bad},{}),undefined);
   }
 });
+
+test('ranking searches stay on the private account route across pages',async()=>{
+  const {scope,send,press,sent}=homeFixture(), calls=[];
+  scope.opRPC=async(path,{action})=>{
+    assert.equal(path,'/account');calls.push(action);
+    return {section:'rankings',value:'Choose a game',page:Number(action.split(' ')[3]),pages:2};
+  };
+  await send('Hi','77');
+  await press(101,'📊');
+  await press(102,'🔎');
+  assert.match(sent.at(-1),/Cancel search/);
+  await send('Kart Wii','78');
+  await press(104,'➡️');
+  await press(105,'↩️');
+  assert.deepEqual(calls,['1','1 find Kart Wii','2 find Kart Wii','1'].map(x=>'menu !account rankings '+x));
+});
