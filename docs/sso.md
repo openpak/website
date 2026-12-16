@@ -192,6 +192,42 @@ on LiveKit being reachable. A previously issued token may connect briefly
 before removal. Test with an established call, an unavailable policy
 service and a confirmed restriction separately.
 
+### Test calls in the stock client
+
+A visible channel does not guarantee a media path. Check
+`features.voice_enabled` in the instance discovery response. For the
+bundled server, review the [Fluxer settings](https://docs.fluxer.com/operator/settings/)
+for `FLUXER_LIVEKIT_ENABLED` and the advertised node IP. A web tunnel
+alone cannot deliver the default direct media traffic on UDP 7882 and
+TCP 7881. Keep the control API private.
+
+Run `scripts/fluxer-native/check-call.cjs` only with disposable Playwright
+pages in an isolated network. Launch Chromium with
+`--use-fake-device-for-media-stream`, `--use-fake-ui-for-media-stream`,
+`--autoplay-policy=no-user-gesture-required` and
+`--allow-loopback-in-peer-connection`. Call `await observe(page)` for each
+page before navigation. Sign in as LabNorth and LabSouth in separate
+contexts at `https://127.0.0.1:18443`. Open the test community with
+General visible and both clients disconnected and unmuted.
+
+```js
+await checkCall(north, south, {
+  isolated: true, fakeMedia: true, protocol: 'udp',
+  withPolicyOutage: async check => {
+    await stopFixturePolicy()
+    try { await check() } finally { await restoreFixturePolicy() }
+  }
+})
+```
+
+Supply the stop and restore functions from the fixture harness. They must
+interrupt only the disposable directory endpoint. The probe checks inbound
+audio levels without recording, decoded video, mute, camera shutdown and
+disconnection throughout a further 12 seconds of policy loss. Repeat with
+`protocol: 'tcp'` in a fresh isolated network where UDP media is blocked.
+This exercises the stock web client. Test real microphones, mobile clients
+and the external network separately.
+
 ### Fluxer supervision in testing
 
 Keep `FLUXER_SUPERVISION` unset until the parental service supports the
