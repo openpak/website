@@ -425,8 +425,20 @@ friend under **All**, restart the test profile and open the CalendarLab DM
 as LabNorth. Pass the Playwright page for that desktop renderer to
 `scripts/fluxer-native/check-flatpak.cjs` with
 `{instance: 'https://127.0.0.1:18443', isolated: true}`. The check sends
-`!help` and uses reactions to read each section. Never use a production
+`Hi` and uses reactions to read each section. Both game pickers must
+offer a retry for an unmatched title and then find Trial Kart in the
+same section. Game reports must open the setup list and OpenVerse must
+open the mapped feed and switch sort order. The last steps verify the
+wave greeting and cancellation with Home. Never use a production
 profile or live credentials.
+
+For a separate mobile web check, open the same test DM on the loopback
+instance in a touch-enabled Playwright context at 390 × 844 after the
+desktop test has finished. Pass the page to
+`scripts/fluxer-native/check-touch.cjs` with `{isolated: true}`. It uses
+the send button and taps the controls for both game pickers. Verify that
+the restored desktop session receives those replies too. Test the iOS
+and Android apps separately.
 
 To enable reaction controls set `FLUXER_REPORT_ACTIONS` to boolean `true`
 in the native JSON. Run one API process with the matching website build.
