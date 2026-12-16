@@ -605,6 +605,23 @@ If access or connectivity is lost, the starter can revert to public
 instructions or omit the feed. Disable by removing the three settings and
 restarting the server. Existing forum posts remain.
 
+### Game server rooms
+
+With the lobby and report bots set to the same ID, enable home and lobby
+actions to show 🕹️ Game servers. The private `!lobby servers` read uses
+`COMMUNITY_LOBBY_URLS` and `NX_INTERNAL_KEY` on the website. It checks
+eligibility before and after the read and bypasses group enrollment.
+The website requests public data only and caches occupied seat counts
+for ten seconds. No player identifiers, room codes or private counts
+reach the bot. Search and paging operate on these counts. Room numbers
+only describe the current view and cannot be used to join.
+
+In the isolated stock client, run `scripts/fluxer-native/check-servers.cjs`
+with the LabNorth CalendarLab DM and `{isolated: true}`. Provide an empty
+ARMS server, an unavailable server, an occupied Duck Game server and
+Pico Park with public rooms at 2/8 and 2/2 and a private room at 1/7.
+Verify filtering, refresh and return to public groups.
+
 ### Native Community groups
 
 Optional, off by default. In the native bridge settings, set

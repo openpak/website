@@ -61,7 +61,8 @@ async function opGameReport(ctx, response, data, clientIp, attachFiles) {
   if (search && (!/^[\p{L}\p{N}][\p{L}\p{M}\p{N} .,:&'’()+!?-]{0,79}$/u.test(text.trim()) ||
       text.includes('\n') || text.includes('\r') || Buffer.byteLength(text) > 160)) return;
   const verse = !!post || /^!verse(?: |$)/.test(response?.content);
-  const lobby = /^!lobb(?:y|ies)(?: |$)/.test(response?.content);
+  const serverSearch = search==='🕹️';
+  const lobby = serverSearch || /^!lobb(?:y|ies)(?: |$)/.test(response?.content);
   const calendar = /^!(events|reminders|remind|forget)(?: |$)/.test(response?.content);
   const account = /^!account(?: |$)/.test(response?.content);
   const visibility = /^!visibility(?: |$)/.test(response?.content);
@@ -70,7 +71,7 @@ async function opGameReport(ctx, response, data, clientIp, attachFiles) {
   if (post && post.thread!==undefined && !opThreadRef(post.thread)) return;
   const draftMode = post?.thread ? (post.spoiler?' spoiler-reply ':' reply ')+post.thread+' ' :
     post?.spoiler?' spoiler ':' draft ';
-  const command = post ? 'menu !verse '+post.game+draftMode+text : search ? '!games ' + text.trim() : text;
+  const command = post ? 'menu !verse '+post.game+draftMode+text : serverSearch ? '!lobby servers' : search ? '!games ' + text.trim() : text;
   if (typeof command !== 'string' || (!help && !verse && !lobby && !calendar && !account && !visibility && !/^!(games?|result)(?: |$)/.test(command)) ||
       command.length > (verse ? 900 : 240) || /[\r\n]/.test(command) || data.content !== text ||
       response.type !== 0 || data.message_reference || response.message_reference ||
@@ -104,7 +105,7 @@ async function opGameReport(ctx, response, data, clientIp, attachFiles) {
   if ((help || search || post) && !(await opSessionAllowed(actor.id))) return;
   if ((search || post) && (pending.actor !== sub || pending.channelId !== channelId ||
       pending.bot !== botId || Date.now() >= pending.expires || opHomeMenus.get(actor.id) !== pending ||
-      ((post || search === '🌐') ? opSettings.FLUXER_VERSE_BOT !== id : !reports))) return;
+      ((post || search === '🌐') ? opSettings.FLUXER_VERSE_BOT !== id : serverSearch ? !groups || !opHomeEnabled(id) : !reports))) return;
   const navigation=opSettings.FLUXER_HOME_ACTIONS===true && opHomeEnabled(id);
   if (navigation) opClearMenus(actor.id);
   let result = help ? {value: opPakkaHelp(id)}
@@ -113,7 +114,9 @@ async function opGameReport(ctx, response, data, clientIp, attachFiles) {
     ? await opVerseAttachment(ctx, channelId, response.attachments, request)
     : await opRPC(account ? '/account' : visibility ? '/visibility' : lobby ? '/lobby' : preview ? '/verse-preview' : verse ? '/verse' : '/game-report', request);
   if (typeof result==='string') result={value:result};
-  const menu = post ? opPostReview(result,post) : search ? ((search === '🌐' ? opVersePicker(result,command) : opReportMenu(result,command)) ??
+  const menu = navigation && groups && command==='!lobby servers'
+    ? opServerCard(result,{filter:serverSearch?text.trim():''})
+    : post ? opPostReview(result,post) : search ? ((search === '🌐' ? opVersePicker(result,command) : opReportMenu(result,command)) ??
     {home:true,search,actions:new Map(),content:'**No matching games**\nSend a shorter title or console, or tap 🏠 to cancel.'})
     : help && navigation ? opHomeCard(id) : groups ? opGroupMenu(result) : reports ? opReportMenu(result,command) : calendar && opSettings.FLUXER_CALENDAR_ACTIONS === true ? opCalendarMenu(result, command) : undefined;
   const value = menu?.content ?? (reports && result.receipt ? result.receipt : result.value);

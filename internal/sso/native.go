@@ -20,12 +20,26 @@ import (
 // LobbyReply keeps text commands available on older servers. Only choices
 // derived from authorized snapshot rows can become reaction controls.
 type LobbyReply struct {
+	Servers *ServerRooms  `json:"servers,omitempty"`
 	Value   string        `json:"value"`
 	Groups  []GroupChoice `json:"groups,omitempty"`
 	Next    string        `json:"next,omitempty"`
 	Draft   string        `json:"draft,omitempty"`
 	Heading string        `json:"heading,omitempty"`
 }
+
+// ServerRooms carries counts only. There are no account or room identifiers.
+type ServerRooms struct {
+	Total      int            `json:"total"`
+	Responding int            `json:"responding"`
+	Checked    int64          `json:"checked"`
+	Games      []OccupiedGame `json:"games"`
+}
+type OccupiedGame struct {
+	Title string   `json:"title"`
+	Seats [][2]int `json:"seats"`
+}
+
 type GroupChoice struct {
 	Label  string `json:"label"`
 	Action string `json:"action"`

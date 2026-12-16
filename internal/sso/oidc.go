@@ -145,7 +145,7 @@ var approvalPage = template.Must(template.New("consent").Parse(`<!doctype html><
   {{if .Avatar}}<label><input type="checkbox" name="avatar" value="yes" checked> Use my OpenPak avatar if my Fluxer profile has no picture.</label>{{end}}
   <button class="btn primary" name="allow" value="yes">Continue to Fluxer</button>
   <a href="/account">Cancel</a>
-  {{if .Avatar}}<a href="/static/fluxer-history-468-1.tar.gz">Download Fluxer server source (AGPL)</a>{{end}}
+  {{if .Avatar}}<a href="/static/fluxer-rooms-468-1.tar.gz">Download Fluxer server source (AGPL)</a>{{end}}
  </form>
 </main></html>`))
 

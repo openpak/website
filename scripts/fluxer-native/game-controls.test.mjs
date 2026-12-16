@@ -440,3 +440,40 @@ test('mission controls preview a private offer and confirm at most once',async()
     assert(!sent.join('').includes(code));
   }
 });
+
+test('server search and refresh never forward user text or join a room',async()=>{
+  const {scope,send,press,sent,calls}=homeFixture();
+  const rpc=scope.opRPC;
+  let live=true;
+  scope.opRPC=async(path,req)=>{
+    const fallback=await rpc(path,req);
+    if(req.action!=='!lobby servers')return fallback;
+    return {servers:{total:3,responding:2,checked:1700000000,games:live?[
+      {title:'Duck Game',seats:[[1,4]]},{title:'Pico Park',seats:[[2,8],[2,2]]}
+    ]:[]}};
+  };
+  await send('Hi','77');await press(101,'🕹️');
+  assert.match(sent.at(-1),/2\/3 servers responding/);
+  await press(102,'🔎');await send('pico','78');
+  assert.doesNotMatch(sent.at(-1),/Duck Game/);
+  await press(104,'1️⃣');
+  assert.match(sent.at(-1),/6 free/);
+  assert.match(sent.at(-1),/Full/);
+  live=false;
+  await press(105,'🔄');
+  assert.match(sent.at(-1),/Room list changed/);
+  assert.deepEqual(calls,Array.from({length:4},()=>['/lobby','!lobby servers']));
+});
+test('unavailable servers and empty responses are distinct, invalid rooms do not get controls',()=>{
+  const {scope}=homeFixture();
+  const card=(responding,games=[])=>scope.opServerCard({servers:{total:10,responding,checked:1700000000,games}},{});
+  assert.match(card(0).content,/unknown/);
+  assert.match(card(9).content,/No occupied/);
+  assert.equal(card(2,[{title:'Bad',seats:[[3,2]]}]).actions.has('1️⃣'),false);
+  const games=Array.from({length:10},(_,i)=>({title:'Game '+i,seats:[[1,4]]}));
+  const next=card(10,games).actions.get('➡️');
+  assert.equal(next.index,1);
+  const second=scope.opServerCard({servers:{total:10,responding:10,checked:1700000000,games}},next);
+  assert.equal(second.actions.get('1️⃣').title,'Game 8');
+  assert.equal(second.actions.get('⬅️').index,0);
+});
