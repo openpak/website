@@ -194,7 +194,7 @@ at = entry.index('await ctx.get("channelService").interactions.addReaction({')
 end = entry.index("      return ctx.body(null, 204);", at)
 reaction = entry[at:end]
 inject(reaction, reaction + """      try {
-        await opPrivateReaction(ctx,channelId,messageId,emoji);
+        await opPrivateReaction(ctx,channelId,messageId,emoji,requireRequestClientIp,attachStoredFiles);
       } catch {
         console.warn("OpenPak private action unavailable");
       }

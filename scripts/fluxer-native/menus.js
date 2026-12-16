@@ -32,7 +32,7 @@ async function opPrivateControls(ctx, bot, actor, user, channelId, sent, menu) {
   }
 }
 
-async function opPrivateReaction(ctx, channelId, messageId, emoji) {
+async function opPrivateReaction(ctx, channelId, messageId, emoji, clientIp, attachFiles) {
   const user = ctx.get('user');
   const home = opHomeMenus.get(user?.id)?.messageId === messageId;
   const groups = opGroupMenus.get(user?.id)?.messageId === messageId;
@@ -57,7 +57,7 @@ async function opPrivateReaction(ctx, channelId, messageId, emoji) {
       Date.now() >= menu.expires || menus.get(user.id) !== menu || !menu.actions.delete(key)) return;
   if (action.nav) {
     menu.actions.clear();
-    await opHomeAction(ctx,bot,user,menu,action,menus);
+    await opHomeAction(ctx,bot,user,menu,action,menus,clientIp,attachFiles);
     return;
   }
   if (groups) {

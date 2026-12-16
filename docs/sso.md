@@ -556,6 +556,19 @@ displays it. Test the Next command with several images. The stock-client
 test in `scripts/fluxer-native/check-previews.cjs` uses PNG, GIF, MP4
 and spoiler JPEG post IDs from the isolated demo.
 
+In guided discussions, a 📎 control requests one visible file at a time.
+The website rechecks the thread, page and selected post before downloading.
+The bot rechecks the session and account binding after staging. Going back
+hides spoilers again. Neither opening a discussion nor revealing its text
+automatically copies a file into the DM.
+
+Run `scripts/fluxer-native/check-discussion-media.cjs` only with the
+isolated CalendarLab conversation and the disposable OpenVerse server.
+Use `{isolated: true}` for GIF decoding and add `video: true` to check
+spoiler gating, MP4 playback and return to the hidden view. Provide
+`/lab/runtime/clip-test.gif` and `/lab/runtime/clip-test.mp4`. These
+checks publish test posts.
+
 Previews use the standard Fluxer upload permissions and file limits.
 Budget storage accordingly. Copies persist independently of OpenVerse
 deletion or changes in access. Turning previews off stops future copies
