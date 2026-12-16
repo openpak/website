@@ -1,8 +1,10 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"image"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -12,6 +14,7 @@ import (
 	"github.com/openpak/website/internal/core"
 	"github.com/openpak/website/internal/media"
 	"github.com/openpak/website/internal/pages"
+	"github.com/openpak/website/internal/ratelimit"
 	"github.com/openpak/website/internal/rewards"
 	"github.com/openpak/website/internal/rewards/rewardstest"
 	"github.com/openpak/website/internal/store"
@@ -251,5 +254,156 @@ func TestRewardsThrottle(t *testing.T) {
 		if rec.Code != 429 || rec.Header().Get("Retry-After") != "17" || !strings.Contains(rec.Body.String(), "rate_limited") {
 			t.Fatalf("got %d %v %s", rec.Code, rec.Header(), rec.Body.String())
 		}
+	}
+}
+
+func TestProfileIconAvatars(t *testing.T) {
+	s, _, db := newTestAPI(t)
+	s.MediaLimit = ratelimit.New(100, time.Hour)
+	stMedia := media.NewMemStorage()
+	s.Media = media.New(stMedia)
+	tok := mintFor(t, s, "a@x.test", "password-A-1")
+
+	var pngBuf bytes.Buffer
+	if err := pngEncode(&pngBuf); err != nil {
+		t.Fatal(err)
+	}
+	pngBytes := pngBuf.Bytes()
+
+	st := rewardstest.NewState()
+	st.Owned["icon-tabby"] = true
+	st.Owned["badge-founder"] = true
+	st.Equipped["profile_icon"] = "icon-tabby"
+	st.ThemeAssets = map[string]string{"icon-tabby": string(pngBytes)}
+	cli := rewardstest.New(t, st)
+	s.Rewards, s.Pages = cli, &pages.Server{Rewards: cli, Media: s.Media, DB: db}
+
+	// GET /api/v1/avatars returns presets (?v=3, kind=preset) and owned profile_icon items only.
+	rec := do(t, s, http.MethodGet, "/api/v1/avatars", tok, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("avatars: %d %s", rec.Code, rec.Body.String())
+	}
+	var choices struct {
+		Avatars []struct {
+			ID       string `json:"id"`
+			Name     string `json:"name"`
+			URL      string `json:"url"`
+			Kind     string `json:"kind"`
+			Equipped *bool  `json:"equipped"`
+		} `json:"avatars"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &choices); err != nil {
+		t.Fatal(err)
+	}
+	var sawAurora, sawTabby bool
+	for _, a := range choices.Avatars {
+		switch a.ID {
+		case "aurora":
+			sawAurora = true
+			if a.Name != "Aurora" || a.URL != "/media/avatars/preset/aurora.png?v=3" || a.Kind != "preset" || a.Equipped != nil {
+				t.Fatalf("unexpected preset entry: %+v", a)
+			}
+		case "icon-tabby":
+			sawTabby = true
+			if a.Name != "Tabby" || a.URL != "/account/rewards/preview/icon-tabby" || a.Kind != "profile_icon" || a.Equipped == nil || !*a.Equipped {
+				t.Fatalf("unexpected icon entry: %+v", a)
+			}
+		case "icon-ember-fox", "badge-founder":
+			t.Fatalf("unexpected non-owned or non-icon entry in choices: %+v", a)
+		}
+	}
+	if !sawAurora || !sawTabby {
+		t.Fatalf("missing expected entries (aurora=%v tabby=%v): %+v", sawAurora, sawTabby, choices.Avatars)
+	}
+
+	// Unowned or non-profile_icon items are rejected with 403.
+	for _, body := range []map[string]string{
+		{"reward_item": "icon-ember-fox"},
+		{"preset": "icon-ember-fox"},
+		{"reward_item": "badge-founder"},
+	} {
+		rec = do(t, s, http.MethodPost, "/api/v1/me/avatar", tok, body)
+		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "you do not own this profile icon") {
+			t.Fatalf("unowned %v: got %d %s", body, rec.Code, rec.Body.String())
+		}
+	}
+
+	// Unknown non-icon preset still answers 400.
+	if rec = do(t, s, http.MethodPost, "/api/v1/me/avatar", tok, map[string]string{"preset": "not-a-preset"}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("unknown preset: got %d %s", rec.Code, rec.Body.String())
+	}
+
+	// Applying an owned profile_icon via reward_item stores the avatar, stamps DB, and equips it.
+	st.Equipped["profile_icon"] = ""
+	if rec = do(t, s, http.MethodPost, "/api/v1/me/avatar", tok, map[string]string{"reward_item": "icon-tabby"}); rec.Code != http.StatusOK {
+		t.Fatalf("choose reward_item: %d %s", rec.Code, rec.Body.String())
+	}
+	if st.Equipped["profile_icon"] != "icon-tabby" {
+		t.Fatalf("profile_icon not equipped: %q", st.Equipped["profile_icon"])
+	}
+	raw, err := s.Media.Avatar(context.Background(), "acct-a@x.test", media.SizeSmall)
+	if err != nil {
+		t.Fatalf("stored avatar missing: %v", err)
+	}
+	if _, _, err := image.Decode(bytes.NewReader(raw)); err != nil {
+		t.Fatalf("stored avatar invalid image: %v", err)
+	}
+	if _, err := db.GetMedia(context.Background(), "acct-a@x.test", "avatar"); err != nil {
+		t.Fatalf("media row not stamped: %v", err)
+	}
+
+	// Legacy {"preset": "icon-..."} also works for an owned icon, including Preview fallback.
+	st.Owned["icon-ember-fox"] = true
+	previewSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/me/inventory":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"items":[{"id":"icon-ember-fox","kind":"profile_icon","name":"Ember Fox"}]}`))
+		case "/internal/v1/adapter/items/icon-ember-fox/asset":
+			http.NotFound(w, r)
+		case "/v1/items/icon-ember-fox/preview":
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write(pngBytes)
+		case "/v1/me/equipped/profile_icon":
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			t.Fatalf("unexpected rewards call %s %s", r.Method, r.URL.Path)
+		}
+	}))
+	defer previewSrv.Close()
+	previewCli := rewards.New(previewSrv.URL, "int", "adm")
+	s.Rewards, s.Pages = previewCli, &pages.Server{Rewards: previewCli, Media: s.Media, DB: db}
+	if rec = do(t, s, http.MethodPost, "/api/v1/me/avatar", tok, map[string]string{"preset": "icon-ember-fox"}); rec.Code != http.StatusOK {
+		t.Fatalf("choose preset icon fallback: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// Equipping a profile_icon through /api/v1/me/rewards/equip also updates the live OpenPak avatar.
+	s.Rewards, s.Pages = cli, &pages.Server{Rewards: cli, Media: s.Media, DB: db}
+	before := time.Now().Add(-time.Hour).UTC()
+	if err := db.UpsertMedia(context.Background(), store.MediaRecord{AccountID: "acct-a@x.test", Kind: "avatar", UpdatedAt: before}); err != nil {
+		t.Fatal(err)
+	}
+	if rec = do(t, s, http.MethodPost, "/api/v1/me/rewards/equip", tok, map[string]string{"slot": "profile_icon", "item": "icon-tabby"}); rec.Code != http.StatusOK {
+		t.Fatalf("rewards equip profile_icon: %d %s", rec.Code, rec.Body.String())
+	}
+	gotMeta, err := db.GetMedia(context.Background(), "acct-a@x.test", "avatar")
+	if err != nil || !gotMeta.UpdatedAt.After(before) {
+		t.Fatalf("rewards equip did not stamp avatar: meta=%+v err=%v", gotMeta, err)
+	}
+
+	// Unreachable rewards still serves presets on GET /api/v1/avatars and answers 503 when Rewards is nil on choose.
+	st.Down = true
+	downSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "down", http.StatusBadGateway)
+	}))
+	defer downSrv.Close()
+	s.Rewards = rewards.New(downSrv.URL, "int", "adm")
+	rec = do(t, s, http.MethodGet, "/api/v1/avatars", tok, nil)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "aurora.png?v=3") {
+		t.Fatalf("avatars with down rewards: %d %s", rec.Code, rec.Body.String())
+	}
+	s.Rewards = nil
+	if rec = do(t, s, http.MethodPost, "/api/v1/me/avatar", tok, map[string]string{"reward_item": "icon-tabby"}); rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("no rewards on choose: got %d %s", rec.Code, rec.Body.String())
 	}
 }

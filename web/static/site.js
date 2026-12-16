@@ -75,6 +75,23 @@
     b.hidden = true;
     sel.addEventListener("change", function () { b.form.submit(); });
   });
+  // Keep avatar picker tiles (presets, Rewards icons, file upload) mutually exclusive.
+  document.querySelectorAll(".picker").forEach(function (picker) {
+    var radios = picker.querySelectorAll("input[type=radio]");
+    var file = picker.querySelector("input[type=file]");
+    radios.forEach(function (r) {
+      r.addEventListener("change", function () {
+        if (!r.checked) return;
+        radios.forEach(function (other) { if (other !== r) other.checked = false; });
+        if (file) file.value = "";
+      });
+    });
+    if (file) {
+      file.addEventListener("change", function () {
+        if (file.value) radios.forEach(function (r) { r.checked = false; });
+      });
+    }
+  });
 })();
 
 // Native disclosure keeps the full navigation usable without JavaScript.

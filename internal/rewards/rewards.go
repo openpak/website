@@ -322,10 +322,24 @@ func (c *Client) PublicCatalog(ctx context.Context) ([]Item, error) {
 // ItemAsset fetches an item's asset (a theme's JSON) over the internal adapter route; the caller decides
 // whether the item may be shown to whoever asked. The body is capped at 64 KiB: a theme is about 2.
 func (c *Client) ItemAsset(ctx context.Context, id string) ([]byte, error) {
+	return c.itemAsset(ctx, id, "", 64<<10)
+}
+
+// ItemAssetPlatform fetches an item's asset over the internal adapter route,
+// optionally scoped to platform (for example "app"), capped at 4 MiB.
+func (c *Client) ItemAssetPlatform(ctx context.Context, id, platform string) ([]byte, error) {
+	return c.itemAsset(ctx, id, platform, 4<<20)
+}
+
+func (c *Client) itemAsset(ctx context.Context, id, platform string, limit int64) ([]byte, error) {
 	if c == nil {
 		return nil, ErrUnavailable
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.BaseURL+"/internal/v1/adapter/items/"+url.PathEscape(id)+"/asset", nil)
+	u := c.BaseURL + "/internal/v1/adapter/items/" + url.PathEscape(id) + "/asset"
+	if platform != "" {
+		u += "?platform=" + url.QueryEscape(platform)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -338,7 +352,20 @@ func (c *Client) ItemAsset(ctx context.Context, id string) ([]byte, error) {
 	if resp.StatusCode != http.StatusOK {
 		return nil, &Error{Status: resp.StatusCode}
 	}
-	return io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	return io.ReadAll(io.LimitReader(resp.Body, limit))
+}
+
+// AvatarImage returns a profile icon's image bytes, preferring the "app"
+// platform asset and falling back to the item's public preview image.
+func (c *Client) AvatarImage(ctx context.Context, id string) ([]byte, error) {
+	if b, err := c.ItemAssetPlatform(ctx, id, "app"); err == nil && len(b) > 0 {
+		return b, nil
+	}
+	b, _, err := c.Preview(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return b, nil
 }
 
 func (c *Client) admin(actor string) map[string]string {

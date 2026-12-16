@@ -1,6 +1,7 @@
 package pages
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"github.com/openpak/website/internal/i18n"
 	"github.com/openpak/website/internal/media"
 	"github.com/openpak/website/internal/miistudio"
+	"github.com/openpak/website/internal/rewards"
 	"github.com/openpak/website/internal/store"
 	"github.com/openpak/website/internal/wfc"
 )
@@ -37,6 +39,7 @@ type accountView struct {
 	// MiiURL is the account's Mii rendered by Mii Studio; empty when the account has none.
 	MiiURL      string
 	Presets     []string
+	ShopIcons   []rewards.Item
 	Bio         string
 	Motto       string
 	DisplayName string
@@ -190,6 +193,15 @@ func (s *Server) handleAccount(w http.ResponseWriter, r *http.Request) {
 	view.Sessions = sessions
 	view.friendsData = s.loadFriends(ctx, v.AccountID)
 	view.Presets = media.PresetIDs
+	if s.Rewards != nil && v.CoreSessionID != "" {
+		if items, err := s.Rewards.Inventory(ctx, v.CoreSessionID); err == nil {
+			for _, it := range items {
+				if it.Kind == "profile_icon" {
+					view.ShopIcons = append(view.ShopIcons, it)
+				}
+			}
+		}
+	}
 	// The console's user object carries both, and accounts made before registration asked for
 	// them hold neither; the form below is the only way to fill them in.
 	view.Countries, view.MaxBirthday = countries, time.Now().Format("2006-01-02")
@@ -426,11 +438,15 @@ func (s *Server) handleAvatarUpload(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "too many uploads; slow down", http.StatusTooManyRequests)
 		return
 	}
-	// One form, two ways to choose: upload a file, or pick a built-in. An
-	// uploaded file wins — it is the more deliberate act, and the tiles
-	// cannot be made mutually exclusive without script.
-	if file, _, err := r.FormFile("avatar"); err == nil {
+	// One form, three ways to choose: upload a file, pick a purchased
+	// Rewards profile icon, or pick a built-in. An uploaded file wins — it is
+	// the more deliberate act, and the tiles cannot be made mutually
+	// exclusive without script.
+	file, hdr, fileErr := r.FormFile("avatar")
+	if fileErr == nil {
 		defer file.Close()
+	}
+	if fileErr == nil && (hdr.Size > 0 || hdr.Filename != "") {
 		if err := s.Media.StoreAvatar(r.Context(), v.AccountID, file); err != nil {
 			if errors.Is(err, media.ErrInvalid) {
 				http.Error(w, "upload a PNG or JPEG up to 4 MiB", http.StatusBadRequest)
@@ -439,6 +455,39 @@ func (s *Server) handleAvatarUpload(w http.ResponseWriter, r *http.Request) {
 			s.log.Error("store avatar", "err", err)
 			http.Error(w, "could not store avatar", http.StatusInternalServerError)
 			return
+		}
+	} else if rewardItem := r.PostFormValue("reward_item"); rewardItem != "" {
+		if s.Rewards == nil {
+			http.Error(w, "rewards are not available", http.StatusServiceUnavailable)
+			return
+		}
+		items, err := s.Rewards.Inventory(r.Context(), v.CoreSessionID)
+		if err != nil {
+			s.log.Error("rewards inventory for avatar", "err", err)
+			http.Error(w, "could not verify profile icon", http.StatusBadGateway)
+			return
+		}
+		if !ownsProfileIcon(items, rewardItem) {
+			http.Error(w, "you do not own this profile icon", http.StatusForbidden)
+			return
+		}
+		imgBytes, err := s.Rewards.AvatarImage(r.Context(), rewardItem)
+		if err != nil {
+			s.log.Error("fetch reward avatar", "item", rewardItem, "err", err)
+			http.Error(w, "could not load profile icon", http.StatusBadGateway)
+			return
+		}
+		if err := s.Media.StoreAvatar(r.Context(), v.AccountID, bytes.NewReader(imgBytes)); err != nil {
+			if errors.Is(err, media.ErrInvalid) {
+				http.Error(w, "could not store profile icon", http.StatusBadGateway)
+				return
+			}
+			s.log.Error("store reward avatar", "err", err)
+			http.Error(w, "could not store avatar", http.StatusInternalServerError)
+			return
+		}
+		if err := s.Rewards.Equip(r.Context(), v.CoreSessionID, "profile_icon", rewardItem); err != nil && s.log != nil {
+			s.log.Warn("equip profile icon after avatar change", "item", rewardItem, "err", err)
 		}
 	} else if preset := r.PostFormValue("preset"); preset != "" {
 		if err := s.Media.StorePreset(r.Context(), v.AccountID, preset); err != nil {

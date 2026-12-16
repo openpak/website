@@ -7,6 +7,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
@@ -1026,18 +1027,57 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request, tok
 	writeJSON(w, http.StatusOK, map[string]any{"saved": true})
 }
 
-// handleAvatarChoices lists the built-in avatars, so the app can offer the
-// same set as the website instead of hardcoding names that would drift.
-func (s *Server) handleAvatarChoices(w http.ResponseWriter, r *http.Request, _ store.APIToken) {
-	out := make([]map[string]string, 0, len(media.PresetIDs))
+// handleAvatarChoices lists the built-in avatars and any purchased Rewards
+// profile icons owned by the account, so the app can offer the same set as
+// the website instead of hardcoding names that would drift.
+func (s *Server) handleAvatarChoices(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
+	out := make([]map[string]any, 0, len(media.PresetIDs))
 	for _, id := range media.PresetIDs {
-		out = append(out, map[string]string{"id": id, "url": "/media/avatars/preset/" + id})
+		out = append(out, map[string]any{
+			"id":   id,
+			"name": titleCase(id),
+			"url":  "/media/avatars/preset/" + id + ".png?v=3",
+			"kind": "preset",
+		})
+	}
+	if s.Rewards != nil && tok.CoreSessionID != "" {
+		if items, err := s.Rewards.Inventory(r.Context(), tok.CoreSessionID); err == nil {
+			for _, it := range items {
+				if it.Kind != "profile_icon" {
+					continue
+				}
+				out = append(out, map[string]any{
+					"id":       it.ID,
+					"name":     it.Name,
+					"url":      "/account/rewards/preview/" + it.ID,
+					"kind":     "profile_icon",
+					"equipped": it.Equipped,
+				})
+			}
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"avatars": out})
 }
 
-// handleChooseAvatar sets one of the built-ins from JSON {"preset"}, or stores
-// an uploaded photo sent as multipart/form-data.
+func titleCase(s string) string {
+	if s == "" {
+		return ""
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
+}
+
+func ownsProfileIcon(items []rewards.Item, id string) bool {
+	for _, it := range items {
+		if it.ID == id && it.Kind == "profile_icon" {
+			return true
+		}
+	}
+	return false
+}
+
+// handleChooseAvatar sets one of the built-ins from JSON {"preset"}, applies an
+// owned Rewards profile icon from {"reward_item"} (or {"preset":"icon-..."}),
+// or stores an uploaded photo sent as multipart/form-data.
 func (s *Server) handleChooseAvatar(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
 	if s.Media == nil {
 		writeError(w, http.StatusServiceUnavailable, "avatars are not configured")
@@ -1052,10 +1092,19 @@ func (s *Server) handleChooseAvatar(w http.ResponseWriter, r *http.Request, tok 
 		return
 	}
 	var req struct {
-		Preset string `json:"preset"`
+		Preset     string `json:"preset"`
+		RewardItem string `json:"reward_item"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil || req.Preset == "" {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil || (req.Preset == "" && req.RewardItem == "") {
 		writeError(w, http.StatusBadRequest, "preset is required")
+		return
+	}
+	itemID := req.RewardItem
+	if itemID == "" && req.Preset != "" && !media.IsPreset(req.Preset) && strings.HasPrefix(req.Preset, "icon-") {
+		itemID = req.Preset
+	}
+	if itemID != "" {
+		s.chooseRewardAvatar(w, r, tok, itemID)
 		return
 	}
 	if err := s.Media.StorePreset(r.Context(), tok.AccountID, req.Preset); err != nil {
@@ -1068,6 +1117,42 @@ func (s *Server) handleChooseAvatar(w http.ResponseWriter, r *http.Request, tok 
 		return
 	}
 	s.stampAvatar(r, tok.AccountID)
+	writeJSON(w, http.StatusOK, map[string]any{"saved": true})
+}
+
+func (s *Server) chooseRewardAvatar(w http.ResponseWriter, r *http.Request, tok store.APIToken, itemID string) {
+	if s.Rewards == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "rewards are not available on this deployment", "code": "rewards_unavailable"})
+		return
+	}
+	ctx := r.Context()
+	items, err := s.Rewards.Inventory(ctx, tok.CoreSessionID)
+	if err != nil {
+		s.rewardsFailed(w, "inventory", err)
+		return
+	}
+	if !ownsProfileIcon(items, itemID) {
+		writeError(w, http.StatusForbidden, "you do not own this profile icon")
+		return
+	}
+	imgBytes, err := s.Rewards.AvatarImage(ctx, itemID)
+	if err != nil {
+		s.rewardsFailed(w, "avatar", err)
+		return
+	}
+	if err := s.Media.StoreAvatar(ctx, tok.AccountID, bytes.NewReader(imgBytes)); err != nil {
+		if errors.Is(err, media.ErrInvalid) {
+			writeError(w, http.StatusBadGateway, "not an image we can store")
+			return
+		}
+		s.log.Error("store reward avatar", "err", err)
+		writeError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	s.stampAvatar(r, tok.AccountID)
+	if err := s.Rewards.Equip(ctx, tok.CoreSessionID, "profile_icon", itemID); err != nil {
+		s.log.Warn("api: equip profile icon", "item", itemID, "err", err)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"saved": true})
 }
 

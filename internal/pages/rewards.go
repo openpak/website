@@ -1,6 +1,7 @@
 package pages
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/openpak/website/internal/i18n"
 	"github.com/openpak/website/internal/rewards"
+	"github.com/openpak/website/internal/store"
 )
 
 // /account/rewards: the signed-in account's points, missions, shop, collection and settings, read and
@@ -635,7 +637,7 @@ func rewardsBack(w http.ResponseWriter, r *http.Request, tab, msg string, extra 
 
 // rewardsAction runs one POST against the service and goes back to the page with a message code: to
 // okTab when it worked, to failTab when it did not, so an error is shown beside what caused it.
-func (s *Server) rewardsAction(w http.ResponseWriter, r *http.Request, okTab, failTab string, do func(sid string) (url.Values, error), ok string) {
+func (s *Server) rewardsAction(w http.ResponseWriter, r *http.Request, okTab, failTab string, do func(v *viewer) (url.Values, error), ok string) {
 	v, good := s.postGuard(w, r)
 	if !good {
 		return
@@ -646,7 +648,7 @@ func (s *Server) rewardsAction(w http.ResponseWriter, r *http.Request, okTab, fa
 		rewardsBack(w, r, tab, "failed", nil)
 		return
 	}
-	extra, err := do(v.CoreSessionID)
+	extra, err := do(v)
 	if err == nil {
 		rewardsBack(w, r, okTab, ok, extra)
 		return
@@ -671,14 +673,14 @@ func (s *Server) rewardsAction(w http.ResponseWriter, r *http.Request, okTab, fa
 }
 
 func (s *Server) handleRewardsClaim(w http.ResponseWriter, r *http.Request) {
-	s.rewardsAction(w, r, "missions", "missions", func(sid string) (url.Values, error) {
-		n, err := s.Rewards.Claim(r.Context(), sid, r.PostFormValue("mission"), r.PostFormValue("period"))
+	s.rewardsAction(w, r, "missions", "missions", func(v *viewer) (url.Values, error) {
+		n, err := s.Rewards.Claim(r.Context(), v.CoreSessionID, r.PostFormValue("mission"), r.PostFormValue("period"))
 		return url.Values{"n": {strconv.Itoa(n)}}, err
 	}, "claimed")
 }
 
 func (s *Server) handleRewardsRedeem(w http.ResponseWriter, r *http.Request) {
-	s.rewardsAction(w, r, "collection", "shop", func(sid string) (url.Values, error) {
+	s.rewardsAction(w, r, "collection", "shop", func(v *viewer) (url.Values, error) {
 		// The form carries a key made when the page was drawn, so submitting the same form twice is
 		// charged once; a form without one gets a fresh key.
 		key := r.PostFormValue("key")
@@ -688,7 +690,7 @@ func (s *Server) handleRewardsRedeem(w http.ResponseWriter, r *http.Request) {
 			key = hex.EncodeToString(b)
 		}
 		item := r.PostFormValue("item")
-		err := s.Rewards.Redeem(r.Context(), sid, item, key)
+		err := s.Rewards.Redeem(r.Context(), v.CoreSessionID, item, key)
 		return url.Values{"i": {item}}, err
 	}, "redeemed")
 }
@@ -699,14 +701,53 @@ func (s *Server) handleRewardsEquip(w http.ResponseWriter, r *http.Request) {
 	if item == "" {
 		msg = "unequipped"
 	}
-	s.rewardsAction(w, r, "collection", "collection", func(sid string) (url.Values, error) {
-		return url.Values{"i": {item}}, s.Rewards.Equip(r.Context(), sid, r.PostFormValue("slot"), item)
+	s.rewardsAction(w, r, "collection", "collection", func(v *viewer) (url.Values, error) {
+		slot := r.PostFormValue("slot")
+		if err := s.Rewards.Equip(r.Context(), v.CoreSessionID, slot, item); err != nil {
+			return url.Values{"i": {item}}, err
+		}
+		if slot == "profile_icon" && item != "" && s.Media != nil {
+			s.applyRewardsAvatar(r.Context(), v.AccountID, item)
+		}
+		return url.Values{"i": {item}}, nil
 	}, msg)
 }
 
+func (s *Server) applyRewardsAvatar(ctx context.Context, accountID, itemID string) {
+	imgBytes, err := s.Rewards.AvatarImage(ctx, itemID)
+	if err != nil {
+		if s.log != nil {
+			s.log.Warn("rewards: fetch profile icon avatar", "item", itemID, "err", err)
+		}
+		return
+	}
+	if err := s.Media.StoreAvatar(ctx, accountID, bytes.NewReader(imgBytes)); err != nil {
+		if s.log != nil {
+			s.log.Warn("rewards: store profile icon avatar", "item", itemID, "err", err)
+		}
+		return
+	}
+	if s.DB != nil {
+		if err := s.DB.UpsertMedia(ctx, store.MediaRecord{
+			AccountID: accountID, Kind: "avatar", UpdatedAt: time.Now().UTC(),
+		}); err != nil && s.log != nil {
+			s.log.Error("media metadata", "err", err)
+		}
+	}
+}
+
+func ownsProfileIcon(items []rewards.Item, id string) bool {
+	for _, it := range items {
+		if it.ID == id && it.Kind == "profile_icon" {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Server) handleRewardsSettings(w http.ResponseWriter, r *http.Request) {
-	s.rewardsAction(w, r, "settings", "settings", func(sid string) (url.Values, error) {
-		return nil, s.Rewards.Settings(r.Context(), sid, r.PostFormValue("showcase") == "1", r.PostFormValue("paused") == "1")
+	s.rewardsAction(w, r, "settings", "settings", func(v *viewer) (url.Values, error) {
+		return nil, s.Rewards.Settings(r.Context(), v.CoreSessionID, r.PostFormValue("showcase") == "1", r.PostFormValue("paused") == "1")
 	}, "saved")
 }
 

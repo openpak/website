@@ -14,11 +14,29 @@ import (
 	"github.com/openpak/website/internal/store"
 )
 
-type lobbyRoom struct {
-	Private  bool     `json:"private,omitempty"`
-	Capacity int      `json:"capacity"`
-	Players  []string `json:"players"`
+type lobbyRoomMember struct {
+	AccountID string `json:"account_id"`
+	Handle    string `json:"handle,omitempty"`
+	AvatarURL string `json:"avatar_url,omitempty"`
+	IsHost    bool   `json:"is_host,omitempty"`
 }
+
+type lobbyRoom struct {
+	Private     bool              `json:"private,omitempty"`
+	Capacity    int               `json:"capacity"`
+	Players     []string          `json:"players"`
+	GID         uint32            `json:"gid,omitempty"`
+	Host        string            `json:"host,omitempty"`
+	Open        *bool             `json:"open,omitempty"`
+	Code        string            `json:"code,omitempty"`
+	HasPassword bool              `json:"has_password,omitempty"`
+	Password    string            `json:"password,omitempty"`
+	GameMode    uint32            `json:"game_mode,omitempty"`
+	Policy      uint32            `json:"policy,omitempty"`
+	Description string            `json:"description,omitempty"`
+	Members     []lobbyRoomMember `json:"members,omitempty"`
+}
+
 type lobbyGame struct {
 	Title     string      `json:"title"`
 	Available bool        `json:"available"`
@@ -35,7 +53,7 @@ func restrictedCounts(account string) bool {
 	return account != "" && (os.Getenv("COMMUNITY_RESTRICTED_COUNTS") == "1" || pilotCounts(account))
 }
 
-func fetchGame(ctx context.Context, slug, base, key string, counts bool) ([]lobbyRoom, bool) {
+func fetchGame(ctx context.Context, slug, base, key string, counts bool, inspect ...bool) ([]lobbyRoom, bool) {
 	if key == "" || base == "" {
 		return nil, false
 	}
@@ -44,7 +62,10 @@ func fetchGame(ctx context.Context, slug, base, key string, counts bool) ([]lobb
 		return nil, false
 	}
 	req.Header.Set("X-Internal-Key", key)
-	if counts {
+	staff := len(inspect) == 1 && inspect[0]
+	if staff {
+		req.Header.Set("X-Community-Scope", "staff-inspect")
+	} else if counts {
 		req.Header.Set("X-Community-Scope", "pilot-counts")
 	}
 	client := http.Client{Timeout: 2500 * time.Millisecond, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -57,6 +78,9 @@ func fetchGame(ctx context.Context, slug, base, key string, counts bool) ([]lobb
 	if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&games) != nil || games[slug] == nil {
 		return nil, false
 	}
+	if staff {
+		return games[slug], true
+	}
 	rooms := games[slug][:0]
 	for _, room := range games[slug] {
 		if room.Private {
@@ -65,6 +89,9 @@ func fetchGame(ctx context.Context, slug, base, key string, counts bool) ([]lobb
 			}
 			// Rebuild the anonymous record even if an upstream sends identities.
 			room = lobbyRoom{Private: true, Capacity: room.Capacity, Players: make([]string, len(room.Players))}
+		} else {
+			// Allow only public fields even if a feed returns inspection data.
+			room = lobbyRoom{Capacity: room.Capacity, Players: room.Players}
 		}
 		rooms = append(rooms, room)
 	}
@@ -78,6 +105,12 @@ func (s *Server) handleLobbies(w http.ResponseWriter, r *http.Request, tok store
 		writeError(w, 403, "Community unavailable")
 		return
 	}
+	role := ""
+	// Linked plugin grants permit lobby discovery only, even for staff accounts.
+	if !strings.HasPrefix(tok.ID, "community-") {
+		role = strings.ToLower(strings.TrimSpace(s.Chat.CommunityRole(ctx, tok.AccountID)))
+	}
+	staff := role == "admin" || role == "developer" || role == "moderator"
 	counts := restrictedCounts(tok.AccountID)
 	games := []lobbyGame{}
 	var urls map[string]string
@@ -105,9 +138,45 @@ func (s *Server) handleLobbies(w http.ResponseWriter, r *http.Request, tok store
 			if title == "" {
 				title = strings.ReplaceAll(slug, "-", " ")
 			}
-			rooms, ok := fetchGame(ctx, slug, urls[slug], os.Getenv("NX_INTERNAL_KEY"), counts)
+			rooms, ok := fetchGame(ctx, slug, urls[slug], os.Getenv("NX_INTERNAL_KEY"), counts, staff)
 			matched[i] = lobbyGame{title, ok, rooms}
 		}()
+	}
+	if staff {
+		wg.Wait()
+		profiles := make(map[string]lobbyRoomMember)
+		profile := func(id string) lobbyRoomMember {
+			if member, ok := profiles[id]; ok {
+				return member
+			}
+			member := lobbyRoomMember{AccountID: id}
+			if id == "" || strings.HasPrefix(id, "pid:") || s.Identity == nil {
+				return member
+			}
+			if account, err := s.Identity.GetAccount(ctx, id); err == nil {
+				member.Handle = account.Handle
+				member.AvatarURL = s.avatarURL(ctx, id)
+			}
+			profiles[id] = member
+			return member
+		}
+		for _, game := range matched {
+			if game.Title == "" {
+				continue
+			}
+			for i := range game.Rooms {
+				room := &game.Rooms[i]
+				room.Members = make([]lobbyRoomMember, len(room.Players))
+				for j, id := range room.Players {
+					member := profile(id)
+					member.IsHost = id != "" && id == room.Host
+					room.Members[j] = member
+				}
+			}
+			games = append(games, game)
+		}
+		writeJSON(w, 200, map[string]any{"games": games, "staff_view": true})
+		return
 	}
 	friends, e := s.Social.ListFriends(ctx, tok.AccountID)
 	allowed := map[string]bool{}

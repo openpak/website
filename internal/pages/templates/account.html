@@ -452,7 +452,13 @@
         {{range .Presets}}
         <label class="pick">
           <input type="radio" name="preset" value="{{.}}">
-          <img src="/media/avatars/preset/{{.}}.png" alt="{{.}}" width="64" height="64" loading="lazy">
+          <img src="/media/avatars/preset/{{.}}.png?v=3" alt="{{.}}" width="64" height="64" loading="lazy">
+        </label>
+        {{end}}
+        {{range .ShopIcons}}
+        <label class="pick" title="{{.Name}}">
+          <input type="radio" name="reward_item" value="{{.ID}}">
+          <img src="/account/rewards/preview/{{.ID}}" alt="{{.Name}}" width="64" height="64" loading="lazy">
         </label>
         {{end}}
         {{/* The last tile is the upload: a real file input, styled. */}}

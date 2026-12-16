@@ -157,7 +157,7 @@ POST /api/v1/me/community/staff/tickets requires a site administrator with activ
 
 POST /api/v1/me/community/presence refreshes an eligible player's 90-second presence lease. Omitting mode preserves the chosen setting. Invisible continues hiding game activity from friend views when the lease expires. Migration 0029 stores only the latest mode, idle flag and expiry per account. Erasure deletes this row.
 
-POST /api/v1/me/community/lobbies reads configured Switch NEX feeds in parallel. Set COMMUNITY_LOBBY_URLS to a JSON object mapping game slugs (one entry per game) to trusted internal base URLs. The service uses NX_INTERNAL_KEY, rejects redirects, distinguishes unavailable feeds and returns anonymous slots except for self and visible friends.
+POST /api/v1/me/community/lobbies reads configured Switch NEX feeds in parallel. Set COMMUNITY_LOBBY_URLS to a JSON object mapping game slugs (one entry per game) to trusted internal base URLs. The service uses NX_INTERNAL_KEY, rejects redirects, distinguishes unavailable feeds and returns anonymous slots except for self and visible friends. Verified `admin`, `developer` and `moderator` callers request `X-Community-Scope: staff-inspect` to view all public and private rooms with resolved member identities and room metadata. `GET /api/v1/avatars` and `/account` also include owned Rewards `profile_icon` items alongside the embedded 3D preset PNGs.
 
 Eligible clients can read a handle and avatar through GET /api/v1/me/community/players/{peer}. The OpenVerse profile action first verifies the selected game's post with the internal bridge and returns this same player projection. Blocked requests receive no card. Only accepted friends get message access or eligible recent games.
 

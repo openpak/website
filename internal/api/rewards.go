@@ -1,11 +1,14 @@
 package api
 
 import (
+	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/openpak/website/internal/i18n"
 	"github.com/openpak/website/internal/pages"
@@ -139,7 +142,29 @@ func (s *Server) handleRewardsEquip(w http.ResponseWriter, r *http.Request, tok 
 		return
 	}
 	s.Pages.ForgetTheme(tok.AccountID)
+	if in.Slot == "profile_icon" && in.Item != "" && s.Media != nil {
+		s.applyRewardsAvatar(r.Context(), tok.AccountID, in.Item)
+	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (s *Server) applyRewardsAvatar(ctx context.Context, accountID, itemID string) {
+	imgBytes, err := s.Rewards.AvatarImage(ctx, itemID)
+	if err != nil {
+		s.log.Warn("api: fetch rewards avatar", "item", itemID, "err", err)
+		return
+	}
+	if err := s.Media.StoreAvatar(ctx, accountID, bytes.NewReader(imgBytes)); err != nil {
+		s.log.Warn("api: store rewards avatar", "item", itemID, "err", err)
+		return
+	}
+	if s.DB != nil {
+		if err := s.DB.UpsertMedia(ctx, store.MediaRecord{
+			AccountID: accountID, Kind: "avatar", UpdatedAt: time.Now().UTC(),
+		}); err != nil {
+			s.log.Error("api media metadata", "err", err)
+		}
+	}
 }
 
 func (s *Server) handleRewardsSettings(w http.ResponseWriter, r *http.Request, tok store.APIToken) {

@@ -1,15 +1,27 @@
 package media
 
 import (
+	"bytes"
 	"crypto/sha256"
+	"embed"
 	"image"
 	"image/color"
+	"image/png"
 	"math"
+	"sync"
 )
 
-// Preset avatars are drawn here rather than shipped as files: no binary
-// assets in the repo, nothing copyrighted, and a new one is a palette entry.
-// Each is a coloured field with an off-centre disc and a smaller companion.
+// Preset avatars load embedded PNG artwork from presets/<id>.png and scale to
+// the requested size, falling back to a procedural 5x5 block mark only if an
+// embedded asset cannot be read or decoded.
+
+//go:embed presets/*.png
+var presetFS embed.FS
+
+var (
+	presetCacheMu sync.RWMutex
+	presetCache   = map[string]image.Image{}
+)
 
 // PresetForAccount is the picture an account has before anyone chooses one.
 // Every account gets one, deterministically, so "no avatar" is a state that
@@ -49,10 +61,42 @@ func IsPreset(id string) bool {
 	return ok
 }
 
-// drawPreset renders one preset: a mirrored block pattern on a tinted
-// field. Deterministic from the name, so the same id always draws the same
-// mark, and symmetric so it reads as designed rather than as noise.
+// embeddedPreset decodes and caches one embedded preset PNG from presetFS.
+func embeddedPreset(id string) (image.Image, bool) {
+	if !IsPreset(id) {
+		return nil, false
+	}
+	presetCacheMu.RLock()
+	img, ok := presetCache[id]
+	presetCacheMu.RUnlock()
+	if ok {
+		return img, true
+	}
+	raw, err := presetFS.ReadFile("presets/" + id + ".png")
+	if err != nil {
+		return nil, false
+	}
+	img, err = png.Decode(bytes.NewReader(raw))
+	if err != nil {
+		return nil, false
+	}
+	presetCacheMu.Lock()
+	if cached, exists := presetCache[id]; exists {
+		img = cached
+	} else {
+		presetCache[id] = img
+	}
+	presetCacheMu.Unlock()
+	return img, true
+}
+
+// drawPreset renders one preset, preferring its embedded PNG asset and falling
+// back to a deterministic 5x5 block pattern on a tinted field if reading or
+// decoding fails.
 func drawPreset(id string, size int) image.Image {
+	if img, ok := embeddedPreset(id); ok {
+		return square(img, size)
+	}
 	c, ok := presetColors[id]
 	if !ok {
 		c = presetColors["slate"]

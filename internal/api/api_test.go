@@ -685,7 +685,7 @@ func TestAvatarChoicesAreListedAndSettable(t *testing.T) {
 	_ = json.Unmarshal(rec.Body.Bytes(), &a)
 
 	rec = do(t, s, http.MethodGet, "/api/v1/avatars", a.Token, nil)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "aurora") {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "/media/avatars/preset/aurora.png?v=3") || !strings.Contains(rec.Body.String(), `"kind":"preset"`) {
 		t.Fatalf("avatars: %d %s", rec.Code, rec.Body.String())
 	}
 	if rec := do(t, s, http.MethodPost, "/api/v1/me/avatar", a.Token,

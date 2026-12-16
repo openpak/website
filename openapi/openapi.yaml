@@ -2029,11 +2029,12 @@ paths:
         "429": { $ref: "#/components/responses/RateLimited" }
   /avatars:
     get:
-      summary: The built-in avatars
+      summary: The built-in avatars and owned Rewards profile icons
       description: |
         The same set the website offers, so a client shows what exists rather
-        than a hardcoded list that drifts. `url` is relative to the site and
-        immutable.
+        than a hardcoded list that drifts. Built-in preset URLs carry a version
+        query string and are immutable; owned Rewards `profile_icon` items are
+        appended when Rewards is available.
       responses:
         "200":
           description: OK
@@ -2048,23 +2049,27 @@ paths:
                       type: object
                       properties:
                         id: { type: string, examples: ["aurora"] }
-                        url: { type: string, examples: ["/media/avatars/preset/aurora"] }
+                        name: { type: string, examples: ["Aurora"] }
+                        url: { type: string, examples: ["/media/avatars/preset/aurora.png?v=3"] }
+                        kind: { type: string, enum: [preset, profile_icon] }
+                        equipped: { type: boolean, description: "Present on profile_icon choices." }
         "401": { $ref: "#/components/responses/Unauthorized" }
   /me/avatar:
     post:
-      summary: Choose a built-in avatar, or upload a photo
+      summary: Choose a built-in avatar, Rewards profile icon, or upload a photo
       description: |
-        JSON `{"preset"}` picks a built-in; multipart/form-data with an
-        `avatar` file field uploads a PNG or JPEG of up to 4 MiB.
+        JSON `{"preset"}` picks a built-in (or an owned `icon-*` profile icon);
+        JSON `{"reward_item"}` picks an owned Rewards `profile_icon`;
+        multipart/form-data with an `avatar` file field uploads a PNG or JPEG of up to 4 MiB.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [preset]
               properties:
                 preset: { type: string, examples: ["aurora"] }
+                reward_item: { type: string, examples: ["icon-tabby"] }
           multipart/form-data:
             schema:
               type: object
@@ -2082,8 +2087,9 @@ paths:
                   saved: { type: boolean }
         "400": { description: "preset is required or unknown, or the upload is not a PNG/JPEG within 4 MiB" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: "Caller does not own the requested Rewards profile_icon" }
         "429": { $ref: "#/components/responses/RateLimited" }
-        "503": { description: Avatars are not configured on this deployment. }
+        "503": { description: Avatars or Rewards are not configured on this deployment. }
   /me/push:
     post:
       summary: Register this install for notifications

@@ -1,14 +1,19 @@
 package pages
 
 import (
+	"bytes"
+	"context"
+	"image"
+	"image/png"
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/openpak/website/internal/media"
 	"github.com/openpak/website/internal/rewards"
 	"github.com/openpak/website/internal/rewards/rewardstest"
-	"time"
 )
 
 func TestRewardsPage(t *testing.T) {
@@ -195,6 +200,23 @@ func TestRewardsBadgeTiles(t *testing.T) {
 	form := url.Values{"slot": {"badge"}, "item": {"badge-kart-25"}}
 	if w := authedRequest(s, rec, http.MethodPost, "/account/rewards/equip", &form); w.Code != http.StatusSeeOther {
 		t.Errorf("equip: %d", w.Code)
+	}
+
+	// Equipping a profile_icon also updates the live OpenPak avatar and stamps the media row.
+	var pngBuf bytes.Buffer
+	if err := png.Encode(&pngBuf, image.NewRGBA(image.Rect(0, 0, 16, 16))); err != nil {
+		t.Fatal(err)
+	}
+	st.ThemeAssets = map[string]string{"icon-tabby": pngBuf.String()}
+	iconForm := url.Values{"slot": {"profile_icon"}, "item": {"icon-tabby"}}
+	if w := authedRequest(s, rec, http.MethodPost, "/account/rewards/equip", &iconForm); w.Code != http.StatusSeeOther {
+		t.Fatalf("equip profile_icon: %d", w.Code)
+	}
+	if _, err := s.Media.Avatar(context.Background(), "acct-a@x.test", media.SizeSmall); err != nil {
+		t.Fatalf("profile_icon avatar not stored: %v", err)
+	}
+	if got, err := s.DB.GetMedia(context.Background(), "acct-a@x.test", "avatar"); err != nil || got.UpdatedAt.IsZero() {
+		t.Fatalf("profile_icon media row not stamped: %+v err=%v", got, err)
 	}
 }
 

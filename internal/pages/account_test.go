@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"image"
+	"image/png"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +17,9 @@ import (
 
 	"github.com/openpak/website/internal/chat"
 	"github.com/openpak/website/internal/core"
+	"github.com/openpak/website/internal/media"
+	"github.com/openpak/website/internal/rewards/rewardstest"
+	"github.com/openpak/website/internal/store"
 )
 
 // Deleting the account asks for the tick box and the password; with both, the account goes,
@@ -329,4 +334,89 @@ func TestGroupInbox(t *testing.T) {
 		t.Fatal("owner form did not reach service", rec.Code)
 	}
 
+}
+
+func TestAccountAvatarPickerPresetsAndShopIcons(t *testing.T) {
+	s, fc, db := newTestServer(t)
+	emailA, _ := seedTwoAccounts(fc)
+	a := login(t, s, emailA, "password-A-1")
+
+	var pngBuf bytes.Buffer
+	if err := png.Encode(&pngBuf, image.NewRGBA(image.Rect(0, 0, 16, 16))); err != nil {
+		t.Fatal(err)
+	}
+	st := rewardstest.NewState()
+	st.Owned["icon-tabby"] = true
+	st.Owned["badge-founder"] = true
+	st.ThemeAssets = map[string]string{"icon-tabby": pngBuf.String()}
+	s.Rewards = rewardstest.New(t, st)
+
+	body := authedRequest(s, a, http.MethodGet, "/account", nil).Body.String()
+	for _, want := range []string{
+		`/media/avatars/preset/aurora.png?v=3`,
+		`name="reward_item" value="icon-tabby"`,
+		`/account/rewards/preview/icon-tabby`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("/account lacks %q", want)
+		}
+	}
+	for _, notWant := range []string{`value="icon-ember-fox"`, `value="badge-founder"`} {
+		if strings.Contains(body, notWant) {
+			t.Errorf("/account unexpectedly rendered %q", notWant)
+		}
+	}
+
+	// Unowned shop icon is rejected with 403.
+	rec := authedRequest(s, a, http.MethodPost, "/account/avatar", &url.Values{"reward_item": {"icon-ember-fox"}})
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("unowned shop icon: got %d %s", rec.Code, rec.Body.String())
+	}
+
+	// Owned shop icon updates avatar, stamps media row, and equips profile_icon.
+	rec = authedRequest(s, a, http.MethodPost, "/account/avatar", &url.Values{"reward_item": {"icon-tabby"}})
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/account?m=saved" {
+		t.Fatalf("owned shop icon: got %d %s", rec.Code, rec.Header().Get("Location"))
+	}
+	if st.Equipped["profile_icon"] != "icon-tabby" {
+		t.Fatalf("profile_icon not equipped: %q", st.Equipped["profile_icon"])
+	}
+	if _, err := s.Media.Avatar(context.Background(), "acct-"+emailA, media.SizeSmall); err != nil {
+		t.Fatalf("avatar not stored: %v", err)
+	}
+	if _, err := db.GetMedia(context.Background(), "acct-"+emailA, "avatar"); err != nil {
+		t.Fatalf("media row not stamped: %v", err)
+	}
+
+	// Multipart form with an unselected browser file input still applies preset and reward_item.
+	cookie := cookieFrom(t, a)
+	csrf := s.Sessions.CSRFToken(cookie.Value)
+	for _, field := range [][2]string{{"preset", "aurora"}, {"reward_item", "icon-tabby"}} {
+		var mb bytes.Buffer
+		mw := multipart.NewWriter(&mb)
+		_ = mw.WriteField("csrf", csrf)
+		_ = mw.WriteField(field[0], field[1])
+		_, _ = mw.CreateFormFile("avatar", "") // empty browser file input
+		_ = mw.Close()
+		req := httptest.NewRequest(http.MethodPost, "/account/avatar", &mb)
+		req.Header.Set("Content-Type", mw.FormDataContentType())
+		req.AddCookie(cookie)
+		res := httptest.NewRecorder()
+		s.Handler().ServeHTTP(res, req)
+		if res.Code != http.StatusSeeOther || res.Header().Get("Location") != "/account?m=saved" {
+			t.Fatalf("multipart %s=%s with empty file: %d %s", field[0], field[1], res.Code, res.Body.String())
+		}
+	}
+
+	// Also verify stamps are populated cleanly on DB updates.
+	before := time.Now().Add(-time.Minute).UTC()
+	_ = db.UpsertMedia(context.Background(), store.MediaRecord{AccountID: "acct-" + emailA, Kind: "avatar", UpdatedAt: before})
+	rec = authedRequest(s, a, http.MethodPost, "/account/avatar", &url.Values{"reward_item": {"icon-tabby"}})
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("re-apply shop icon: %d", rec.Code)
+	}
+	gotMeta, err := db.GetMedia(context.Background(), "acct-"+emailA, "avatar")
+	if err != nil || !gotMeta.UpdatedAt.After(before) {
+		t.Fatalf("media row timestamp not updated: %+v err=%v", gotMeta, err)
+	}
 }
