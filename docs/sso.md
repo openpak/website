@@ -485,6 +485,15 @@ are enabled. The preview keeps the draft code on the server. Only ✅
 on the active preview submits the post. ❌ consumes and discards the
 draft. A user must send a new DM to start over after a menu expires.
 
+When OpenVerse returns `canReactEmoji`, a discussion numbers its visible
+posts and replies. A number opens a private picker. Only choosing an emoji
+sends an explicit add or remove request through the existing authenticated
+reaction API. Hidden spoilers have no reaction controls until revealed.
+To exercise both directions, run `scripts/fluxer-native/check-threads.cjs`
+with `{isolated: true, reactions: true}` against the disposable game fixture
+with a fresh PostgreSQL reaction store. Seed the game first with
+`check-compose.cjs` as described below. Never run this check on live accounts.
+
 Run `scripts/fluxer-native/check-compose.cjs` only with an isolated
 LabNorth browser session in the CalendarLab DM. Pass the page and
 `{isolated: true, media: true}`. The disposable OpenVerse server needs

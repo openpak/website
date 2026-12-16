@@ -442,3 +442,27 @@ test('unavailable servers and empty responses are distinct, invalid rooms do not
   assert.equal(second.actions.get('1️⃣').title,'Game 8');
   assert.equal(second.actions.get('⬅️').index,0);
 });
+
+test('OpenVerse add and remove use only the selected discussion target, once',async()=>{
+  for (const mode of ['add','remove','failure']) {
+    const {scope,calls,send,press,sent}=homeFixture();
+    const rpc=scope.opRPC;
+    scope.opRPC=async(path,req)=>{
+      const result=await rpc(path,req);
+      const base={game:'17',value:'!verse 33 react forged 🎮'};
+      if(req.action==='menu !verse 17')return {...base,posts:['root']};
+      if(req.action==='menu !verse 17 thread root')return {...base,thread:'root',targets:[
+        {id:'root',label:'root'},{id:'r2',label:'second',counts:{'🔥':7},mine:{'🔥':mode==='remove'}}]};
+      if(/ react | unreact /.test(req.action))return {value:mode==='failure'?'Denied':'Reaction updated.'};
+      return result;
+    };
+    await send('Hi','77');await press(101,'🌐');await press(102,'1️⃣');await press(103,'1️⃣');
+    await press(104,'2️⃣');assert.match(sent.at(-1),/second/);
+    assert.match(sent.at(-1),mode==='remove'?/🔥  Remove yours   ·   7/:/🔥  Add   ·   7/);
+    assert.equal(calls.length,3);
+    await press(105,'🔥');await press(105,'🔥');
+    assert.deepEqual(calls.slice(3),[['/verse','!verse 17 '+(mode==='remove'?'unreact':'react')+' r2 🔥']]);
+    assert.match(sent.at(-1),mode==='failure'?/Could not confirm/:mode==='remove'?/Removed/:/Added/);
+    await press(106,'↩️');assert.equal(calls.at(-1)[1],'menu !verse 17 thread root');
+  }
+});

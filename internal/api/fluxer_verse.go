@@ -26,12 +26,15 @@ import (
 
 // Fluxer receives only the fields needed for text discussions.
 type fluxerPost struct {
+	Reactions         map[string]int
+	MyReactions       map[string]bool
 	Attachment, Video bool
 	ID, Author, Body  string
 	Spoiler           bool
 	Replies, Yeahs    int
 }
 type fluxerFeed struct {
+	CanReactEmoji   bool
 	Community, Name string
 	Writable, More  bool
 	Posts           []fluxerPost
@@ -459,6 +462,7 @@ func formatVerse(feed fluxerFeed, q fluxerQuery, op, target string, page, offset
 		if !verseRef.MatchString(p.ID) {
 			continue
 		}
+		canPick := feed.CanReactEmoji && (!p.Spoiler || strings.HasPrefix(op, "reveal "))
 		body := versePlain(p.Body, 280)
 		if p.Video {
 			body += " [Video]"
@@ -480,12 +484,14 @@ func formatVerse(feed fluxerFeed, q fluxerQuery, op, target string, page, offset
 		}
 		line := fmt.Sprintf("`%s` · `%s` · %d %s · %d %s\n```\n%s\n```\n", versePlain(p.Author, 36), p.ID, p.Replies, replies, p.Yeahs, hearts, body)
 		if menu != nil {
-			if len(menu.Posts) >= 5 {
+			if len(menu.Posts) >= 5 || len(menu.Targets) >= 5 {
 				break
 			}
 			prefix := ""
 			if q.Action != "thread" {
 				prefix = fmt.Sprintf("%d️⃣  ", len(menu.Posts)+1)
+			} else if canPick {
+				prefix = fmt.Sprintf("%d️⃣  ", len(menu.Targets)+1)
 			}
 			line = fmt.Sprintf("%s`%s` · %d %s · %d %s\n```\n%s\n```\n", prefix, versePlain(p.Author, 36), p.Replies, replies, p.Yeahs, hearts, body)
 		}
@@ -508,6 +514,19 @@ func formatVerse(feed fluxerFeed, q fluxerQuery, op, target string, page, offset
 		if menu != nil {
 			if q.Action != "thread" {
 				menu.Posts = append(menu.Posts, p.ID)
+			} else if canPick {
+				counts, mine := map[string]int{}, map[string]bool{}
+				for _, emoji := range []string{"👍", "🔥", "😂", "🎮", "🎉", "😮"} {
+					if p.Reactions[emoji] > 0 {
+						counts[emoji] = p.Reactions[emoji]
+					}
+					if p.MyReactions[emoji] {
+						mine[emoji] = true
+					}
+				}
+				menu.Targets = append(menu.Targets, sso.VerseReactionTarget{
+					ID: p.ID, Label: versePlain(p.Author, 36) + " · " + versePlain(body, 90), Counts: counts, Mine: mine,
+				})
 			}
 			if p.Spoiler && !strings.HasPrefix(op, "reveal ") {
 				menu.Hidden = true

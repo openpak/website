@@ -2,7 +2,7 @@
 // Only run against the disposable OpenVerse fixture. This publishes a test reply.
 const assert=require('node:assert/strict');
 
-module.exports=async function checkThreads(page,{isolated,}={}) {
+module.exports=async function checkThreads(page,{isolated,reactions=false}={}) {
   assert.equal(isolated,true);
   assert.match(page.url(), /^https:\/\/127\.0\.0\.1:18443\/channels\/@me\/[0-9]+$/);
   const text=await page.locator('body').innerText();
@@ -31,6 +31,19 @@ module.exports=async function checkThreads(page,{isolated,}={}) {
   await step('one','New post');
   assert.match(await last.innerText(),/Mario Kart 8 Deluxe/);
   await step('one','Discussion');
+  if (reactions) {
+    await step('one','Public OpenVerse reaction');
+    assert.match(await last.innerText(),/Demo post/);
+    await step('fire','Added');
+    await step('leftwards_arrow_with_hook','Discussion');
+    await step('one','Remove yours');
+    assert.match(await last.innerText(),/Remove yours\s*·\s*1/);
+    await step('fire','Removed');
+    await step('leftwards_arrow_with_hook','Discussion');
+    await step('one','Public OpenVerse reaction');
+    assert.doesNotMatch(await last.innerText(),/Remove yours/);
+    return;
+  }
   await step('pencil','Reply in OpenVerse');
   await step('see_no_evil','Spoiler on');
   const body='Demo reply '+Date.now();
