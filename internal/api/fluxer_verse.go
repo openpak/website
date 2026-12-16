@@ -20,6 +20,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/openpak/website/internal/sso"
 	"github.com/openpak/website/internal/store"
 )
 
@@ -165,7 +166,7 @@ func (s *Server) FluxerVerse(ctx context.Context, account, command string) (stri
 // FluxerVerseMedia takes ownership of one bounded file from the private
 // socket. It never follows a message URL or sends a draft to OpenVerse.
 func (s *Server) FluxerVerseMedia(ctx context.Context, account, command string, media []byte) (string, bool) {
-	return s.fluxerVerse(ctx, account, command, media, nil)
+	return s.fluxerVerse(ctx, account, command, media, nil, nil)
 }
 
 // FluxerVersePreview gets one stored attachment only after the app has
@@ -173,7 +174,7 @@ func (s *Server) FluxerVerseMedia(ctx context.Context, account, command string, 
 // URLs, forwarded credentials, external embeds or redirects are accepted.
 func (s *Server) FluxerVersePreview(ctx context.Context, account, command string) (string, []byte, bool) {
 	var selected fluxerPost
-	text, ok := s.fluxerVerse(ctx, account, command, nil, &selected)
+	text, ok := s.fluxerVerse(ctx, account, command, nil, &selected, nil)
 	if !ok || selected.ID == "" {
 		return text, nil, ok
 	}
@@ -220,7 +221,16 @@ func readVerseAttachment(ctx context.Context, post fluxerPost) []byte {
 	return nil
 }
 
-func (s *Server) fluxerVerse(ctx context.Context, account, command string, media []byte, preview *fluxerPost) (string, bool) {
+// FluxerVerseMenu only reads game feeds and stages private drafts. Publishing
+// and cancellation still require the account-bound, single-use operation.
+func (s *Server) FluxerVerseMenu(ctx context.Context, account, command string, media []byte) (sso.VerseMenuReply, bool) {
+	var m sso.VerseMenuReply
+	value, ok := s.fluxerVerse(ctx, account, command, media, nil, &m)
+	m.Value = value
+	return m, ok
+}
+
+func (s *Server) fluxerVerse(ctx context.Context, account, command string, media []byte, preview *fluxerPost, menu *sso.VerseMenuReply) (string, bool) {
 	if account == "" || s.Chat == nil || s.Chat.CommunityEligible == nil || !s.Chat.CommunityEligible(ctx, account) {
 		return "", false
 	}
@@ -229,6 +239,19 @@ func (s *Server) fluxerVerse(ctx context.Context, account, command string, media
 		return verseHelp, true
 	}
 	target := args[1]
+	if menu != nil {
+		if game, err := strconv.ParseInt(target, 10, 64); err != nil || game <= 0 || strconv.FormatInt(game, 10) != target {
+			return "", false
+		}
+		if len(args) == 3 {
+			op, _, _ := strings.Cut(args[2], " ")
+			switch op {
+			case "fresh", "popular", "draft", "spoiler":
+			default:
+				return "", false
+			}
+		}
+	}
 	if preview != nil {
 		if target == "publish" || target == "cancel" {
 			return "", false
@@ -345,6 +368,10 @@ func (s *Server) fluxerVerse(ctx context.Context, account, command string, media
 		if q.Spoiler {
 			kind += " · spoiler"
 		}
+		if menu != nil {
+			menu.Game, menu.Draft, menu.Spoiler = target, code, q.Spoiler
+			return fmt.Sprintf("**Private preview · %s** · `%s` · %s\n```\n%s\n```\n%s", kind, versePlain(feed.Name, 70), target, versePlain(q.Body, 280), attachment), true
+		}
 		return fmt.Sprintf("**Public OpenVerse %s** · `%s` · %s\n```\n%s\n```\n%sPublishes under your OpenPak account. Within 5 minutes send `!verse publish %s` or `!verse cancel %s`.", kind, versePlain(feed.Name, 70), target, versePlain(q.Body, 280), attachment, code, code), true
 	case "thread", "reveal":
 		q.Post, rest, _ = strings.Cut(rest, " ")
@@ -394,7 +421,12 @@ func (s *Server) fluxerVerse(ctx context.Context, account, command string, media
 	if !ok {
 		return verseUnavailable, true
 	}
-	return formatVerse(feed, q, op, target, page, offset, preview), true
+	text := formatVerse(feed, q, op, target, page, offset, preview)
+	if menu != nil {
+		menu.Game, menu.Writable, menu.Name = target, feed.Writable, versePlain(feed.Name, 70)
+		text = strings.TrimSuffix(text, "Preview · `!verse "+target+" draft Your message`")
+	}
+	return text, true
 }
 
 func formatVerse(feed fluxerFeed, q fluxerQuery, op, target string, page, offset int, preview *fluxerPost) string {

@@ -19,7 +19,7 @@ async function opPrivateControls(ctx, bot, actor, user, channelId, sent, menu) {
   const now = Date.now();
   for (const [id, other] of menus) if (now >= other.expires) menus.delete(id);
   if (menus.size >= 4096) return;
-  const record = {search:menu.search,actor, channelId, messageId: BigInt(sent.id), actions:menu.actions, bot:bot.id, expires:now+300000};
+  const record = {post:menu.post,search:menu.search,actor, channelId, messageId: BigInt(sent.id), actions:menu.actions, bot:bot.id, expires:now+300000};
   menus.set(user,record);
   for (const emoji of menu.actions.keys()) {
     if (menus.get(user) !== record) break;

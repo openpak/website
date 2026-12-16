@@ -477,6 +477,21 @@ the existing Community eligibility checks, room permissions and live/beta
 catalogue. OpenVerse must also allow the account and permit the operation.
 Only explicitly mapped public rooms with readable history can be selected.
 
+With `FLUXER_HOME_ACTIONS` enabled, a writable game feed offers 📝 New
+post. The private website bridge returns the destination and write
+permission separately from the rendered feed. Only an explicit composer
+prompt accepts a plain message. It can stage one attachment if uploads
+are enabled. The preview keeps the draft code on the server. Only ✅
+on the active preview submits the post. ❌ consumes and discards the
+draft. A user must send a new DM to start over after a menu expires.
+
+Run `scripts/fluxer-native/check-compose.cjs` only with an isolated
+LabNorth browser session in the CalendarLab DM. Pass the page and
+`{isolated: true, media: true}`. The disposable OpenVerse server needs
+a writable clip directory and the client fixture needs
+`/lab/runtime/clip-test.gif`. The test cancels a spoiler, then publishes
+a synthetic post in the game community. Omit media to test text only.
+
 Use a single website process for the socket. Each account can hold one
 in-memory draft for five minutes. Restarting the process discards drafts.
 The private `/verse` operation verifies the linked account, author visibility,

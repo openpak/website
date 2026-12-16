@@ -67,6 +67,15 @@ type NativeHome interface {
 	RemoveFriend(context.Context, string, string) error
 }
 
+type VerseMenuReply struct {
+	Name     string `json:"name,omitempty"`
+	Value    string `json:"value"`
+	Game     string `json:"game,omitempty"`
+	Writable bool   `json:"writable,omitempty"`
+	Draft    string `json:"draft,omitempty"`
+	Spoiler  bool   `json:"spoiler,omitempty"`
+}
+
 type VisibilityReply struct {
 	Value     string `json:"value"`
 	Audience  string `json:"audience,omitempty"`
@@ -85,6 +94,7 @@ type NativeBridge struct {
 	FriendProfile  func(context.Context, string, string) (string, bool)
 	GameExcerpt    func(context.Context, string, int64) string
 	VersePreview   func(context.Context, string, string) (string, []byte, bool)
+	VerseMenu      func(context.Context, string, string, []byte) (VerseMenuReply, bool)
 	VerseMedia     func(context.Context, string, string, []byte) (string, bool)
 	Verse          func(context.Context, string, string) (string, bool)
 	Calendar       func(context.Context, string, string) (CalendarReply, bool)
@@ -291,6 +301,7 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]any{"grants": grants})
 	case "/account", "/visibility", "/calendar", "/lobby", "/game", "/verse-preview", "/verse-media", "/verse", "/game-report", "/activity":
 		var attachment []byte
+		var verseMenu *VerseMenuReply
 		handler := b.Activity
 		if r.URL.Path == "/calendar" {
 			if b.Calendar == nil || q.Peer != "" || q.Action == "" || len(q.Action) > 160 {
@@ -317,6 +328,20 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		} else if r.URL.Path == "/verse" || r.URL.Path == "/verse-media" || r.URL.Path == "/verse-preview" {
 			handler = b.Verse
+			runVerse := func(ctx context.Context, id, command string, media []byte) (string, bool) {
+				if b.VerseMenu != nil && strings.HasPrefix(command, "menu !verse ") {
+					result, ok := b.VerseMenu(ctx, id, strings.TrimPrefix(command, "menu "), media)
+					verseMenu = &result
+					return result.Value, ok
+				}
+				if media != nil {
+					return b.VerseMedia(ctx, id, command, media)
+				}
+				return b.Verse(ctx, id, command)
+			}
+			if r.URL.Path == "/verse" && b.Verse != nil {
+				handler = func(ctx context.Context, id, command string) (string, bool) { return runVerse(ctx, id, command, nil) }
+			}
 			if r.URL.Path == "/verse-preview" {
 				if b.VersePreview == nil {
 					w.WriteHeader(403)
@@ -351,7 +376,7 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 					if _, err := io.ReadFull(r.Body, raw); err != nil {
 						return "", false
 					}
-					return b.VerseMedia(ctx, id, command, raw)
+					return runVerse(ctx, id, command, raw)
 				}
 			}
 			if handler == nil || q.Peer != "" || len(q.Action) > 1800 || q.Action == "" {
@@ -427,6 +452,10 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		value, ok := handler(ctx, account, q.Action)
 		if !ok {
 			w.WriteHeader(403)
+			return
+		}
+		if verseMenu != nil {
+			json.NewEncoder(w).Encode(verseMenu)
 			return
 		}
 		if len(attachment) > 0 {
