@@ -27,12 +27,14 @@ function fixture(){
 
 test('reminders survive reload and only one concurrent sweep claims a DM',async()=>{
   const f=fixture();
+  f.scope.opSettings.FLUXER_LOBBY_BOT='55';
   await f.register();
   f.scope.opState=structuredClone(f.scope.opState);
   await Promise.all([f.run(),f.run()]);
   await f.run();
   assert.equal(f.sent.length,1);
   assert.equal(f.sent[0].channelId,70n);
+  assert.match(f.sent[0].data.content,/!lobby event 123456789abc/);
   assert.equal(f.sent[0].user.id,55n);
   assert.equal(f.sent[0].data.allowed_mentions.parse.length,0);
 });

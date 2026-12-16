@@ -85,7 +85,8 @@ async function opCalendarSweep(service, messages) {
         await messages().sendMessage({
           viewer:{kind:'user',userId:sender.id,bot:true,capable:true}, user:sender,
           channelId,requestCache:createRequestCache(),
-          data:{content:result.value,allowed_mentions:{parse:[]},nonce:'event-' + nonce},
+          data:{content:result.value + (opSettings.FLUXER_LOBBY_BOT === bot && result.value.length < 1900
+            ? '\nFind players · `!lobby event ' + token + '`' : ''),allowed_mentions:{parse:[]},nonce:'event-' + nonce},
         });
       } catch {
         opNextCheck.set(record, now + 60);

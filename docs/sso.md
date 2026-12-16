@@ -499,3 +499,21 @@ Remove the bot setting to pause processing and commands. Existing app
 reminders remain saved and unexpired jobs can resume when re-enabled.
 Use the isolated two-client test in `scripts/fluxer-native/check-calendar.cjs`
 with a disposable Chat database and an upcoming synthetic event.
+
+### Find players for live events
+
+The native lobby bot accepts `!lobby events` and `!lobby event CODE`.
+The first lists visible live events. The second filters public groups by
+event and channel. Use the same bot for Calendar reminders and lobbies
+to include Find players in start DMs. Enable the matching Pakka forum
+hints separately with `PAKKA_FLUXER_EVENT_GROUPS=1`.
+
+Appending a size and optional plan creates a private preview. Confirmation
+requires a current live event, unchanged title, game, schedule and
+destination, and write permission for its public channel. The bridge
+resolves the event marker and uses the ordinary Chat event post with
+capacity. Chat limits the group to two hours or the end of the event,
+whichever comes first. The ordinary group commands manage membership.
+No game-server room is created. The two-client test in
+`scripts/fluxer-native/check-event-groups.cjs` requires a short synthetic
+event in a disposable Chat database.

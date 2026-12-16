@@ -28,6 +28,7 @@ type communityCommand struct {
 	Nonce    string `json:"nonce,omitempty"`
 }
 type lobbyDraft struct {
+	event calendarEntry
 	game  int64
 	title string
 	cmd   communityCommand
@@ -65,16 +66,16 @@ func (d *lobbyDrafts) take(id, code string) (lobbyDraft, bool) {
 type communitySnapshot struct {
 	Events   []calendarEntry
 	Channels []struct {
-		Name, Category          string
-		Private, Muted, History bool
-		GroupWrite              bool `json:"group_write"`
+		Name, Category                 string
+		Private, Muted, History, Write bool
+		GroupWrite                     bool `json:"group_write"`
 	}
 	Lobbies []struct {
-		ID              int64
-		Channel, Body   string
-		Capacity, Count int
-		Own, Joined     bool
-		Expires         time.Time
+		ID                   int64
+		Channel, Body, Event string
+		Capacity, Count      int
+		Own, Joined          bool
+		Expires              time.Time
 	}
 }
 
@@ -103,11 +104,21 @@ func (s *Server) communityCall(ctx context.Context, id string, cmd communityComm
 	return out, true
 }
 
-func (snap communitySnapshot) list(page int) string {
+func (snap communitySnapshot) list(page int, event calendarEntry) string {
+	next := "!lobbies"
+	if event.ID != "" {
+		next = "!lobby event " + event.token() + " page"
+	}
 	var out strings.Builder
 	out.WriteString("**Public Community groups** · Members are visible in the app. Join the match separately in your game.\n")
+	if event.ID != "" {
+		fmt.Fprintf(&out, "\n**Live** · `%s` · Ends <t:%d:R>\n", event.label(), event.End.Unix())
+	}
 	shown := 0
 	for _, room := range snap.Lobbies {
+		if event.ID != "" && (room.Event != event.ID || room.Channel != event.Channel) {
+			continue
+		}
 		if room.ID <= 0 || room.Capacity < 2 || !room.Expires.After(time.Now()) {
 			continue
 		}
@@ -116,7 +127,7 @@ func (snap communitySnapshot) list(page int) string {
 			continue
 		}
 		if shown > 4*page {
-			fmt.Fprintf(&out, "\nNext · `!lobbies %d`", page+1)
+			fmt.Fprintf(&out, "\nNext · `%s %d`", next, page+1)
 			break
 		}
 		button := fmt.Sprintf("`!lobby join %d`", room.ID)
@@ -133,7 +144,13 @@ func (snap communitySnapshot) list(page int) string {
 	if shown <= 4*(page-1) {
 		out.WriteString("No active groups on this page.\n")
 	}
-	out.WriteString("\nFind a title · `!lobby games kart`")
+	if event.ID != "" {
+		if snap.canPlan(event) {
+			fmt.Fprintf(&out, "\nHost a group · `!lobby event %s 4` · Change the size or add a plan.", event.token())
+		}
+	} else {
+		out.WriteString("\nFind a title · `!lobby games kart` · Live events · `!lobby events`")
+	}
 	return out.String()
 }
 
@@ -159,12 +176,15 @@ func (s *Server) FluxerLobby(ctx context.Context, id, command string) (string, b
 		if page < 1 || page > 25 {
 			return lobbyHelp, true
 		}
-		return snap.list(page), true
+		return snap.list(page, calendarEntry{}), true
 	}
 	if args[0] != "!lobby" || len(args) < 2 {
 		return lobbyHelp, true
 	}
 	op := args[1]
+	if op == "events" || op == "event" {
+		return s.eventGroups(id, args, snap), true
+	}
 	if op == "join" || op == "leave" || op == "close" {
 		if len(args) != 3 {
 			return lobbyHelp, true
@@ -218,17 +238,8 @@ func (s *Server) FluxerLobby(ctx context.Context, id, command string) (string, b
 	if !(op == "games" || op == "host" && len(args) >= 4 || op == "confirm" && len(args) == 3) {
 		return lobbyHelp, true
 	}
-	writable := map[string]bool{}
-	for _, ch := range snap.Channels {
-		if ch.Category == "platforms" && !ch.Private && ch.GroupWrite {
-			writable[ch.Name] = true
-		}
-	}
-	titles, err := s.DB.ListRequests(ctx, "title", "")
-	if err != nil {
-		return "Game catalogue unavailable.", true
-	}
 	var draft lobbyDraft
+	var err error
 	var game int64
 	page := 1
 	query := ""
@@ -237,7 +248,7 @@ func (s *Server) FluxerLobby(ctx context.Context, id, command string) (string, b
 		terms := args[2:]
 		if len(terms) > 0 && strings.HasPrefix(terms[0], "page=") {
 			page, err = strconv.Atoi(strings.TrimPrefix(terms[0], "page="))
-			if err != nil || page < 1 || page > len(titles)+1 {
+			if err != nil || page < 1 || page > 10000 {
 				return lobbyHelp, true
 			}
 			terms = terms[1:]
@@ -253,7 +264,24 @@ func (s *Server) FluxerLobby(ctx context.Context, id, command string) (string, b
 		if !ok {
 			return "Group draft expired, cancelled or already used.", true
 		}
+		if draft.event.ID != "" {
+			e, _, visible := snap.event(draft.event.token(), time.Now())
+			if !visible || !snap.canPlan(e) || !sameSchedule(e, draft.event) {
+				return "Event details or permissions changed. Check `!lobby events` before hosting.", true
+			}
+			return s.publishGroup(ctx, id, draft), true
+		}
 		game = draft.game
+	}
+	writable := map[string]bool{}
+	for _, ch := range snap.Channels {
+		if ch.Category == "platforms" && !ch.Private && ch.GroupWrite {
+			writable[ch.Name] = true
+		}
+	}
+	titles, err := s.DB.ListRequests(ctx, "title", "")
+	if err != nil {
+		return "Game catalogue unavailable.", true
 	}
 	var results strings.Builder
 	found := 0
@@ -286,33 +314,49 @@ func (s *Server) FluxerLobby(ctx context.Context, id, command string) (string, b
 			if draft.title != t.Name || draft.cmd.Channel != channel {
 				return lobbyUnavailable, true
 			}
-			if _, ok := s.communityCall(ctx, id, draft.cmd); !ok {
-				return "Could not verify publication. Check `!lobbies` before trying again.", true
-			}
-			return "Public group hosted. Use `!lobbies` to manage it.", true
+			return s.publishGroup(ctx, id, draft), true
 		}
-		capacity, err := strconv.Atoi(args[3])
-		plan := strings.Join(args[4:], " ")
-		if err != nil || capacity < 2 || capacity > 64 || utf8.RuneCountInString(plan) > 100 {
-			return "Choose 2–64 players and at most 100 characters for your plan.", true
-		}
-		body := t.Name
-		if plan != "" {
-			body += " · " + plan
-		}
-		var nonce [16]byte
-		if _, err := rand.Read(nonce[:]); err != nil {
-			return "", false
-		}
-		code := hex.EncodeToString(nonce[:])
-		cmd := communityCommand{Action: "host_lobby", Channel: channel, Body: body, Capacity: capacity, Nonce: code}
-		if !s.lobbyDrafts.save(id, lobbyDraft{game, t.Name, cmd, time.Now().Add(5 * time.Minute)}) {
-			return "Drafts busy. Try again shortly.", true
-		}
-		return fmt.Sprintf("**Public group preview** · `%s` · %d players · up to 2 hours\n```\n%s\n```\nMembers are visible in the app. Keep private codes and personal details out.\nWithin five minutes · `!lobby confirm %s` or `!lobby cancel %s`", versePlain(channel, 24), capacity, versePlain(body, 300), code, code), true
+		return s.previewGroup(id, args, lobbyDraft{game: game, title: t.Name, cmd: communityCommand{Action: "host_lobby", Channel: channel}}), true
 	}
 	if results.Len() > 0 {
 		return results.String() + "Replace 4 with the group size. Add an optional plan after the size.", true
 	}
 	return "No matching game on a platform where you can host.", true
+}
+
+func (s *Server) publishGroup(ctx context.Context, id string, draft lobbyDraft) string {
+	if _, ok := s.communityCall(ctx, id, draft.cmd); !ok {
+		return "Could not verify publication. Check `!lobbies` before trying again."
+	}
+	return "Public group hosted. Use `!lobbies` to manage it."
+}
+
+func (s *Server) previewGroup(id string, args []string, draft lobbyDraft) string {
+	capacity, err := strconv.Atoi(args[3])
+	plan := strings.Join(args[4:], " ")
+	if err != nil || capacity < 2 || capacity > 64 || utf8.RuneCountInString(plan) > 100 {
+		return "Choose 2–64 players and at most 100 characters for your plan."
+	}
+	body := draft.title
+	if plan != "" {
+		body += " · " + plan
+	}
+	var nonce [16]byte
+	if _, err := rand.Read(nonce[:]); err != nil {
+		return "Could not create a group preview."
+	}
+	code := hex.EncodeToString(nonce[:])
+	draft.cmd.Body, draft.cmd.Capacity, draft.cmd.Nonce = body, capacity, code
+	draft.until = time.Now().Add(5 * time.Minute)
+	duration := "up to 2 hours"
+	if draft.event.ID != "" {
+		duration = fmt.Sprintf("up to 2 hours, ending by <t:%d:f>", draft.event.End.Unix())
+		if draft.until.After(draft.event.End) {
+			draft.until = draft.event.End
+		}
+	}
+	if !s.lobbyDrafts.save(id, draft) {
+		return "Drafts busy. Try again shortly."
+	}
+	return fmt.Sprintf("**Public group preview** · `%s` · %d players · %s\n```\n%s\n```\nMembers are visible in the app. Keep private codes and personal details out.\nWithin five minutes · `!lobby confirm %s` or `!lobby cancel %s`", versePlain(draft.cmd.Channel, 24), capacity, duration, versePlain(body, 300), code, code)
 }
