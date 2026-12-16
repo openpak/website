@@ -19,6 +19,12 @@ import (
 // Only the website resolves the requested catalogue row and signed-in account.
 // Neither credentials nor caller-supplied community IDs reach OpenVerse.
 func (s *Server) handleCommunityVerse(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
+	s.communityVerse(w, r, tok, "")
+}
+
+// An interactive preview must still resolve to the same community when
+// the player confirms. The expected ID never comes from client JSON.
+func (s *Server) communityVerse(w http.ResponseWriter, r *http.Request, tok store.APIToken, expected string) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	base, key := os.Getenv("COMMUNITY_VERSE_URL"), os.Getenv("COMMUNITY_VERSE_KEY")
 	ctx := r.Context()
@@ -79,7 +85,7 @@ func (s *Server) handleCommunityVerse(w http.ResponseWriter, r *http.Request, to
 			}
 		}
 	}
-	if id == "" {
+	if id == "" || expected != "" && id != expected {
 		writeError(w, 404, "unknown game")
 		return
 	}
@@ -257,7 +263,7 @@ func (s *Server) versePeer(ctx context.Context, b verseBinding) string {
 		return b.Account
 	}
 	pid, err := strconv.ParseInt(b.Console, 10, 64)
-	if err != nil || pid < 1 || pid >= 1800000000 {
+	if err != nil || pid < 1 || pid >= 1800000000 || s.Links == nil {
 		return ""
 	}
 	peer, err := s.Links.AccountBySubject(ctx, "wiiu", b.Console)

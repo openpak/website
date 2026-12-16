@@ -3,11 +3,12 @@
 // invoke Pakka. Never consume a ticket reply, edit, forwarded message or group.
 const opReportSeen = new Map();
 async function opGameReport(ctx, response, data) {
-  const id = opSettings.FLUXER_REPORT_BOT;
+  const verse = /^!verse(?: |$)/.test(response?.content);
+  const id = verse ? opSettings.FLUXER_VERSE_BOT : opSettings.FLUXER_REPORT_BOT;
   if (!opSock || !opFile || typeof id !== 'string' || !/^[1-9]\d{0,19}$/.test(id)) return;
   const command = response?.content;
-  if (typeof command !== 'string' || !/^!(games?|result)(?: |$)/.test(command) ||
-      command.length > 240 || /[\r\n]/.test(command) || data.content !== command ||
+  if (typeof command !== 'string' || (!verse && !/^!(games?|result)(?: |$)/.test(command)) ||
+      command.length > (verse ? 900 : 240) || /[\r\n]/.test(command) || data.content !== command ||
       response.type !== 0 || data.message_reference || response.message_reference ||
       response.webhook_id || response.attachments?.length || response.edited_timestamp) return;
   const actor = ctx.get('user');
@@ -28,7 +29,7 @@ async function opGameReport(ctx, response, data) {
   for (const [key, time] of opReportSeen) if (now - time > 65000) opReportSeen.delete(key);
   if (opReportSeen.size >= 4096) return;
   opReportSeen.set(response.id, now);
-  const { value } = await opRPC('/game-report', { actor: sub, action: command });
+  const { value } = await opRPC(verse ? '/verse' : '/game-report', { actor: sub, action: command });
   if (typeof value !== 'string' || !value || value.length > 2000) return;
   await ctx.get('messageRequestService').sendMessage({
     viewer: { kind: 'user', userId: bot.id, bot: true, capable: true },

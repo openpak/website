@@ -47,4 +47,12 @@ test('only fresh standalone DMs to Pakka invoke reports, once per message', asyn
   assert.equal(replies[0].user,bot);
   assert.equal(replies[0].data.content,'Saved');
   assert.equal(replies[0].data.allowed_mentions.parse.length,0);
+  const verse = {content:'!verse 42 draft Hello',id:'78'};
+  await send(verse,verse);
+  assert.equal(calls.length,1);
+  scope.opSettings.FLUXER_VERSE_BOT='55';
+  await send(verse,{...verse,message_reference:{message_id:'10'}});
+  assert.equal(calls.length,1);
+  await send(verse,verse);
+  assert.deepEqual(calls[1],['/verse','subject',verse.content]);
 });

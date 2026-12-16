@@ -1,0 +1,329 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/openpak/website/internal/store"
+)
+
+// Fluxer receives only the fields needed for text discussions.
+type fluxerPost struct {
+	ID, Author, Body string
+	Spoiler          bool
+	Replies, Yeahs   int
+}
+type fluxerFeed struct {
+	Community, Name string
+	Writable, More  bool
+	Posts           []fluxerPost
+}
+type fluxerQuery struct {
+	Game                               int64
+	Channel, Action, Post, Body, Emoji string
+	Spoiler                            bool
+	Page                               int
+}
+type fluxerDraft struct {
+	query           fluxerQuery
+	code, community string
+	until           time.Time
+}
+type fluxerDrafts struct {
+	sync.Mutex
+	entries map[string]fluxerDraft
+}
+
+func (d *fluxerDrafts) save(account string, q fluxerQuery, community string) string {
+	var buf [8]byte
+	if _, err := rand.Read(buf[:]); err != nil {
+		return ""
+	}
+	code := hex.EncodeToString(buf[:])
+	d.Lock()
+	defer d.Unlock()
+	if d.entries == nil {
+		d.entries = make(map[string]fluxerDraft)
+	}
+	now := time.Now()
+	for id, v := range d.entries {
+		if !now.Before(v.until) {
+			delete(d.entries, id)
+		}
+	}
+	if len(d.entries) >= 2048 {
+		return ""
+	}
+	d.entries[account] = fluxerDraft{q, code, community, now.Add(5 * time.Minute)}
+	time.AfterFunc(5*time.Minute, func() { d.consume(account, code) })
+	return code
+}
+func (d *fluxerDrafts) consume(account, code string) (fluxerDraft, bool) {
+	d.Lock()
+	defer d.Unlock()
+	v, ok := d.entries[account]
+	if !ok || v.code != code {
+		return fluxerDraft{}, false
+	}
+	delete(d.entries, account)
+	return v, time.Now().Before(v.until)
+}
+
+// Use the app's authorized handler, including its identity binding, block
+// checks, mention notifications and live updates. No bearer is issued.
+type verseBuffer struct {
+	bytes.Buffer
+	status int
+	header http.Header
+}
+
+func (b *verseBuffer) Header() http.Header    { return b.header }
+func (b *verseBuffer) WriteHeader(status int) { b.status = status }
+func (s *Server) fluxerFeed(ctx context.Context, account string, q fluxerQuery, expected string) (fluxerFeed, bool) {
+	raw, _ := json.Marshal(q)
+	r, err := http.NewRequestWithContext(ctx, "POST", "/me/community/verse", bytes.NewReader(raw))
+	if err != nil {
+		return fluxerFeed{}, false
+	}
+	b := verseBuffer{status: 200, header: make(http.Header)}
+	s.communityVerse(&b, r, store.APIToken{AccountID: account, ID: "fluxer-" + account}, expected)
+	var feed fluxerFeed
+	if b.status != 200 || json.Unmarshal(b.Bytes(), &feed) != nil || feed.Community == "" || expected != "" && feed.Community != expected {
+		return fluxerFeed{}, false
+	}
+	return feed, true
+}
+
+var verseRef = regexp.MustCompile("^[a-zA-Z0-9_-]{1,128}$")
+var verseRoom = regexp.MustCompile("^#[a-z0-9-]{1,48}$")
+
+const verseHelp = "**OpenVerse** · Find a game with `!games`. Send `!verse 42` with its number, or `!verse #english` for a connected channel. Add `popular` for popular posts.\nUse `!verse 42 draft Hello` or `!verse 42 reply POST Hello`. For spoilers, use `spoiler` or `spoiler-reply` instead. Review the preview before publishing publicly."
+const verseUnavailable = "OpenVerse unavailable or access denied. Check the game, channel or post."
+
+func versePlain(s string, n int) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || (unicode.In(r, unicode.Cf) && r != 0x200D) {
+			return ' '
+		}
+		if r == 96 {
+			return 'ˋ'
+		}
+		return r
+	}, s)
+	runes := []rune(s)
+	if len(runes) > n {
+		return string(runes[:n]) + "…"
+	}
+	return s
+}
+func verseRead(q fluxerQuery) fluxerQuery {
+	read := fluxerQuery{Game: q.Game, Channel: q.Channel, Action: "fresh"}
+	if q.Post != "" {
+		read.Action = "thread"
+		read.Post = q.Post
+	}
+	return read
+}
+
+func (s *Server) FluxerVerse(ctx context.Context, account, command string) (string, bool) {
+	if account == "" || s.Chat == nil || s.Chat.CommunityEligible == nil || !s.Chat.CommunityEligible(ctx, account) {
+		return "", false
+	}
+	args := strings.SplitN(command, " ", 3)
+	if args[0] != "!verse" || len(args) < 2 || strings.ContainsAny(command, "\n\r") {
+		return verseHelp, true
+	}
+	target := args[1]
+	if target == "publish" || target == "cancel" {
+		if len(args) != 3 {
+			return verseHelp, true
+		}
+		d, ok := s.verseDrafts.consume(account, args[2])
+		if !ok {
+			return "Draft expired, cancelled or already used. Check the feed before trying again.", true
+		}
+		if target == "cancel" {
+			return "Draft cancelled.", true
+		}
+		feed, ok := s.fluxerFeed(ctx, account, verseRead(d.query), d.community)
+		if !ok || !feed.Writable {
+			return "Draft discarded. The destination is no longer available for posting.", true
+		}
+		published, ok := s.fluxerFeed(ctx, account, d.query, d.community)
+		if !ok || len(published.Posts) != 1 || !verseRef.MatchString(published.Posts[0].ID) {
+			return "Publication unconfirmed. Check the feed before trying again.", true
+		}
+		return fmt.Sprintf("Published publicly in OpenVerse · `%s` · post `%s`.", versePlain(feed.Name, 70), published.Posts[0].ID), true
+	}
+	var q fluxerQuery
+	if verseRoom.MatchString(target) {
+		q.Channel = target[1:]
+	} else {
+		game, err := strconv.ParseInt(target, 10, 64)
+		if err != nil || game < 1 || strconv.FormatInt(game, 10) != target {
+			return verseHelp, true
+		}
+		q.Game = game
+	}
+	op, rest := "fresh", ""
+	if len(args) == 3 {
+		op, rest, _ = strings.Cut(args[2], " ")
+	}
+	switch op {
+	case "draft", "spoiler", "reply", "spoiler-reply":
+		q.Action = "post"
+		q.Spoiler = strings.HasPrefix(op, "spoiler")
+		if strings.HasSuffix(op, "reply") {
+			q.Action = "reply"
+			q.Post, rest, _ = strings.Cut(rest, " ")
+			if !verseRef.MatchString(q.Post) {
+				return verseHelp, true
+			}
+		}
+		q.Body = strings.TrimSpace(rest)
+		if versePlain(q.Body, 280) != q.Body && utf8.RuneCountInString(q.Body) <= 280 {
+			return "Remove control characters and backticks before previewing.", true
+		}
+		if q.Body == "" || utf8.RuneCountInString(q.Body) > 280 {
+			return "Use 1–280 characters for the message.", true
+		}
+		feed, ok := s.fluxerFeed(ctx, account, verseRead(q), "")
+		if !ok || !feed.Writable {
+			return "This destination is read-only or unavailable.", true
+		}
+		code := s.verseDrafts.save(account, q, feed.Community)
+		if code == "" {
+			return "Could not save this draft.", true
+		}
+		kind := "post"
+		if q.Post != "" {
+			kind = "reply to " + q.Post
+		}
+		if q.Spoiler {
+			kind += " · spoiler"
+		}
+		return fmt.Sprintf("**Public OpenVerse %s** · `%s` · %s\n```\n%s\n```\nPublishes under your OpenPak account. Within 5 minutes send `!verse publish %s` or `!verse cancel %s`.", kind, versePlain(feed.Name, 70), target, versePlain(q.Body, 280), code, code), true
+	case "thread", "reveal":
+		q.Post, rest, _ = strings.Cut(rest, " ")
+		if !verseRef.MatchString(q.Post) {
+			return verseHelp, true
+		}
+		q.Action = "thread"
+	case "fresh", "popular":
+		q.Action = op
+	case "react", "unreact":
+		emoji := ""
+		q.Post, emoji, _ = strings.Cut(rest, " ")
+		if !verseRef.MatchString(q.Post) || emoji == "" || len(emoji) > 64 || strings.Contains(emoji, " ") {
+			return verseHelp, true
+		}
+		q.Action = op
+		q.Emoji = emoji
+		feed, ok := s.fluxerFeed(ctx, account, q, "")
+		if !ok || len(feed.Posts) != 1 || feed.Posts[0].ID != q.Post {
+			return verseUnavailable, true
+		}
+		return "Reaction updated.", true
+	default:
+		return verseHelp, true
+	}
+	page := 1
+	offset := 0
+	if part, index, ok := strings.Cut(rest, "."); ok {
+		v, e := strconv.Atoi(index)
+		if e != nil || v < 1 || v > 10000 {
+			return verseHelp, true
+		}
+		offset = v - 1
+		rest = part
+	}
+	if rest != "" {
+		v, e := strconv.Atoi(rest)
+		if e != nil || v < 1 || v > 10000 {
+			return verseHelp, true
+		}
+		page = v
+	}
+	if q.Action != "thread" {
+		q.Page = page
+	}
+	feed, ok := s.fluxerFeed(ctx, account, q, "")
+	if !ok {
+		return verseUnavailable, true
+	}
+	return formatVerse(feed, q, op, target, page, offset), true
+}
+
+func formatVerse(feed fluxerFeed, q fluxerQuery, op, target string, page, offset int) string {
+	var out strings.Builder
+	fmt.Fprintf(&out, "**OpenVerse** · `%s` · %s\n", versePlain(feed.Name, 60), target)
+	if q.Action == "thread" {
+		op += " " + q.Post
+	}
+	if offset >= len(feed.Posts) {
+		out.WriteString("No visible posts on this page.\n")
+	}
+	i := offset
+	for ; i < len(feed.Posts); i++ {
+		p := feed.Posts[i]
+		if !verseRef.MatchString(p.ID) {
+			continue
+		}
+		body := versePlain(p.Body, 280)
+		if p.Spoiler && !strings.HasPrefix(op, "reveal ") {
+			body = "[Spoiler hidden]"
+		}
+		if body == "" {
+			body = "[Media]"
+		}
+		replies, hearts := "replies", "hearts"
+		if p.Replies == 1 {
+			replies = "reply"
+		}
+		if p.Yeahs == 1 {
+			hearts = "heart"
+		}
+		line := fmt.Sprintf("`%s` · `%s` · %d %s · %d %s\n```\n%s\n```\n", versePlain(p.Author, 36), p.ID, p.Replies, replies, p.Yeahs, hearts, body)
+		if out.Len()+len(line) > 1200 && i > offset {
+			break
+		}
+		out.WriteString(line)
+	}
+	if i < len(feed.Posts) {
+		fmt.Fprintf(&out, "Next · `!verse %s %s %d.%d`\n", target, op, page, i+1)
+	} else if feed.More && q.Action != "thread" {
+		fmt.Fprintf(&out, "Next · `!verse %s %s %d`\n", target, op, page+1)
+	}
+	root := q.Post
+	if q.Action != "thread" && offset < len(feed.Posts) {
+		root = feed.Posts[offset].ID
+	}
+	if verseRef.MatchString(root) {
+		if q.Action != "thread" {
+			fmt.Fprintf(&out, "Read replies · `!verse %s thread %s`\n", target, root)
+		}
+		if !strings.HasPrefix(op, "reveal ") {
+			fmt.Fprintf(&out, "Show spoilers · `!verse %s reveal %s`\n", target, root)
+		}
+	}
+	if !feed.Writable {
+		out.WriteString("Read only")
+	} else if q.Action == "thread" {
+		fmt.Fprintf(&out, "Preview reply · `!verse %s reply %s Your message`", target, q.Post)
+	} else {
+		fmt.Fprintf(&out, "Preview · `!verse %s draft Your message`", target)
+	}
+	return out.String()
+}

@@ -24,6 +24,7 @@ type NativeHome interface {
 // NativeBridge is private to the Fluxer server process. Never mount it on
 // the website router. Only verified issuer subjects are valid addresses.
 type NativeBridge struct {
+	Verse      func(context.Context, string, string) (string, bool)
 	GameReport func(context.Context, string, string) (string, bool)
 	StaffRoles func(context.Context) (map[string][]string, error)
 	Activity   func(context.Context, string, string) (string, bool)
@@ -135,7 +136,11 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var q nativeRequest
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
+	limit := int64(1024)
+	if r.URL.Path == "/verse" {
+		limit = 4096
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	dec.DisallowUnknownFields()
 	if dec.Decode(&q) != nil || dec.Decode(new(any)) != io.EOF {
 		w.WriteHeader(400)
@@ -181,9 +186,15 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		json.NewEncoder(w).Encode(map[string]any{"grants": grants})
-	case "/game-report", "/activity":
+	case "/verse", "/game-report", "/activity":
 		handler := b.Activity
-		if r.URL.Path == "/game-report" {
+		if r.URL.Path == "/verse" {
+			handler = b.Verse
+			if handler == nil || q.Peer != "" || len(q.Action) > 1800 || q.Action == "" {
+				w.WriteHeader(403)
+				return
+			}
+		} else if r.URL.Path == "/game-report" {
 			handler = b.GameReport
 			if handler == nil || q.Peer != "" || q.Action == "" || len(q.Action) > 240 {
 				w.WriteHeader(403)

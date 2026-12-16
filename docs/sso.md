@@ -356,3 +356,29 @@ bot. Commands and responses persist as DM history. Deleting a DM does
 not retract the corresponding OpenPak result. If no reply appears,
 check the directory, account eligibility and bot permissions before
 retrying. The same verdict replaces the existing vote.
+
+### Native OpenVerse in Pakka DMs
+
+Enable the native directory and the Community OpenVerse integration first.
+Set `FLUXER_VERSE_BOT` in the mounted native JSON to Pakka's bot user ID as
+a string. Configure the report bot with the same ID for game lookup. Restart
+the API with both rebuilt files. Omit the verse setting to disable these commands.
+Keep the website socket and OpenVerse credentials private. The server uses
+the existing Community eligibility checks, room permissions and live/beta
+catalogue. OpenVerse must also allow the account and permit the operation.
+Only explicitly mapped public rooms with readable history can be selected.
+
+Use a single website process for the socket. Each account can hold one
+in-memory draft for five minutes. Restarting the process discards drafts.
+The private `/verse` operation verifies the linked account, author visibility,
+write access and destination again on confirmation. The code is consumed
+before publishing. Check the feed after an uncertain result. Reactions are
+immediate. Text previews, codes and feed excerpts are ordinary DM messages
+and can outlive an OpenVerse edit, deletion or later block. Disabling the
+integration does not purge messages. Review retention before enabling it.
+
+On an isolated instance, verify a text draft does not publish by itself.
+Confirm it once, retry the same code and verify only one post. Check a
+spoiler reply stays hidden until reveal. The stock-client check in
+`scripts/fluxer-native/check-verse.cjs` expects the local demo store,
+one synthetic user in a bot DM and a writable mapped English channel.

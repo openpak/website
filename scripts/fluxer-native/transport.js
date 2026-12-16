@@ -15,7 +15,7 @@ function opRPC(path, data = {}) {
         path,
         method: 'POST',
         agent: false,
-        signal: AbortSignal.timeout(path === '/directory' ? 95000 : 8000),
+        signal: AbortSignal.timeout(path === '/directory' ? 95000 : path === '/verse' ? 35000 : 8000),
       },
       (res) => {
         if (res.statusCode !== 200) {
