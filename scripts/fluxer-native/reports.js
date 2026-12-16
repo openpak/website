@@ -89,12 +89,14 @@ async function opGameReport(ctx, response, data, clientIp, attachFiles) {
   const preview = verse && opSettings.FLUXER_VERSE_PREVIEWS === true &&
     /^!verse [^ ]+(?: (?:popular|fresh|thread|reveal)(?: |$)|$)/.test(command);
   if (help && !(await opSessionAllowed(actor.id))) return;
+  const navigation=opSettings.FLUXER_HOME_ACTIONS===true && opHomeEnabled(id);
+  if (navigation) opClearMenus(actor.id);
   const result = help ? {value: opPakkaHelp(id)}
     : calendar ? await opCalendarCommand(request, response, id)
     : response.attachments?.length
     ? {value: await opVerseAttachment(ctx, channelId, response.attachments, request)}
     : await opRPC(account ? '/account' : visibility ? '/visibility' : lobby ? '/lobby' : preview ? '/verse-preview' : verse ? '/verse' : '/game-report', request);
-  const menu = groups ? opGroupMenu(result) : reports ? opReportMenu(result,command) : calendar && opSettings.FLUXER_CALENDAR_ACTIONS === true ? opCalendarMenu(result, command) : undefined;
+  const menu = help && navigation ? opHomeCard(id) : groups ? opGroupMenu(result) : reports ? opReportMenu(result,command) : calendar && opSettings.FLUXER_CALENDAR_ACTIONS === true ? opCalendarMenu(result, command) : undefined;
   const value = menu?.content ?? (reports && result.receipt ? result.receipt : result.value);
   if (typeof value !== 'string' || !value || value.length > 2000) return;
   const viewer = { kind: 'user', userId: bot.id, bot: true, capable: true };
@@ -111,7 +113,8 @@ async function opGameReport(ctx, response, data, clientIp, attachFiles) {
       }
     }
     const sent = await service.sendMessage({viewer, user:bot, channelId, requestCache:ctx.get('requestCache'), data:reply});
-    if (menu) await opPrivateControls(ctx,bot,sub,actor.id,channelId,sent,menu);
+    if (menu || navigation) await opPrivateControls(ctx,bot,sub,actor.id,channelId,sent,
+      menu ?? {home:true,content:reply.content,actions:new Map()});
   } catch (error) {
     if (staged) await staged();
     throw error;
