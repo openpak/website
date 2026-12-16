@@ -389,7 +389,20 @@ edits and attachments do not trigger it.
 
 Set `FLUXER_HOME_ACTIONS` to boolean `true` in the native settings to
 enable interactive navigation on that bot. Restart Fluxer and send
-`!help` again. Configure the same bot for each section you want shown.
+`Hi`, `Hello`, `Menu`, 👋 or `!help` in a new private message.
+Configure the same bot for each section you want shown.
+
+In the OpenVerse or game reports picker, tap 🔎 and send a title or
+console in a separate message. Only an explicit prompt accepts a plain
+search. The prompt applies to the current linked account and private
+conversation for five minutes. It accepts a single line of up to 80
+characters (160 bytes). Tap 🏠 to cancel. A failed match offers another
+try. A search reads the catalogue without posting or voting. The
+existing `!games title` command works independently.
+
+Distribute the source bundle at the path linked from the sign-in page
+in `internal/sso/oidc.go`. Check the published digest against the build.
+
 Use the report, lobby and calendar action flags below for their interactive
 submenus. A house reaction returns to the main menu. New commands replace
 the previous controls, which also expire after five minutes. Each selection

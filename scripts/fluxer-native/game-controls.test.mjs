@@ -22,7 +22,7 @@ function fixture(groupRPC){
     }},
   };
   const ctx={get:key=>state[key]};
-  const scope=vm.createContext({
+  const scope=vm.createContext({Buffer,
     opSettings:{FLUXER_LOBBY_ACTIONS:true,FLUXER_LOBBY_BOT:'55',FLUXER_REPORT_ACTIONS:true,FLUXER_REPORT_BOT:'55'},opSock:true,opFile:true,
     isSignInRefused:()=>false,opSubject:async()=>'subject',
     opRPC:async(route,req)=>{
@@ -177,4 +177,56 @@ test('new help menu retires earlier confirmations and rebinding invalidates navi
   scope.opSubject=async()=>'other';
   await press(104,'🏆');
   assert.deepEqual(calls,[['/game-report','!game 17']]);
+});
+test('a greeting opens navigation only when enabled and never reads account data',async()=>{
+  const {scope,send,calls,sent}=homeFixture();
+  scope.opSettings.FLUXER_HOME_ACTIONS=false;
+  await send('hi','71');
+  scope.opSettings.FLUXER_HOME_ACTIONS=true;
+  await send('hi there','72');
+  await send('hello\n!result 9','73');
+  assert.equal(sent.length,0);
+  for (const word of ['Hi','hello','MENU','👋🏽']) await send(word,word);
+  assert.equal(sent.length,4);
+  assert(sent.every(text=>text.includes('Game reports') && !text.includes('!')));
+  assert.deepEqual(calls,[]);
+});
+test('search stays in the chosen section and consumes only one matching DM',async()=>{
+  for (const icon of ['🌐','🎮']) {
+    const {scope,send,press,calls,sent}=homeFixture();
+    await send('kart','70');
+    await send('hi','71');
+    await press(101,icon);
+    await press(102,'🔎');
+    assert.match(sent.at(-1),/Cancel search/);
+    await send('???','72');
+    await send('no match','73');
+    assert.match(sent.at(-1),/No matching/);
+    const rpc=scope.opRPC;
+    scope.opRPC=async(path,req)=>{
+      await rpc(path,req);
+      return {value:'Catalogue',reports:[game],next:'!games #2 kart'};
+    };
+    await Promise.all([send('kart','74'),send('kart','75')]);
+    assert.match(sent.at(-1),icon==='🌐'?/OpenVerse · Choose/:/Online play · Choose/);
+    await send('ignored','76');
+    await press(105,'➡️');
+    assert.deepEqual(calls.map(c=>c[1]),['!games','!games no match','!games kart','!games #2 kart']);
+  }
+});
+test('pending search rejects ticket replies, revoked access, expiry and cancellation',async()=>{
+  for(const kind of ['reply','revoked','expired','cancel','rebound']) {
+    const {scope,send,press,calls,state}=homeFixture();
+    await send('menu','77');await press(101,'🌐');await press(102,'🔎');
+    if(kind==='revoked') scope.opSessionAllowed=async()=>false;
+    if(kind==='expired') vm.runInContext('opHomeMenus.get(42n).expires=0',scope);
+    if(kind==='cancel') await press(103,'🏠');
+    if(kind==='rebound') scope.opSubject=async()=>'other';
+    if(kind==='reply') {
+      const msg={type:0,author:{id:'42'},channel_id:'70',id:'78',timestamp:new Date().toISOString(),
+        content:'kart',message_reference:{message_id:'10'}};
+      await scope.opGameReport({get:k=>state[k]},msg,msg);
+    } else await send('kart','78');
+    assert.deepEqual(calls,[['/game-report','!games']],kind);
+  }
 });

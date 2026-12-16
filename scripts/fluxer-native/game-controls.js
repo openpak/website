@@ -35,7 +35,9 @@ function opReportMenu(result,command) {
     actions.set('➡️',{read:result.next});
     lines.push('➡️  More games');
   }
-  lines.push('',list?'Search again with `!games title`.':'These are player reports. OpenVerse · `!verse '+match[1]+'`',
+  const search=list && opSettings.FLUXER_HOME_ACTIONS===true && opSettings.FLUXER_REPORT_ACTIONS===true;
+  if (search) actions.set('🔎',{nav:'🎮',search:true});
+  lines.push('',search?'🔎  Search by title or console':list?'Search again with `!games title`.':'These are player reports. OpenVerse · `!verse '+match[1]+'`',
     'Use the latest choices within 5 minutes.');
   const content=lines.join('\n');
   if (content.length<=2000) return {reports:true,actions,content,game:match?.[1]};
