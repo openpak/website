@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -195,6 +196,54 @@ func (s *Server) rosterDirectory(ctx context.Context) ([]rosterEntry, bool) {
 	return entries, true
 }
 
+func (s *Server) activeConsoleSessions(ctx context.Context) (map[string]core.Presence, bool) {
+	if s.ActiveSessions == nil {
+		return nil, false
+	}
+	var rows []core.ActiveSession
+	var fromCache bool
+	if s.ActiveSessionsCacheTTL > 0 {
+		s.activeSessMu.Lock()
+		if s.activeSessRows != nil && time.Since(s.activeSessAt) < s.ActiveSessionsCacheTTL {
+			rows = s.activeSessRows
+			fromCache = true
+		}
+		s.activeSessMu.Unlock()
+	}
+	if !fromCache {
+		var err error
+		rows, err = s.ActiveSessions(ctx)
+		if err != nil {
+			return nil, false
+		}
+		if s.ActiveSessionsCacheTTL > 0 {
+			s.activeSessMu.Lock()
+			s.activeSessRows = rows
+			s.activeSessAt = time.Now()
+			s.activeSessMu.Unlock()
+		}
+	}
+	out := make(map[string]core.Presence, len(rows))
+	for _, sess := range rows {
+		if sess.AccountID == "" {
+			continue
+		}
+		old, ok := out[sess.AccountID]
+		newHasTitle := strings.TrimSpace(sess.TitleID) != ""
+		oldHasTitle := strings.TrimSpace(old.TitleID) != ""
+		if !ok || (newHasTitle && !oldHasTitle) || (newHasTitle == oldHasTitle && sess.SinceUnix > old.Since.Unix()) {
+			out[sess.AccountID] = core.Presence{
+				Namespace: strings.ToLower(strings.TrimSpace(sess.Namespace)),
+				TitleID:   strings.TrimSpace(sess.TitleID),
+				Client:    strings.ToLower(strings.TrimSpace(sess.Client)),
+				NodeID:    sess.NodeID,
+				Since:     time.Unix(sess.SinceUnix, 0),
+			}
+		}
+	}
+	return out, true
+}
+
 func (s *Server) communityMembers(ctx context.Context, viewer string, includeOffline bool) []map[string]string {
 	var (
 		dir    []rosterEntry
@@ -204,11 +253,38 @@ func (s *Server) communityMembers(ctx context.Context, viewer string, includeOff
 		err    error
 	)
 
+	consoleMap, hasActiveFeed := s.activeConsoleSessions(ctx)
+
 	if includeOffline {
-		var ok bool
-		dir, ok = s.rosterDirectory(ctx)
+		cachedDir, ok := s.rosterDirectory(ctx)
 		if !ok {
 			return nil
+		}
+		dir = append([]rosterEntry(nil), cachedDir...)
+		if hasActiveFeed && len(consoleMap) > 0 {
+			seen := make(map[string]bool, len(dir))
+			for _, entry := range dir {
+				seen[entry.AccountID] = true
+			}
+			var extraIDs []string
+			for id := range consoleMap {
+				if !seen[id] {
+					extraIDs = append(extraIDs, id)
+				}
+			}
+			if len(extraIDs) > 0 {
+				sort.Strings(extraIDs)
+				extraSlots := make([]rosterEntry, len(extraIDs))
+				extraOK := make([]bool, len(extraIDs))
+				forEachIndex(ctx, len(extraIDs), rosterWorkers, func(i int) {
+					extraSlots[i], extraOK[i] = s.resolveMemberEntry(ctx, extraIDs[i], "")
+				})
+				for i := range extraIDs {
+					if extraOK[i] {
+						dir = append(dir, extraSlots[i])
+					}
+				}
+			}
 		}
 		allIDs := make([]string, len(dir))
 		for i, entry := range dir {
@@ -229,6 +305,23 @@ func (s *Server) communityMembers(ctx context.Context, viewer string, includeOff
 		if err != nil {
 			return nil
 		}
+		if hasActiveFeed && len(consoleMap) > 0 {
+			seen := make(map[string]bool, len(ids))
+			for _, id := range ids {
+				seen[id] = true
+			}
+			var extra []string
+			for id := range consoleMap {
+				if !seen[id] {
+					seen[id] = true
+					extra = append(extra, id)
+				}
+			}
+			if len(extra) > 0 {
+				sort.Strings(extra)
+				ids = append(ids, extra...)
+			}
+		}
 		states, err = s.DB.CommunityStatuses(ctx, ids)
 		if err != nil {
 			return nil
@@ -239,8 +332,12 @@ func (s *Server) communityMembers(ctx context.Context, viewer string, includeOff
 		forEachIndex(ctx, len(ids), rosterWorkers, func(i int) {
 			id := ids[i]
 			p := states[id]
-			status := p.Status()
-			if status == "" || status == "invisible" {
+			appStatus := p.Status()
+			if appStatus == "invisible" {
+				return
+			}
+			_, hasConsole := consoleMap[id]
+			if appStatus == "" && !hasConsole {
 				return
 			}
 			v, fr := s.visibleRelation(ctx, viewer, id)
@@ -261,16 +358,74 @@ func (s *Server) communityMembers(ctx context.Context, viewer string, includeOff
 		return nil
 	}
 
-	members := []map[string]string{}
-	var playing []string
+	if !hasActiveFeed && s.Invites != nil {
+		candidates := make([]string, 0, len(dir))
+		for i, entry := range dir {
+			if vis[i] && states[entry.AccountID].Mode != "invisible" {
+				candidates = append(candidates, entry.AccountID)
+			}
+		}
+		if len(candidates) > 0 {
+			consoleMap = make(map[string]core.Presence, len(candidates))
+			const chunkSize = 200
+			for start := 0; start < len(candidates); start += chunkSize {
+				end := min(start+chunkSize, len(candidates))
+				if batch, e := s.Invites.Presence(ctx, candidates[start:end]); e == nil {
+					for k, v := range batch {
+						consoleMap[k] = v
+					}
+				}
+			}
+		}
+	}
+
+	var (
+		titles     map[string]string
+		needTitles bool
+	)
 	for i, entry := range dir {
 		if !vis[i] {
 			continue
 		}
 		p := states[entry.AccountID]
-		status := p.Status()
-		onlineVisible := status != "" && status != "invisible"
-		if !onlineVisible {
+		if p.Status() == "invisible" {
+			continue
+		}
+		if g, hasConsole := consoleMap[entry.AccountID]; hasConsole && p.CanShowGame() && (fri[i] || p.Audience == "community") && g.TitleID != "" {
+			needTitles = true
+			break
+		}
+	}
+	if needTitles {
+		titles = pages.TitleCatalogue(ctx, s.DB)
+	}
+
+	members := []map[string]string{}
+	for i, entry := range dir {
+		if !vis[i] {
+			continue
+		}
+		p := states[entry.AccountID]
+		appStatus := p.Status()
+		if appStatus == "invisible" {
+			if !includeOffline {
+				continue
+			}
+			members = append(members, map[string]string{
+				"account_id": entry.AccountID,
+				"handle":     entry.Handle,
+				"avatar_url": entry.AvatarURL,
+				"role":       effectiveRole(entry.Role, p.Role),
+				"status":     "offline",
+			})
+			continue
+		}
+		g, hasConsole := consoleMap[entry.AccountID]
+		status := appStatus
+		if status == "" && hasConsole {
+			status = "online"
+		}
+		if status == "" {
 			if !includeOffline {
 				continue
 			}
@@ -283,33 +438,23 @@ func (s *Server) communityMembers(ctx context.Context, viewer string, includeOff
 			"role":       effectiveRole(entry.Role, p.Role),
 			"status":     status,
 		}
+		if hasConsole && p.Audience != "nobody" && (appStatus == "" || p.CanShowGame()) {
+			if g.Namespace != "" {
+				row["platform"] = g.Namespace
+			}
+			if g.Client != "" {
+				row["client"] = g.Client
+			}
+			if label := g.Label(); label != "" {
+				row["console"] = label
+			}
+		}
+		if hasConsole && p.CanShowGame() && (fri[i] || p.Audience == "community") && g.TitleID != "" {
+			if name, _ := pages.FriendGame(ctx, titles, g.Namespace, g.TitleID); name != "" {
+				row["game"] = name
+			}
+		}
 		members = append(members, row)
-		if onlineVisible && p.CanShowGame() && (fri[i] || p.Audience == "community") {
-			playing = append(playing, entry.AccountID)
-		}
-	}
-
-	if len(playing) > 0 {
-		games := make(map[string]core.Presence, len(playing))
-		const chunkSize = 200
-		for start := 0; start < len(playing); start += chunkSize {
-			end := min(start+chunkSize, len(playing))
-			if batch, e := s.Invites.Presence(ctx, playing[start:end]); e == nil {
-				for k, v := range batch {
-					games[k] = v
-				}
-			}
-		}
-		if len(games) > 0 {
-			titles := pages.TitleCatalogue(ctx, s.DB)
-			for _, m := range members {
-				if g, ok := games[m["account_id"]]; ok && slices.Contains(playing, m["account_id"]) {
-					if name, _ := pages.FriendGame(ctx, titles, g.Namespace, g.TitleID); name != "" {
-						m["game"] = name
-					}
-				}
-			}
-		}
 	}
 	if ctx.Err() != nil {
 		return nil

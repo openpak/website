@@ -393,12 +393,14 @@ func (p Presence) Label() string { return ClientLabel(p.Namespace, p.Client) }
 // platformLabels is what a real console's network is called, by presence namespace.
 var platformLabels = map[string]string{
 	"switch": "Switch", "wiiu": "Wii U", "wii": "Wii", "3ds": "3DS", "nds": "NDS", "ds": "NDS",
-	"np": "PS3", "ps3": "PS3", "xbox360": "Xbox 360", "xbox-360": "Xbox 360", "xbl": "Xbox 360",
+	"np": "PS3", "ps3": "PS3", "ps4": "PS4", "ps5": "PS5",
+	"xbox": "Xbox", "xbox360": "Xbox 360", "xbox-360": "Xbox 360", "xbl": "Xbox 360",
 }
 
 // emulatorLabels is what an emulator calls itself, by the client it reports.
 var emulatorLabels = map[string]string{
 	"harbor": "Harbor", "ryujinx": "Ryujinx", "eden": "Eden", "citron": "Citron",
+	"quay": "Quay", "marina": "Marina", "berth": "Berth",
 	"pier": "Pier", "wharf": "Wharf", "cemu": "Cemu", "azahar": "Azahar", "dolphin": "Dolphin",
 	"melonds": "melonDS", "xemu": "xemu", "xenia": "Xenia", "pcsx2": "PCSX2", "rpcs3": "RPCS3",
 	"ppsspp": "PPSSPP", "vita3k": "Vita3K",

@@ -289,6 +289,7 @@ func run(log *slog.Logger) error {
 	apiSrv.ActiveSessions = func(ctx context.Context) ([]core.ActiveSession, error) {
 		return coreHTTP.ActiveSessions(ctx, cfg.CoreInternalKey)
 	}
+	apiSrv.ActiveSessionsCacheTTL = 5 * time.Second
 	apiSrv.RosterCacheTTL = 30 * time.Second
 	apiSrv.MailLimit = pageSrv.MailLimit // one mail budget per address across site and app
 	apiSrv.MinAge = cfg.MinAge

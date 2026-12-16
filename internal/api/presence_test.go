@@ -151,8 +151,9 @@ func (s *scaledSocial) Relationship(_ context.Context, _, target string) (core.R
 
 type chunkRecordingInvites struct {
 	core.InvitationsView
-	mu     sync.Mutex
-	chunks []int
+	mu      sync.Mutex
+	chunks  []int
+	offline map[string]bool
 }
 
 func (c *chunkRecordingInvites) Presence(_ context.Context, ids []string) (map[string]core.Presence, error) {
@@ -161,6 +162,9 @@ func (c *chunkRecordingInvites) Presence(_ context.Context, ids []string) (map[s
 	c.mu.Unlock()
 	out := make(map[string]core.Presence, len(ids))
 	for _, id := range ids {
+		if c.offline[id] {
+			continue
+		}
 		out[id] = core.Presence{Namespace: "switch", TitleID: "0100F8F0000A2000"}
 	}
 	return out, nil
@@ -191,7 +195,14 @@ func TestRosterIncludeOfflineBlockingCacheAndChunking(t *testing.T) {
 		blockedSelf:  map[string]bool{"acct-blocked-self": true},
 		blockedOther: map[string]bool{"acct-blocked-other": true},
 	}
-	inv := &chunkRecordingInvites{InvitationsView: s.Invites}
+	inv := &chunkRecordingInvites{
+		InvitationsView: s.Invites,
+		offline: map[string]bool{
+			"acct-dev-offline": true,
+			"acct-mod-offline": true,
+			"acct-mem-offline": true,
+		},
+	}
 	s.Invites = inv
 
 	var rosterHits atomic.Int32
@@ -268,8 +279,8 @@ func TestRosterIncludeOfflineBlockingCacheAndChunking(t *testing.T) {
 	if _, ok := byID["acct-blocked-other"]; ok {
 		t.Fatal("RelBlockedByOther exposed")
 	}
-	if len(inv.chunks) != 2 || inv.chunks[0] != 200 || inv.chunks[1] != 6 {
-		t.Fatalf("presence chunks = %v, want [200 6]", inv.chunks)
+	if len(inv.chunks) != 2 || inv.chunks[0] != 200 || inv.chunks[1] != 9 {
+		t.Fatalf("presence chunks = %v, want [200 9]", inv.chunks)
 	}
 	if byID["acct-on-204"]["game"] != "Splatoon 2" {
 		t.Fatalf("expected 205th online player game resolved, got %+v", byID["acct-on-204"])
@@ -363,5 +374,120 @@ func TestAutoEnrollAccounts(t *testing.T) {
 	s.rosterMu.Unlock()
 	if entries != nil {
 		t.Fatalf("expected roster cache invalidated, got %v", entries)
+	}
+}
+
+type consolePresenceSocial struct {
+	core.Social
+	friends map[string]bool
+}
+
+func (c consolePresenceSocial) Relationship(_ context.Context, _, target string) (core.Relationship, error) {
+	if c.friends[target] {
+		return core.RelFriends, nil
+	}
+	return core.RelNone, nil
+}
+
+func TestRosterConsoleAndEmulatorSessions(t *testing.T) {
+	s, _, _ := newTestAPI(t)
+	viewer := "acct-a@x.test"
+	token := mintFor(t, s, "a@x.test", "password-A-1")
+
+	s.Identity = &rosterIdentity{Identity: s.Identity, calls: map[string]int{}}
+	s.Social = consolePresenceSocial{
+		Social:  s.Social,
+		friends: map[string]bool{"acct-harbor": true},
+	}
+	s.Chat = &chat.Client{
+		CommunityEligible: func(_ context.Context, id string) bool { return true },
+	}
+
+	// acct-switch: non-friend, no app heartbeat -> sees console ("Switch"), no game.
+	// acct-harbor: friend, multi-session (titleless + Stardew Valley) -> sees "Harbor" and game "Stardew Valley".
+	// acct-comm: non-friend with audience=community -> sees "Harbor" and game "Stardew Valley".
+	// acct-inv: mode=invisible -> stays hidden even with live console session.
+	// acct-nobody: audience=nobody -> online without console/game fields.
+	if _, err := s.DB.SetCommunityPresence(context.Background(), "acct-comm", "online", false, store.PresenceOptions{Audience: "community"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DB.SetCommunityPresence(context.Background(), "acct-inv", "invisible", false, store.PresenceOptions{Audience: "community"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DB.SetCommunityPresence(context.Background(), "acct-nobody", "online", false, store.PresenceOptions{Audience: "nobody"}); err != nil {
+		t.Fatal(err)
+	}
+
+	var calls atomic.Int32
+	s.ActiveSessionsCacheTTL = time.Minute
+	s.ActiveSessions = func(context.Context) ([]core.ActiveSession, error) {
+		calls.Add(1)
+		return []core.ActiveSession{
+			{AccountID: "acct-switch", Namespace: "switch", Client: "switch", TitleID: "0100E65002BB8000", SinceUnix: 100},
+			{AccountID: "acct-harbor", Namespace: "switch", Client: "switch", TitleID: "", SinceUnix: 300},
+			{AccountID: "acct-harbor", Namespace: "switch", Client: "harbor", TitleID: "0100E65002BB8000", SinceUnix: 200},
+			{AccountID: "acct-comm", Namespace: "switch", Client: "harbor", TitleID: "0100E65002BB8000", SinceUnix: 150},
+			{AccountID: "acct-inv", Namespace: "switch", Client: "harbor", TitleID: "0100E65002BB8000", SinceUnix: 250},
+			{AccountID: "acct-nobody", Namespace: "switch", Client: "switch", TitleID: "0100E65002BB8000", SinceUnix: 250},
+		}, nil
+	}
+
+	fetch := func(includeOffline bool) map[string]map[string]string {
+		t.Helper()
+		rec := do(t, s, http.MethodPost, "/api/v1/me/community/presence", token, map[string]any{
+			"mode":            "online",
+			"roster":          true,
+			"include_offline": includeOffline,
+		})
+		if rec.Code != http.StatusOK {
+			t.Fatalf("include_offline=%v status=%d body=%s", includeOffline, rec.Code, rec.Body.String())
+		}
+		var parsed struct {
+			Members []map[string]string `json:"members"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &parsed); err != nil {
+			t.Fatal(err)
+		}
+		byID := make(map[string]map[string]string, len(parsed.Members))
+		for _, m := range parsed.Members {
+			byID[m["account_id"]] = m
+		}
+		return byID
+	}
+
+	for _, includeOffline := range []bool{true, false} {
+		byID := fetch(includeOffline)
+
+		if _, ok := byID[viewer]; !ok {
+			t.Fatalf("viewer missing (includeOffline=%v)", includeOffline)
+		}
+		sw := byID["acct-switch"]
+		if sw["status"] != "online" || sw["platform"] != "switch" || sw["client"] != "switch" || sw["console"] != "Switch" || sw["game"] != "" {
+			t.Fatalf("includeOffline=%v switch=%+v", includeOffline, sw)
+		}
+		hb := byID["acct-harbor"]
+		if hb["status"] != "online" || hb["platform"] != "switch" || hb["client"] != "harbor" || hb["console"] != "Harbor" || hb["game"] != "Stardew Valley" {
+			t.Fatalf("includeOffline=%v harbor=%+v", includeOffline, hb)
+		}
+		cm := byID["acct-comm"]
+		if cm["status"] != "online" || cm["console"] != "Harbor" || cm["game"] != "Stardew Valley" {
+			t.Fatalf("includeOffline=%v comm=%+v", includeOffline, cm)
+		}
+		nb := byID["acct-nobody"]
+		if nb["status"] != "online" || nb["console"] != "" || nb["platform"] != "" || nb["client"] != "" || nb["game"] != "" {
+			t.Fatalf("includeOffline=%v nobody leaked device/game=%+v", includeOffline, nb)
+		}
+		inv := byID["acct-inv"]
+		if includeOffline {
+			if inv["status"] != "offline" || inv["console"] != "" || inv["platform"] != "" || inv["client"] != "" || inv["game"] != "" {
+				t.Fatalf("includeOffline=true invisible leaked=%+v", inv)
+			}
+		} else if len(inv) != 0 {
+			t.Fatalf("includeOffline=false invisible should be omitted, got=%+v", inv)
+		}
+	}
+
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("ActiveSessions calls = %d, want 1 within cache TTL", got)
 	}
 }

@@ -133,6 +133,11 @@ type Server struct {
 	PakkaNotice PakkaNotice
 	// ActiveSessions lists live console/emulator sessions for staff lobby inspection; nil = unavailable.
 	ActiveSessions func(context.Context) ([]core.ActiveSession, error)
+	// ActiveSessionsCacheTTL caches live console/emulator sessions for roster presence. Zero disables caching.
+	ActiveSessionsCacheTTL time.Duration
+	activeSessMu           sync.Mutex
+	activeSessAt           time.Time
+	activeSessRows         []core.ActiveSession
 	// RosterCacheTTL caches the resolved offline-capable Community roster directory. Zero disables caching.
 	RosterCacheTTL time.Duration
 	rosterMu       sync.Mutex
