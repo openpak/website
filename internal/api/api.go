@@ -19,6 +19,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/openpak/website/internal/accounts"
@@ -132,6 +133,11 @@ type Server struct {
 	PakkaNotice PakkaNotice
 	// ActiveSessions lists live console/emulator sessions for staff lobby inspection; nil = unavailable.
 	ActiveSessions func(context.Context) ([]core.ActiveSession, error)
+	// RosterCacheTTL caches the resolved offline-capable Community roster directory. Zero disables caching.
+	RosterCacheTTL time.Duration
+	rosterMu       sync.Mutex
+	rosterAt       time.Time
+	rosterEntries  []rosterEntry
 }
 
 // New builds the API server.

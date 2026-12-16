@@ -238,7 +238,7 @@ The native OpenVerse bridge accepts the report action with a post ID, a web repo
 
 ### Open Community enrollment
 
-Set COMMUNITY_OPEN_ENROLLMENT=1 with the isolated Community backend configured to allow eligible signed-in accounts without a manual list. Active adult and supervision checks still run. The trusted chat backend creates an ordinary membership on the first successful channel list. This mode disables private lobby counts even if a single pilot ID remains configured. Leave the switch off for an invitation-only installation. The web feed displays the newest 20 archived Pakka announcements from COMMUNITY_NEWS_DIR.
+Set COMMUNITY_OPEN_ENROLLMENT=1 with the isolated Community backend configured to enroll every eligible adult, unsupervised signed-in account automatically (both on account events such as creation, handle assignment, profile updates, and restoration, and on initial channel access). Active adult and supervision checks still run. The offline-capable member roster is cached briefly (`30s` by default in production) and preserves bidirectional blocks and staff badges. This mode disables private lobby counts even if a single pilot ID remains configured. Leave the switch off for an invitation-only installation. The web feed displays the newest 20 archived Pakka announcements from COMMUNITY_NEWS_DIR.
 
 ### Private welcome in Updates
 

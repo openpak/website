@@ -99,7 +99,7 @@ func (s *PG) ActiveCommunity(ctx context.Context) ([]string, error) {
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 func (s *PG) CommunityRoster(ctx context.Context) ([]string, error) {
-	rows, err := s.pool.Query(ctx, `SELECT account_id FROM community_presence ORDER BY (expires>now() AND mode!='invisible') DESC, expires DESC LIMIT 200`)
+	rows, err := s.pool.Query(ctx, `SELECT account_id FROM community_presence ORDER BY (expires>now() AND mode!='invisible') DESC, expires DESC LIMIT 2000`)
 	if err != nil {
 		return nil, err
 	}

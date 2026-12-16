@@ -2,13 +2,19 @@ package api
 
 import (
 	"context"
-	"github.com/openpak/website/internal/chat"
-	"github.com/openpak/website/internal/core"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/openpak/website/internal/chat"
+	"github.com/openpak/website/internal/core"
+	"github.com/openpak/website/internal/store"
 )
 
 func TestCommunityAvailability(t *testing.T) {
@@ -124,5 +130,238 @@ func TestRosterPrivacy(t *testing.T) {
 		if tc.rel == core.RelFriends && !tc.game && strings.Contains(do(t, s, "GET", "/api/v1/me/friends", a, nil).Body.String(), "title_id") {
 			t.Fatal("friend activity leaked")
 		}
+	}
+}
+
+type scaledSocial struct {
+	core.Social
+	blockedSelf  map[string]bool
+	blockedOther map[string]bool
+}
+
+func (s *scaledSocial) Relationship(_ context.Context, _, target string) (core.Relationship, error) {
+	if s.blockedSelf[target] {
+		return core.RelBlockedBySelf, nil
+	}
+	if s.blockedOther[target] {
+		return core.RelBlockedByOther, nil
+	}
+	return core.RelFriends, nil
+}
+
+type chunkRecordingInvites struct {
+	core.InvitationsView
+	mu     sync.Mutex
+	chunks []int
+}
+
+func (c *chunkRecordingInvites) Presence(_ context.Context, ids []string) (map[string]core.Presence, error) {
+	c.mu.Lock()
+	c.chunks = append(c.chunks, len(ids))
+	c.mu.Unlock()
+	out := make(map[string]core.Presence, len(ids))
+	for _, id := range ids {
+		out[id] = core.Presence{Namespace: "switch", TitleID: "0100F8F0000A2000"}
+	}
+	return out, nil
+}
+
+type rosterIdentity struct {
+	core.Identity
+	mu    sync.Mutex
+	calls map[string]int
+}
+
+func (r *rosterIdentity) GetAccount(_ context.Context, id string) (core.Account, error) {
+	r.mu.Lock()
+	r.calls[id]++
+	r.mu.Unlock()
+	return core.Account{ID: id, Handle: strings.TrimPrefix(id, "acct-"), Status: "active"}, nil
+}
+
+func TestRosterIncludeOfflineBlockingCacheAndChunking(t *testing.T) {
+	s, _, _ := newTestAPI(t)
+	viewer := "acct-a@x.test"
+	token := mintFor(t, s, "a@x.test", "password-A-1")
+
+	ident := &rosterIdentity{Identity: s.Identity, calls: map[string]int{}}
+	s.Identity = ident
+	s.Social = &scaledSocial{
+		Social:       s.Social,
+		blockedSelf:  map[string]bool{"acct-blocked-self": true},
+		blockedOther: map[string]bool{"acct-blocked-other": true},
+	}
+	inv := &chunkRecordingInvites{InvitationsView: s.Invites}
+	s.Invites = inv
+
+	var rosterHits atomic.Int32
+	rosterJSON := map[string]string{
+		viewer:               "admin",
+		"acct-dev-offline":   "developer",
+		"acct-mod-offline":   "moderator",
+		"acct-mem-offline":   "member",
+		"acct-blocked-self":  "member",
+		"acct-blocked-other": "member",
+	}
+	for i := range 205 {
+		id := fmt.Sprintf("acct-on-%03d", i)
+		rosterJSON[id] = "member"
+		if _, err := s.DB.SetCommunityPresence(context.Background(), id, "online", false, store.PresenceOptions{Audience: "friends"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/internal/community/roster":
+			rosterHits.Add(1)
+			_ = json.NewEncoder(w).Encode(rosterJSON)
+		case "/internal/accounts/" + viewer + "/community":
+			_, _ = w.Write([]byte(`{"roles":["admin"]}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	s.RosterCacheTTL = time.Minute
+	s.Chat = &chat.Client{
+		HTTP:    srv.Client(),
+		BaseURL: srv.URL,
+		CommunityEligible: func(_ context.Context, id string) bool {
+			return id != "acct-ineligible"
+		},
+	}
+
+	rec := do(t, s, http.MethodPost, "/api/v1/me/community/presence", token, map[string]any{
+		"mode":            "online",
+		"roster":          true,
+		"include_offline": true,
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	var parsed struct {
+		Members []map[string]string `json:"members"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &parsed); err != nil {
+		t.Fatal(err)
+	}
+	byID := make(map[string]map[string]string, len(parsed.Members))
+	for _, m := range parsed.Members {
+		byID[m["account_id"]] = m
+	}
+
+	if byID["acct-dev-offline"]["status"] != "offline" || byID["acct-dev-offline"]["role"] != "developer" {
+		t.Fatalf("unexpected dev offline entry: %+v", byID["acct-dev-offline"])
+	}
+	if byID["acct-mod-offline"]["status"] != "offline" || byID["acct-mod-offline"]["role"] != "moderator" {
+		t.Fatalf("unexpected mod offline entry: %+v", byID["acct-mod-offline"])
+	}
+	if byID["acct-mem-offline"]["status"] != "offline" || byID["acct-mem-offline"]["role"] != "member" {
+		t.Fatalf("unexpected mem offline entry: %+v", byID["acct-mem-offline"])
+	}
+	if _, ok := byID["acct-blocked-self"]; ok {
+		t.Fatal("RelBlockedBySelf exposed")
+	}
+	if _, ok := byID["acct-blocked-other"]; ok {
+		t.Fatal("RelBlockedByOther exposed")
+	}
+	if len(inv.chunks) != 2 || inv.chunks[0] != 200 || inv.chunks[1] != 6 {
+		t.Fatalf("presence chunks = %v, want [200 6]", inv.chunks)
+	}
+	if byID["acct-on-204"]["game"] != "Splatoon 2" {
+		t.Fatalf("expected 205th online player game resolved, got %+v", byID["acct-on-204"])
+	}
+
+	// Second request hits RosterCacheTTL without calling /internal/community/roster again.
+	rec2 := do(t, s, http.MethodPost, "/api/v1/me/community/presence", token, map[string]any{
+		"mode":            "online",
+		"roster":          true,
+		"include_offline": true,
+	})
+	if rec2.Code != http.StatusOK || rosterHits.Load() != 1 {
+		t.Fatalf("cache miss or bad status: code=%d hits=%d", rec2.Code, rosterHits.Load())
+	}
+
+	s.invalidateRosterCache()
+	rec3 := do(t, s, http.MethodPost, "/api/v1/me/community/presence", token, map[string]any{
+		"mode":            "online",
+		"roster":          true,
+		"include_offline": true,
+	})
+	if rec3.Code != http.StatusOK || rosterHits.Load() != 2 {
+		t.Fatalf("expected refresh after invalidateRosterCache: code=%d hits=%d", rec3.Code, rosterHits.Load())
+	}
+}
+
+func TestAutoEnrollAccounts(t *testing.T) {
+	s, _, _ := newTestAPI(t)
+	var mu sync.Mutex
+	var enrolledBatches [][]string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/internal/community/enroll" || r.Method != http.MethodPost {
+			http.NotFound(w, r)
+			return
+		}
+		if r.Header.Get("X-Internal-Key") != "chat-key" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		var body struct {
+			Accounts []string `json:"accounts"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Fatal(err)
+		}
+		mu.Lock()
+		enrolledBatches = append(enrolledBatches, body.Accounts)
+		mu.Unlock()
+		_, _ = w.Write([]byte(`{"enrolled":1}`))
+	}))
+	defer srv.Close()
+
+	s.Chat = &chat.Client{
+		HTTP:    srv.Client(),
+		BaseURL: srv.URL,
+		Key:     "chat-key",
+		CommunityEligible: func(_ context.Context, id string) bool {
+			return id != "acct-minor"
+		},
+	}
+	s.rosterMu.Lock()
+	s.rosterAt = time.Now()
+	s.rosterEntries = []rosterEntry{{AccountID: "existing"}}
+	s.rosterMu.Unlock()
+
+	events := []core.Event{
+		{Type: "account_created", AccountID: "acct-new-1"},
+		{Type: "handle_assigned", AccountID: "acct-new-2"},
+		{Type: "handle_assigned", AccountID: "acct-new-2"},
+		{Type: "account_restored", AccountID: "acct-restored"},
+		{Type: "profile_updated", AccountID: "acct-minor"},
+		{Type: "account_unbanned", AccountID: "acct-unbanned"},
+		{Type: "friend_requested", AccountID: "acct-ignored"},
+	}
+
+	t.Setenv("COMMUNITY_OPEN_ENROLLMENT", "0")
+	s.autoEnrollAccounts(context.Background(), events)
+	if len(enrolledBatches) != 0 {
+		t.Fatalf("unexpected enroll when open enrollment disabled: %v", enrolledBatches)
+	}
+
+	t.Setenv("COMMUNITY_OPEN_ENROLLMENT", "1")
+	s.autoEnrollAccounts(context.Background(), events)
+
+	want := []string{"acct-new-1", "acct-new-2", "acct-restored", "acct-unbanned"}
+	if len(enrolledBatches) != 1 || strings.Join(enrolledBatches[0], ",") != strings.Join(want, ",") {
+		t.Fatalf("enrolledBatches = %v, want [%v]", enrolledBatches, want)
+	}
+	s.rosterMu.Lock()
+	entries := s.rosterEntries
+	s.rosterMu.Unlock()
+	if entries != nil {
+		t.Fatalf("expected roster cache invalidated, got %v", entries)
 	}
 }

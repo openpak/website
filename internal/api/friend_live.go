@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"os"
 	"time"
 
 	"github.com/openpak/website/internal/core"
@@ -24,6 +25,7 @@ func (s *Server) FollowFriends(ctx context.Context, events core.Events) {
 			page, next, err := events.Poll(check, cursor, core.EventPage)
 			if err == nil && next > cursor {
 				s.live.friendChanges(page)
+				s.autoEnrollAccounts(check, page)
 				cursor = next
 			}
 		}
@@ -55,5 +57,45 @@ func (h *liveHub) friendChanges(page []core.Event) {
 		if changed[c.account] {
 			c.offer(liveEvent{kind: "friends"})
 		}
+	}
+}
+
+func (s *Server) autoEnrollAccounts(ctx context.Context, page []core.Event) {
+	if os.Getenv("COMMUNITY_OPEN_ENROLLMENT") != "1" || s.Chat == nil || s.Chat.CommunityEligible == nil {
+		return
+	}
+	seen := make(map[string]bool)
+	var eligible []string
+	for _, ev := range page {
+		switch ev.Type {
+		case "account_created", "handle_assigned", "account_restored", "profile_updated", "account_unbanned":
+		default:
+			continue
+		}
+		if ev.AccountID == "" || seen[ev.AccountID] {
+			continue
+		}
+		seen[ev.AccountID] = true
+		if s.Chat.CommunityEligible(ctx, ev.AccountID) {
+			eligible = append(eligible, ev.AccountID)
+		}
+	}
+	if len(eligible) == 0 {
+		return
+	}
+	enrolledAny := false
+	const chunkSize = 500
+	for start := 0; start < len(eligible); start += chunkSize {
+		end := min(start+chunkSize, len(eligible))
+		if err := s.Chat.EnrollCommunity(ctx, eligible[start:end]...); err != nil {
+			if s.log != nil {
+				s.log.Warn("community auto-enroll failed", "err", err)
+			}
+			continue
+		}
+		enrolledAny = true
+	}
+	if enrolledAny {
+		s.invalidateRosterCache()
 	}
 }

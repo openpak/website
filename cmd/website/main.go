@@ -289,6 +289,7 @@ func run(log *slog.Logger) error {
 	apiSrv.ActiveSessions = func(ctx context.Context) ([]core.ActiveSession, error) {
 		return coreHTTP.ActiveSessions(ctx, cfg.CoreInternalKey)
 	}
+	apiSrv.RosterCacheTTL = 30 * time.Second
 	apiSrv.MailLimit = pageSrv.MailLimit // one mail budget per address across site and app
 	apiSrv.MinAge = cfg.MinAge
 	apiSrv.Turnstile = pageSrv.Turnstile // one key pair for the forms, the app and the widget page

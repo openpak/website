@@ -1,8 +1,10 @@
 package chat
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -197,8 +199,42 @@ func (c *Client) CommunityRoster(ctx context.Context) map[string]string {
 		return nil
 	}
 	var out map[string]string
-	if json.NewDecoder(io.LimitReader(res.Body, 512<<10)).Decode(&out) != nil {
+	if json.NewDecoder(io.LimitReader(res.Body, 4<<20)).Decode(&out) != nil {
 		return nil
 	}
 	return out
+}
+
+// EnrollCommunity batch-enrolls eligible accounts in the Community chat backend.
+func (c *Client) EnrollCommunity(ctx context.Context, accounts ...string) error {
+	if c == nil || len(accounts) == 0 {
+		return nil
+	}
+	if c.CommunityBackend != nil {
+		c = c.CommunityBackend
+	}
+	if c.HTTP == nil || c.BaseURL == "" {
+		return nil
+	}
+	payload, err := json.Marshal(struct {
+		Accounts []string `json:"accounts"`
+	}{Accounts: accounts})
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+"/internal/community/enroll", bytes.NewReader(payload))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("X-Internal-Key", c.Key)
+	req.Header.Set("Content-Type", "application/json")
+	res, err := c.HTTP.Do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return fmt.Errorf("chat enroll status %d", res.StatusCode)
+	}
+	return nil
 }
