@@ -80,34 +80,10 @@ func (s *Server) handleLobbies(w http.ResponseWriter, r *http.Request, tok store
 	}
 	counts := restrictedCounts(tok.AccountID)
 	games := []lobbyGame{}
-	var urls map[string]string
-	if json.Unmarshal([]byte(os.Getenv("COMMUNITY_LOBBY_URLS")), &urls) != nil {
+	batch := startLobbyBatch(ctx, counts)
+	if batch == nil {
 		writeError(w, 503, "game directory unavailable")
 		return
-	}
-	slugs := make([]string, 0, len(urls))
-	for slug, base := range urls {
-		if slug != "" && base != "" {
-			slugs = append(slugs, slug)
-		}
-	}
-	sort.Strings(slugs)
-	var wg sync.WaitGroup
-	matched := make([]lobbyGame, len(slugs))
-	slots := make(chan struct{}, 10)
-	for i, slug := range slugs {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			slots <- struct{}{}
-			defer func() { <-slots }()
-			title := lobbyTitles[slug]
-			if title == "" {
-				title = strings.ReplaceAll(slug, "-", " ")
-			}
-			rooms, ok := fetchGame(ctx, slug, urls[slug], os.Getenv("NX_INTERNAL_KEY"), counts)
-			matched[i] = lobbyGame{title, ok, rooms}
-		}()
 	}
 	friends, e := s.Social.ListFriends(ctx, tok.AccountID)
 	allowed := map[string]bool{}
@@ -123,8 +99,8 @@ func (s *Server) handleLobbies(w http.ResponseWriter, r *http.Request, tok store
 			}
 		}
 	}
-	wg.Wait()
-	for _, game := range matched {
+	batch.wg.Wait()
+	for _, game := range batch.games {
 		if game.Title == "" {
 			continue
 		}
@@ -177,4 +153,84 @@ var lobbyTitles = map[string]string{
 	"super-mario-maker-2":               "Super Mario Maker 2",
 	"super-mario-odyssey":               "Super Mario Odyssey",
 	"super-smash-bros-ultimate":         "Super Smash Bros. Ultimate",
+}
+
+type lobbyBatch struct {
+	wg    sync.WaitGroup
+	games []lobbyGame
+}
+
+func startLobbyBatch(ctx context.Context, counts bool) *lobbyBatch {
+	var urls map[string]string
+	if json.Unmarshal([]byte(os.Getenv("COMMUNITY_LOBBY_URLS")), &urls) != nil {
+		return nil
+	}
+	slugs := make([]string, 0, len(urls))
+	for slug, base := range urls {
+		if slug != "" && base != "" {
+			slugs = append(slugs, slug)
+		}
+	}
+	sort.Strings(slugs)
+	batch := &lobbyBatch{games: make([]lobbyGame, len(slugs))}
+
+	slots := make(chan struct{}, 10)
+	for i, slug := range slugs {
+		batch.wg.Add(1)
+		go func() {
+			defer batch.wg.Done()
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			title := lobbyTitles[slug]
+			if title == "" {
+				title = strings.ReplaceAll(slug, "-", " ")
+			}
+			rooms, ok := fetchGame(ctx, slug, urls[slug], os.Getenv("NX_INTERNAL_KEY"), counts)
+			batch.games[i] = lobbyGame{title, ok, rooms}
+		}()
+	}
+	return batch
+}
+
+// Pakka only needs aggregate counts. Never request private records or
+// serialize the room lists, even on deployments with pilot counts enabled.
+func (s *Server) handleLobbyBoard(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	if !internalAuthorized(w, r) {
+		return
+	}
+	batch := startLobbyBatch(r.Context(), false)
+	if batch == nil || len(batch.games) == 0 {
+		writeError(w, 503, "game directory unavailable")
+		return
+	}
+	batch.wg.Wait()
+	type row struct {
+		Title                    string
+		Rooms, Players, Capacity int
+	}
+	result := struct {
+		Total, Responding int
+		Games             []row
+	}{Total: len(batch.games), Games: []row{}}
+	for _, game := range batch.games {
+		if !game.Available {
+			continue
+		}
+		result.Responding++
+		entry := row{Title: game.Title}
+		for _, room := range game.Rooms {
+			n := len(room.Players)
+			if room.Private || n == 0 || n > room.Capacity || room.Capacity > 65535 {
+				continue
+			}
+			entry.Rooms++
+			entry.Players += n
+			entry.Capacity += room.Capacity
+		}
+		if entry.Rooms > 0 {
+			result.Games = append(result.Games, entry)
+		}
+	}
+	writeJSON(w, 200, result)
 }

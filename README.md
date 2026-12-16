@@ -263,3 +263,15 @@ describes the optional single-client provider, setup and session limitations.
 For a compatible self-hosted Fluxer server, set `FLUXER_OIDC_AVATAR=1` to offer a picture import at approval. Leave it unset for stock Fluxer. Uncheck the picture option to skip the import. OpenPak sends the 256 px PNG in the single-use UserInfo response as `openpak_avatar_png` only when approved. A missing or oversized image is omitted. The server must check the configured issuer and matching verified subject, and preserve existing profile pictures.
 
 The [Fluxer membership audit](docs/sso.md#native-membership-audit) checks eligibility and relationship counts without changing accounts. The [experimental native directory](docs/sso.md#experimental-native-directory) is disabled by default and intended for isolated testing.
+
+### Fluxer lobby dashboard
+
+Pakka can read `GET /internal/community/lobby-board` over the private
+website connection using the existing website internal key. Keep this
+route off the public proxy. It uses the same server directory as Community
+(`COMMUNITY_LOBBY_URLS` and `NX_INTERNAL_KEY`). The result contains
+`Total` and `Responding` game server counts plus `Games` entries with
+`Title`, `Rooms`, `Players` and `Capacity` summed over occupied public
+rooms only. The endpoint never requests restricted counts. No room
+identifiers, account identifiers or join codes are returned. Treat zero
+responders as unavailable, even when the games array is empty.
