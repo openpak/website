@@ -1,5 +1,5 @@
 // Package sso lets sites on other openpak.org subdomains (OpenSplat, OpenKart, OpenMaker,
-// OpenVerse, rewards) sign people in with their openpak.org login. The website's session cookie is host-only,
+// OpenSmash, OpenVerse, rewards) sign people in with their openpak.org login. The website's session cookie is host-only,
 // so a subdomain cannot see it; instead the subsite sends the browser to /account/sso/authorize,
 // gets back a single-use code of about a minute, and its server exchanges the code at
 // POST /internal/sso/token using its own client secret. The subsite then keeps its own session.
@@ -35,6 +35,7 @@ var builtin = []struct{ ID, Env, Host string }{
 	{"opensplat", "OPENSPLAT", "splat.openpak.org"},
 	{"openkart", "OPENKART", "kart.openpak.org"},
 	{"openmaker", "OPENMAKER", "maker.openpak.org"},
+	{"opensmash", "OPENSMASH", "smash.openpak.org"},
 	{"openverse", "OPENVERSE", "verse.openpak.org"},
 	{"rewards", "REWARDS", "rewards.openpak.org"},
 }

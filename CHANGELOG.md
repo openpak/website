@@ -11,6 +11,10 @@
 Written by hand for recent releases; older entries are the commit subjects of each
 release, taken from git history. `git log` stays the source of truth.
 
+## v0.130.5 — 2026-12-16
+
+- **OpenSmash registration (`openpak/prds#569`):** register SSO client `opensmash` (`SSO_CLIENT_OPENSMASH_SECRET`, `https://smash.openpak.org`), list OpenSmash in `/sites` with a bespoke mark and six-language copy, link `Super Smash Bros. Ultimate` (`Switch`) on `/titles`, and map `open-smash` in `internal/netmap`.
+
 ## v0.130.4 — 2026-12-15
 
 - Voice lobby (`GET /internal/voice/room`): fall back to an active connected companion-app `code` or `game` voice room via `Hub.ActiveRoomOf` when the account is not currently in a NEX matchmaking gathering (keeping NEX gatherings higher priority and excluding private/public room kinds), so Switch Online Lounge displays active companion-app voice chat rooms (`openpak/prds#545`).
