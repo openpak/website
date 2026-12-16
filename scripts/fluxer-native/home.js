@@ -67,6 +67,15 @@ async function opHomeAction(ctx,bot,user,menu,action,menus,clientIp,attachFiles)
     const route=opHomeRoutes(id).get(action.nav);
     if (!route) return;
     let [,path,command]=route;
+    if (path==='/account') {
+      const page=action.accountPage??1;
+      if (!Number.isInteger(page) || page<1 || page>65535) return;
+      command='menu '+command+(page===1?'':' '+page);
+    }
+    if (action.nav==='🎮' && action.game!==undefined) {
+      if (opSettings.FLUXER_REPORT_ACTIONS!==true || typeof action.game!=='string' || !/^[1-9]\d{0,18}$/.test(action.game)) return;
+      command='!game '+action.game;
+    }
     if (action.sharing) {
       const {from,target,challenge}=action.sharing;
       if (path!=='/visibility' || !opAudiences.has(from) || !opAudiences.has(target) || from===target) return;
@@ -114,7 +123,10 @@ async function opHomeAction(ctx,bot,user,menu,action,menus,clientIp,attachFiles)
       try {
         const result=await opRPC(path,{actor:menu.actor,action:command});
         content=result.value;
-        if (path==='/visibility') {
+        if (path==='/account') {
+          if (!(await opSessionAllowed(user.id)) || await opSubject(user.id)!==menu.actor || Date.now()>=menu.expires) return;
+          next=opHistoryCard(result,action,id);
+        } else if (path==='/visibility') {
           next=opSharingCard(result,action.sharing);
           if (!next && action.sharing) content='Check Game sharing again. The change could not be verified.';
         } else if (path==='/verse-preview') {
@@ -225,6 +237,7 @@ function opDiscussionCard(result,action) {
   } else {
     add(popular?'🕒':'⭐',popular?'Latest':'Popular',{...base,popular:!popular});
     add('🌐','Games',{nav:'🌐'});
+    if (opSettings.FLUXER_REPORT_ACTIONS===true) add('🎮','Game reports',{nav:'🎮',game});
   }
   if (result.writable===true)
     add('📝',thread?'Reply':'New post',{nav:'🌐',compose:{game,thread,spoiler:false,name:result.name}});
@@ -258,4 +271,32 @@ function opPostReview(result, post) {
   return {home:true,root:true,content,actions:new Map([
     ['✅',{...decision,operation:'publish'}],['❌',{...decision,operation:'cancel'}],
   ])};
+}
+
+// Only server-provided catalogue matches produce game actions. Never infer
+// a game or an account command from the rendered history or trophy text.
+function opHistoryCard(result,action,id) {
+  const section=action.nav==='🕒'?'play':action.nav==='🏆'?'trophies':null;
+  const {value,page,pages,games=[]}=result;
+  if (!section || result.section!==section || typeof value!=='string' || !value ||
+      page!==(action.accountPage??1) || !Number.isInteger(page) || page<1 ||
+      !Number.isInteger(pages) || pages<page || pages>65535) return;
+  const actions=new Map(),labels=[];
+  const verse=opSettings.FLUXER_VERSE_BOT===id;
+  if (section==='play' && (verse || opSettings.FLUXER_REPORT_ACTIONS===true) &&
+      Array.isArray(games) && games.length && games.length<=opReportKeys.length &&
+      games.every(game=>typeof game==='string' && /^[1-9]\d{0,18}$/.test(game))) {
+    games.forEach((game,i)=>actions.set(opReportKeys[i],{nav:verse?'🌐':'🎮',game}));
+    labels.push('Tap a number for '+(verse?'OpenVerse':'game reports'));
+  }
+  if (page>1) {
+    actions.set('⬅️',{nav:action.nav,accountPage:page-1});
+    labels.push('⬅️ Previous');
+  }
+  if (page<pages) {
+    actions.set('➡️',{nav:action.nav,accountPage:page+1});
+    labels.push('➡️ Next');
+  }
+  const content=value+(labels.length?'\n\n'+labels.join('   ·   '):'');
+  if (content.length<=2000) return {home:true,content,actions};
 }

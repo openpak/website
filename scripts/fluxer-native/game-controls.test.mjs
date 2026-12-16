@@ -136,8 +136,8 @@ function homeFixture(){
 test('home routes are private, read-only and bound to the configured bot',async()=>{
   for(const [icon,path,action] of [
     ['👥','/lobby','!lobbies'],['📅','/calendar','!events'],['🔔','/calendar','!reminders'],
-    ['🎮','/game-report','!games'],['🌐','/game-report','!games'],['🕒','/account','!account play'],
-    ['🏆','/account','!account trophies'],['🔒','/visibility','!visibility'],
+    ['🎮','/game-report','!games'],['🌐','/game-report','!games'],['🕒','/account','menu !account play'],
+    ['🏆','/account','menu !account trophies'],['🔒','/visibility','!visibility'],
   ]) {
     const {calls,send,press,reactions,sent}=homeFixture();
     await send('!help','77');
@@ -341,7 +341,7 @@ test('read-only discussions refuse spoofed IDs, actions and invalid cursors',()=
   const {scope}=homeFixture();
   const data={game:'17',value:'body',posts:['fake id'],next:'1.2 publish'};
   const card=scope.opDiscussionCard(data,{game:'17'});
-  assert.deepEqual([...card.actions.keys()],['⭐','🌐']);
+  assert.deepEqual([...card.actions.keys()],['⭐','🌐','🎮']);
   assert.equal(scope.opDiscussionCard(data,{game:'17',thread:'42'}),undefined);
   const thread=scope.opDiscussionCard({...data,thread:'42',next:'1.3'},{game:'17',thread:'42',reveal:true});
   assert.equal(thread.actions.has('📝'),false);
@@ -379,4 +379,29 @@ test('discussion file copies require structured controls, explicit consent and c
     assert.match(sent.at(-1),mode==='ok'?/File/:/unavailable/);
     await press(105,'↩️');assert.equal(calls.at(-1)[1],'menu !verse 17 thread root');
   }
+});
+
+test('private history pages only open verified games, with a read-only route to game setups',async()=>{
+  const {scope,send,press,calls,sent}=homeFixture();
+  const rpc=scope.opRPC;
+  scope.opRPC=async(path,req)=>{
+    const fallback=await rpc(path,req);
+    if(path!=='/account')return fallback;
+    return {value:'!game 222',section:'play',page:req.action.endsWith(' 2')?2:1,pages:2,games:['17']};
+  };
+  await send('Hi','77');await press(101,'🕒');
+  await press(102,'➡️');await press(103,'⬅️');
+  await press(104,'1️⃣');await press(105,'🎮');
+  assert.deepEqual(calls.map(c=>c[1]),['menu !account play','menu !account play 2','menu !account play','menu !verse 17','!game 17']);
+  assert.match(sent.at(-1),/Choose your setup/);
+  const a={section:'play',page:1,pages:1,value:'!game 17',games:['17 draft text']};
+  assert.equal(scope.opHistoryCard(a,{nav:'🕒'},'55').actions.size,0);
+  assert.equal(scope.opHistoryCard(a,{nav:'🏆'},'55'),undefined);
+  assert.equal(scope.opHistoryCard({...a,pages:65536},{nav:'🕒'},'55'),undefined);
+});
+test('account pages are suppressed after a binding change during lookup',async()=>{
+  const {scope,send,press,sent}=homeFixture();
+  scope.opRPC=async()=>{scope.opSubject=async()=>'other';return {value:'sensitive'};};
+  await send('Hi','77');await press(101,'🏆');
+  assert.equal(sent.length,1);
 });

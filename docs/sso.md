@@ -779,6 +779,20 @@ view. Replies persist as ordinary DMs. Disabling sharing or the feature
 does not delete them. No account credentials or billing actions are
 supported by this menu.
 
+With home controls enabled, history and trophy menus request typed page
+metadata from the private account bridge. Navigation accepts only those
+two read operations. Game shortcuts require a unique match between the
+activity network and a catalogue title ID, including regional IDs.
+Configure the OpenVerse and report bots with the same ID as the account
+bot to allow navigation from a game to its community and report setups.
+Opening a setup does not submit a vote.
+
+Run `scripts/fluxer-native/check-history.cjs` with isolated CalendarLab
+DM pages, passing `{isolated: true}` for LabNorth and adding `linked: true`
+for LabSouth. Match the Trial Kart catalogue ID to its Switch play record
+and use the demo OpenVerse mapping. Verify both trophy pages and a return
+to the first, the missing profile and the game setup view.
+
 Run `scripts/fluxer-native/check-account.cjs` only with disposable stock
 clients on the isolated lab instance. The synthetic sources give the
 second account nine games with one gold trophy each and the first no
