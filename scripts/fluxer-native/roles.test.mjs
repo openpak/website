@@ -16,7 +16,7 @@ function fixture() {
     {id:90n,name:'Admins',permissions:8n},
   ];
   const ctx=vm.createContext({
-    opSettings:env,opIssuer:'issuer',opRun:async f=>f(),opLoad:async()=>{},
+    opSettings:env,opIssuer:'issuer',opRun:async f=>f(),opLoad:async()=>{},opSave:async()=>{},
     opState:{enrolled:{[sub]:{id:'1'}}},opSubject:async()=>sub,createRequestCache:()=>({}),
     opRPC:async()=>({grants:{[sub]:['developer','moderator','unknown']}}),
   });
@@ -24,7 +24,7 @@ function fixture() {
   const service={
     requireReadyConfig:async()=>({providerId:'issuer',groupRoleMappings:[]}),
     singleCommunityService:{getStockCommunityId:async()=>10n},
-    guildRepository:{listRoles:async()=>roles,listMembers:async()=>[user]},
+    guildRepository:{findUnique:async()=>({selfAssignableRoleSections:[]}),listRoles:async()=>roles,listMembers:async()=>[user]},
     ssoIdentityRepository:{findUserId:async()=>1n},
     guildMemberService:{systemSyncManagedRoles:async args=>{
       assert.equal(args.recordAudit,true);
@@ -72,4 +72,45 @@ test('authority failure, denial and both identity mismatches remove mapped roles
     await f.run();
     assert.deepEqual(f.user.roleIds,new Set([90n]));
   }
+});
+test('renamed dedicated role is drained after reload, unrelated manual role stays intact',async()=>{
+  const first=fixture();
+  await first.run();
+  const next=fixture();
+  next.ctx.opState=JSON.parse(JSON.stringify(first.ctx.opState));
+  next.user.roleIds=first.user.roleIds;
+  next.roles[0].name='Changed name';
+  assert.equal((await next.run()).failed,1);
+  assert.deepEqual(next.user.roleIds,new Set([90n,21n]));
+  assert.equal((await next.run()).changed,0);
+});
+test('self-service configuration, unknown state and permission drift revoke dedicated grants',async()=>{
+  for(const change of [
+    f=>{f.service.guildRepository.findUnique=async()=>({selfAssignableRoleSections:[{roles:[{roleId:20n},{roleId:21n}]}]})},
+    f=>{f.service.guildRepository.findUnique=async()=>{throw Error('missing')}},
+    f=>{f.roles[0].permissions=8n;f.roles[1].permissions=8n},
+    f=>{f.ctx.opSubject=async()=>{f.ctx.opState.enrolled[f.sub].id='2';return f.sub}},
+  ]){
+    const f=fixture();
+    await f.run();
+    change(f);
+    await f.run();
+    assert.deepEqual(f.user.roleIds,new Set([90n]));
+  }
+});
+test('failed ownership persistence never grants roles and retries on recovery',async()=>{
+  const f=fixture();
+  f.ctx.opSave=async()=>{throw Error('storage')};
+  assert.equal((await f.run()).failed,1);
+  assert.equal(f.ctx.opState.staffRoles,undefined);
+  assert.deepEqual(f.user.roleIds,new Set([90n]));
+  f.ctx.opSave=async()=>{};
+  assert.equal((await f.run()).changed,1);
+});
+test('the self-service guard is limited to configured role and guild pairs',()=>{
+  const {ctx}=fixture();
+  assert.equal(ctx.opDirectoryRole(10n,20n),true);
+  assert.equal(ctx.opDirectoryRole(10n,'21'),true);
+  assert.equal(ctx.opDirectoryRole(10n,90n),false);
+  assert.equal(ctx.opDirectoryRole(99n,20n),false);
 });

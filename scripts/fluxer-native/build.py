@@ -153,8 +153,13 @@ def inject(old, new):
     entry = entry.replace(old, new)
 
 
+# Never expose a directory-owned role in the stock pick-your-roles UI.
+add_self = 'await ctx.get("guildService").selfAssignableRoles.addRoleToSelf('
+inject(add_self, 'if (opDirectoryRole(guildId, roleId)) throw new MissingPermissionsError();\n      ' + add_self)
+update_sections = 'return ctx.json(\n        await ctx.get("guildService").selfAssignableRoles.updateSections('
+inject(update_sections, 'if (data.sections.some(section => section.roles.some(role => opDirectoryRole(guildId, role.id)))) throw new MissingPermissionsError();\n      ' + update_sections)
 inject("await userAccountRequestService.getUserProfile({", "await userAccountRequestService.getUserProfile({openpakContext:ctx,")
-inject("  getAuthSessionByToken,", "  getAuthSessionByToken, opCredentialAllowed, opActivityResponse, opPrivateReaction, opGameReport,")
+inject("  getAuthSessionByToken,", "  getAuthSessionByToken, opCredentialAllowed, opActivityResponse, opPrivateReaction, opGameReport, opDirectoryRole,")
 inject(
     "if (!user || isSignInRefused(user)) return;",
     "if (!user || isSignInRefused(user) || !await opCredentialAllowed(user.id)) return;",
@@ -203,6 +208,6 @@ inject(reaction, reaction + """      try {
         console.warn("OpenPak private action unavailable");
       }
 """)
-s += "\nexport { opActivityResponse, opPrivateReaction, opGameReport };\n"
+s += "\nexport { opActivityResponse, opPrivateReaction, opGameReport, opDirectoryRole };\n"
 Path(sys.argv[2]).write_text(s)
 Path(sys.argv[4]).write_text(entry)
