@@ -6,6 +6,7 @@ import (
 	"image"
 	"image/png"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -296,5 +297,52 @@ func TestRewardsGameCosmetics(t *testing.T) {
 	}
 	if !strings.Contains(mine, `<span class="badge">Don&#39;t Starve Together</span> <span class="hint">Switch</span>`) {
 		t.Error("collection does not say which game the item is for")
+	}
+}
+
+func TestRewardsPreviewETag(t *testing.T) {
+	s, _, _ := newTestServer(t)
+	st := rewardstest.NewState()
+	var pngBuf bytes.Buffer
+	if err := png.Encode(&pngBuf, image.NewRGBA(image.Rect(0, 0, 8, 8))); err != nil {
+		t.Fatal(err)
+	}
+	st.ThemeAssets = map[string]string{"badge-founder": pngBuf.String()}
+	s.Rewards = rewardstest.New(t, st)
+	mux := s.Handler()
+
+	rec1 := httptest.NewRecorder()
+	mux.ServeHTTP(rec1, httptest.NewRequest(http.MethodGet, "/account/rewards/preview/badge-founder", nil))
+	if rec1.Code != http.StatusOK {
+		t.Fatalf("first preview status: %d", rec1.Code)
+	}
+	etag := rec1.Header().Get("ETag")
+	if etag == "" {
+		t.Fatal("missing ETag header on preview response")
+	}
+	if got := rec1.Header().Get("Cache-Control"); got != "public, max-age=60, must-revalidate" {
+		t.Fatalf("Cache-Control: got %q, want %q", got, "public, max-age=60, must-revalidate")
+	}
+	if rec1.Body.Len() == 0 {
+		t.Fatal("empty preview body")
+	}
+
+	req2 := httptest.NewRequest(http.MethodGet, "/account/rewards/preview/badge-founder", nil)
+	req2.Header.Set("If-None-Match", etag)
+	rec2 := httptest.NewRecorder()
+	mux.ServeHTTP(rec2, req2)
+	if rec2.Code != http.StatusNotModified {
+		t.Fatalf("conditional match status: got %d, want 304", rec2.Code)
+	}
+	if rec2.Body.Len() != 0 {
+		t.Fatalf("304 response unexpectedly had %d body bytes", rec2.Body.Len())
+	}
+
+	req3 := httptest.NewRequest(http.MethodGet, "/account/rewards/preview/badge-founder", nil)
+	req3.Header.Set("If-None-Match", `"stale-etag"`)
+	rec3 := httptest.NewRecorder()
+	mux.ServeHTTP(rec3, req3)
+	if rec3.Code != http.StatusOK || rec3.Body.Len() != rec1.Body.Len() {
+		t.Fatalf("mismatched If-None-Match: status=%d len=%d want len=%d", rec3.Code, rec3.Body.Len(), rec1.Body.Len())
 	}
 }

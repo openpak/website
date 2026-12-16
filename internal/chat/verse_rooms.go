@@ -18,7 +18,12 @@ func roomBindings() map[string]string {
 	}
 	for slug, id := range bindings {
 		switch slug {
-		case "welcome", "rules", "updates", "english", "español", "deutsch", "français", "português", "italiano", "help", "ayuda", "ajuda", "bugs", "suggestions", "switch", "wii-u", "3ds", "ds", "wii", "ps3", "ps4", "xbox", "xbox-360":
+		case "welcome", "rules", "updates",
+			"english", "español", "deutsch", "français", "português", "italiano",
+			"nederlands", "polski", "日本語", "한국어",
+			"help", "ayuda", "ajuda", "aide", "hilfe", "aiuto", "hulp", "pomoc", "ヘルプ", "도움말",
+			"bugs", "suggestions",
+			"switch", "wii-u", "3ds", "ds", "wii", "ps3", "ps4", "xbox", "xbox-360":
 			if roomID.MatchString(id) {
 				continue
 			}

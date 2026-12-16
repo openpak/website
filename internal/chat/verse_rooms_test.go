@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -35,5 +36,45 @@ func TestRoomProjection(t *testing.T) {
 	c.ForwardCommunity(w, context.Background(), "member", `{"channel":"english","action":"send"}`)
 	if w.Code != 403 {
 		t.Fatal(w.Code)
+	}
+}
+
+func TestRoomBindingsLanguageHelpSlugs(t *testing.T) {
+	newSlugs := []string{
+		"nederlands", "polski", "日本語", "한국어",
+		"aide", "hilfe", "aiuto", "hulp", "pomoc", "ヘルプ", "도움말",
+	}
+	raw := map[string]string{"staff": "9999"}
+	var chs []map[string]any
+	for i, slug := range newSlugs {
+		raw[slug] = "100000000000000000" + string(rune('0'+i/10)) + string(rune('0'+i%10))
+		chs = append(chs, map[string]any{"name": slug, "history": true, "private": false, "write": true})
+	}
+	envBytes, err := json.Marshal(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMUNITY_VERSE_ROOMS", string(envBytes))
+
+	got := roomBindings()
+	if got["staff"] != "" {
+		t.Fatalf("unexpected non-public slug allowed: %q", got["staff"])
+	}
+	chBytes, err := json.Marshal(map[string]any{"channels": chs})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(chBytes)
+	}))
+	defer srv.Close()
+	c := New(srv.URL, "test")
+	c.CommunityEligible = func(context.Context, string) bool { return true }
+
+	for _, slug := range newSlugs {
+		id, write := c.VerseRoom(context.Background(), "member", slug)
+		if id != raw[slug] || !write {
+			t.Fatalf("%s: got id=%q write=%v, want id=%q write=true", slug, id, write, raw[slug])
+		}
 	}
 }
