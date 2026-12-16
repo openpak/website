@@ -913,6 +913,24 @@ view. Replies persist as ordinary DMs. Disabling sharing or the feature
 does not delete them. No account credentials or billing actions are
 supported by this menu.
 
+#### Cloud save browser
+
+The optional 💾 **Cloud saves** view uses the existing private home and
+account menus. The website needs its normal saves service configuration
+and `FLUXER_SAVE_BROWSER=1`. Set `FLUXER_SAVE_BROWSER` to boolean `true`
+in the native Fluxer configuration after updating the website. Both
+settings default to off. Disable the website setting to stop reads,
+then remove the menu option from Fluxer.
+
+The account bridge calls the signed-in player's save list. It sends
+storage totals, game and console labels, sizes, dates, version numbers
+and current, pinned and conflict markers. These replies persist in DM
+history. The browser has no storage connection, restore, deletion or
+file transfer controls. It does not forward save files, provider settings,
+paths, device identifiers or checksums. Missing catalogue matches use
+**Unidentified game**. Test with `scripts/fluxer-native/check-saves.cjs`
+against an isolated LabNorth account with a two-version Trial Kart backup.
+
 #### Console game invitations
 
 For an opt-in private inbox, deploy the website with

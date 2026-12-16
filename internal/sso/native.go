@@ -88,6 +88,7 @@ type MissionChoice struct {
 }
 
 type AccountMenuReply struct {
+	Backups          []string        `json:"backups,omitempty"`
 	Invitations      []string        `json:"invitations,omitempty"`
 	DeclineChallenge string          `json:"decline_challenge,omitempty"`
 	RankChoices      []string        `json:"rank_choices,omitempty"`

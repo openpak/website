@@ -17,6 +17,7 @@ function opHomeRoutes(id) {
   if (opSettings.FLUXER_LOBBY_BOT===id && opSettings.FLUXER_LOBBY_ACTIONS===true) routes.set('🕹️',['Game servers','/lobby','!lobby servers']);
   if (opSettings.FLUXER_ACCOUNT_BOT===id) {
     if (opSettings.FLUXER_GAME_INVITES===true) routes.set('📨',['Game invitations','/account','!account invites']);
+    if (opSettings.FLUXER_SAVE_BROWSER===true) routes.set('💾',['Cloud saves','/account','!account saves']);
     routes.set('🕒',['Play history','/account','!account play']);
     if (opSettings.FLUXER_REWARD_ACTIONS===true) routes.set('🎁',['Rewards','/account','!account rewards']);
     routes.set('📊',['Rankings','/account','!account rankings']);
@@ -85,7 +86,13 @@ async function opHomeAction(ctx,bot,user,menu,action,menus,clientIp,attachFiles,
     if (path==='/account') {
       const page=action.accountPage??1;
       if (!Number.isInteger(page) || page<1 || page>65535) return;
-      if (action.nav==='📊') {
+      if (action.nav==='💾') {
+        command='menu '+command+' '+page;
+        if (action.backup!==undefined) {
+          if (typeof action.backup!=='string' || !/^[a-f0-9]{24}$/.test(action.backup)) return;
+          command+=' '+action.backup;
+        }
+      } else if (action.nav==='📊') {
         const keys=action.rankPath??[];
         if (!opRankPath(keys)) return;
         command=['menu',command,page,...keys].join(' ');
@@ -177,7 +184,7 @@ async function opHomeAction(ctx,bot,user,menu,action,menus,clientIp,attachFiles,
         content=result.value;
         if (path==='/account') {
           if (!(await opSessionAllowed(user.id)) || await opSubject(user.id)!==menu.actor || Date.now()>=menu.expires) return;
-          next=action.nav==='📊'?opRankCard(result,action):opHistoryCard(result,action,id);
+          next=action.nav==='💾'?opSaveCard(result,action):action.nav==='📊'?opRankCard(result,action):opHistoryCard(result,action,id);
         } else if (path==='/visibility') {
           next=opSharingCard(result,action.sharing);
           if (!next && action.sharing) content='Check Game sharing again. The change could not be verified.';
@@ -557,4 +564,29 @@ async function opInvitations(menu,action,current) {
   }
   actions.set('🔄',back);
   return {home:true,content:result.value+'\n\n🔄 Refresh invitations',actions};
+}
+
+// Navigation can only read the account's backup list. Never interpret
+// game text, device labels or message contents as an operation.
+function opSaveCard(result,action) {
+  const {section,page,pages,value,backups=[]}=result;
+  if (section!=='saves' || typeof value!=='string' || !value || value.length>1800) return;
+  const nav='💾', actions=new Map(), hints=[];
+  if (pages!==undefined) {
+    if (!Number.isInteger(page) || !Number.isInteger(pages) || page<1 || page>pages || pages>65535 ||
+        page>(action.accountPage??1) || !Array.isArray(backups) || backups.length>6 ||
+        new Set(backups).size!==backups.length || (action.backup && backups.length) ||
+        !backups.every(key=>typeof key==='string' && /^[a-f0-9]{24}$/.test(key))) return;
+    backups.forEach((key,i)=>actions.set(opReportKeys[i],{nav,backup:key,backPage:page}));
+    if (backups.length) hints.push('Choose a game to see versions');
+    if (page>1) actions.set('⬅️',{...action,accountPage:page-1});
+    if (page<pages) actions.set('➡️',{...action,accountPage:page+1});
+  }
+  if (action.backup) {
+    actions.set('↩️',{nav,accountPage:action.backPage});
+    hints.push('↩️ Games');
+  }
+  actions.set('🔄',{...action,accountPage:page??1});
+  hints.push('🔄 Refresh');
+  return {home:true,actions,content:value+'\n\n'+hints.join('   ·   ')};
 }

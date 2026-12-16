@@ -640,3 +640,27 @@ test('private game invitations require explicit review and a single confirmed re
     assert(!sent.join('').includes(key) && !sent.join('').includes(code));
   }
 });
+
+test('private cloud saves are read only and keep the original game page',async()=>{
+  for (const mode of ['off','browse','relink','bad']) {
+    const {scope,send,press,sent,reactions}=homeFixture(), events=[];
+    const key='e'.repeat(24);
+    scope.opSettings.FLUXER_SAVE_BROWSER=mode!=='off';
+    scope.opRPC=async(path,{action,actor})=>{
+      assert.equal(path,'/account'); assert.equal(actor,'subject');events.push(action);
+      if (mode==='relink') scope.opSubject=async()=>'other';
+      const [, , ,page,backup]=action.split(' ');
+      return {section:'saves',page:Number(page),pages:2,value:backup?'Version details':'Cloud saves',
+        backups:backup?[]:[mode==='bad'?'delete':key]};
+    };
+    await send('Hi','77');await press(101,'💾');
+    if (mode==='off'){assert(!reactions.includes('💾'));assert.equal(events.length,0);continue;}
+    if (mode==='relink'){assert.equal(sent.length,1);continue;}
+    if (mode==='bad'){await press(102,'1️⃣');assert.equal(events.length,1);continue;}
+    await press(102,'➡️');await press(103,'1️⃣');
+    assert.match(sent.at(-1),/Version details/);
+    await press(104,'➡️');await press(105,'🔄');await press(106,'↩️');
+    assert.deepEqual(events,['1','2','1 '+key,'2 '+key,'2 '+key,'2'].map(q=>'menu !account saves '+q));
+    assert(!sent.join('').includes(key));
+  }
+});
