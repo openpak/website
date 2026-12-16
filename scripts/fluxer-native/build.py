@@ -126,6 +126,7 @@ for module in [
     "calendar.js",
     "game-controls.js",
     "group-controls.js",
+    "home.js",
     "reports.js",
     "roles.js",
     "voice.js",

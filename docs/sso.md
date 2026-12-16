@@ -347,9 +347,21 @@ subjects only. Supervised accounts cannot use these commands.
 
 Send `!help` as a new private message to the configured report bot to
 discover game reports and any other command groups enabled for that same
-bot ID. The menu checks the linked session and lists examples only.
+bot ID. The menu checks the linked session. By default it lists examples only.
 It does not fetch player history or change settings. Ticket replies,
 edits and attachments do not trigger it.
+
+Set `FLUXER_HOME_ACTIONS` to boolean `true` in the native settings to
+enable interactive navigation on that bot. Restart Fluxer and send
+`!help` again. Configure the same bot for each section you want shown.
+Use the report, lobby and calendar action flags below for their interactive
+submenus. A house reaction returns to the main menu. New commands replace
+the previous controls, which also expire after five minutes. Each selection
+rechecks the linked account and current chat access. Navigation uses
+read-only requests. Personal results remain in the player's DM history.
+Keep credentials and sign-in codes out of chat. The two-session test
+`scripts/fluxer-native/check-home.cjs` requires disposable accounts, a
+Trial Kart catalogue entry and separate trophy histories.
 
 To enable reaction controls set `FLUXER_REPORT_ACTIONS` to boolean `true`
 in the native JSON. Run one API process with the matching website build.

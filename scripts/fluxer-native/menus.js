@@ -1,11 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 const opReportMenus = new Map();
 const opGroupMenus = new Map();
+const opHomeMenus = new Map();
+
+function opClearMenus(user) {
+  for (const map of [opHomeMenus,opGroupMenus,opReportMenus,opCalendarMenus]) map.delete(user);
+}
 
 async function opPrivateControls(ctx, bot, actor, user, channelId, sent, menu) {
   if (!menu || sent?.author?.id !== String(bot.id) || sent.channel_id !== String(channelId) ||
       sent.content !== menu.content || !/^[1-9]\d{0,19}$/.test(sent.id)) return;
-  const menus = menu.groups ? opGroupMenus : menu.reports ? opReportMenus : opCalendarMenus;
+  if (!menu.root && opSettings.FLUXER_HOME_ACTIONS===true && opHomeEnabled(String(bot.id))) {
+    if (menu.game && opSettings.FLUXER_VERSE_BOT===String(bot.id))
+      menu.actions.set('🌐',{nav:'🌐',game:menu.game});
+    menu.actions.set('🏠',{nav:'🏠'});
+  }
+  const menus = menu.home ? opHomeMenus : menu.groups ? opGroupMenus : menu.reports ? opReportMenus : opCalendarMenus;
   const now = Date.now();
   for (const [id, other] of menus) if (now >= other.expires) menus.delete(id);
   if (menus.size >= 4096) return;
@@ -24,12 +34,13 @@ async function opPrivateControls(ctx, bot, actor, user, channelId, sent, menu) {
 
 async function opPrivateReaction(ctx, channelId, messageId, emoji) {
   const user = ctx.get('user');
+  const home = opHomeMenus.get(user?.id)?.messageId === messageId;
   const groups = opGroupMenus.get(user?.id)?.messageId === messageId;
   const reports = opReportMenus.get(user?.id)?.messageId === messageId;
-  const menus = groups ? opGroupMenus : reports ? opReportMenus : opCalendarMenus;
+  const menus = home ? opHomeMenus : groups ? opGroupMenus : reports ? opReportMenus : opCalendarMenus;
   const menu = menus.get(user?.id);
-  const id = groups ? opSettings.FLUXER_LOBBY_BOT : reports ? opSettings.FLUXER_REPORT_BOT : opSettings.FLUXER_CALENDAR_BOT;
-  const enabled = groups ? opSettings.FLUXER_LOBBY_ACTIONS : reports ? opSettings.FLUXER_REPORT_ACTIONS : opSettings.FLUXER_CALENDAR_ACTIONS;
+  const id = home ? opSettings.FLUXER_REPORT_BOT : groups ? opSettings.FLUXER_LOBBY_BOT : reports ? opSettings.FLUXER_REPORT_BOT : opSettings.FLUXER_CALENDAR_BOT;
+  const enabled = home ? opSettings.FLUXER_HOME_ACTIONS : groups ? opSettings.FLUXER_LOBBY_ACTIONS : reports ? opSettings.FLUXER_REPORT_ACTIONS : opSettings.FLUXER_CALENDAR_ACTIONS;
   if (!menu || menu.channelId !== channelId || menu.messageId !== messageId || user.isBot ||
       ctx.get('authTokenType') !== 'session' || ctx.get('authSession')?.userId !== user.id ||
       String(menu.bot) !== id || enabled !== true ||
@@ -44,6 +55,11 @@ async function opPrivateReaction(ctx, channelId, messageId, emoji) {
   const bot = await ctx.get('apiContext').services.users.findUnique(menu.bot);
   if (!bot?.isBot || bot.id !== menu.bot || isSignInRefused(bot) || await opSubject(user.id) !== menu.actor ||
       Date.now() >= menu.expires || menus.get(user.id) !== menu || !menu.actions.delete(key)) return;
+  if (action.nav) {
+    menu.actions.clear();
+    await opHomeAction(ctx,bot,user,menu,action,menus);
+    return;
+  }
   if (groups) {
     menu.actions.clear();
     await opGroupAction(ctx,bot,user,menu,action);
@@ -66,6 +82,10 @@ async function opPrivateReaction(ctx, channelId, messageId, emoji) {
     viewer:{kind:'user',userId:bot.id,bot:true,capable:true},user:bot,channelId,requestCache:ctx.get('requestCache'),
     data:{content,allowed_mentions:{parse:[]},nonce:'cal-' + nonce},
   });
+  if (!next && menus.get(user.id)===menu && opSettings.FLUXER_HOME_ACTIONS===true && opHomeEnabled(id)) {
+    menus.delete(user.id);
+    await opPrivateControls(ctx,bot,menu.actor,user.id,channelId,sent,{home:true,content,actions:new Map()});
+  }
   if (next && menus.get(user.id)===menu) {
     await opPrivateControls(ctx,bot,menu.actor,user.id,channelId,sent,next);
   }

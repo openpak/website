@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-const source=['menus','calendar','game-controls','group-controls','reports'].map(n=>readFileSync(new URL('./'+n+'.js',import.meta.url),'utf8')).join('\n');
+const source=['menus','calendar','game-controls','group-controls','home','reports'].map(n=>readFileSync(new URL('./'+n+'.js',import.meta.url),'utf8')).join('\n');
 const game={game:'17',title:'Kart · Switch'};
 const setup={...game,device:'Harbor · Linux',setup:'harbor-linux',worked:3,failed:1};
 function fixture(groupRPC){
@@ -115,4 +115,66 @@ test('hosting requires a server draft and explicit publish, without interpreting
   assert.equal(calls.length,3);
   await press(104,'1️⃣');await press(105,'2️⃣');await press(106,'✅');
   assert.equal(calls.at(-1),'!lobby confirm '+draft);
+});
+
+function homeFixture(){
+  const f=fixture();
+  const {scope,calls}=f;
+  scope.opSessionAllowed=async()=>true;
+  scope.opRPC=async(path,{actor,action})=>{
+    assert.equal(actor,'subject');
+    calls.push([path,action]);
+    if (action==='!games')return {value:'Catalogue',reports:[game],next:'!games #2'};
+    if (action==='!game 17')return {value:'Setups',reports:[setup]};
+    return {value:'Pakka reply'};
+  };
+  Object.assign(scope.opSettings,{FLUXER_HOME_ACTIONS:true,FLUXER_CALENDAR_BOT:'55',
+    FLUXER_PROFILE_BOT:'55',FLUXER_ACCOUNT_BOT:'55',FLUXER_VERSE_BOT:'55'});
+  return f;
+}
+test('home routes are private, read-only and bound to the configured bot',async()=>{
+  for(const [icon,path,action] of [
+    ['👥','/lobby','!lobbies'],['📅','/calendar','!events'],['🔔','/calendar','!reminders'],
+    ['🎮','/game-report','!games'],['🌐','/game-report','!games'],['🕒','/account','!account play'],
+    ['🏆','/account','!account trophies'],['🔒','/visibility','!visibility'],
+  ]) {
+    const {calls,send,press,reactions,sent}=homeFixture();
+    await send('!help','77');
+    assert.deepEqual(calls,[]);
+    assert(reactions.includes(icon));
+    await Promise.all([press(101,icon),press(101,'🏆')]);
+    assert.deepEqual(calls,[[path,action]]);
+    await press(102,'🏠');
+    assert.match(sent.at(-1),/OpenPak  ·  Pakka/);
+    assert.equal(calls.length,1);
+  }
+  const {scope,send,reactions,press,calls}=homeFixture();
+  scope.opSettings.FLUXER_ACCOUNT_BOT='99';
+  await send('!help','88');
+  assert(!reactions.includes('🏆'));
+  await press(101,'🏆');
+  scope.opSessionAllowed=async()=>false;
+  await press(101,'🔒');
+  assert.deepEqual(calls,[]);
+});
+test('OpenVerse picker, sorting, paging and setup shortcut never publish or vote',async()=>{
+  const {scope,send,press,calls,sent}=homeFixture();
+  await send('!help','77');
+  await press(101,'🌐');await press(102,'1️⃣');
+  await press(103,'⭐');await press(104,'🕒');await press(105,'🌐');await press(106,'➡️');
+  assert.deepEqual(calls.map(c=>c[1]),['!games','!verse 17','!verse 17 popular','!verse 17','!games','!games #2']);
+  await send('!game 17','78');
+  await press(108,'🌐');
+  assert.equal(calls.at(-1)[1],'!verse 17');
+  assert.match(sent.at(-1),/Popular/);
+  assert.equal(scope.opVersePicker({reports:[{game:'17 draft x',title:'Bad'}]},'!games'),undefined);
+});
+test('new help menu retires earlier confirmations and rebinding invalidates navigation',async()=>{
+  const {scope,send,press,calls}=homeFixture();
+  await send('!game 17','77');await press(101,'1️⃣');
+  await send('!help','78');await press(102,'👍');
+  await send('!help','79');await press(103,'🏆');
+  scope.opSubject=async()=>'other';
+  await press(104,'🏆');
+  assert.deepEqual(calls,[['/game-report','!game 17']]);
 });

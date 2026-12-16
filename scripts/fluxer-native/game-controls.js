@@ -38,7 +38,7 @@ function opReportMenu(result,command) {
   lines.push('',list?'Search again with `!games title`.':'These are player reports. OpenVerse · `!verse '+match[1]+'`',
     'Use the latest choices within 5 minutes.');
   const content=lines.join('\n');
-  if (content.length<=2000) return {reports:true,actions,content};
+  if (content.length<=2000) return {reports:true,actions,content,game:match?.[1]};
 }
 
 function opReportBallot(row) {
@@ -78,5 +78,6 @@ async function opReportAction(ctx,bot,user,menu,action) {
   });
   if (opReportMenus.get(user.id)!==menu) return;
   opReportMenus.delete(user.id);
-  if (next) await opPrivateControls(ctx,bot,menu.actor,user.id,channelId,sent,next);
+  if (next || (opSettings.FLUXER_HOME_ACTIONS===true && opHomeEnabled(String(bot.id))))
+    await opPrivateControls(ctx,bot,menu.actor,user.id,channelId,sent,next ?? {home:true,content,actions:new Map()});
 }
