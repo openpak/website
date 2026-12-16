@@ -366,6 +366,15 @@ separate. Ownership and the native server administrator role stay manual.
 Every membership of a configured dedicated role is managed, including
 assignments made manually. Never reuse an existing staff role.
 
+The API refuses to add a configured role to a self-assignable section
+and rejects requests by members to pick that role. The directory
+checks section membership as well as guild permissions on each pass.
+If the section list cannot be read, no dedicated grants are retained.
+A verified mapping is recorded by guild, role ID and role kind in
+the existing protected directory state before granting membership.
+Preserve that file on upgrades. An unavailable state file can prevent
+the worker from verifying ownership.
+
 Verify an ordinary account cannot open a test channel before granting
 View Channel to a dedicated role. Do not grant unrelated capabilities.
 Private staff views still check each reader's OpenPak access separately.
@@ -385,8 +394,11 @@ instantaneous revocation is implied.
 Before renaming, replacing or disabling mappings, switch the mode to
 `revoke` with the original IDs still configured, restart, initialize SSO
 and confirm the roles have no members. Remove channel overrides before
-removing the mappings. A missing or renamed role is skipped and logged
-as an incomplete check. Verify the original manual roles are unchanged.
+removing the mappings. A renamed role previously verified under the
+same mapping
+is drained on the next pass. An unknown ID with a mismatched name is
+left alone. Both conditions log an incomplete check. Resolve the drift
+and verify the original manual roles are unchanged.
 
 ### Native game reports in Pakka DMs
 

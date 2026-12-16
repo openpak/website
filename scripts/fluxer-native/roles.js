@@ -20,27 +20,66 @@ function opRoleConfig(settings) {
 }
 const opRoleSettings = opRoleConfig(opSettings);
 
+function opDirectoryRole(guildId, roleId) {
+  return opRoleSettings?.guild === String(guildId) && opRoleSettings.roles.has(String(roleId));
+}
+
 async function opRoleSweep(service, settings) {
   const guildId = await service.singleCommunityService.getStockCommunityId();
   if (!guildId || String(guildId) !== settings.guild) throw Error('Role guild mismatch');
   const repo = service.guildRepository;
   const roles = await repo.listRoles(guildId);
+  await opRun(opLoad);
+  // A name alone cannot identify a renamed role after a restart. Remember
+  // only IDs that passed the initial checks in this specific community.
+  const verified = opState.staffRoles?.[settings.guild] ?? {};
+  const newlyVerified = {};
   const managed = new Set();
   const safe = new Map();
   let failed = 0, changed = 0;
+  let selectable;
+  try {
+    const guild = await repo.findUnique(guildId);
+    selectable = new Set(guild.selfAssignableRoleSections.flatMap(
+      section => section.roles.map(role => String(role.roleId))));
+  } catch {
+    // No new grants when the self-assignment configuration is unavailable.
+    failed++;
+  }
   for (const [id, spec] of settings.roles) {
     const role = roles.find((r) => String(r.id) === id);
+    const known = verified[id] === spec.key;
     if (!role || role.name !== spec.name) {
+      if (role && known) managed.add(role.id);
       failed++;
       continue;
     }
     managed.add(role.id);
     // Permission drift must not elevate the next recipient.
-    if (role.permissions === 0n) safe.set(spec.key, role.id);
-    else failed++;
+    if (role.permissions !== 0n || !selectable || selectable.has(id)) {
+      failed++;
+      continue;
+    }
+    safe.set(spec.key, role.id);
+    if (!known) newlyVerified[id] = spec.key;
   }
   if (!managed.size) throw Error('No matching dedicated roles');
-  await opRun(opLoad);
+  if (Object.keys(newlyVerified).length) {
+    try {
+      await opRun(async () => {
+        const previous = opState.staffRoles;
+        opState.staffRoles = {...previous, [settings.guild]: {...verified, ...newlyVerified}};
+        try { await opSave(); }
+        catch (error) {
+          opState.staffRoles = previous;
+          throw error;
+        }
+      });
+    } catch {
+      safe.clear();
+      failed++;
+    }
+  }
   const wanted = new Map();
   if (settings.mode === 'sync') {
     try {
@@ -73,7 +112,7 @@ async function opRoleSweep(service, settings) {
       try {
         if (await opSubject(targetId) === grant.sub &&
             await service.ssoIdentityRepository.findUserId(opIssuer, grant.sub) === targetId &&
-            !opState.enrolled[grant.sub].denied) desired = grant.ids;
+            opState.enrolled[grant.sub]?.id === String(targetId) && !opState.enrolled[grant.sub].denied) desired = grant.ids;
       } catch {
         failed++;
       }
