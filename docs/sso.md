@@ -543,3 +543,30 @@ and can retain a displayed profile until it closes. Access is checked on
 each server fetch. Previously displayed data cannot be recalled.
 The isolated test in `scripts/fluxer-native/check-profile.cjs` exercises
 a friend read and a subsequent policy denial after the cache expires.
+
+### Game sharing controls
+
+Testing only. Set `FLUXER_PROFILE_BOT` in the native JSON configuration
+to Pakka's decimal bot ID as a string. Restart the matching Fluxer and
+website builds. A standalone DM of `!visibility` reads the linked
+player's own game audience. Append `nobody`, `friends` or `community`
+to change it. This uses the private bridge and requires Community
+eligibility. Removing the bot setting disables the commands without
+resetting stored preferences.
+
+Widening visibility requires a second standalone DM with the returned
+one-use command. The five-minute challenge is held by the issuing
+website process. A restart loses pending confirmations. The write
+compares the expected audience and preserves the presence lease, role,
+idle flag and status. Community sharing includes eligible non-friends
+in the OpenPak roster. Fluxer game details still require mutual friends.
+Choosing nobody suppresses the whole Fluxer game section. The app's
+separate play history is unaffected.
+
+Optionally enable `FLUXER_LIVE_GAMES=1` on the website with friend
+profiles enabled on Fluxer. This adds a known current title and network
+above history on an authorized profile fetch. It needs the presence
+service and works without history. Disable the flag to omit live games.
+The same client cache limitations apply. Use
+`scripts/fluxer-native/check-visibility.cjs` with two disposable clients
+in an isolated lab to verify hiding, confirmation and replay rejection.

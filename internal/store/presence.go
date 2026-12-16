@@ -109,3 +109,41 @@ func (m *Memory) ActiveCommunity(_ context.Context) ([]string, error) {
 	}
 	return ids, nil
 }
+
+// ChangeGameAudience never renews a presence lease or replaces status, idle
+// or role. Compare the audience so an old confirmation cannot undo a later
+// privacy change. A player without a presence row has the friends default.
+func (s *PG) ChangeGameAudience(ctx context.Context, id, from, to string) (bool, error) {
+	if id == "" || !validAudience(from) || !validAudience(to) {
+		return false, nil
+	}
+	if from != "friends" {
+		result, err := s.pool.Exec(ctx, "UPDATE community_presence SET audience=$3 WHERE account_id=$1 AND audience=$2", id, from, to)
+		return result.RowsAffected() == 1, err
+	}
+	result, err := s.pool.Exec(ctx, `INSERT INTO community_presence(account_id,mode,idle,expires,audience)
+ VALUES($1,'online',false,now()-interval '1 second',$2)
+ ON CONFLICT(account_id) DO UPDATE SET audience=excluded.audience WHERE community_presence.audience='friends'`, id, to)
+	return result.RowsAffected() == 1, err
+}
+func validAudience(a string) bool { return a == "nobody" || a == "friends" || a == "community" }
+func (m *Memory) ChangeGameAudience(_ context.Context, id, from, to string) (bool, error) {
+	if id == "" || !validAudience(from) || !validAudience(to) {
+		return false, nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	p, ok := m.presence[id]
+	if !ok {
+		p = CommunityPresence{Mode: "online", Role: "member", Audience: "friends"}
+	}
+	if p.Audience != from {
+		return false, nil
+	}
+	if m.presence == nil {
+		m.presence = map[string]CommunityPresence{}
+	}
+	p.Audience = to
+	m.presence[id] = p
+	return true, nil
+}

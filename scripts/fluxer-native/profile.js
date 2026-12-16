@@ -26,11 +26,17 @@ async function opFriendProfile(ctx, viewer, target, profile, restricted) {
     const {value} = await opRPC('/friend-profile',{actor,peer});
     if (typeof value !== 'string' || !value || value.length > 800 || !await allowed()) return profile;
     const original = profile.bio ?? '';
-    let bio = original + (original ? '\n\n' : '') + '**Recently played · OpenPak**';
+    let bio = original;
     let count = 0;
-    for (const line of value.split('\n').slice(0,5)) {
-      if (!line || /[\x00-\x1f`@<>]/.test(line) || bio.length + line.length + 1 > MAX_BIO_LENGTH) break;
-      bio += '\n' + line;
+    const lines = value.split('\n');
+    const live = lines[0].startsWith('Playing now · ');
+    for (const line of lines.slice(0,live ? 6 : 5)) {
+      if (!line || /[\x00-\x1f`@<>]/.test(line)) break;
+      const heading = live && count === 0 ? '**OpenPak**' :
+        count === (live ? 1 : 0) ? '**Recently played · OpenPak**' : '';
+      const next = bio + (bio ? heading ? '\n\n' : '\n' : '') + (heading ? heading + '\n' : '') + line;
+      if (next.length > MAX_BIO_LENGTH) break;
+      bio = next;
       count++;
     }
     return count ? {...profile,bio} : profile;

@@ -43,3 +43,42 @@ func TestPGPresence(t *testing.T) {
 	}
 	check("")
 }
+
+func TestPGPresenceAudience(t *testing.T) { checkAudience(t, testPG(t)) }
+func TestMemoryAudience(t *testing.T)     { checkAudience(t, NewMemory()) }
+func checkAudience(t *testing.T, db Store) {
+	ctx := t.Context()
+	const id = "audience-user"
+	change := func(from, to string, want bool) {
+		t.Helper()
+		if ok, err := db.ChangeGameAudience(ctx, id, from, to); err != nil || ok != want {
+			t.Fatal(from, to, ok, err)
+		}
+	}
+	read := func() CommunityPresence {
+		p, err := db.CommunityStatuses(ctx, []string{id})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p[id]
+	}
+	change("nobody", "community", false)
+	change("friends", "bogus", false)
+	change("friends", "nobody", true)
+	change("friends", "community", false)
+	if p := read(); p.Status() != "" || p.Audience != "nobody" {
+		t.Fatal(p)
+	}
+	if _, err := db.SetCommunityPresence(ctx, id, "dnd", true, PresenceOptions{Role: "admin"}); err != nil {
+		t.Fatal(err)
+	}
+	before := read()
+	if before.Audience != "nobody" {
+		t.Fatal(before)
+	}
+	change("nobody", "friends", true)
+	before.Audience = "friends"
+	if after := read(); after != before {
+		t.Fatal(before, after)
+	}
+}

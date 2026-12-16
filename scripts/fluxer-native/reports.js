@@ -33,10 +33,11 @@ async function opGameReport(ctx, response, data, clientIp, attachFiles) {
   const verse = /^!verse(?: |$)/.test(response?.content);
   const lobby = /^!lobb(?:y|ies)(?: |$)/.test(response?.content);
   const calendar = /^!(events|reminders|remind|forget)(?: |$)/.test(response?.content);
-  const id = calendar ? opSettings.FLUXER_CALENDAR_BOT : lobby ? opSettings.FLUXER_LOBBY_BOT : verse ? opSettings.FLUXER_VERSE_BOT : opSettings.FLUXER_REPORT_BOT;
+  const visibility = /^!visibility(?: |$)/.test(response?.content);
+  const id = visibility ? opSettings.FLUXER_PROFILE_BOT : calendar ? opSettings.FLUXER_CALENDAR_BOT : lobby ? opSettings.FLUXER_LOBBY_BOT : verse ? opSettings.FLUXER_VERSE_BOT : opSettings.FLUXER_REPORT_BOT;
   if (!opSock || !opFile || typeof id !== 'string' || !/^[1-9]\d{0,19}$/.test(id)) return;
   const command = response?.content;
-  if (typeof command !== 'string' || (!verse && !lobby && !calendar && !/^!(games?|result)(?: |$)/.test(command)) ||
+  if (typeof command !== 'string' || (!verse && !lobby && !calendar && !visibility && !/^!(games?|result)(?: |$)/.test(command)) ||
       command.length > (verse ? 900 : 240) || /[\r\n]/.test(command) || data.content !== command ||
       response.type !== 0 || data.message_reference || response.message_reference ||
       response.webhook_id || (!verse && response.attachments?.length) || response.edited_timestamp) return;
@@ -64,7 +65,7 @@ async function opGameReport(ctx, response, data, clientIp, attachFiles) {
   const result = calendar ? await opCalendarCommand(request, response, id)
     : response.attachments?.length
     ? {value: await opVerseAttachment(ctx, channelId, response.attachments, request)}
-    : await opRPC(lobby ? '/lobby' : preview ? '/verse-preview' : verse ? '/verse' : '/game-report', request);
+    : await opRPC(visibility ? '/visibility' : lobby ? '/lobby' : preview ? '/verse-preview' : verse ? '/verse' : '/game-report', request);
   const {value} = result;
   if (typeof value !== 'string' || !value || value.length > 2000) return;
   const viewer = { kind: 'user', userId: bot.id, bot: true, capable: true };

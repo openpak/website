@@ -77,3 +77,12 @@ test('permission loss while loading, malformed text and outages preserve the ori
   f.scope.opRPC=async()=>{f.repo.getRelationship=async()=>false;return {value:'Private'}};
   assert.equal(await f.read(),f.profile);
 });
+
+test('live game has its own heading even without play history',async()=>{
+  const f=fixture();
+  const live='Playing now · Stardew Valley · Switch';
+  f.scope.opRPC=async()=>({value:live});
+  assert.equal((await f.read()).bio,'My bio\n\n**OpenPak**\n'+live);
+  f.scope.opRPC=async()=>({value:live+'\nTrial Kart · Switch · 1h 25m'});
+  assert.match((await f.read()).bio,/Switch\n\n\*\*Recently played · OpenPak\*\*\nTrial Kart/);
+});
