@@ -17,6 +17,21 @@ import (
 	"github.com/openpak/website/internal/core"
 )
 
+// LobbyReply keeps text commands available on older servers. Only choices
+// derived from authorized snapshot rows can become reaction controls.
+type LobbyReply struct {
+	Value   string        `json:"value"`
+	Groups  []GroupChoice `json:"groups,omitempty"`
+	Next    string        `json:"next,omitempty"`
+	Draft   string        `json:"draft,omitempty"`
+	Heading string        `json:"heading,omitempty"`
+}
+type GroupChoice struct {
+	Label  string `json:"label"`
+	Action string `json:"action"`
+	Detail string `json:"detail,omitempty"`
+}
+
 // ReportReply keeps plaintext for earlier servers. Interactive controls
 // use only these typed choices, never commands extracted from message text.
 type ReportReply struct {
@@ -64,6 +79,7 @@ type NativeBridge struct {
 	VerseMedia    func(context.Context, string, string, []byte) (string, bool)
 	Verse         func(context.Context, string, string) (string, bool)
 	Calendar      func(context.Context, string, string) (CalendarReply, bool)
+	LobbyMenu     func(context.Context, string, string) (LobbyReply, bool)
 	Lobby         func(context.Context, string, string) (string, bool)
 	GameReport    func(context.Context, string, string) (string, bool)
 	StaffRoles    func(context.Context) (map[string][]string, error)
@@ -361,6 +377,15 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if handle, err := b.Eligible(ctx, account); err != nil || handle == "" {
 			w.WriteHeader(403)
+			return
+		}
+		if r.URL.Path == "/lobby" && b.LobbyMenu != nil {
+			result, ok := b.LobbyMenu(ctx, account, q.Action)
+			if !ok {
+				w.WriteHeader(403)
+				return
+			}
+			json.NewEncoder(w).Encode(result)
 			return
 		}
 		if r.URL.Path == "/game-report" && b.ReportMenu != nil {

@@ -487,6 +487,17 @@ membership and capacity. No account IDs or member rosters are included
 in list replies. The group is shared with Community and does not create
 or connect a game server session.
 
+Set `FLUXER_LOBBY_ACTIONS` to boolean `true` in the same native settings to
+offer private reaction menus alongside the commands. This requires matching
+website and server versions. The bridge returns choices from the filtered
+snapshot. Titles and plans are display text only. Each new group menu
+supersedes the previous menu for that player and expires within five
+minutes. Selecting a group asks for confirmation. Hosting also requires a
+single-use draft. The bridge checks current access and group state again
+when applying changes. A server restart clears menus. Request `!lobbies`
+again to recover. Test with two synthetic sessions and an empty disposable
+Community database using `scripts/fluxer-native/check-group-actions.cjs`.
+
 Remove the bot setting to disable the commands. Existing groups retain
 their ordinary expiry. The isolated two-client check is in
 `scripts/fluxer-native/check-groups.cjs`.

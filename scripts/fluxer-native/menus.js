@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 const opReportMenus = new Map();
+const opGroupMenus = new Map();
 
 async function opPrivateControls(ctx, bot, actor, user, channelId, sent, menu) {
   if (!menu || sent?.author?.id !== String(bot.id) || sent.channel_id !== String(channelId) ||
       sent.content !== menu.content || !/^[1-9]\d{0,19}$/.test(sent.id)) return;
-  const menus = menu.reports ? opReportMenus : opCalendarMenus;
+  const menus = menu.groups ? opGroupMenus : menu.reports ? opReportMenus : opCalendarMenus;
   const now = Date.now();
   for (const [id, other] of menus) if (now >= other.expires) menus.delete(id);
   if (menus.size >= 4096) return;
@@ -23,11 +24,12 @@ async function opPrivateControls(ctx, bot, actor, user, channelId, sent, menu) {
 
 async function opPrivateReaction(ctx, channelId, messageId, emoji) {
   const user = ctx.get('user');
+  const groups = opGroupMenus.get(user?.id)?.messageId === messageId;
   const reports = opReportMenus.get(user?.id)?.messageId === messageId;
-  const menus = reports ? opReportMenus : opCalendarMenus;
+  const menus = groups ? opGroupMenus : reports ? opReportMenus : opCalendarMenus;
   const menu = menus.get(user?.id);
-  const id = reports ? opSettings.FLUXER_REPORT_BOT : opSettings.FLUXER_CALENDAR_BOT;
-  const enabled = reports ? opSettings.FLUXER_REPORT_ACTIONS : opSettings.FLUXER_CALENDAR_ACTIONS;
+  const id = groups ? opSettings.FLUXER_LOBBY_BOT : reports ? opSettings.FLUXER_REPORT_BOT : opSettings.FLUXER_CALENDAR_BOT;
+  const enabled = groups ? opSettings.FLUXER_LOBBY_ACTIONS : reports ? opSettings.FLUXER_REPORT_ACTIONS : opSettings.FLUXER_CALENDAR_ACTIONS;
   if (!menu || menu.channelId !== channelId || menu.messageId !== messageId || user.isBot ||
       ctx.get('authTokenType') !== 'session' || ctx.get('authSession')?.userId !== user.id ||
       String(menu.bot) !== id || enabled !== true ||
@@ -42,6 +44,11 @@ async function opPrivateReaction(ctx, channelId, messageId, emoji) {
   const bot = await ctx.get('apiContext').services.users.findUnique(menu.bot);
   if (!bot?.isBot || bot.id !== menu.bot || isSignInRefused(bot) || await opSubject(user.id) !== menu.actor ||
       Date.now() >= menu.expires || menus.get(user.id) !== menu || !menu.actions.delete(key)) return;
+  if (groups) {
+    menu.actions.clear();
+    await opGroupAction(ctx,bot,user,menu,action);
+    return;
+  }
   if (reports) {
     // All choices on a report card are mutually exclusive. Consume before
     // awaiting I/O so competing thumbs cannot record two different votes.

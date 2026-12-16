@@ -2,6 +2,7 @@ package api
 
 import (
 	"fmt"
+	"github.com/openpak/website/internal/sso"
 	"sort"
 	"strconv"
 	"strings"
@@ -27,7 +28,7 @@ func (snap communitySnapshot) canPlan(e calendarEntry) bool {
 
 // Only offer groups for the live, visible event. Chat owns expiry, access,
 // block filtering, capacity and the final check at the time of publication.
-func (s *Server) eventGroups(id string, args []string, snap communitySnapshot) string {
+func (s *Server) eventGroups(id string, args []string, snap communitySnapshot, menu *sso.LobbyReply) string {
 	const help = "Use `!lobby events` to find live events, then `!lobby event CODE` to find players."
 	now := time.Now()
 	if args[1] == "events" {
@@ -39,6 +40,7 @@ func (s *Server) eventGroups(id string, args []string, snap communitySnapshot) s
 			return help
 		}
 		sort.SliceStable(snap.Events, func(i, j int) bool { return snap.Events[i].End.Before(snap.Events[j].End) })
+		menu.Heading = "Live events"
 		var out strings.Builder
 		out.WriteString("**Live events** · Find players\n")
 		shown := 0
@@ -55,9 +57,11 @@ func (s *Server) eventGroups(id string, args []string, snap communitySnapshot) s
 				continue
 			}
 			if shown > 5*page {
+				menu.Next = fmt.Sprintf("!lobby events %d", page+1)
 				fmt.Fprintf(&out, "Next · `!lobby events %d`", page+1)
 				break
 			}
+			menu.Groups = append(menu.Groups, sso.GroupChoice{Label: e.label(), Action: "!lobby event " + e.token(), Detail: fmt.Sprintf("Ends <t:%d:R>", e.End.Unix())})
 			fmt.Fprintf(&out, "\n`%s` · Ends <t:%d:R>\n`!lobby event %s`\n", e.label(), e.End.Unix(), e.token())
 		}
 		if shown <= 5*(page-1) {
@@ -83,10 +87,10 @@ func (s *Server) eventGroups(id string, args []string, snap communitySnapshot) s
 				return help
 			}
 		}
-		return snap.list(page, e)
+		return snap.list(page, e, menu)
 	}
 	if !snap.canPlan(e) {
 		return "You cannot host a group for this event."
 	}
-	return s.previewGroup(id, args, lobbyDraft{event: e, title: e.label(), cmd: communityCommand{Action: "send", Channel: e.Channel, Event: e.ID}})
+	return s.previewGroup(id, args, menu, lobbyDraft{event: e, title: e.label(), cmd: communityCommand{Action: "send", Channel: e.Channel, Event: e.ID}})
 }

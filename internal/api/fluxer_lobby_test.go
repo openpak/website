@@ -56,6 +56,14 @@ func TestFluxerLobby(t *testing.T) {
 	defer mock.Close()
 	s.Chat = chat.New(mock.URL, "test")
 	s.Chat.CommunityEligible = func(_ context.Context, id string) bool { return id == "north" || id == "south" }
+	groups, ok := s.FluxerLobbyMenu(t.Context(), "north", "!lobbies")
+	if !ok || len(groups.Groups) != 3 || groups.Groups[0].Action != "!lobby join 11" || groups.Groups[1].Action != "" || groups.Groups[2].Action != "!lobby close 13" || strings.Contains(fmt.Sprint(groups), "PRIVATE") || strings.ContainsAny(groups.Groups[0].Label, "\n`") {
+		t.Fatal(groups)
+	}
+	games, ok := s.FluxerLobbyMenu(t.Context(), "north", "!lobby games Test")
+	if !ok || len(games.Groups) != 6 || games.Next != "!lobby games page=2 Test" || !strings.HasPrefix(games.Groups[0].Action, "!lobby host ") {
+		t.Fatal(games)
+	}
 	run := func(id, command string) string {
 		text, _ := s.FluxerLobby(t.Context(), id, command)
 		return text

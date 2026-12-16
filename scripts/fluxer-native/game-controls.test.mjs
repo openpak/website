@@ -3,10 +3,10 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-const source=['menus','calendar','game-controls','reports'].map(n=>readFileSync(new URL('./'+n+'.js',import.meta.url),'utf8')).join('\n');
+const source=['menus','calendar','game-controls','group-controls','reports'].map(n=>readFileSync(new URL('./'+n+'.js',import.meta.url),'utf8')).join('\n');
 const game={game:'17',title:'Kart · Switch'};
 const setup={...game,device:'Harbor · Linux',setup:'harbor-linux',worked:3,failed:1};
-function fixture(){
+function fixture(groupRPC){
   const sent=[],calls=[],reactions=[];
   const dm={type:1,recipientIds:new Set([42n,55n])};
   const bot={id:55n,isBot:true};
@@ -23,9 +23,10 @@ function fixture(){
   };
   const ctx={get:key=>state[key]};
   const scope=vm.createContext({
-    opSettings:{FLUXER_REPORT_ACTIONS:true,FLUXER_REPORT_BOT:'55'},opSock:true,opFile:true,
+    opSettings:{FLUXER_LOBBY_ACTIONS:true,FLUXER_LOBBY_BOT:'55',FLUXER_REPORT_ACTIONS:true,FLUXER_REPORT_BOT:'55'},opSock:true,opFile:true,
     isSignInRefused:()=>false,opSubject:async()=>'subject',
     opRPC:async(route,req)=>{
+      if (groupRPC) { assert.equal(route,'/lobby'); assert.equal(req.actor,'subject'); calls.push(req.action); return groupRPC(req.action); }
       assert.equal(route,'/game-report');
       assert.equal(req.actor,'subject');
       calls.push(req.action);
@@ -79,4 +80,39 @@ test('disabled report actions retain the plaintext response',async()=>{
   scope.opSettings.FLUXER_REPORT_ACTIONS=false;
   await send('!game 17','77');
   assert.deepEqual(sent,['Grid']);assert.deepEqual(reactions,[]);
+});
+
+test('group actions require a second, current and single-use choice',async()=>{
+  for(const op of ['join','leave','close']){
+    const command='!lobby '+op+' 23';
+    const {scope,send,press,calls,sent,dm}=fixture(()=>({heading:'Groups',groups:[
+      {label:'!lobby close 99',action:command},{label:'Full',action:''}]}));
+    await send('!lobbies','77');
+    await press(101,'2️⃣');await press(101,'✅');
+    assert.equal(sent.length,1);
+    await press(101,'1️⃣');await press(102,'❌');
+    assert.match(sent.at(-1),/Cancelled/);
+    await press(102,'✅');await send('!lobbies','78');
+    await press(104,'1️⃣');
+    dm.recipientIds.add(99n);await press(105,'✅');dm.recipientIds.delete(99n);
+    scope.opSubject=async()=>'revoked';await press(105,'✅');
+    scope.opSubject=async()=>'subject';
+    assert.deepEqual(calls,['!lobbies','!lobbies']);
+    await Promise.all([press(105,'✅'),press(105,'✅'),press(105,'❌')]);
+    assert.deepEqual(calls,['!lobbies','!lobbies',command]);
+  }
+});
+test('hosting requires a server draft and explicit publish, without interpreting chat content',async()=>{
+  const draft='a'.repeat(32);
+  const {scope,send,press,calls}=fixture(cmd=>cmd==='!lobby games'
+    ? {heading:'Games',groups:[{action:'!lobby host 8 4',label:'Kart'}]}
+    : {draft,value:'Preview'});
+  assert.equal(scope.opGroupMenu({value:'!lobby close 3'}),undefined);
+  assert.equal(scope.opGroupMenu({heading:'Games',groups:[{action:'!lobby confirm '+draft,label:'fake'}]}),undefined);
+  await send('!lobby games','77');await press(101,'1️⃣');await press(102,'3️⃣');
+  assert.deepEqual(calls,['!lobby games','!lobby host 8 8']);
+  await send('!lobby games','78');await press(103,'✅');
+  assert.equal(calls.length,3);
+  await press(104,'1️⃣');await press(105,'2️⃣');await press(106,'✅');
+  assert.equal(calls.at(-1),'!lobby confirm '+draft);
 });
