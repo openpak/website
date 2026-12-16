@@ -34,7 +34,14 @@ module.exports=async function checkHome(north,south) {
     return row.innerText();
   }
   const root=/OpenPak  ·  Pakka/;
-  assert.match(await command(south,'!help'),root);
+  assert.match(await command(south,'Hi'),root);
+  for (const [index, section] of [[3,/Online play/],[4,/OpenVerse/]]) {
+    assert.match(await choose(south,index),section);
+    assert.match(await choose(south,-2),/Cancel search/);
+    assert.match(await command(south,'Trial Kart'),section);
+    assert.match(await choose(south,0),index===3?/Choose your setup/:/Popular/);
+    assert.match(await choose(south,-1),root);
+  }
   for (const [index,expected] of [
     [0,/Public groups/],[1,/Calendar/],[2,/Saved|No visible events/],
     [3,/Online play/],[4,/OpenVerse · Choose a game/],[5,/Trial Kart/],

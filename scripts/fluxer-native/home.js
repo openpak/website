@@ -25,13 +25,12 @@ function opHomeRoutes(id) {
 function opHomeCard(id) {
   const lines=['**OpenPak  ·  Pakka**','Choose a reaction below. 🏠 returns here.',''];
   const actions=new Map();
-  for (const [icon,[label,,command]] of opHomeRoutes(id)) {
+  for (const [icon,[label]] of opHomeRoutes(id)) {
     if (icon==='🕒' || (icon==='🔒' && !actions.has('🕒'))) lines.push('','**My account**  ·  Replies stay in this DM');
-    const hint=icon==='🌐'?'Choose a game':('`'+command+'`');
-    lines.push(icon+'  **'+label+'**   ·   '+hint);
+    lines.push(icon+'  **'+label+'**');
     actions.set(icon,{nav:icon});
   }
-  lines.push('','Search by title with `!games mario kart`. Send `!help` again after 5 minutes.',
+  lines.push('','After 5 minutes, send 👋 to start again.',
     'Use Reply only for tickets. Never send passwords or verification codes.');
   return {home:true,root:true,actions,content:lines.join('\n')};
 }
@@ -43,6 +42,7 @@ function opVersePicker(result,command) {
   const actions=new Map();
   const lines=['**OpenVerse · Choose a game**','Read the latest posts. Nothing will be published.',''];
   for (const [key,choice] of grid.actions) {
+    if (key==='🔎') continue;
     if (key==='➡️') {
       actions.set(key,{nav:'🌐',page:choice.read});
       lines.push('➡️  More games');
@@ -52,7 +52,8 @@ function opVersePicker(result,command) {
       lines.push(key+'  '+result.reports[actions.size-1].title);
     }
   }
-  lines.push('','For a specific title send `!games title`, choose the game and tap 🌐.');
+  lines.push('','🔎  Search by title or console');
+  actions.set('🔎',{nav:'🌐',search:true});
   return {home:true,actions,content:lines.join('\n')};
 }
 
@@ -67,30 +68,35 @@ async function opHomeAction(ctx,bot,user,menu,action,menus) {
     if (!route) return;
     let [,path,command]=route;
     const verse=action.nav==='🌐';
-    if (verse && action.game) {
-      if (!/^[1-9]\d{0,18}$/.test(action.game)) return;
-      path='/verse';
-      command='!verse '+action.game+(action.popular?' popular':'');
-    } else if (verse && action.page) {
-      if (!/^!games #[1-9]\d{0,5}$/.test(action.page)) return;
-      command=action.page;
+    if (action.search && (verse || action.nav==='🎮')) {
+      next={home:true,search:action.nav,actions:new Map(),
+        content:'**🔎  '+(verse?'OpenVerse':'Game reports')+'**\nSend a game title or console as a new message within 5 minutes. Try **Mario Kart Switch**.\n\n🏠  Cancel search'};
+    } else {
+      if (verse && action.game) {
+        if (!/^[1-9]\d{0,18}$/.test(action.game)) return;
+        path='/verse';
+        command='!verse '+action.game+(action.popular?' popular':'');
+      } else if (verse && action.page) {
+        if (!/^!games #[1-9]\d{0,5}(?: [^\r\n]{1,140})?$/.test(action.page)) return;
+        command=action.page;
+      }
+      try {
+        const result=await opRPC(path,{actor:menu.actor,action:command});
+        content=result.value;
+        if (path==='/verse') {
+          const icon=action.popular?'🕒':'⭐';
+          const label=action.popular?'Latest':'Popular';
+          const footer='\n\n'+icon+' '+label+'   ·   🌐 Games   ·   `!verse '+action.game+' draft Hello` to preview a post';
+          if (typeof content==='string' && content && content.length+footer.length<=2000)
+            next={home:true,content:content+footer,actions:new Map([
+              [icon,{nav:'🌐',game:action.game,popular:!action.popular}],['🌐',{nav:'🌐'}],
+            ])};
+        } else if (verse) next=opVersePicker(result,command);
+        else if (path==='/game-report' && opSettings.FLUXER_REPORT_ACTIONS===true) next=opReportMenu(result,command);
+        else if (path==='/lobby' && opSettings.FLUXER_LOBBY_ACTIONS===true) next=opGroupMenu(result);
+        else if (path==='/calendar') next=opCalendarMenu(result,command);
+      } catch { content='This view is unavailable. Try again from 🏠.'; }
     }
-    try {
-      const result=await opRPC(path,{actor:menu.actor,action:command});
-      content=result.value;
-      if (path==='/verse') {
-        const icon=action.popular?'🕒':'⭐';
-        const label=action.popular?'Latest':'Popular';
-        const footer='\n\n'+icon+' '+label+'   ·   🌐 Games   ·   `!verse '+action.game+' draft Hello` to preview a post';
-        if (typeof content==='string' && content && content.length+footer.length<=2000)
-          next={home:true,content:content+footer,actions:new Map([
-            [icon,{nav:'🌐',game:action.game,popular:!action.popular}],['🌐',{nav:'🌐'}],
-          ])};
-      } else if (verse) next=opVersePicker(result,command);
-      else if (path==='/game-report' && opSettings.FLUXER_REPORT_ACTIONS===true) next=opReportMenu(result,command);
-      else if (path==='/lobby' && opSettings.FLUXER_LOBBY_ACTIONS===true) next=opGroupMenu(result);
-      else if (path==='/calendar') next=opCalendarMenu(result,command);
-    } catch { content='This view is unavailable. Try again from 🏠.'; }
   }
   if (menus.get(user.id)!==menu) return;
   content=next?.content ?? content;
