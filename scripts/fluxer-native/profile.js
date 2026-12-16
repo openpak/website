@@ -18,7 +18,20 @@ async function opFriendProfile(ctx, viewer, target, profile, restricted) {
         repo.getRelationship(target.id,viewer,RelationshipTypes.BLOCKED),
         repo.findSettings(target.id),
       ]);
-      return outgoing && incoming && !blocked && !reverse && settings?.status === 'online';
+      if (!outgoing || !incoming || blocked || reverse || settings?.status !== 'online') return false;
+      // The persisted preference stays online during automatic idle. Check
+      // the gateway's effective status before and after the OpenPak read.
+      const gateway = ctx.get('apiContext').services.gateway;
+      let timeout;
+      try {
+        const active = await Promise.race([
+          gateway.call('presence.openpak_game_card', {user_id: target.id.toString()}),
+          new Promise(resolve => {timeout = setTimeout(resolve, 750);}),
+        ]);
+        return active?.allowed === true;
+      } finally {
+        clearTimeout(timeout);
+      }
     }
     if (!await allowed()) return profile;
     const [actor,peer] = await Promise.all([opSubject(viewer),opSubject(target.id)]);

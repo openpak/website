@@ -804,9 +804,24 @@ profile can receive the projection. The bridge checks both linked
 subjects and uses the existing OpenPak friend profile permission checks.
 Blocks in either direction, unavailable services, a restricted profile,
 a hidden game audience or an ineligible account suppress the section.
-The target needs an online Fluxer status setting. OpenPak idle, away,
-DND and invisible modes also suppress history. This does not publish
-real-time presence.
+The target needs both an Online Fluxer preference and an active Online
+gateway presence. Automatic idle, AFK, disconnect, unavailable gateway
+or a stale status change during the OpenPak read all suppress the card.
+OpenPak idle, away, DND and invisible modes also suppress it.
+
+On the single-node gateway, build the private presence check from the
+matching clean Fluxer source using Gleam 1.19.2 and Erlang/OTP 29.1.1.
+From `fluxer_gateway/` run `sh ../fluxer-native/build-idle.sh` (or point
+to that script in this repository under `scripts/fluxer-native/`). Copy
+`build/dev/erlang/fluxer_gateway/ebin/fluxer_gateway@presence@rpc.beam`
+to the matching gateway package ebin directory and restart it alongside
+the API. The internal `presence.openpak_game_card` operation returns only
+a boolean derived from the local aggregate display. A missing row or an
+older gateway cannot authorize a card. Multiple devices use Fluxer's
+combined presence. No browser or desktop changes are required.
+Run `check-idle.cjs` instead of `check-visibility.cjs` in the two-client
+fixture to also test the automatic idle timer, mouse activity, disconnect
+and reconnect.
 
 The HTTP response appends complete game, network and playtime lines
 within the default bio budget. It never writes to the original profile,

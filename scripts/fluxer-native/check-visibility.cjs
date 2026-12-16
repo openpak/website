@@ -11,12 +11,13 @@ const send=async (p,command)=>{
   await p.waitForFunction(before=>{const row=[...document.querySelectorAll('[id^="chat-messages-"]')].at(-1);return row&&row.id!==before&&row.innerText.startsWith('CalendarLab')},before,{timeout:10000})
   return await rows.last().innerText()
 };
-module.exports=async function checkVisibility(page,south,friends){
+module.exports=async function checkVisibility(page,south,friends,{afterVisible}={}){
   for(const p of [page,south]) assert.equal(new URL(p.url()).origin,'https://127.0.0.1:18443');
   const view=async expected=>{
     await page.bringToFront();
     await page.reload();
     await friends.list(page,['LabWest','LabSouth']);
+    await page.waitForTimeout(1400);
     await friends.text(page,'LabSouth').last().click({timeout:3000});
     await page.waitForFunction(()=>document.body.innerText.includes('User profile: LabSouth'),null,{timeout:6000});
     await page.waitForTimeout(700);
@@ -55,6 +56,7 @@ module.exports=async function checkVisibility(page,south,friends){
   await view(false);
   await step('white_check_mark','Saved');
   await view(true);
+  if (afterVisible) await afterVisible(view);
   await south.bringToFront();
   assert.match(await send(south,'!visibility nobody'),/Saved/);
   await view(false);
