@@ -30,7 +30,7 @@ func (s *Server) registerChat(mux *http.ServeMux) {
 	g("/me/community/mentions", s.auth(s.handleMentions))
 	h("/me/community/mentions/read", s.auth(s.handleReadMentions))
 	h("/me/community/verse", s.auth(s.handleCommunityVerse))
-	g("/me/live", s.auth(s.handleLive))
+	g("/me/live", bearerFromSubprotocol(s.auth(s.handleLive)))
 	h("/me/chat/{peer}/read", s.auth(s.handleChatRead))
 	h("/me/chat/{peer}/messages/{id}", s.auth(s.handleChatChange))
 	h("/me/chat/{peer}/typing", s.auth(s.handleTyping))

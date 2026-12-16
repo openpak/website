@@ -105,3 +105,75 @@ func TestLiveRoomIsolation(t *testing.T) {
 		t.Fatal("stale registration")
 	}
 }
+
+func TestLiveSubprotocolAuth(t *testing.T) {
+	s, fc, _ := newTestAPI(t)
+	fc.accounts["b@x.test"], fc.verified["b@x.test"] = "password-B-1", true
+	a := mintFor(t, s, "a@x.test", "password-A-1")
+	b := mintFor(t, s, "b@x.test", "password-B-1")
+	fc.friends["acct-a@x.test"] = []string{"acct-b@x.test"}
+
+	svc := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(201)
+		w.Write([]byte(`{"message":{"id":1,"body":"hello","to_account":"acct-b@x.test"}}`))
+	}))
+	defer svc.Close()
+	s.Chat = chat.New(svc.URL, "k")
+	s.Chat.OnStored = s.MessageStored
+
+	mux := http.NewServeMux()
+	s.RegisterRoutes(mux)
+	server := httptest.NewServer(mux)
+	defer server.Close()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	url := "ws" + strings.TrimPrefix(server.URL, "http") + "/api/v1/me/live"
+
+	if _, res, err := websocket.Dial(ctx, url, &websocket.DialOptions{
+		Subprotocols: []string{"openpak-live", "bearer.invalid-token"},
+		HTTPHeader:   http.Header{"Origin": {"https://community.openpak.org"}},
+	}); err == nil || res == nil || res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for invalid subprotocol token, got res=%v err=%v", res, err)
+	}
+
+	ws, _, err := websocket.Dial(ctx, url, &websocket.DialOptions{
+		Subprotocols: []string{"openpak-live", "bearer." + b},
+		HTTPHeader:   http.Header{"Origin": {"https://community.openpak.org"}},
+	})
+	if err != nil {
+		t.Fatalf("subprotocol dial failed: %v", err)
+	}
+	defer ws.CloseNow()
+
+	if got := ws.Subprotocol(); got != "openpak-live" {
+		t.Fatalf("expected negotiated subprotocol openpak-live, got %q", got)
+	}
+
+	read := func(want string) {
+		t.Helper()
+		_, v, e := ws.Read(ctx)
+		if e != nil || string(v) != want {
+			t.Fatalf("want %q got %q %v", want, v, e)
+		}
+	}
+
+	read("ready")
+
+	path := "/api/v1/me/chat/acct-b@x.test"
+	do(t, s, "POST", path+"/typing", a, nil)
+	read("typing:acct-a@x.test")
+
+	if v := do(t, s, "POST", path, a, map[string]string{"body": "hello"}); v.Code != 201 {
+		t.Fatalf("unexpected send status %d: %s", v.Code, v.Body.String())
+	}
+	read("dm")
+
+	if err := s.DB.RevokeAPITokensForAccount(ctx, "acct-b@x.test"); err != nil {
+		t.Fatal(err)
+	}
+	s.MessageStored("acct-a@x.test", "acct-b@x.test")
+	if _, _, err := ws.Read(ctx); err == nil || ctx.Err() != nil {
+		t.Fatalf("expected prompt revocation on subprotocol connection: %v", err)
+	}
+}

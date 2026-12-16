@@ -113,7 +113,12 @@ func (s *Server) handleLive(w http.ResponseWriter, r *http.Request, tok store.AP
 		return
 	}
 	defer s.live.remove(c)
-	ws, err := websocket.Accept(w, r, nil)
+	// The bearer is the credential, not a cookie, so a page on another origin
+	// gains nothing by opening this socket: the origin check is not needed.
+	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{
+		Subprotocols:       []string{"openpak-live"},
+		InsecureSkipVerify: true,
+	})
 	if err != nil {
 		return
 	}
