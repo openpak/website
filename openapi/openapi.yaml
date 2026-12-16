@@ -31,6 +31,7 @@ security:
 paths:
   /token:
     post:
+      tags: [Authentication]
       summary: Mint a bearer token from account credentials
       security: []
       requestBody:
@@ -71,6 +72,7 @@ paths:
         "409": { $ref: "#/components/responses/DeletionPending" }
         "429": { $ref: "#/components/responses/RateLimited" }
     delete:
+      tags: [Authentication]
       summary: Revoke the presented token (ends the core session too)
       responses:
         "200":
@@ -81,6 +83,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
   /token/restore:
     post:
+      tags: [Authentication]
       summary: Restore a closed account and mint the bearer
       security: []
       description: |
@@ -124,6 +127,7 @@ paths:
         "429": { $ref: "#/components/responses/RateLimited" }
   /token/2fa:
     post:
+      tags: [Authentication]
       summary: Finish a two-factor sign-in and mint the bearer
       security: []
       description: |
@@ -168,6 +172,7 @@ paths:
         "502": { description: The account core did not answer. }
   /status:
     get:
+      tags: [Network and clients]
       summary: Who is online, per title and per console network
       security: []
       description: |
@@ -208,6 +213,7 @@ paths:
         "502": { description: The account core could not be reached. }
   /me:
     get:
+      tags: [Account]
       summary: Account projection with friend code and linked platforms
       responses:
         "200":
@@ -217,6 +223,7 @@ paths:
               schema: { $ref: "#/components/schemas/Account" }
         "401": { $ref: "#/components/responses/Unauthorized" }
     delete:
+      tags: [Account]
       summary: Delete the account
       description: |
         Needs the password again, so a bearer on its own cannot end the
@@ -261,6 +268,7 @@ paths:
         "429": { $ref: "#/components/responses/TwoFactorLocked" }
   /me/sessions:
     get:
+      tags: [Authentication]
       summary: List live core web sessions (devices)
       description: Each session carries `current`, true for the one this bearer is bound to (the app's "this device").
       responses:
@@ -277,6 +285,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
   /me/sessions/{id}:
     delete:
+      tags: [Authentication]
       summary: Revoke one session (pass the token's own id to sign out)
       parameters:
         - name: id
@@ -289,6 +298,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
   /me/friends/{peer}/profile:
     get:
+      tags: [Friends and invitations]
       summary: Friend handle and optional recent game summary
       parameters:
         - name: peer
@@ -318,6 +328,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
   /me/community/players/{peer}:
     get:
+      tags: [Community]
       summary: Read a Community handle, avatar and relationship with friend-only activity
       operationId: communityPlayerCard
       parameters:
@@ -327,6 +338,7 @@ paths:
         "404": {description: Profile unavailable}
   /me/community/presence:
     post:
+      tags: [Community]
       summary: Refresh desktop presence or select online, away, dnd or invisible
       operationId: setCommunityPresence
       requestBody:
@@ -344,6 +356,7 @@ paths:
         "403": {description: Community unavailable}
   /me/community/lobbies:
     post:
+      tags: [Community]
       summary: Read public matchmaking groups from configured game servers
       operationId: listCommunityLobbies
       responses:
@@ -351,6 +364,7 @@ paths:
         "403": {description: Community unavailable}
   /me/friends:
     get:
+      tags: [Friends and invitations]
       summary: Accepted friends
       responses:
         "200":
@@ -366,6 +380,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
   /me/invitations:
     get:
+      tags: [Friends and invitations]
       summary: Invitations waiting for this account
       description: |
         A read of the account's pending invitations across every adapter
@@ -386,6 +401,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
   /me/parental-controls:
     get:
+      tags: [Parental controls]
       summary: The consoles this account manages
       description: |
         Parental controls, parent side. The records live with nx-baas because the
@@ -407,6 +423,7 @@ paths:
         "503": { description: parental controls are not configured on this deployment }
   /me/parental-controls/pairing:
     post:
+      tags: [Parental controls]
       summary: Mint a pairing code to type on a console
       description: |
         Creates the device record a console adopts and returns the code to enter
@@ -422,6 +439,7 @@ paths:
         "503": { description: parental controls are not configured on this deployment }
   /me/parental-controls/{moonID}/pin:
     get:
+      tags: [Parental controls]
       summary: One console's PIN
       description: |
         The PIN the console asks for. It is never in the device list: the app
@@ -441,9 +459,10 @@ paths:
                 properties:
                   unlock_code: { type: string, description: Four to eight digits. }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "404": { description: the console has not reported its PIN, or it is not one this account manages }
+        "404": { description: "the console has not reported its PIN, or it is not one this account manages" }
         "503": { description: parental controls are not configured on this deployment }
     put:
+      tags: [Parental controls]
       summary: Give the console a new PIN
       description: |
         Exactly four digits: the console's entry field has four places. The
@@ -469,6 +488,7 @@ paths:
         "503": { description: parental controls are not configured on this deployment }
   /me/parental-controls/{moonID}/players/{playerID}/image:
     get:
+      tags: [Parental controls]
       summary: A player's picture
       description: The JPEG the console uploaded for one of its users.
       parameters:
@@ -480,10 +500,11 @@ paths:
           content:
             image/jpeg: {}
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "404": { description: no such picture, or the console is not one this account manages }
+        "404": { description: "no such picture, or the console is not one this account manages" }
         "503": { description: parental controls are not configured on this deployment }
   /me/parental-controls/unlock:
     post:
+      tags: [Parental controls]
       summary: Check the account password before opening the parental screens
       description: |
         For a device that cannot ask for its own unlock. Answers whether the
@@ -505,6 +526,7 @@ paths:
         "429": { description: "too many tries (code `rate_limited`)" }
   /me/parental-controls/{moonID}:
     delete:
+      tags: [Parental controls]
       summary: Remove a console from this account's list
       description: |
         The console is not told: it stays linked on its own side until it is
@@ -518,6 +540,7 @@ paths:
         "503": { description: parental controls are not configured on this deployment }
   /me/parental-controls/{moonID}/setting:
     put:
+      tags: [Parental controls]
       summary: Replace the setting document the console is served
       description: |
         The whole document, as `GET /me/parental-controls` served it with the
@@ -567,6 +590,7 @@ paths:
         "503": { description: parental controls are not configured on this deployment }
   /me/parental-controls/{moonID}/name:
     put:
+      tags: [Parental controls]
       summary: Name a console
       description: |
         The parent's name for a console, so two under one account can be told
@@ -583,7 +607,7 @@ paths:
               type: object
               required: [name]
               properties:
-                name: { type: string, description: At most 32 characters (not bytes), no control characters. }
+                name: { type: string, description: "At most 32 characters (not bytes), no control characters." }
       responses:
         "204": { description: stored }
         "400": { description: "over 32 characters or with control characters (code `invalid_name`)" }
@@ -593,6 +617,7 @@ paths:
         "503": { description: parental controls are not configured on this deployment }
   /me/parental-controls/{moonID}/activity:
     get:
+      tags: [Parental controls]
       summary: Time used per day and per title
       description: |
         The console's own play-timer count, newest day first; a day with no
@@ -650,6 +675,7 @@ paths:
         "503": { description: parental controls are not configured on this deployment }
   /me/invitations/decline:
     post:
+      tags: [Friends and invitations]
       summary: Decline an invitation
       description: |
         Declines an invitation addressed to this account. Declining one that is
@@ -673,6 +699,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
   /me/profile:
     post:
+      tags: [Account]
       summary: Edit the account's profile
       description: |
         Every field is optional and an empty one is left unchanged, so a screen
@@ -702,6 +729,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
   /me/password:
     post:
+      tags: [Account]
       summary: Change the account's password
       description: |
         The core checks the current password and revokes the account's other
@@ -729,6 +757,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
   /me/links/wfc:
     post:
+      tags: [Console accounts]
       summary: Link a Wii or DS by the code it showed
       description: |
         A Wii or DS that is not linked to an account is refused online and
@@ -767,6 +796,7 @@ paths:
         "502": { description: The Wii/DS server did not answer. }
         "503": { description: Wii/DS linking is not configured on this deployment. }
     get:
+      tags: [Console accounts]
       summary: The account's linked Wii and DS consoles
       responses:
         "200":
@@ -789,6 +819,7 @@ paths:
         "502": { description: The Wii/DS server did not answer. }
   /me/links/{namespace}:
     delete:
+      tags: [Console accounts]
       summary: Unlink the account's console in a namespace
       description: |
         Addressed by namespace (`switch`, `wfc`, as listed in `/me`'s
@@ -814,6 +845,7 @@ paths:
         "404": { description: No console is linked in that namespace. }
   /auth/config:
     get:
+      tags: [Authentication]
       summary: What the signup and reset forms need
       security: []
       description: |
@@ -841,6 +873,7 @@ paths:
                       widget_path: { type: string, examples: ["/turnstile-widget"], description: "Present when enabled." }
   /register:
     post:
+      tags: [Authentication]
       summary: Create an account
       security: []
       description: |
@@ -876,6 +909,7 @@ paths:
         "429": { $ref: "#/components/responses/RateLimited" }
   /handle/check:
     get:
+      tags: [Authentication]
       summary: Check public handle availability
       security: []
       description: Shares the registration IP rate limit. The core validates the handle; registration checks availability atomically again.
@@ -897,6 +931,7 @@ paths:
         "503": { description: Account service unavailable. }
   /password/forgot:
     post:
+      tags: [Authentication]
       summary: Send a password reset mail
       security: []
       description: |
@@ -924,6 +959,7 @@ paths:
         "429": { $ref: "#/components/responses/RateLimited" }
   /password/reset:
     post:
+      tags: [Authentication]
       summary: Choose a new password with a reset token
       security: []
       description: |
@@ -958,6 +994,7 @@ paths:
         "429": { $ref: "#/components/responses/RateLimited" }
   /me/community/news:
     get:
+      tags: [Community]
       summary: Archived Pakka announcements or a referenced image for Community members
       parameters:
         - name: image
@@ -970,6 +1007,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
   /me/community/mentions:
     get:
+      tags: [Community]
       summary: Read the signed-in member's recent mentions
       description: Returns up to ten currently accessible previews per page. Advance offset by ten while more is true. Spoilers have an empty preview.
       parameters:
@@ -989,6 +1027,7 @@ paths:
         "403": { description: Community unavailable }
   /me/community/mentions/read:
     post:
+      tags: [Community]
       summary: Mark selected mentions read for the authenticated account
       requestBody:
         required: true
@@ -1004,6 +1043,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
   /me/community/verse:
     post:
+      tags: [Community]
       summary: Read or publish in the OpenVerse community of a catalogue game
       description: Requires pilot access. Public posts and replies use the signed-in OpenVerse identity. Posting requires accepted rules and a writable community.
       parameters:
@@ -1066,6 +1106,7 @@ paths:
         "503": {description: OpenVerse unavailable}
   /me/community/results:
     post:
+      tags: [Community]
       summary: List supported online play tests or replace your own compatibility report
       description: Send an empty object to list devices. Send all four fields to report a result. Returns aggregate counts by catalogue ID, client and OS.
       requestBody:
@@ -1088,6 +1129,7 @@ paths:
         '503': {description: Results unavailable}
   /me/community:
     post:
+      tags: [Community]
       summary: Read or update the signed-in member's Community channels
       description: Pilot only. Omit action for a snapshot. Role changes target enrolled members. Send requires a stable nonce. Use download with channel and post to retrieve an authorised file.
       requestBody:
@@ -1196,6 +1238,7 @@ paths:
         "503": {description: Community unavailable}
   /me/live:
     get:
+      tags: [Community]
       operationId: liveChanges
       summary: Bearer-authenticated WebSocket for native client refresh hints
       description: Text frames ready, dm, groups, calls, channel, verse, typing followed by a colon and the sending friend ID, or call and call-stop followed by a colon and a conversation call ID. Recheck the room before answering. Refresh through the authorized HTTP routes on ready and after reconnect.
@@ -1205,6 +1248,7 @@ paths:
         "429": {description: Connection limit}
   /me/chat/{peer}/typing:
     post:
+      tags: [Chat]
       operationId: typingHint
       summary: Send an ephemeral typing indication to a permitted friend
       parameters:
@@ -1213,6 +1257,7 @@ paths:
         "204": {description: Processed without disclosing delivery}
   /me/chat-groups:
     post:
+      tags: [Chat]
       summary: Manage invitation-only direct message groups
       description: Every operation acts as the authenticated account. History is newest first, at most 100 messages after joining. Use before for older pages.
       requestBody:
@@ -1261,6 +1306,7 @@ paths:
         "403": { description: Group or action unavailable }
   /me/chat:
     get:
+      tags: [Chat]
       summary: Conversations, newest message first
       responses:
         "200":
@@ -1282,6 +1328,7 @@ paths:
         "503": { description: Chat is not available on this deployment. }
   /me/chat/{peer}/read:
     post:
+      tags: [Chat]
       summary: Clear incoming unread messages through the supplied ID without a sender receipt
       parameters:
         - { name: peer, in: path, required: true, schema: { type: string } }
@@ -1299,6 +1346,7 @@ paths:
         "400": { description: Invalid position }
   /me/chat/{peer}/messages/{id}:
     post:
+      tags: [Chat]
       summary: Edit or delete your own DM or set your reaction
       parameters:
         - { name: peer, in: path, required: true, schema: { type: string } }
@@ -1329,6 +1377,7 @@ paths:
     parameters:
       - { name: peer, in: path, required: true, schema: { type: string }, description: The other account's id. }
     get:
+      tags: [Chat]
       summary: History with one peer, oldest first
       parameters:
         - { name: from_mention, in: query, schema: { type: integer, enum: [1] }, description: Recheck mutual messaging access for a private mention jump. }
@@ -1349,6 +1398,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "503": { description: Chat is not available on this deployment. }
     post:
+      tags: [Chat]
       summary: Send a message; the recipient's consoles are told
       requestBody:
         required: true
@@ -1385,6 +1435,7 @@ paths:
         "503": { description: Chat is not available on this deployment. }
   /me/voice:
     get:
+      tags: [Voice]
       summary: The voice room of the game you are playing right now
       description: |
         Voice chat runs on the phone, never on the console. A game room is the matchmaking
@@ -1404,6 +1455,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
   /me/voice/history:
     get:
+      tags: [Voice]
       summary: Up to 50 recent private calls from the last 30 days
       responses:
         "200":
@@ -1427,6 +1479,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "503": {description: History unavailable}
     delete:
+      tags: [Voice]
       summary: Clear the signed-in account's call history
       responses:
         "200": {description: Cleared}
@@ -1434,6 +1487,7 @@ paths:
         "503": {description: History unavailable}
   /me/voice/call:
     post:
+      tags: [Voice]
       summary: Find or start a private DM or group call
       requestBody:
         required: true
@@ -1462,11 +1516,13 @@ paths:
         "403": {description: Conversation access required}
   /me/voice/rooms:
     get:
+      tags: [Voice]
       summary: List occupied public voice rooms for Community members
       responses:
-        "200": {description: Public room codes, occupancy and capacity}
+        "200": {description: "Public room codes, occupancy and capacity"}
         "403": {description: Community access required}
     post:
+      tags: [Voice]
       parameters:
         - name: listed
           in: query
@@ -1485,6 +1541,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
   /me/voice/rooms/{code}/decline:
     post:
+      tags: [Voice]
       summary: Decline a pending conversation call across the recipient's devices
       parameters:
         - { name: code, in: path, required: true, schema: { type: string } }
@@ -1496,6 +1553,7 @@ paths:
     parameters:
       - { name: code, in: path, required: true, schema: { type: string }, description: Room code or private call identifier. }
     get:
+      tags: [Voice]
       summary: A room and who is connected to it
       description: The ringing flag is true only while this account has a pending invitation.
       responses:
@@ -1512,6 +1570,7 @@ paths:
         "404": { description: No room has that code (voice_room_unknown). }
   /me/voice/ws:
     get:
+      tags: [Voice]
       summary: The room's signaling socket (WebSocket)
       description: |
         Upgrade to a WebSocket (subprotocol `openpak-voice`). The bearer goes in the
@@ -1535,6 +1594,7 @@ paths:
         "409": { description: The room is full (voice_room_full). }
   /regions:
     get:
+      tags: [Network and clients]
       summary: The region nodes a room may be served from
       security: []
       description: |
@@ -1570,6 +1630,7 @@ paths:
         "503": { description: Federation is not configured on this deployment. }
   /federation/join:
     post:
+      tags: [Federation]
       summary: Enrol one server of a region node
       security: []
       description: |
@@ -1600,6 +1661,7 @@ paths:
         "401": { description: "No node key, or one the core does not know." }
   /federation/announce:
     post:
+      tags: [Federation]
       summary: A region server announces its roles and hardware
       security: []
       description: |
@@ -1651,6 +1713,7 @@ paths:
         "401": { description: "No server key, a node key (join first), or a key the core does not know." }
   /federation/selftest:
     get:
+      tags: [Federation]
       summary: Bandwidth self-test, download leg
       security: []
       description: |
@@ -1663,6 +1726,7 @@ paths:
         "401": { description: "No server key, or one the core does not know." }
         "429": { description: "Already run in this interval; the message says when the next is allowed." }
     post:
+      tags: [Federation]
       summary: Bandwidth self-test, upload leg
       security: []
       description: |
@@ -1693,6 +1757,7 @@ paths:
         "429": { description: "Already run in this interval." }
   /network/profile:
     get:
+      tags: [Network and clients]
       summary: The OpenPak network profile — what to redirect, and where
       security: []
       description: |
@@ -1735,6 +1800,7 @@ paths:
         "503": { description: Profiles not configured on this deployment. }
   /network/ca.pem:
     get:
+      tags: [Network and clients]
       summary: The console CA the profile pins
       security: []
       description: |
@@ -1760,6 +1826,7 @@ paths:
         "503": { description: Profiles not configured on this deployment. }
   /clients/{client}/latest:
     get:
+      tags: [Network and clients]
       summary: Newest release manifest of a console tool
       security: []
       description: |
@@ -1774,6 +1841,7 @@ paths:
         "502": { description: GitHub unreachable and no cached release }
   /clients/{client}/latest.sig:
     get:
+      tags: [Network and clients]
       summary: Signature of the newest release manifest
       security: []
       description: Hex Ed25519 signature over the exact bytes of `latest`, by the release-signing key.
@@ -1784,6 +1852,7 @@ paths:
         "404": { description: Unknown client or no signature asset }
   /clients/{client}/download/{file}:
     get:
+      tags: [Network and clients]
       summary: A package of the newest release
       security: []
       description: The package the manifest names; the client verifies its sha256 against the signed manifest.
@@ -1795,6 +1864,7 @@ paths:
         "404": { description: Unknown client or file }
   /network/ceiling:
     get:
+      tags: [Network and clients]
       summary: The signed redirect ceiling
       security: []
       description: |
@@ -1832,6 +1902,7 @@ paths:
         "503": { description: No verified ceiling file on this deployment. }
   /requests:
     get:
+      tags: [Catalog and news]
       summary: The votable catalogue (titles and network features)
       security: []
       description: |
@@ -1878,6 +1949,7 @@ paths:
                         voted: { type: boolean }
   /catalog.json:
     get:
+      tags: [Catalog and news]
       summary: Every title and feature, in the old catalog.json shape
       security: []
       description: |
@@ -1897,6 +1969,7 @@ paths:
         "429": { $ref: "#/components/responses/RateLimited" }
   /admin/titles:
     post:
+      tags: [Staff and services]
       summary: Add a title or feature to the catalog
       security: [{ catalogKey: [] }, { adminSession: [] }]
       description: |
@@ -1917,10 +1990,11 @@ paths:
               schema: { $ref: "#/components/schemas/CatalogEntry" }
         "400": { description: Invalid body or status }
         "401": { description: No valid key or session }
-        "403": { description: Signed in but not an admin, or no X-CSRF-Token }
-        "409": { description: The same kind, name and console exists }
+        "403": { description: "Signed in but not an admin, or no X-CSRF-Token" }
+        "409": { description: "The same kind, name and console exists" }
   /admin/titles/{id}:
     patch:
+      tags: [Staff and services]
       summary: Change any of a catalog entry's fields
       security: [{ catalogKey: [] }, { adminSession: [] }]
       description: |
@@ -1945,10 +2019,11 @@ paths:
               schema: { $ref: "#/components/schemas/CatalogEntry" }
         "400": { description: Invalid body or status }
         "401": { description: No valid key or session }
-        "403": { description: Signed in but not an admin, or no X-CSRF-Token }
+        "403": { description: "Signed in but not an admin, or no X-CSRF-Token" }
         "404": { description: No such entry }
-        "409": { description: Renamed onto an existing kind, name and console }
+        "409": { description: "Renamed onto an existing kind, name and console" }
     delete:
+      tags: [Staff and services]
       summary: Remove a catalog entry nobody voted for
       security: [{ catalogKey: [] }, { adminSession: [] }]
       parameters:
@@ -1959,11 +2034,12 @@ paths:
       responses:
         "204": { description: Deleted and logged }
         "401": { description: No valid key or session }
-        "403": { description: Signed in but not an admin, or no X-CSRF-Token }
+        "403": { description: "Signed in but not an admin, or no X-CSRF-Token" }
         "404": { description: No such entry }
         "409": { description: The entry has votes }
   /titles:
     get:
+      tags: [Catalog and news]
       summary: The title catalogue, as the website lists it
       security: []
       description: |
@@ -2002,6 +2078,7 @@ paths:
         "429": { $ref: "#/components/responses/RateLimited" }
   /requests/{id}/vote:
     post:
+      tags: [Catalog and news]
       summary: Toggle the caller's vote on a request
       description: |
         Idempotent per account: voting an item you already voted for removes the
@@ -2029,6 +2106,7 @@ paths:
         "429": { $ref: "#/components/responses/RateLimited" }
   /avatars:
     get:
+      tags: [Account]
       summary: The built-in avatars and owned Rewards profile icons
       description: |
         The same set the website offers, so a client shows what exists rather
@@ -2056,6 +2134,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
   /me/avatar:
     post:
+      tags: [Account]
       summary: Choose a built-in avatar, Rewards profile icon, or upload a photo
       description: |
         JSON `{"preset"}` picks a built-in (or an owned `icon-*` profile icon);
@@ -2092,6 +2171,7 @@ paths:
         "503": { description: Avatars or Rewards are not configured on this deployment. }
   /me/push:
     post:
+      tags: [Account]
       summary: Register this install for notifications
       description: |
         Records the device token this install can be reached at. Keyed by the
@@ -2128,6 +2208,7 @@ paths:
         "400": { description: token is required }
         "401": { $ref: "#/components/responses/Unauthorized" }
     delete:
+      tags: [Account]
       summary: Stop notifying this install
       parameters:
         - in: query
@@ -2147,6 +2228,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
   /me/friends/requests:
     get:
+      tags: [Friends and invitations]
       summary: Pending incoming and outgoing friend requests
       responses:
         "200":
@@ -2164,6 +2246,7 @@ paths:
                     items: { $ref: "#/components/schemas/Friend" }
         "401": { $ref: "#/components/responses/Unauthorized" }
     post:
+      tags: [Friends and invitations]
       summary: Send a friend request by friend code
       requestBody:
         required: true
@@ -2198,6 +2281,7 @@ paths:
         "409": { description: Conflicting relationship state }
   /me/friends/requests/accept:
     post:
+      tags: [Friends and invitations]
       summary: Accept a pending incoming request
       requestBody:
         required: true
@@ -2211,6 +2295,7 @@ paths:
         "409": { description: No pending request }
   /me/friends/requests/decline:
     post:
+      tags: [Friends and invitations]
       summary: Decline a pending incoming request
       description: |
         Removes the pending request, as the website's Decline button does.
@@ -2229,6 +2314,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
   /me/friends/remove:
     post:
+      tags: [Friends and invitations]
       summary: Remove a friendship or decline a pending request
       requestBody:
         required: true
@@ -2240,6 +2326,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
   /me/friends/block:
     post:
+      tags: [Friends and invitations]
       summary: Block an account (durable, directional)
       requestBody:
         required: true
@@ -2251,6 +2338,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
   /me/friends/unblock:
     post:
+      tags: [Friends and invitations]
       summary: Remove a block
       requestBody:
         required: true
@@ -2262,6 +2350,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
   /me/blocked:
     get:
+      tags: [Friends and invitations]
       summary: Accounts the caller has blocked
       description: Unblock with `POST /me/friends/unblock`.
       responses:
@@ -2279,6 +2368,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
   /me/2fa/setup:
     post:
+      tags: [Authentication]
       summary: Start two-factor enrolment
       description: |
         Asks for the password even though the caller is signed in, so a
@@ -2321,6 +2411,7 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
   /me/2fa/enable:
     post:
+      tags: [Authentication]
       summary: Finish enrolment with a first code
       description: Returns the ten recovery codes. They are shown once and never again.
       requestBody:
@@ -2359,6 +2450,7 @@ paths:
         "429": { $ref: "#/components/responses/TwoFactorLocked" }
   /me/2fa/disable:
     post:
+      tags: [Authentication]
       summary: Turn two-factor authentication off
       description: Needs the password and a current code; a recovery code counts as a code.
       requestBody:
@@ -2373,7 +2465,7 @@ paths:
                 code: { type: string }
       responses:
         "200":
-          description: Off
+          description: "Off"
           content:
             application/json:
               schema:
@@ -2398,6 +2490,7 @@ paths:
         "429": { $ref: "#/components/responses/TwoFactorLocked" }
   /me/email:
     post:
+      tags: [Account]
       summary: Start changing the account's email address
       description: |
         Needs the password. A confirmation link goes to the new address (and a
@@ -2433,6 +2526,7 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
   /email/confirm:
     post:
+      tags: [Authentication]
       summary: Apply an email change from its mailed token
       security: []
       description: Public; the token is the credential. Shares the token-minting rate limit.
@@ -2462,6 +2556,7 @@ paths:
         "429": { $ref: "#/components/responses/RateLimited" }
   /me/verify/resend:
     post:
+      tags: [Account]
       summary: Send the email verification link again
       description: |
         The same answer whether a mail went out, was throttled (one per 10
@@ -2475,6 +2570,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
   /news:
     get:
+      tags: [Catalog and news]
       summary: The latest published news articles
       security: []
       description: |
@@ -2498,6 +2594,7 @@ paths:
   /titles/{title_id}/mods:
     x-served-by: mods
     get:
+      tags: [Mods]
       summary: Published mods for a title
       parameters: [{ name: title_id, in: path, required: true, schema: { type: string } }]
       responses:
@@ -2505,6 +2602,7 @@ paths:
   /mods/{id}:
     x-served-by: mods
     get:
+      tags: [Mods]
       summary: One mod entry
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       responses:
@@ -2513,6 +2611,7 @@ paths:
   /mods/{id}/package:
     x-served-by: mods
     get:
+      tags: [Mods]
       summary: The mod package (zip); ETag is the sha256, honours If-None-Match
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       responses:
@@ -2522,6 +2621,7 @@ paths:
   /submissions:
     x-served-by: mods
     post:
+      tags: [Mods]
       summary: Submit a mod package (multipart field "package") for curation
       responses:
         "202": { description: Accepted into the queue }
@@ -2530,6 +2630,7 @@ paths:
   /me/submissions:
     x-served-by: mods
     get:
+      tags: [Mods]
       summary: The caller's submissions and their status
       responses:
         "200": { description: List }
@@ -2537,6 +2638,7 @@ paths:
   /me/favourites:
     x-served-by: mods
     get:
+      tags: [Mods]
       summary: The caller's favourite mods
       responses:
         "200": { description: List }
@@ -2544,12 +2646,14 @@ paths:
   /me/favourites/{id}:
     x-served-by: mods
     put:
+      tags: [Mods]
       summary: Favourite a mod
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       responses:
         "204": { description: Done }
         "401": { $ref: "#/components/responses/Unauthorized" }
     delete:
+      tags: [Mods]
       summary: Unfavourite a mod
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       responses:
@@ -2557,6 +2661,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
   /me/wiiu:
     get:
+      tags: [Console accounts]
       summary: The account's Wii U identity (PNID, NEX credentials, Mii), minted on first sight
       responses:
         "200":
@@ -2569,6 +2674,7 @@ paths:
         "503": { description: Not configured }
   /me/wiiu/console-password:
     get:
+      tags: [Console accounts]
       summary: The Network ID to type on a Wii U or 3DS, and where its password comes from
       description: The OpenPak password is the console password (mode sync), set whenever the website or app sees it at sign-in or password change. mode incompatible means it cannot be typed on a Wii U and a separate console password is needed; custom means one is set.
       responses:
@@ -2588,6 +2694,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "503": { description: Not configured }
     post:
+      tags: [Console accounts]
       summary: Set a separate console password, for an OpenPak password a Wii U cannot take
       description: Asks for the OpenPak password again (and a code when two-factor authentication is on). 6 to 16 printable ASCII characters without spaces, not containing the Network ID.
       requestBody:
@@ -2603,7 +2710,7 @@ paths:
                 console_password: { type: string }
       responses:
         "200": { description: "Set. Answers {ok, nnid}." }
-        "403": { description: Wrong password, or a code is needed or wrong. }
+        "403": { description: "Wrong password, or a code is needed or wrong." }
         "422": { description: "The console password breaks the rules (code password_length, password_ascii or password_is_id)." }
         "429": { description: Too many wrong codes. }
         "502": { description: nn-account did not answer. }
@@ -2611,6 +2718,7 @@ paths:
         "503": { description: Not configured }
   /me/3ds:
     get:
+      tags: [Console accounts]
       summary: The account's 3DS identity (PNID, NEX credentials, friend code, Mii), minted on first sight
       responses:
         "200":
@@ -2623,6 +2731,7 @@ paths:
         "503": { description: Not configured }
   /me/switch:
     get:
+      tags: [Console accounts]
       summary: The account's Switch identity for an emulator, minted on first sight
       description: The PID and friend code games see, the openpak token, and the friend graph with presence and requests.
       responses:
@@ -2635,6 +2744,7 @@ paths:
         "502": { description: The Switch adapter did not answer. }
   /me/switch/friend:
     post:
+      tags: [Console accounts]
       summary: Act on the Switch friend graph from an emulator
       requestBody:
         required: true
@@ -2660,6 +2770,7 @@ paths:
         "409": { description: The adapter refused; the message says why. }
   /me/switch/link:
     post:
+      tags: [Console accounts]
       summary: The id_token an emulated console's device account binds with
       requestBody:
         required: true
@@ -2684,6 +2795,7 @@ paths:
         "502": { description: The Switch adapter did not answer. }
   /me/saves:
     get:
+      tags: [Saves]
       summary: Every saved game with its versions, and storage usage
       responses:
         "200":
@@ -2704,6 +2816,7 @@ paths:
     parameters:
       - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
     get:
+      tags: [Saves]
       summary: One version's bytes
       responses:
         "200":
@@ -2716,6 +2829,7 @@ paths:
         "502": { $ref: "#/components/responses/SavesError" }
         "503": { $ref: "#/components/responses/SavesUnavailable" }
     delete:
+      tags: [Saves]
       summary: Delete a version
       responses:
         "204": { description: Deleted }
@@ -2725,6 +2839,7 @@ paths:
         "503": { $ref: "#/components/responses/SavesUnavailable" }
   /me/saves/versions/{id}/restore:
     post:
+      tags: [Saves]
       summary: Make a version the current one; the previous one stays
       parameters:
         - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
@@ -2739,16 +2854,19 @@ paths:
       - { name: platform, in: path, required: true, schema: { type: string, examples: ["switch"] } }
       - { name: title, in: path, required: true, schema: { type: string } }
     get:
+      tags: [Saves]
       summary: Retired. The emulator save routes are gone; the cloud is console backups only.
       deprecated: true
       responses:
         "410": { description: "Gone: emulator saves are retired; OpenPak's Save Data Cloud is console archives only." }
     put:
+      tags: [Saves]
       summary: Retired. See GET.
       deprecated: true
       responses:
         "410": { description: Gone. }
     delete:
+      tags: [Saves]
       summary: Delete every backup of a title (pinned ones too). Ask the player to confirm first.
       responses:
         "200":
@@ -2765,6 +2883,7 @@ paths:
         "503": { $ref: "#/components/responses/SavesUnavailable" }
   /me/saves/storage:
     get:
+      tags: [Saves]
       summary: The account's storage settings, test result, move state and usage
       responses:
         "200":
@@ -2776,6 +2895,7 @@ paths:
         "502": { $ref: "#/components/responses/SavesError" }
         "503": { $ref: "#/components/responses/SavesUnavailable" }
     put:
+      tags: [Saves]
       summary: Connect S3 or WebDAV storage; it is tested before it is stored
       description: An empty secret keeps the stored one when the key or username is unchanged.
       requestBody:
@@ -2827,6 +2947,7 @@ paths:
         "502": { $ref: "#/components/responses/SavesError" }
         "503": { $ref: "#/components/responses/SavesUnavailable" }
     delete:
+      tags: [Saves]
       summary: Disconnect; versions stored there stay listed but unreachable
       responses:
         "204": { description: Disconnected }
@@ -2835,6 +2956,7 @@ paths:
         "503": { $ref: "#/components/responses/SavesUnavailable" }
   /me/saves/storage/move:
     post:
+      tags: [Saves]
       summary: Copy the saves in the allowance into the connected storage, in the background
       responses:
         "202":
@@ -2850,6 +2972,7 @@ paths:
         "503": { $ref: "#/components/responses/SavesUnavailable" }
   /me/saves/storage/kinds:
     get:
+      tags: [Saves]
       summary: Which storage kinds this deployment offers
       responses:
         "200":
@@ -2865,6 +2988,7 @@ paths:
         "503": { $ref: "#/components/responses/SavesUnavailable" }
   /me/saves/storage/oauth/{provider}/url:
     get:
+      tags: [Saves]
       summary: A consent URL to open in a browser; the website's callback finishes the connection
       parameters:
         - { name: provider, in: path, required: true, schema: { type: string, examples: ["gdrive", "onedrive"] } }
@@ -2882,6 +3006,7 @@ paths:
         "503": { $ref: "#/components/responses/SavesUnavailable" }
   /me/saves/storage/nextcloud/start:
     post:
+      tags: [Saves]
       summary: Start Nextcloud Login Flow v2 for the player's Nextcloud server
       requestBody:
         required: true
@@ -2909,6 +3034,7 @@ paths:
         "503": { $ref: "#/components/responses/SavesUnavailable" }
   /me/saves/storage/nextcloud/poll:
     post:
+      tags: [Saves]
       summary: Poll Nextcloud Login Flow v2 and connect once the player clicks Grant access
       requestBody:
         required: true
@@ -2931,6 +3057,7 @@ paths:
         "503": { $ref: "#/components/responses/SavesUnavailable" }
   /pakka/state:
     get:
+      tags: [Pakka]
       summary: Whether the signed-in account may chat with Pakka, and whether it accepted the data-use notice
       description: |
         Pakka is the OpenPak assistant (powered by Google Antigravity CLI; see the privacy page). It is refused,
@@ -2957,6 +3084,7 @@ paths:
         "503": { description: "Pakka is not available on this deployment." }
   /pakka/consent:
     post:
+      tags: [Pakka]
       summary: Accept the data-use notice
       description: Required once per notice version before the first message. 403 `not_available` for an account that may not use Pakka.
       responses:
@@ -2964,12 +3092,14 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { description: Not available on this account (code not_available). }
     delete:
+      tags: [Pakka]
       summary: Withdraw acceptance of the data-use notice
       responses:
         "200": { description: Withdrawn }
         "401": { $ref: "#/components/responses/Unauthorized" }
   /pakka/conversations:
     get:
+      tags: [Pakka]
       summary: Your Pakka conversations, newest first
       description: Titles only. Conversations are kept 30 days after their last message.
       responses:
@@ -2985,6 +3115,7 @@ paths:
                     items: { $ref: "#/components/schemas/PakkaConversation" }
         "401": { $ref: "#/components/responses/Unauthorized" }
     post:
+      tags: [Pakka]
       summary: Start a conversation
       description: 403 `consent_required` before the notice is accepted, 403 `not_available` for an account that may not use Pakka, 409 `conversation_limit` at 30 stored conversations.
       responses:
@@ -3000,6 +3131,7 @@ paths:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
     get:
+      tags: [Pakka]
       summary: One conversation with its messages
       responses:
         "200":
@@ -3021,18 +3153,20 @@ paths:
                             text: { type: string }
                             at: { type: string, format: date-time }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "404": { description: Not found, or not yours. }
+        "404": { description: "Not found, or not yours." }
     delete:
+      tags: [Pakka]
       summary: Delete a conversation
       description: Removes the stored copy at once. Text already sent to the model provider follows its retention.
       responses:
         "200": { description: Deleted }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "404": { description: Not found, or not yours. }
+        "404": { description: "Not found, or not yours." }
   /pakka/conversations/{id}/messages:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
     post:
+      tags: [Pakka]
       summary: Send a message and stream Pakka's reply
       description: |
         Body `{"text": "..."}` (2000 characters at most). The answer is `text/event-stream`:
@@ -3058,10 +3192,11 @@ paths:
               schema: { type: string }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { description: "consent_required or not_available." }
-        "404": { description: Not found, or not yours. }
+        "404": { description: "Not found, or not yours." }
         "429": { description: "rate_limited or daily_cap." }
   /me/rewards:
     get:
+      tags: [Rewards]
       summary: Rewards, as the website's /account/rewards shows them
       description: |
         The header (balance, today's play points against the cap), missions as tiles (a ladder is one tile
@@ -3083,6 +3218,7 @@ paths:
         "503": { description: "Rewards are not available on this deployment (code rewards_unavailable)." }
   /me/rewards/theme:
     get:
+      tags: [Rewards]
       summary: The equipped theme's validated tokens
       description: |
         `{"theme": null}` when none is equipped or its asset is unusable. The tokens are the website's
@@ -3109,6 +3245,7 @@ paths:
         "503": { description: Rewards are not available on this deployment. }
   /me/rewards/claim:
     post:
+      tags: [Rewards]
       summary: Claim a completed mission's reward
       requestBody:
         required: true
@@ -3136,6 +3273,7 @@ paths:
         "503": { description: Rewards are not available. }
   /me/rewards/redeem:
     post:
+      tags: [Rewards]
       summary: Buy a shop item
       description: A retry with the same `Idempotency-Key` header is charged once.
       requestBody:
@@ -3157,6 +3295,7 @@ paths:
         "503": { description: Rewards are not available. }
   /me/rewards/equip:
     post:
+      tags: [Rewards]
       summary: Put an owned item in its slot, or empty the slot
       requestBody:
         required: true
@@ -3176,6 +3315,7 @@ paths:
         "503": { description: Rewards are not available. }
   /me/rewards/settings:
     post:
+      tags: [Rewards]
       summary: Showcase and pause switches
       requestBody:
         required: true
@@ -3193,6 +3333,7 @@ paths:
         "503": { description: Rewards are not available. }
   /me/discord:
     get:
+      tags: [Account]
       summary: Discord link status
       description: |
         `configured` is false while the deployment has no Discord OAuth credentials; hide the row then, as
@@ -3212,12 +3353,14 @@ paths:
                   username: { type: string }
         "401": { $ref: "#/components/responses/Unauthorized" }
     delete:
+      tags: [Account]
       summary: Unlink Discord
       responses:
         "204": { description: Unlinked (or nothing was linked). }
         "401": { $ref: "#/components/responses/Unauthorized" }
   /me/operator:
     get:
+      tags: [Support]
       summary: Running a region node, as /account/operator shows it
       description: The admission figures, the open locations, the roles a server may take and this account's applications.
       responses:
@@ -3243,6 +3386,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "503": { description: "Applications are not available (code operator_unavailable)." }
     post:
+      tags: [Support]
       summary: Apply to run a node
       requestBody:
         required: true
@@ -3278,6 +3422,7 @@ paths:
         "503": { description: Applications are not available. }
   /me/operator/waitlist:
     post:
+      tags: [Support]
       summary: Join the waitlist for a country nobody is wanted in yet
       requestBody:
         required: true
@@ -3296,6 +3441,7 @@ paths:
         "422": { description: Not accepted. }
   /me/operator/reply:
     post:
+      tags: [Support]
       summary: Answer an admin's question on your application
       requestBody:
         required: true
@@ -3313,6 +3459,7 @@ paths:
         "404": { description: No such application. }
   /me/community/staff/logs:
     post:
+      tags: [Staff and services]
       summary: Read recent Community activity filtered by current staff permissions
       operationId: communityStaffLogs
       responses:
@@ -3320,13 +3467,15 @@ paths:
         "403": {description: Staff access required}
   /me/community/staff/tickets:
     post:
+      tags: [Staff and services]
       summary: Manage support tickets with both site administrator and private ticket channel access
       operationId: communityStaffTickets
       responses:
-        "200": {description: Queue, thread, action confirmation or editable draft}
+        "200": {description: "Queue, thread, action confirmation or editable draft"}
         "403": {description: Staff access required}
   /me/tickets:
     get:
+      tags: [Support]
       summary: Your help tickets, newest activity first
       description: |
         The same threads the website's /help page shows. There is no email on
@@ -3353,6 +3502,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "503": { description: "Help tickets are not available on this deployment (code tickets_unavailable)." }
     post:
+      tags: [Support]
       summary: Open a help ticket
       description: JSON, or multipart/form-data with the same fields plus an optional `attachment` file (10 MB at most).
       requestBody:
@@ -3385,6 +3535,7 @@ paths:
     parameters:
       - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
     get:
+      tags: [Support]
       summary: One ticket and its thread, oldest message first
       responses:
         "200":
@@ -3393,12 +3544,13 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/TicketThread" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "404": { description: No such ticket, or not yours. }
+        "404": { description: "No such ticket, or not yours." }
         "503": { description: Help tickets are not available on this deployment. }
   /me/tickets/{id}/messages:
     parameters:
       - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
     post:
+      tags: [Support]
       summary: Reply to your ticket
       description: A reply puts the ticket back in the queue (`open`), a closed one included. JSON or multipart, like opening.
       requestBody:
@@ -3425,7 +3577,7 @@ paths:
               schema: { $ref: "#/components/schemas/TicketMessage" }
         "400": { description: The message is empty or too long. }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "404": { description: No such ticket, or not yours. }
+        "404": { description: "No such ticket, or not yours." }
         "413": { description: The attachment is larger than 10 MB. }
         "503": { description: Help tickets are not available on this deployment. }
   /me/tickets/{id}/attachments/{message}:
@@ -3433,6 +3585,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
       - { name: message, in: path, required: true, schema: { type: integer, format: int64 } }
     get:
+      tags: [Support]
       summary: Download the file on one message of your ticket
       description: Always `application/octet-stream` with `Content-Disposition` attachment. Use the `url` a message carries.
       responses:
@@ -3442,9 +3595,10 @@ paths:
             application/octet-stream:
               schema: { type: string, format: binary }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "404": { description: No such file, or not yours. }
+        "404": { description: "No such file, or not yours." }
   /crash-reports:
     post:
+      tags: [Support]
       summary: Send a crash report (emulators, the homebrew, the app)
       description: |
         Public. A bearer is optional: when it is valid the report is linked to
@@ -3470,7 +3624,7 @@ paths:
               required: [meta]
               properties:
                 meta: { $ref: "#/components/schemas/CrashMeta" }
-                attachment: { type: string, format: binary, description: A dump or log, at most 20 MB. }
+                attachment: { type: string, format: binary, description: "A dump or log, at most 20 MB." }
             encoding:
               meta: { contentType: application/json }
           application/json:
@@ -3490,6 +3644,7 @@ paths:
         "429": { description: Rate limited. }
   /internal/crash-reports:
     post:
+      tags: [Staff and services]
       summary: A console's error report, relayed by nx-baas (service to service)
       description: |
         Not for clients: authenticated with `X-Internal-Key` (or
@@ -3513,13 +3668,13 @@ paths:
                     - { type: integer, description: Unix seconds. }
                   description: Absent means now.
                 device_id: { type: string, maxLength: 200 }
-                account_id: { type: string, description: The core account id, when nx-baas knows it. }
+                account_id: { type: string, description: "The core account id, when nx-baas knows it." }
                 title_id: { type: string, maxLength: 200 }
                 error_code: { type: string, maxLength: 200, description: "e.g. 2110-3127" }
                 firmware: { type: string, maxLength: 200 }
                 message: { type: string, maxLength: 16000 }
                 fields: { type: object, additionalProperties: true, description: The report's fields as nx-baas decoded them (64 KiB at most). }
-                attachment_b64: { type: string, contentEncoding: base64, description: The raw report, at most 20 MB decoded. }
+                attachment_b64: { type: string, contentEncoding: base64, description: "The raw report, at most 20 MB decoded." }
       responses:
         "201":
           description: Stored
@@ -3532,6 +3687,7 @@ paths:
         "503": { description: WEBSITE_INTERNAL_KEY is not set on the website. }
   /companion/titles:
     get:
+      tags: [Companion titles]
       summary: Titles that have a companion page
       description: |
         The catalogue titles that offer rankings or per-player stats, with the features each has.
@@ -3552,6 +3708,7 @@ paths:
         "503": { description: Title pages are not configured on this deployment. }
   /companion/titles/{slug}:
     get:
+      tags: [Companion titles]
       summary: One companion title
       description: The slug is the lower-case title name with hyphens; a game on two consoles has the console appended (`minecraft-switch`). A title with no companion feature is 404. Public.
       security: []
@@ -3567,6 +3724,7 @@ paths:
         "503": { description: Title pages are not configured on this deployment. }
   /rankings:
     get:
+      tags: [Rankings]
       summary: The games that have rankings
       description: |
         Every game that keeps rankings, scored or not, grouped by console and with games that have scores first.
@@ -3598,6 +3756,7 @@ paths:
         "503": { description: Title pages are not configured on this deployment. }
   /rankings/{slug}:
     get:
+      tags: [Rankings]
       summary: One game's ranking boards
       security: [{}]
       parameters:
@@ -3616,11 +3775,12 @@ paths:
                   boards:
                     type: array
                     items: { $ref: "#/components/schemas/RankingsBoard" }
-        "404": { description: No such game, or it has no rankings. }
+        "404": { description: "No such game, or it has no rankings." }
         "502": { description: The game's server did not answer. }
         "503": { description: Title pages are not configured on this deployment. }
   /rankings/{slug}/{board}:
     get:
+      tags: [Rankings]
       summary: One ranking board
       description: |
         Rows in rank order with player names and pictures resolved through the account core. `limit` defaults to 25
@@ -3657,6 +3817,7 @@ paths:
         "503": { description: Title pages are not configured on this deployment. }
   /companion/titles/{slug}/rankings:
     get:
+      tags: [Companion titles]
       summary: A ranking board
       description: |
         One board of the title's rankings (a course, a mode, a season). `boards` lists every board; `board`
@@ -3673,11 +3834,14 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/CompanionRanking" }
-        "404": { description: No such title, no rankings for it, or no such board. }
+        "404": { description: "No such title, no rankings for it, or no such board." }
         "502": { description: The title's backend did not answer. }
         "503": { description: Title pages are not configured on this deployment. }
   /companion/titles/{slug}/stats:
     get:
+      tags: [Companion titles]
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string } }
       summary: The signed-in player's stats for a title
       description: |
         A card of headline figures (`stats`) and a list (`rows`), the same shape for a game's own stats and for
@@ -3690,11 +3854,12 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/CompanionCard" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "404": { description: No such title, or it has no stats. }
+        "404": { description: "No such title, or it has no stats." }
         "502": { description: The title's backend did not answer. }
         "503": { description: Title pages are not configured on this deployment. }
   /companion/titles/{slug}/listings:
     get:
+      tags: [Companion titles]
       summary: A title's public listings
       description: |
         What players have put up for the title (for Pokémon, the open Global Trade Station listings), as a card:
@@ -3709,11 +3874,12 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/CompanionCard" }
-        "404": { description: No such title, or it has no listings. }
+        "404": { description: "No such title, or it has no listings." }
         "502": { description: The title's backend did not answer. }
         "503": { description: Title pages are not configured on this deployment. }
   /me/trophies:
     get:
+      tags: [Companion titles]
       summary: PlayStation 3 trophies
       description: |
         The trophies the signed-in account has earned, from the PS3 trophy service, as a card: `stats` are the totals
@@ -3732,6 +3898,7 @@ paths:
         "503": { description: Trophies are not configured on this deployment. }
   /me/activity:
     get:
+      tags: [Companion titles]
       summary: Play activity
       description: |
         What the signed-in account has played, from the account core's play log: one entry per title and network,
@@ -3745,7 +3912,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/PlayActivity" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "503": { description: The core cannot be reached, or play history is not configured. }
+        "503": { description: "The core cannot be reached, or play history is not configured." }
 components:
   securitySchemes:
     bearerAuth:
@@ -3767,6 +3934,11 @@ components:
       name: X-Internal-Key
       description: WEBSITE_INTERNAL_KEY, shared with nx-baas; service to service only.
   responses:
+    BadRequest:
+      description: Invalid request
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
     SavesUnavailable:
       description: Cloud saves are not available on this deployment.
       content:
@@ -3865,7 +4037,7 @@ components:
         affordable: { type: integer }
         next_kind: { type: string, description: "claim, buy or play; absent when there is nothing to suggest." }
         next_text: { type: string }
-        badge: { type: object, additionalProperties: true, description: The equipped badge, shown beside the balance. }
+        badge: { type: object, additionalProperties: true, description: "The equipped badge, shown beside the balance." }
         slots: { type: array, items: { type: object, additionalProperties: true } }
         ready_tiles: { type: array, items: { type: object, additionalProperties: true } }
         tiles: { type: array, items: { type: object, additionalProperties: true } }
@@ -4175,7 +4347,7 @@ components:
         source: { type: string, enum: [harbor, azahar, marina, quay, melonds, pier, wharf, berth, nro, app] }
         version: { type: string, maxLength: 200, description: The reporting program's version. }
         os: { type: string, maxLength: 200 }
-        title_id: { type: string, maxLength: 200, description: The running game's title id, when there is one. }
+        title_id: { type: string, maxLength: 200, description: "The running game's title id, when there is one." }
         error_code: { type: string, maxLength: 200 }
         message: { type: string, maxLength: 16000 }
         fields:
@@ -4241,18 +4413,12 @@ components:
       properties:
         account_id: { type: string }
         display_name: { type: string }
-        avatar_url: { type: string, description: "The account's picture, a site path (/media/avatars/<id>/256?v=...). Every account has one." }
+        avatar_url: { type: [string, "null"], description: "Site-relative avatar path. Null when media is unavailable." }
         country: { type: string, description: Empty when the account has never set one. }
         birthday: { type: string, description: Empty when the account has never set one. }
         email: { type: string, description: "The account's email address; empty if the core could not be asked." }
         email_verified: { type: boolean, description: "False until the address is confirmed; POST /me/verify/resend sends the link again." }
         two_factor_enabled: { type: boolean }
-        avatar_url:
-          type: ['string', 'null']
-          description: |
-            Relative to the site. Null when the account has never chosen an
-            avatar, so a client shows its own fallback rather than a broken
-            image.
         friend_code:
           type: [string, "null"]
           description: |

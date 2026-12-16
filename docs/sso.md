@@ -110,3 +110,7 @@ to the app API. In-memory grants are lost on restart.
 Signing out of OpenPak does not terminate an existing Fluxer session. Administrators
 must terminate those sessions in Fluxer when removing access. Test revocation
 and recovery before expanding the pilot.
+
+## Developer workspace
+
+The optional [developer workspace](developers.md) redeems single-use codes in the website process with a fixed callback and PKCE. Its separate grant list controls access.

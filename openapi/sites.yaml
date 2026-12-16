@@ -1,0 +1,688 @@
+openapi: 3.1.0
+info:
+  title: Open sites, status and emulator delivery
+  version: 1.0.0
+  description: OpenKart and OpenMaker serve web pages. Use the v1 companion title
+    catalogue and rankings for their game data. For OpenVerse posts and replies use
+    POST /api/v1/me/community/verse. OpenSplat site sessions cover the Wii U title.
+    Browser sessions are host-specific and are never forwarded by the explorer. These
+    site response schemas are partial.
+servers:
+- url: https://openpak.org
+paths:
+  /api/stages:
+    get:
+      summary: Stage rotations
+      responses:
+        '200':
+          description: Stage rotations
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  Phases:
+                    type: array
+                    items: {}
+        '503':
+          description: Source unavailable
+      tags:
+      - OpenSplat
+    servers:
+    - url: https://splat.openpak.org
+  /api/matches:
+    get:
+      summary: Open matches
+      responses:
+        '200':
+          description: Open matches
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    participants:
+                      type: array
+                      items:
+                        type:
+                        - string
+                        - 'null'
+        '503':
+          description: Source unavailable
+      tags:
+      - OpenSplat
+    servers:
+    - url: https://splat.openpak.org
+  /api/splatfest:
+    get:
+      summary: Festival schedule and results
+      responses:
+        '200':
+          description: Festival schedule and results
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  fests:
+                    type: array
+                    items:
+                      type: object
+                  selected:
+                    type:
+                    - integer
+                    - 'null'
+        '503':
+          description: Source unavailable
+      parameters:
+      - in: query
+        name: id
+        schema:
+          type: integer
+        description: Festival ID. Check selected in the response.
+      tags:
+      - OpenSplat
+    servers:
+    - url: https://splat.openpak.org
+  /api/session:
+    servers:
+    - url: https://splat.openpak.org
+    get:
+      tags:
+      - OpenSplat
+      summary: Check session and Wii U link
+      responses:
+        '200':
+          description: Check session and Wii U link
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  name:
+                    type: string
+                  enabled:
+                    type: boolean
+                  signedIn:
+                    type: boolean
+                  linked:
+                    type: boolean
+  /api/friends:
+    servers:
+    - url: https://splat.openpak.org
+    get:
+      tags:
+      - OpenSplat
+      summary: List Wii U friends
+      responses:
+        '200':
+          description: List Wii U friends
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  linked:
+                    type: boolean
+                  friends:
+                    type: array
+                    items:
+                      type: object
+        '401':
+          description: Sign in on the site
+      security:
+      - opensplat: []
+  /api/history:
+    servers:
+    - url: https://splat.openpak.org
+    get:
+      tags:
+      - OpenSplat
+      summary: Recent battles for the linked Wii U account
+      responses:
+        '200':
+          description: Recent battles for the linked Wii U account
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+        '401':
+          description: Sign in on the site
+      security:
+      - opensplat: []
+  /posts/{id}/oembed.json:
+    servers:
+    - url: https://verse.openpak.org
+    get:
+      tags:
+      - OpenVerse
+      summary: Get post embed metadata
+      responses:
+        '200':
+          description: Get post embed metadata
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+  /posts/{id}/media:
+    servers:
+    - url: https://verse.openpak.org
+    get:
+      tags:
+      - OpenVerse
+      summary: Read media
+      responses:
+        '200':
+          description: Read media
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+  /posts/{id}/video:
+    servers:
+    - url: https://verse.openpak.org
+    get:
+      tags:
+      - OpenVerse
+      summary: Read video
+      responses:
+        '200':
+          description: Read video
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+  /users/downloadUserData.json:
+    servers:
+    - url: https://verse.openpak.org
+    get:
+      tags:
+      - OpenVerse
+      summary: Export your account data
+      responses:
+        '200':
+          description: Export your account data
+        '401':
+          description: Sign in on the site
+      security:
+      - openverse: []
+  /notifications/count:
+    servers:
+    - url: https://verse.openpak.org
+    get:
+      tags:
+      - OpenVerse
+      summary: Unread notifications
+      responses:
+        '200':
+          description: Unread notifications. Zero for a signed-out reader.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  count:
+                    type: integer
+      security:
+      - {}
+      - openverse: []
+  /api/status:
+    servers:
+    - url: https://status.openpak.org
+    get:
+      tags:
+      - Status
+      summary: Current service status
+      responses:
+        '200':
+          description: Current service status
+  /status/live.json:
+    servers:
+    - url: https://openpak.org
+    get:
+      tags:
+      - Status
+      summary: Live website status
+      responses:
+        '200':
+          description: Live website status
+  /status/map.json:
+    servers:
+    - url: https://openpak.org
+    get:
+      tags:
+      - Status
+      summary: Public network map
+      responses:
+        '200':
+          description: Public network map
+  /ca.pem:
+    servers:
+    - url: https://openpak.org
+    get:
+      tags:
+      - Emulators
+      summary: OpenPak public CA certificate
+      responses:
+        '200':
+          description: OpenPak public CA certificate
+  /api/emulator/v1/bcat/titles:
+    servers:
+    - url: https://openpak.org
+    get:
+      tags:
+      - Emulators
+      summary: List title datasets
+      responses:
+        '200':
+          description: List title datasets
+  /api/emulator/v1/bcat/titles/{title}:
+    servers:
+    - url: https://openpak.org
+    get:
+      tags:
+      - Emulators
+      summary: Read the title manifest
+      responses:
+        '200':
+          description: Read the title manifest
+      parameters:
+      - name: title
+        in: path
+        required: true
+        schema:
+          type: string
+  /api/emulator/v1/bcat/titles/{title}/files/{path}:
+    servers:
+    - url: https://openpak.org
+    get:
+      tags:
+      - Emulators
+      summary: Download a dataset file using its relative path
+      responses:
+        '200':
+          description: Download a dataset file using its relative path
+      parameters:
+      - name: title
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: path
+        in: path
+        required: true
+        schema:
+          type: string
+  /themes/{id}:
+    servers:
+    - url: https://openpak.org
+    get:
+      tags:
+      - Rewards
+      summary: Preview validated theme colors
+      responses:
+        '200':
+          description: Preview validated theme colors
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  name:
+                    type: string
+                  light:
+                    type: object
+                  dark:
+                    type: object
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+  /feed/titles.xml:
+    servers:
+    - url: https://openpak.org
+    get:
+      tags:
+      - Feeds
+      summary: Titles Atom feed
+      responses:
+        '200':
+          description: Titles Atom feed
+          content:
+            application/atom+xml:
+              schema:
+                type: string
+  /feed/news.xml:
+    servers:
+    - url: https://openpak.org
+    get:
+      tags:
+      - Feeds
+      summary: News Atom feed
+      responses:
+        '200':
+          description: News Atom feed
+          content:
+            application/atom+xml:
+              schema:
+                type: string
+  /browse:
+    servers:
+    - url: https://maker.openpak.org
+    get:
+      tags:
+      - OpenMaker
+      summary: Browse courses (web page)
+      responses:
+        '200':
+          description: Browse courses (web page)
+          content:
+            text/html:
+              schema:
+                type: string
+  /course/{game}/{id}:
+    servers:
+    - url: https://maker.openpak.org
+    get:
+      tags:
+      - OpenMaker
+      summary: Read a course (web page)
+      responses:
+        '200':
+          description: Read a course (web page)
+          content:
+            text/html:
+              schema:
+                type: string
+      parameters:
+      - name: game
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+  /maker/{game}/{id}:
+    servers:
+    - url: https://maker.openpak.org
+    get:
+      tags:
+      - OpenMaker
+      summary: View a creator (web page)
+      responses:
+        '200':
+          description: View a creator (web page)
+          content:
+            text/html:
+              schema:
+                type: string
+      parameters:
+      - name: game
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+  /thumb/{game}/{file}:
+    servers:
+    - url: https://maker.openpak.org
+    get:
+      tags:
+      - OpenMaker
+      summary: Course image
+      responses:
+        '200':
+          description: Course image
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+      parameters:
+      - name: game
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: file
+        in: path
+        required: true
+        schema:
+          type: string
+  /preview/{game}/{id}:
+    servers:
+    - url: https://maker.openpak.org
+    get:
+      tags:
+      - OpenMaker
+      summary: Course image
+      responses:
+        '200':
+          description: Course image
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+      parameters:
+      - name: game
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+  /cups:
+    servers:
+    - url: https://kart.openpak.org
+    get:
+      tags:
+      - OpenKart
+      summary: Weekend Cups (web page)
+      responses:
+        '200':
+          description: Weekend Cups (web page)
+          content:
+            text/html:
+              schema:
+                type: string
+  /courses:
+    servers:
+    - url: https://kart.openpak.org
+    get:
+      tags:
+      - OpenKart
+      summary: Mario Kart 8 courses (web page)
+      responses:
+        '200':
+          description: Mario Kart 8 courses (web page)
+          content:
+            text/html:
+              schema:
+                type: string
+  /courses/{course}:
+    servers:
+    - url: https://kart.openpak.org
+    get:
+      tags:
+      - OpenKart
+      summary: Mario Kart 8 results (web page)
+      responses:
+        '200':
+          description: Mario Kart 8 results (web page)
+          content:
+            text/html:
+              schema:
+                type: string
+      parameters:
+      - name: course
+        in: path
+        required: true
+        schema:
+          type: string
+  /{game}/courses:
+    servers:
+    - url: https://kart.openpak.org
+    get:
+      tags:
+      - OpenKart
+      summary: Game courses (web page)
+      responses:
+        '200':
+          description: Game courses (web page)
+          content:
+            text/html:
+              schema:
+                type: string
+      parameters:
+      - name: game
+        in: path
+        required: true
+        schema:
+          type: string
+  /{game}/courses/{course}:
+    servers:
+    - url: https://kart.openpak.org
+    get:
+      tags:
+      - OpenKart
+      summary: Course results (web page)
+      responses:
+        '200':
+          description: Course results (web page)
+          content:
+            text/html:
+              schema:
+                type: string
+      parameters:
+      - name: game
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: course
+        in: path
+        required: true
+        schema:
+          type: string
+  /{game}/ghosts:
+    servers:
+    - url: https://kart.openpak.org
+    get:
+      tags:
+      - OpenKart
+      summary: Ghost downloads (web page)
+      responses:
+        '200':
+          description: Ghost downloads (web page)
+          content:
+            text/html:
+              schema:
+                type: string
+      parameters:
+      - name: game
+        in: path
+        required: true
+        schema:
+          type: string
+  /{game}/tournaments:
+    servers:
+    - url: https://kart.openpak.org
+    get:
+      tags:
+      - OpenKart
+      summary: Tournaments where available (web page)
+      responses:
+        '200':
+          description: Tournaments where available (web page)
+          content:
+            text/html:
+              schema:
+                type: string
+      parameters:
+      - name: game
+        in: path
+        required: true
+        schema:
+          type: string
+  /media/{id}:
+    servers:
+    - url: https://kart.openpak.org
+    get:
+      tags:
+      - OpenKart
+      summary: Download available game media
+      responses:
+        '200':
+          description: Download available game media
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+  /{game}/media/{id}:
+    servers:
+    - url: https://kart.openpak.org
+    get:
+      tags:
+      - OpenKart
+      summary: Download available game media
+      responses:
+        '200':
+          description: Download available game media
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+      parameters:
+      - name: game
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+components:
+  securitySchemes:
+    opensplat:
+      type: apiKey
+      in: cookie
+      name: opensplat_session
+    openverse:
+      type: apiKey
+      in: cookie
+      name: openverse_session

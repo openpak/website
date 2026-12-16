@@ -11,6 +11,7 @@ import (
 	"github.com/openpak/website/internal/accounts"
 	"github.com/openpak/website/internal/core"
 	"github.com/openpak/website/internal/i18n"
+	"github.com/openpak/website/internal/sso"
 )
 
 // Single sign-on for sites on other openpak.org subdomains; see package sso for the model.
@@ -41,6 +42,9 @@ func (s *Server) handleSSOAuthorize(w http.ResponseWriter, r *http.Request) {
 	state := q.Get("state")
 	challenge := q.Get("code_challenge")
 	switch {
+	case client.ID == "developers" && (q.Get("redirect_uri") != sso.DeveloperCallback || challenge == ""):
+		s.ssoError(w, r, http.StatusBadRequest)
+		return
 	case !ok, !client.ValidRedirect(q.Get("redirect_uri")):
 		s.ssoError(w, r, http.StatusBadRequest)
 		return
@@ -57,7 +61,12 @@ func (s *Server) handleSSOAuthorize(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/login?next="+url.QueryEscape("/account/sso/authorize?"+r.URL.RawQuery), http.StatusSeeOther)
 		return
 	}
-	code := s.SSO.Issue(client.ID, v.AccountID, q.Get("redirect_uri"), challenge)
+	var code string
+	if client.ID == "developers" {
+		code = s.SSO.IssueDeveloper(v.AccountID, v.CoreSessionID, challenge)
+	} else {
+		code = s.SSO.Issue(client.ID, v.AccountID, q.Get("redirect_uri"), challenge)
+	}
 	back, _ := url.Parse(q.Get("redirect_uri"))
 	bq := back.Query()
 	bq.Set("code", code)

@@ -186,3 +186,11 @@ func (s *Service) AnyClientAccepts(uri string) bool {
 	}
 	return false
 }
+
+// IssueDeveloper binds workspace access to the original website session.
+// Only the in-process workspace redeems these codes, using PKCE.
+func (s *Service) IssueDeveloper(account, session, challenge string) string {
+	return s.issue(Grant{Client: "developers", AccountID: account, SessionID: session, RedirectURI: DeveloperCallback, Challenge: challenge})
+}
+
+const DeveloperCallback = "https://developer.openpak.org/callback"

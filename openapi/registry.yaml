@@ -1,0 +1,82 @@
+openapi: 3.1.0
+info:
+  title: OpenPak network registry
+  version: 2.0.0
+  description: Build-time policy distribution. Requires CI or build credentials. Player tokens and developer access cannot authorize builds. Use a CI client for binary downloads.
+servers:
+  - url: https://openpak.org/api/v2/network
+security:
+  - build: []
+paths:
+  /build-sessions:
+    post:
+      summary: Exchange a CI assertion for a short-lived build token
+      security: [{ci: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [client_hash, platform, channel]
+              properties:
+                client_hash: {type: string}
+                platform: {type: string}
+                channel: {type: string}
+      responses:
+        '201':
+          description: Temporary build session
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  session_id: {type: string}
+                  build_token: {type: string}
+                  token_type: {const: Bearer}
+                  expires_at: {type: string, format: date-time}
+        '403': {description: CI assertion or client rejected}
+  /resolve:
+    post:
+      summary: Resolve the requested or current policy revision
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                bundle_sha256: {type: string}
+      responses:
+        '200': {description: Resolved revision}
+  /metadata/{name}:
+    get:
+      summary: Read signed metadata by name
+      parameters: [{in: path, name: name, required: true, schema: {type: string}}]
+      responses:
+        '200': {description: Metadata document}
+        '304': {description: Unchanged}
+  /bundles/{sha256}:
+    get:
+      summary: Download a policy bundle by digest
+      parameters: [{$ref: '#/components/parameters/digest'}]
+      responses:
+        '200': {description: Bundle bytes}
+        '304': {description: Unchanged}
+  /artifacts/{sha256}:
+    get:
+      summary: Download a policy artifact by digest
+      parameters: [{$ref: '#/components/parameters/digest'}]
+      responses:
+        '200': {description: Artifact bytes}
+        '304': {description: Unchanged}
+  /clients/self:
+    get:
+      summary: Inspect the authenticated build client
+      responses:
+        '200': {description: Client metadata}
+components:
+  securitySchemes:
+    ci: {type: http, scheme: bearer}
+    build: {type: http, scheme: bearer}
+  parameters:
+    digest: {in: path, name: sha256, required: true, schema: {type: string, pattern: '^[0-9a-f]{64}$'}}

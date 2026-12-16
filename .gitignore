@@ -19,3 +19,4 @@ NEXT-SESSION.md
 
 __pycache__/
 *.pyc
+/web/developer/

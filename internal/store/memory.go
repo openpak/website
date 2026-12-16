@@ -12,6 +12,7 @@ import (
 // Memory is an in-process Store for tests and (optionally) ephemeral
 // development runs. It implements the same contract as PG.
 type Memory struct {
+	developers    map[string]bool
 	calls         []CallRecord
 	mentions      []Mention
 	presence      map[string]CommunityPresence

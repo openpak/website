@@ -253,7 +253,12 @@ func run(log *slog.Logger) error {
 		log.Info("rewards: REWARDS_URL not set; /account/rewards says it is not available")
 	}
 	// Subsite sign-in: only clients with SSO_CLIENT_<NAME>_SECRET set are registered.
-	pageSrv.SSO = sso.New(sso.FromEnv())
+	clients := sso.FromEnv()
+	developerAddr := os.Getenv("DEVELOPERS_ADDR")
+	if developerAddr != "" {
+		clients = append(clients, sso.Client{ID: "developers", Origins: []string{"https://developer.openpak.org"}})
+	}
+	pageSrv.SSO = sso.New(clients)
 	pageSrv.OIDC, err = sso.ProviderFromEnv()
 	if err != nil {
 		return err
@@ -656,7 +661,12 @@ func run(log *slog.Logger) error {
 	}
 
 	listeners := []*http.Server{metricsSrv, srv}
-	errCh := make(chan error, 2)
+	errCh := make(chan error, 3)
+	if developerAddr != "" {
+		workspace := &http.Server{Addr: developerAddr, Handler: pageSrv.DeveloperWorkspace(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 45 * time.Second, WriteTimeout: 90 * time.Second, IdleTimeout: 60 * time.Second}
+		listeners = append(listeners, workspace)
+		go func() { errCh <- workspace.ListenAndServe() }()
+	}
 	if addr := os.Getenv("RETIRED_COMMUNITY_ADDR"); addr != "" {
 		legacy := &http.Server{Addr: addr, Handler: http.HandlerFunc(retiredCommunity), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second}
 		listeners = append(listeners, legacy)

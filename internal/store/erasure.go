@@ -50,6 +50,7 @@ func (s *PG) EraseAccount(ctx context.Context, accountID string) error {
 	}
 	defer tx.Rollback(ctx)
 	for _, q := range []string{
+		`DELETE FROM api_developers WHERE account_id=$1`,
 		`DELETE FROM web_sessions WHERE account_id=$1`,
 		`DELETE FROM community_presence WHERE account_id=$1`,
 		`DELETE FROM verse_mentions WHERE owner=$1 OR author=$1`,
@@ -117,6 +118,7 @@ func (m *Memory) EraseAccount(_ context.Context, accountID string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	delete(m.discord, accountID)
+	delete(m.developers, accountID)
 	delete(m.presence, accountID)
 	m.mentions = slices.DeleteFunc(m.mentions, func(r Mention) bool { return r.Owner == accountID || r.Author == accountID })
 	m.calls = slices.DeleteFunc(m.calls, func(r CallRecord) bool { return r.Owner == accountID || (!r.Group && r.Target == accountID) })

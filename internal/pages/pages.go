@@ -527,6 +527,8 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /.well-known/security.txt", handleSecurityTxt)
 	mux.HandleFunc("GET /features", s.handleFeatures)
 	mux.HandleFunc("GET /sites", s.handleSites)
+	mux.HandleFunc("GET /account/developers", s.developerAccess)
+	mux.HandleFunc("POST /account/developers", s.developerAccess)
 	mux.HandleFunc("GET /downloads", s.handleDownloads)
 	mux.HandleFunc("GET /status", s.handleStatus)
 	mux.HandleFunc("GET /status/map.json", s.handleNetMapJSON)
