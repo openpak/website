@@ -179,8 +179,10 @@ type rewardsPage struct {
 	ShopMode              string // categories, subcategories or items
 	ShopTitle             string
 	ShopSubtitle          string
+	ShopGame              string
 	ShopSub               string
 	ShopSlot              string
+	ShopRarity            string
 	ShopQuery             string
 	ShopAffordActive      bool
 	ShopAffordHref        string
@@ -191,7 +193,9 @@ type rewardsPage struct {
 	ShopHasFilter         bool
 	ShopCrumbs            []shopCrumb
 	ShopCards             []shopCard
+	ShopSections          []shopCardSection
 	ShopSubChips          []shopFilterChip
+	ShopRarityChips       []shopFilterChip
 	ShopPager             *shopPager
 	Upcoming              []itemView  // seasonal items before their date: cards after the shelves, not buyable
 	Shop                  []itemView  // what the filter shows, flat (the dialogs)
