@@ -292,9 +292,10 @@ func TestRewardsGameCosmetics(t *testing.T) {
 		t.Errorf("app image: %q", got)
 	}
 	for gid, want := range map[string]struct{ name, img string }{
-		"fall-guys":         {"Fall Guys", "/titles/icon/0100C3C015738000"},
-		"among-us":          {"Among Us", "/titles/icon/0100B0C013912000"},
-		"crash-team-racing": {"Crash Team Racing Nitro-Fueled", "/titles/icon/0100F9F00C696000"},
+		"fall-guys":           {"Fall Guys", "/titles/icon/0100C3C015738000"},
+		"among-us":            {"Among Us", "/titles/icon/0100B0C013912000"},
+		"crash-team-racing":   {"Crash Team Racing Nitro-Fueled", "/titles/icon/0100F9F00C696000"},
+		"super-animal-royale": {"Super Animal Royale", "/titles/icon/0100DB3011E8C000"},
 	} {
 		iv := s.itemOf("en", rewards.Me{}, rewards.Item{ID: "x", Kind: "game_cosmetic", Name: "T", Game: &rewards.GameInfo{GameID: gid}})
 		if iv.GameName != want.name {
