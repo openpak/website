@@ -38,7 +38,12 @@ var itemKinds = []string{"badge", "profile_icon", "theme", "title", "switch_icon
 // gameNames are the proper names a hosted game is shown under; none of them is translated. A game this site
 // has no name for is shown by its id, spaced.
 var gameNames = map[string]string{
-	"dst": "Don't Starve Together", "stumble-guys": "Stumble Guys", "fall-guys": "Fall Guys", "xbox360-avatar": "Xbox 360 avatar items",
+	"dst":               "Don't Starve Together",
+	"stumble-guys":      "Stumble Guys",
+	"fall-guys":         "Fall Guys",
+	"among-us":          "Among Us",
+	"crash-team-racing": "Crash Team Racing Nitro-Fueled",
+	"xbox360-avatar":    "Xbox 360 avatar items",
 }
 
 // gameShort is a shorter name for a tile's game chip; none today: a chip carries the game's full name and wraps.
@@ -47,9 +52,12 @@ var gameShort = map[string]string{}
 // gameArtOf is where the site hosts a hosted game's own title art: a Switch game's icon route, any other game's
 // cover tile under /static/art/titles. "" when it has none, and the tile then draws the game's name.
 var gameArtOf = map[string]struct{ Console, Name, SwitchID string }{
-	"dst":            {"Switch", "Don't Starve Together", "010090100E334000"},
-	"stumble-guys":   {"Switch", "Stumble Guys", "0100A9E01AE9A000"},
-	"xbox360-avatar": {"Xbox 360", "Xbox 360 avatar items", ""},
+	"dst":               {"Switch", "Don't Starve Together", "010090100E334000"},
+	"stumble-guys":      {"Switch", "Stumble Guys", "0100A9E01AE9A000"},
+	"fall-guys":         {"Switch", "Fall Guys", "0100C3C015738000"},
+	"among-us":          {"Switch", "Among Us", "0100B0C013912000"},
+	"crash-team-racing": {"Switch", "Crash Team Racing Nitro-Fueled", "0100F9F00C696000"},
+	"xbox360-avatar":    {"Xbox 360", "Xbox 360 avatar items", ""},
 }
 
 // platformNames are the proper names a catalogue platform is shown under; none of them is translated.

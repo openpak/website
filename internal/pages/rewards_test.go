@@ -291,6 +291,19 @@ func TestRewardsGameCosmetics(t *testing.T) {
 	if got := itemJSON(s.itemOf("en", rewards.Me{}, rewards.Item{ID: "x", Kind: "game_cosmetic", Name: "T", Game: &rewards.GameInfo{GameID: "dst"}})).Img; got != "/titles/icon/010090100E334000" {
 		t.Errorf("app image: %q", got)
 	}
+	for gid, want := range map[string]struct{ name, img string }{
+		"fall-guys":         {"Fall Guys", "/titles/icon/0100C3C015738000"},
+		"among-us":          {"Among Us", "/titles/icon/0100B0C013912000"},
+		"crash-team-racing": {"Crash Team Racing Nitro-Fueled", "/titles/icon/0100F9F00C696000"},
+	} {
+		iv := s.itemOf("en", rewards.Me{}, rewards.Item{ID: "x", Kind: "game_cosmetic", Name: "T", Game: &rewards.GameInfo{GameID: gid}})
+		if iv.GameName != want.name {
+			t.Errorf("%s name = %q, want %q", gid, iv.GameName, want.name)
+		}
+		if got := itemJSON(iv).Img; got != want.img {
+			t.Errorf("%s app image = %q, want %q", gid, got, want.img)
+		}
+	}
 	mine := get("/account/rewards?tab=collection")
 	if !strings.Contains(mine, "Formal Wilson") || !strings.Contains(mine, `<img class="gicon" src="/titles/icon/010090100E334000" alt="" width="32" height="32">Don&#39;t Starve Together`) {
 		t.Error("collection lacks the owned game item")
