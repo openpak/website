@@ -20,6 +20,7 @@
     <a href="/account/operator" {{if hasPrefix .Path "/account/operator"}}aria-current="page"{{end}}><svg class="ico sm" aria-hidden="true"><use href="#i-globe"/></svg>{{t .Lang "operator.title"}}</a>
     <span class="sep"></span>
     <a href="{{$h}}#profile"><svg class="ico sm" aria-hidden="true"><use href="#i-user"/></svg>{{t .Lang "account.profile.title"}}</a>
+    <a href="{{$h}}#privacy"><svg class="ico sm" aria-hidden="true"><use href="#i-shield"/></svg>{{t .Lang "account.privacy.title"}}</a>
     <a href="{{$h}}#security"><svg class="ico sm" aria-hidden="true"><use href="#i-lock"/></svg>{{t .Lang "account.security"}}</a>
     <a href="{{$h}}#delete"><svg class="ico sm" aria-hidden="true"><use href="#i-trash"/></svg>{{t .Lang "account.delete.title"}}</a>
   </nav>

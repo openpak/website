@@ -196,6 +196,11 @@ func (s *Server) rosterDirectory(ctx context.Context) ([]rosterEntry, bool) {
 	return entries, true
 }
 
+func isSpecificClient(ns, client string) bool {
+	c := strings.ToLower(strings.TrimSpace(client))
+	return c != "" && c != strings.ToLower(strings.TrimSpace(ns)) && core.ClientLabel(ns, c) != core.ClientLabel(ns, "")
+}
+
 func (s *Server) activeConsoleSessions(ctx context.Context) (map[string]core.Presence, bool) {
 	if s.ActiveSessions == nil {
 		return nil, false
@@ -229,16 +234,25 @@ func (s *Server) activeConsoleSessions(ctx context.Context) (map[string]core.Pre
 			continue
 		}
 		old, ok := out[sess.AccountID]
+		newNs := strings.ToLower(strings.TrimSpace(sess.Namespace))
+		newClient := strings.ToLower(strings.TrimSpace(sess.Client))
 		newHasTitle := strings.TrimSpace(sess.TitleID) != ""
 		oldHasTitle := strings.TrimSpace(old.TitleID) != ""
 		if !ok || (newHasTitle && !oldHasTitle) || (newHasTitle == oldHasTitle && sess.SinceUnix > old.Since.Unix()) {
+			client := newClient
+			if ok && old.Namespace == newNs && !isSpecificClient(newNs, client) && isSpecificClient(old.Namespace, old.Client) {
+				client = old.Client
+			}
 			out[sess.AccountID] = core.Presence{
-				Namespace: strings.ToLower(strings.TrimSpace(sess.Namespace)),
+				Namespace: newNs,
 				TitleID:   strings.TrimSpace(sess.TitleID),
-				Client:    strings.ToLower(strings.TrimSpace(sess.Client)),
+				Client:    client,
 				NodeID:    sess.NodeID,
 				Since:     time.Unix(sess.SinceUnix, 0),
 			}
+		} else if ok && old.Namespace == newNs && !isSpecificClient(old.Namespace, old.Client) && isSpecificClient(newNs, newClient) {
+			old.Client = newClient
+			out[sess.AccountID] = old
 		}
 	}
 	return out, true
@@ -391,7 +405,7 @@ func (s *Server) communityMembers(ctx context.Context, viewer string, includeOff
 		if p.Status() == "invisible" {
 			continue
 		}
-		if g, hasConsole := consoleMap[entry.AccountID]; hasConsole && p.CanShowGame() && (fri[i] || p.Audience == "community") && g.TitleID != "" {
+		if g, hasConsole := consoleMap[entry.AccountID]; hasConsole && p.CanShowGame() && (fri[i] || p.EffectiveAudience() == "community") && g.TitleID != "" {
 			needTitles = true
 			break
 		}
@@ -438,7 +452,7 @@ func (s *Server) communityMembers(ctx context.Context, viewer string, includeOff
 			"role":       effectiveRole(entry.Role, p.Role),
 			"status":     status,
 		}
-		if hasConsole && p.Audience != "nobody" && (appStatus == "" || p.CanShowGame()) {
+		if hasConsole && p.CanShowGame() {
 			if g.Namespace != "" {
 				row["platform"] = g.Namespace
 			}
@@ -449,7 +463,7 @@ func (s *Server) communityMembers(ctx context.Context, viewer string, includeOff
 				row["console"] = label
 			}
 		}
-		if hasConsole && p.CanShowGame() && (fri[i] || p.Audience == "community") && g.TitleID != "" {
+		if hasConsole && p.CanShowGame() && (fri[i] || p.EffectiveAudience() == "community") && g.TitleID != "" {
 			if name, _ := pages.FriendGame(ctx, titles, g.Namespace, g.TitleID); name != "" {
 				row["game"] = name
 			}

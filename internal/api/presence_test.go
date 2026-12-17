@@ -107,14 +107,15 @@ func TestRosterPrivacy(t *testing.T) {
 		rel            core.Relationship
 		listed, game   bool
 	}{
-		{"online", "", false, core.RelNone, true, false},
-		{"online", "", false, core.RelFriends, true, true},
+		{"online", "", false, core.RelNone, true, true},
+		{"online", "friends", false, core.RelNone, true, false},
+		{"online", "friends", false, core.RelFriends, true, true},
 		{"online", "community", false, core.RelNone, true, true},
-		{"online", "", true, core.RelFriends, true, false},
-		{"away", "", false, core.RelFriends, true, false},
-		{"dnd", "", false, core.RelFriends, true, false},
+		{"online", "community", true, core.RelNone, true, true},
+		{"away", "community", false, core.RelNone, true, true},
+		{"dnd", "community", false, core.RelNone, true, true},
 		{"online", "nobody", false, core.RelFriends, true, false},
-		{"", "", false, core.RelFriends, true, false},
+		{"", "friends", false, core.RelFriends, true, true},
 		{"invisible", "community", false, core.RelFriends, false, false},
 		{"online", "community", false, core.RelBlockedByOther, false, false},
 	} {
@@ -403,11 +404,20 @@ func TestRosterConsoleAndEmulatorSessions(t *testing.T) {
 		CommunityEligible: func(_ context.Context, id string) bool { return true },
 	}
 
-	// acct-switch: non-friend, no app heartbeat -> sees console ("Switch"), no game.
-	// acct-harbor: friend, multi-session (titleless + Stardew Valley) -> sees "Harbor" and game "Stardew Valley".
+	// acct-switch: non-friend, no app heartbeat -> sees console ("Switch") AND game ("Stardew Valley") by default.
+	// acct-friends: non-friend with explicit audience=friends -> sees console ("Switch"), no game.
+	// acct-idle: non-friend with mode=online idle=true audience=community -> sees "away", "Harbor", and "Stardew Valley".
+	// acct-harbor: friend, multi-session (titleless harbor + titled switch) -> preserves "Harbor" and game "Stardew Valley".
+	// acct-harbor-post: friend, multi-session (titled switch older + titleless harbor newer) -> preserves "Harbor" and game "Stardew Valley".
 	// acct-comm: non-friend with audience=community -> sees "Harbor" and game "Stardew Valley".
 	// acct-inv: mode=invisible -> stays hidden even with live console session.
 	// acct-nobody: audience=nobody -> online without console/game fields.
+	if _, err := s.DB.SetCommunityPresence(context.Background(), "acct-friends", "online", false, store.PresenceOptions{Audience: "friends"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DB.SetCommunityPresence(context.Background(), "acct-idle", "online", true, store.PresenceOptions{Audience: "community"}); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.DB.SetCommunityPresence(context.Background(), "acct-comm", "online", false, store.PresenceOptions{Audience: "community"}); err != nil {
 		t.Fatal(err)
 	}
@@ -424,8 +434,12 @@ func TestRosterConsoleAndEmulatorSessions(t *testing.T) {
 		calls.Add(1)
 		return []core.ActiveSession{
 			{AccountID: "acct-switch", Namespace: "switch", Client: "switch", TitleID: "0100E65002BB8000", SinceUnix: 100},
-			{AccountID: "acct-harbor", Namespace: "switch", Client: "switch", TitleID: "", SinceUnix: 300},
-			{AccountID: "acct-harbor", Namespace: "switch", Client: "harbor", TitleID: "0100E65002BB8000", SinceUnix: 200},
+			{AccountID: "acct-friends", Namespace: "switch", Client: "switch", TitleID: "0100E65002BB8000", SinceUnix: 110},
+			{AccountID: "acct-idle", Namespace: "switch", Client: "harbor", TitleID: "0100E65002BB8000", SinceUnix: 120},
+			{AccountID: "acct-harbor", Namespace: "switch", Client: "switch", TitleID: "0100E65002BB8000", SinceUnix: 200},
+			{AccountID: "acct-harbor", Namespace: "switch", Client: "harbor", TitleID: "", SinceUnix: 300},
+			{AccountID: "acct-harbor-post", Namespace: "switch", Client: "harbor", TitleID: "", SinceUnix: 300},
+			{AccountID: "acct-harbor-post", Namespace: "switch", Client: "switch", TitleID: "0100E65002BB8000", SinceUnix: 200},
 			{AccountID: "acct-comm", Namespace: "switch", Client: "harbor", TitleID: "0100E65002BB8000", SinceUnix: 150},
 			{AccountID: "acct-inv", Namespace: "switch", Client: "harbor", TitleID: "0100E65002BB8000", SinceUnix: 250},
 			{AccountID: "acct-nobody", Namespace: "switch", Client: "switch", TitleID: "0100E65002BB8000", SinceUnix: 250},
@@ -462,12 +476,24 @@ func TestRosterConsoleAndEmulatorSessions(t *testing.T) {
 			t.Fatalf("viewer missing (includeOffline=%v)", includeOffline)
 		}
 		sw := byID["acct-switch"]
-		if sw["status"] != "online" || sw["platform"] != "switch" || sw["client"] != "switch" || sw["console"] != "Switch" || sw["game"] != "" {
+		if sw["status"] != "online" || sw["platform"] != "switch" || sw["client"] != "switch" || sw["console"] != "Switch" || sw["game"] != "Stardew Valley" {
 			t.Fatalf("includeOffline=%v switch=%+v", includeOffline, sw)
+		}
+		fr := byID["acct-friends"]
+		if fr["status"] != "online" || fr["platform"] != "switch" || fr["client"] != "switch" || fr["console"] != "Switch" || fr["game"] != "" {
+			t.Fatalf("includeOffline=%v friends=%+v", includeOffline, fr)
+		}
+		id := byID["acct-idle"]
+		if id["status"] != "away" || id["platform"] != "switch" || id["client"] != "harbor" || id["console"] != "Harbor" || id["game"] != "Stardew Valley" {
+			t.Fatalf("includeOffline=%v idle=%+v", includeOffline, id)
 		}
 		hb := byID["acct-harbor"]
 		if hb["status"] != "online" || hb["platform"] != "switch" || hb["client"] != "harbor" || hb["console"] != "Harbor" || hb["game"] != "Stardew Valley" {
 			t.Fatalf("includeOffline=%v harbor=%+v", includeOffline, hb)
+		}
+		hbp := byID["acct-harbor-post"]
+		if hbp["status"] != "online" || hbp["platform"] != "switch" || hbp["client"] != "harbor" || hbp["console"] != "Harbor" || hbp["game"] != "Stardew Valley" {
+			t.Fatalf("includeOffline=%v harbor-post=%+v", includeOffline, hbp)
 		}
 		cm := byID["acct-comm"]
 		if cm["status"] != "online" || cm["console"] != "Harbor" || cm["game"] != "Stardew Valley" {

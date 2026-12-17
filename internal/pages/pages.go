@@ -256,6 +256,10 @@ func flashText(lang, code string) string {
 		return i18n.T(lang, "account.profile.ok")
 	case "profile-failed":
 		return i18n.T(lang, "account.profile.failed")
+	case "presence-saved":
+		return i18n.T(lang, "account.privacy.ok")
+	case "presence-failed":
+		return i18n.T(lang, "account.privacy.failed")
 	case "delete-unconfirmed":
 		return i18n.T(lang, "account.delete.unconfirmed")
 	case "email-sent":
@@ -401,7 +405,12 @@ func (s *Server) postGuard(w http.ResponseWriter, r *http.Request) (*viewer, boo
 }
 
 func redirectMsg(w http.ResponseWriter, r *http.Request, to, msg string) {
-	http.Redirect(w, r, to+"?m="+url.QueryEscape(msg), http.StatusSeeOther)
+	path, frag, hasFrag := strings.Cut(to, "#")
+	target := path + "?m=" + url.QueryEscape(msg)
+	if hasFrag {
+		target += "#" + frag
+	}
+	http.Redirect(w, r, target, http.StatusSeeOther)
 }
 
 // Handler returns a standalone mux with all page routes; used by tests and
@@ -446,6 +455,7 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /account/password", s.handleChangePassword)
 	mux.HandleFunc("POST /account/console-password", s.handleConsolePassword)
 	mux.HandleFunc("POST /account/profile", s.handleUpdateProfile)
+	mux.HandleFunc("POST /account/presence", s.handleUpdatePresence)
 	mux.HandleFunc("POST /account/delete", s.handleDeleteAccount)
 	mux.HandleFunc("POST /account/sessions/revoke", s.handleRevokeSession)
 	mux.HandleFunc("POST /account/link/revoke", s.handleUnlink)

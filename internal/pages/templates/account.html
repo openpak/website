@@ -292,6 +292,23 @@
   </form>
 </section>
 
+<section class="card pad" aria-labelledby="privacy-h" id="privacy">
+  <div class="section-head">
+    <h2 id="privacy-h">{{t .Lang "account.privacy.title"}}</h2>
+    <p>{{t .Lang "account.privacy.hint"}}</p>
+  </div>
+  <form method="post" action="/account/presence" class="form-stack max-w-md">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label for="presence-audience">{{t .Lang "account.privacy.audience"}}</label>
+    <select id="presence-audience" name="audience">
+      <option value="community"{{if eq .GameAudience "community"}} selected{{end}}>{{t .Lang "account.privacy.community"}}</option>
+      <option value="friends"{{if eq .GameAudience "friends"}} selected{{end}}>{{t .Lang "account.privacy.friends"}}</option>
+      <option value="nobody"{{if eq .GameAudience "nobody"}} selected{{end}}>{{t .Lang "account.privacy.nobody"}}</option>
+    </select>
+    <button type="submit">{{t .Lang "account.privacy.submit"}}</button>
+  </form>
+</section>
+
 <p class="hint">Your handle is permanent. Changing your account name does not change your console IDs.</p>
 
 <section class="card pad" aria-labelledby="pw-h" id="password">

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/png"
 	"mime/multipart"
@@ -418,5 +419,37 @@ func TestAccountAvatarPickerPresetsAndShopIcons(t *testing.T) {
 	gotMeta, err := db.GetMedia(context.Background(), "acct-"+emailA, "avatar")
 	if err != nil || !gotMeta.UpdatedAt.After(before) {
 		t.Fatalf("media row timestamp not updated: %+v err=%v", gotMeta, err)
+	}
+}
+
+func TestAccountPresenceAudienceSetting(t *testing.T) {
+	s, fc, db := newTestServer(t)
+	emailA, _ := seedTwoAccounts(fc)
+	a := login(t, s, emailA, "password-A-1")
+
+	body := authedRequest(s, a, http.MethodGet, "/account", nil).Body.String()
+	if !strings.Contains(body, `id="presence-audience"`) || !strings.Contains(body, `<option value="community" selected>`) {
+		t.Fatalf("expected /account privacy form to default to community:\n%s", body)
+	}
+
+	for _, audience := range []string{"nobody", "friends", "community"} {
+		rec := authedRequest(s, a, http.MethodPost, "/account/presence", &url.Values{"audience": {audience}})
+		if rec.Code != http.StatusSeeOther || !strings.Contains(rec.Header().Get("Location"), "presence-saved") {
+			t.Fatalf("save audience=%s: code=%d loc=%q", audience, rec.Code, rec.Header().Get("Location"))
+		}
+		st, err := db.CommunityStatuses(context.Background(), []string{"acct-" + emailA})
+		if err != nil || st["acct-"+emailA].EffectiveAudience() != audience || st["acct-"+emailA].Status() != "" {
+			t.Fatalf("audience=%s stored=%+v err=%v", audience, st, err)
+		}
+		page := authedRequest(s, a, http.MethodGet, "/account", nil).Body.String()
+		wantSelected := fmt.Sprintf(`<option value="%s" selected>`, audience)
+		if !strings.Contains(page, wantSelected) {
+			t.Fatalf("expected %s selected after save", wantSelected)
+		}
+	}
+
+	bad := authedRequest(s, a, http.MethodPost, "/account/presence", &url.Values{"audience": {"strangers"}})
+	if bad.Code != http.StatusSeeOther || !strings.Contains(bad.Header().Get("Location"), "presence-failed") {
+		t.Fatalf("invalid audience: code=%d loc=%q", bad.Code, bad.Header().Get("Location"))
 	}
 }

@@ -705,7 +705,7 @@ paths:
               default:
                 value:
                   mode: online
-                  audience: friends
+                  audience: community
                   roster: true
                   include_offline: false
               roster:
@@ -753,11 +753,11 @@ paths:
               example:
                 mode: online
                 status: online
-                audience: friends
+                audience: community
                 members: []
         '403':
           description: Community unavailable
-      description: Set roster to true to request members. Game details depend on audience and friendship. An invisible
+      description: Set roster to true to request members. Game details default to community visibility unless the user opts out (friends or nobody). An invisible
         member may appear offline. Omitted member lists do not clear a cached roster.
   /me/community/lobbies:
     post:

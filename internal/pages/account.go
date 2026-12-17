@@ -40,10 +40,11 @@ type accountView struct {
 	MiiURL      string
 	Presets     []string
 	ShopIcons   []rewards.Item
-	Bio         string
-	Motto       string
-	DisplayName string
-	Country     string
+	Bio          string
+	Motto        string
+	DisplayName  string
+	GameAudience string
+	Country      string
 	Birthday    string
 	Countries   []country
 	MaxBirthday string
@@ -211,6 +212,12 @@ func (s *Server) handleAccount(w http.ResponseWriter, r *http.Request) {
 	} else {
 		s.log.Error("get account", "err", err)
 	}
+	view.GameAudience = "community"
+	if s.DB != nil {
+		if statuses, err := s.DB.CommunityStatuses(ctx, []string{v.AccountID}); err == nil {
+			view.GameAudience = statuses[v.AccountID].EffectiveAudience()
+		}
+	}
 	// The security section reads the session's own account: the address may
 	// have changed since sign-in (email change), and the cached row follows.
 	view.Email = v.Email
@@ -314,6 +321,32 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 	// request reads what the core actually kept.
 	s.profiles().Invalidate(v.CoreSessionID)
 	redirectMsg(w, r, "/account", "profile-saved")
+}
+
+// handleUpdatePresence persists the user's rich game presence visibility ("community", "friends",
+// or "nobody") so users can opt out from /account#privacy on the web even without opening the app.
+func (s *Server) handleUpdatePresence(w http.ResponseWriter, r *http.Request) {
+	v, ok := s.postGuard(w, r)
+	if !ok {
+		return
+	}
+	audience := strings.TrimSpace(r.PostFormValue("audience"))
+	switch audience {
+	case "community", "friends", "nobody":
+	default:
+		redirectMsg(w, r, "/account#privacy", "presence-failed")
+		return
+	}
+	if s.DB == nil {
+		redirectMsg(w, r, "/account#privacy", "presence-failed")
+		return
+	}
+	if err := s.DB.SetCommunityAudience(r.Context(), v.AccountID, audience); err != nil {
+		s.log.Error("update presence audience", "err", err)
+		redirectMsg(w, r, "/account#privacy", "presence-failed")
+		return
+	}
+	redirectMsg(w, r, "/account#privacy", "presence-saved")
 }
 
 // handleDeleteAccount ends the account. Both the password and the tick box are asked for: the

@@ -7,6 +7,8 @@ import (
 )
 
 func init() {
+	migrations["0038_game_visibility_default_community"] = `ALTER TABLE community_presence ALTER COLUMN audience SET DEFAULT 'community';
+UPDATE community_presence SET audience = 'community' WHERE audience = 'friends'`
 	migrations["0030_game_visibility"] = `ALTER TABLE community_presence ADD COLUMN IF NOT EXISTS audience text NOT NULL DEFAULT 'friends', ADD COLUMN IF NOT EXISTS member_role text NOT NULL DEFAULT 'member'`
 	migrations["0029_community_presence"] = `CREATE TABLE IF NOT EXISTS community_presence(
  account_id text PRIMARY KEY, mode text NOT NULL CHECK(mode IN ('online','away','dnd','invisible')),
@@ -35,8 +37,19 @@ func (p CommunityPresence) Status() string {
 
 type PresenceOptions struct{ Role, Audience string }
 
+// EffectiveAudience returns the configured game presence audience, defaulting
+// unset accounts to "community" so rich game presence is visible unless opted out.
+func (p CommunityPresence) EffectiveAudience() string {
+	switch p.Audience {
+	case "friends", "community", "nobody":
+		return p.Audience
+	default:
+		return "community"
+	}
+}
+
 func (p CommunityPresence) CanShowGame() bool {
-	return p.Audience != "nobody" && (p.Mode == "" || (p.Mode == "online" && !p.Idle))
+	return p.Audience != "nobody" && p.Mode != "invisible"
 }
 
 // A heartbeat never changes the selected mode. Invisible remains in effect
@@ -44,11 +57,19 @@ func (p CommunityPresence) CanShowGame() bool {
 func (s *PG) SetCommunityPresence(ctx context.Context, id, mode string, idle bool, opt PresenceOptions) (CommunityPresence, error) {
 	var p CommunityPresence
 	err := s.pool.QueryRow(ctx, `INSERT INTO community_presence(account_id,mode,idle,expires,member_role,audience)
- VALUES($1,coalesce(nullif($2::text,''),'online'),$3,now()+interval '90 seconds',$4,coalesce(nullif($5::text,''),'friends'))
+ VALUES($1,coalesce(nullif($2::text,''),'online'),$3,now()+interval '90 seconds',$4,coalesce(nullif($5::text,''),'community'))
  ON CONFLICT (account_id) DO UPDATE SET mode=coalesce(nullif($2,''),community_presence.mode),
  member_role=excluded.member_role,audience=coalesce(nullif($5,''),community_presence.audience),idle=excluded.idle,expires=excluded.expires RETURNING mode,idle,expires,member_role,audience`, id, mode, idle, opt.Role, opt.Audience).Scan(&p.Mode, &p.Idle, &p.Expires, &p.Role, &p.Audience)
 	return p, err
 }
+
+func (s *PG) SetCommunityAudience(ctx context.Context, id, audience string) error {
+	_, err := s.pool.Exec(ctx, `INSERT INTO community_presence(account_id,mode,idle,expires,member_role,audience)
+ VALUES($1,'online',false,to_timestamp(0),'member',$2)
+ ON CONFLICT (account_id) DO UPDATE SET audience=excluded.audience`, id, audience)
+	return err
+}
+
 func (s *PG) CommunityStatuses(ctx context.Context, ids []string) (map[string]CommunityPresence, error) {
 	rows, err := s.pool.Query(ctx, `SELECT account_id,mode,idle,expires,member_role,audience FROM community_presence WHERE account_id=ANY($1)`, ids)
 	if err != nil {
@@ -75,12 +96,27 @@ func (m *Memory) SetCommunityPresence(_ context.Context, id, mode string, idle b
 	if opt.Audience == "" {
 		opt.Audience = m.presence[id].Audience
 		if opt.Audience == "" {
-			opt.Audience = "friends"
+			opt.Audience = "community"
 		}
 	}
 	p := CommunityPresence{opt.Role, opt.Audience, mode, idle, time.Now().Add(90 * time.Second)}
 	m.presence[id] = p
 	return p, nil
+}
+
+func (m *Memory) SetCommunityAudience(_ context.Context, id, audience string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.presence == nil {
+		m.presence = map[string]CommunityPresence{}
+	}
+	p, ok := m.presence[id]
+	if !ok {
+		p = CommunityPresence{Role: "member", Mode: "online"}
+	}
+	p.Audience = audience
+	m.presence[id] = p
+	return nil
 }
 func (m *Memory) CommunityStatuses(_ context.Context, ids []string) (map[string]CommunityPresence, error) {
 	m.mu.Lock()
