@@ -177,8 +177,20 @@ var ladderOf = map[string]ladderRef{
 	"hunt-first-mhxx":       {"first-hunt", 0, "", "badge-first-hunt-mhxx", "Hunter: Double Cross"},
 	"hunt-first-mhs":        {"first-hunt", 0, "", "badge-first-hunt-mhs", "Hunter: Monstie Rider"},
 	"hunt-first-mhgu":       {"first-hunt", 0, "", "badge-first-hunt-mhgu", "Hunter: Switch Era"},
-	"hunt-first-rise":       {"first-hunt", 0, "", "badge-first-hunt-rise", "Hunter: Wirebug"},
-	"hunt-collector":        {"first-hunt", 0, "", "badge-hunt-collector", "Hunt Collector"},
+	"hunt-first-rise":                               {"first-hunt", 0, "", "badge-first-hunt-rise", "Hunter: Wirebug"},
+	"hunt-collector":                                {"first-hunt", 0, "", "badge-hunt-collector", "Hunt Collector"},
+	"first-session-terraria":                        {"first-session", 0, "", "badge-first-terraria", "World Digger"},
+	"first-session-minecraft-wiiu":                  {"first-session", 0, "", "badge-first-minecraft-wiiu", "Block Builder"},
+	"first-session-clubhouse-games-51":              {"first-session", 0, "", "badge-first-clubhouse-51", "Tabletop Pro"},
+	"first-session-super-mario-3d-world-bowsers-fury": {"first-session", 0, "", "badge-first-sm3dw", "Cat Bell Climber"},
+	"first-session-super-mario-bros-wonder":         {"first-session", 0, "", "badge-first-smbw", "Wonder Seeker"},
+	"first-session-human-fall-flat":                 {"first-session", 0, "", "badge-first-human-fall-flat", "Dream Tumbler"},
+	"first-session-duck-game":                       {"first-session", 0, "", "badge-first-duck-game", "Quack Shot"},
+	"first-session-stumble-guys":                    {"first-session", 0, "", "badge-first-stumble-guys", "Obstacle Dasher"},
+	"first-session-fall-guys":                       {"first-session", 0, "", "badge-first-fall-guys", "Bean Contender"},
+	"first-session-pico-park":                       {"first-session", 0, "", "badge-first-pico-park", "Key Team"},
+	"first-session-pokemon-scarlet-violet":          {"first-session", 0, "", "badge-first-pokemon-sv", "Paldea Explorer"},
+	"first-session-mario-party-superstars":          {"first-session", 0, "", "badge-first-mps", "Superstar Roller"},
 }
 
 // ladderOrder is the order families are shown in.
