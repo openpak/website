@@ -68,6 +68,10 @@ type RewardsItem struct {
 	Equipped   bool   `json:"equipped"`
 	Limited    bool   `json:"limited"`
 	Where      string `json:"where"`
+	PackSlug   string `json:"pack_slug,omitempty"`
+	Pack       string `json:"pack,omitempty"`
+	Slot       string `json:"slot,omitempty"`
+	Rarity     string `json:"rarity,omitempty"`
 	Soon       bool   `json:"soon"`
 	When       string `json:"when,omitempty"`
 }
@@ -156,7 +160,9 @@ func tilesJSON(in []tileView) []RewardsTile {
 func itemJSON(it itemView) RewardsItem {
 	out := RewardsItem{ID: it.ID, Kind: it.Kind, KindLabel: it.KindLabel, Name: it.Name, Desc: it.Description,
 		Img: previewURL(it.ID), Wide: it.Wide, Price: it.Price, Need: it.Need, After: it.After, Affordable: it.Affordable,
-		Owned: it.Owned, Equipped: it.Equipped, Limited: it.Limited, Where: it.Where, Soon: it.Soon, When: it.When}
+		Owned: it.Owned, Equipped: it.Equipped, Limited: it.Limited, Where: it.Where,
+		PackSlug: it.PackSlug, Pack: it.Pack, Slot: it.Slot, Rarity: it.Rarity,
+		Soon: it.Soon, When: it.When}
 	if !it.HasPreview && it.Art != "" {
 		out.Img = it.Art // a game item has no art of ours: the app draws the game's own title art
 	}

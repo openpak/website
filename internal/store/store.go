@@ -74,6 +74,8 @@ type Store interface {
 	CommunityStatuses(context.Context, []string) (map[string]CommunityPresence, error)
 	GetCommunityChannelPrefs(context.Context, string) (CommunityChannelPrefs, error)
 	SetCommunityChannelPrefs(context.Context, string, []int64, []string) (CommunityChannelPrefs, error)
+	GameChannelSubscribers(context.Context, int64) ([]string, error)
+	PlatformChannelSubscribers(context.Context, string) ([]string, error)
 	PutWebSession(ctx context.Context, s WebSession) error
 	GetWebSession(ctx context.Context, coreSessionID string) (WebSession, error)
 	DeleteWebSession(ctx context.Context, coreSessionID string) error

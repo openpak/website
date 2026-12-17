@@ -73,6 +73,10 @@ type itemView struct {
 	GameChip  string // game items: the name on a tile's chip (the full name, wrapped)
 	Consoles  string // game items: where it works, "Switch"
 	Art       string // game items: the game's own title art, "" when the site has none
+	PackSlug  string // shop pack/collection slug for drill-down
+	Pack      string // shop pack/collection label for drill-down
+	Slot      string // game items: cosmetic slot ("pack", "skin", "emote", ...)
+	Rarity    string // game items: cosmetic rarity
 	Soon      bool   // not for sale yet: shown as a card with its date
 	When      string // "Coming 1 Dec"
 }
@@ -160,12 +164,29 @@ type rewardsPage struct {
 	Ledger                  []ledgerView
 
 	// Shop.
-	Kind       string // the active filter; empty for all
-	Chips      []kindChip
-	Upcoming   []itemView  // seasonal items before their date: cards after the shelves, not buyable
-	Shop       []itemView  // what the filter shows, flat (the dialogs)
-	ShopGroups []kindGroup // the same, by kind (the shelves)
-	PlayTime   string      // time played in total
+	Kind                  string // the active filter; empty for all
+	Chips                 []kindChip
+	ShopMode              string // categories, subcategories or items
+	ShopTitle             string
+	ShopSubtitle          string
+	ShopSub               string
+	ShopSlot              string
+	ShopQuery             string
+	ShopAffordActive      bool
+	ShopAffordHref        string
+	ShopClearHref         string
+	ShopSearchPlaceholder string
+	ShopViewAllHref       string
+	ShopViewAllLabel      string
+	ShopHasFilter         bool
+	ShopCrumbs            []shopCrumb
+	ShopCards             []shopCard
+	ShopSubChips          []shopFilterChip
+	ShopPager             *shopPager
+	Upcoming              []itemView  // seasonal items before their date: cards after the shelves, not buyable
+	Shop                  []itemView  // what the filter shows, flat (the dialogs)
+	ShopGroups            []kindGroup // the same, by kind (the shelves)
+	PlayTime              string      // time played in total
 
 	// My items: what is equipped in each slot, then everything owned by kind (earned ladder badges are one tile
 	// per family, in the Badges group).
@@ -200,7 +221,7 @@ func (s *Server) handleRewards(w http.ResponseWriter, r *http.Request) {
 		s.render(w, http.StatusOK, "rewards.html", page)
 		return
 	}
-	if err := s.buildRewards(r.Context(), lang, v.CoreSessionID, r.URL.Query().Get("kind"), tab == "missions", &page); err != nil {
+	if err := s.buildRewardsWithShop(r.Context(), lang, v.CoreSessionID, shopQueryFromRequest(r), tab == "missions", &page); err != nil {
 		s.log.Warn("rewards: me", "err", err)
 		page.Failed = true
 		s.render(w, http.StatusOK, "rewards.html", page)
@@ -210,9 +231,13 @@ func (s *Server) handleRewards(w http.ResponseWriter, r *http.Request) {
 	s.render(w, http.StatusOK, "rewards.html", page)
 }
 
-// buildRewards fills page with everything the Rewards screens show for one session: the header, missions as tiles,
-// the points history (withLedger), the shop, and My items. The web page and the app's API share it.
+// buildRewards fills page with everything the Rewards screens show for one session (full shop catalog).
 func (s *Server) buildRewards(ctx context.Context, lang, sid, kindWant string, withLedger bool, page *rewardsPage) error {
+	return s.buildRewardsWithShop(ctx, lang, sid, shopQuery{Kind: kindWant, FullAPI: true}, withLedger, page)
+}
+
+// buildRewardsWithShop fills page with the account's rewards screens, applying sq to the shop tab when not FullAPI.
+func (s *Server) buildRewardsWithShop(ctx context.Context, lang, sid string, sq shopQuery, withLedger bool, page *rewardsPage) error {
 	me, err := s.Rewards.Me(ctx, sid)
 	if err != nil {
 		return err
@@ -307,31 +332,41 @@ func (s *Server) buildRewards(ctx context.Context, lang, sid, kindWant string, w
 		}
 		return x.Cost < y.Cost
 	})
-	page.Chips, page.Kind = kindChips(lang, forSale, kindWant)
-	for _, it := range forSale {
-		if page.Kind == "" || it.Kind == page.Kind {
-			page.Shop = append(page.Shop, it)
-		}
-	}
-	page.ShopGroups = shelvesOf(lang, page.Shop)
 	up, err := s.Rewards.Upcoming(ctx, sid)
 	if status, _ := RewardsFailure(err); status == http.StatusTooManyRequests {
 		return err
 	}
+	var upcomingAll []itemView
 	if err == nil {
 		now := time.Now()
 		for _, it := range up {
 			// Only items dated ahead, priced, not owned and not already closed; the rest is not this card's business.
 			if it.AvailableFrom == nil || !it.AvailableFrom.After(now) || it.Price == nil || it.Owned ||
-				(it.AvailableUntil != nil && !it.AvailableUntil.After(now)) || (page.Kind != "" && it.Kind != page.Kind) {
+				(it.AvailableUntil != nil && !it.AvailableUntil.After(now)) {
 				continue
 			}
 			iv := s.itemOf(lang, me, it)
 			iv.Soon = true
 			iv.When = fmt.Sprintf(i18n.T(lang, "rewards.coming"), i18n.DateShort(lang, *it.AvailableFrom))
-			page.Upcoming = append(page.Upcoming, iv)
+			upcomingAll = append(upcomingAll, iv)
 		}
-		sort.SliceStable(page.Upcoming, func(a, b int) bool { return page.Upcoming[a].AvailableFrom.Before(*page.Upcoming[b].AvailableFrom) })
+		sort.SliceStable(upcomingAll, func(a, b int) bool { return upcomingAll[a].AvailableFrom.Before(*upcomingAll[b].AvailableFrom) })
+	}
+	if sq.FullAPI {
+		page.Chips, page.Kind = kindChips(lang, forSale, sq.Kind)
+		for _, it := range forSale {
+			if page.Kind == "" || it.Kind == page.Kind {
+				page.Shop = append(page.Shop, it)
+			}
+		}
+		page.ShopGroups = shelvesOf(lang, page.Shop)
+		for _, iv := range upcomingAll {
+			if page.Kind == "" || iv.Kind == page.Kind {
+				page.Upcoming = append(page.Upcoming, iv)
+			}
+		}
+	} else {
+		populateShopDrilldown(lang, page, forSale, upcomingAll, sq)
 	}
 	if h := me.Account.LifetimePlaySeconds / 3600; h >= 1 {
 		page.PlayTime = fmt.Sprintf(i18n.T(lang, "rewards.hours"), h) // whole hours: it sits in a narrow tile
@@ -400,7 +435,9 @@ func (s *Server) itemOf(lang string, me rewards.Me, it rewards.Item) itemView {
 		}
 		where = append(where, n)
 	}
+	iv.PackSlug, iv.Pack = packForItem(lang, it)
 	if g := it.Game; g != nil {
+		iv.Slot, iv.Rarity = g.Slot, g.Rarity
 		n, ok := gameNames[g.GameID]
 		if !ok {
 			n = strings.ReplaceAll(g.GameID, "-", " ")

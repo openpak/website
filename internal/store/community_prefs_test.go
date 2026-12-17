@@ -44,6 +44,21 @@ func TestMemoryCommunityChannelPrefs(t *testing.T) {
 		t.Fatalf("unexpected normalized platforms: len=%d head=%v", len(saved.Platforms), saved.Platforms[:min(4, len(saved.Platforms))])
 	}
 
+	// Verify subscriber lookups before clearing.
+	_, _ = m.SetCommunityChannelPrefs(ctx, "acct-other", []int64{42}, []string{"switch"})
+	subsGame, err := m.GameChannelSubscribers(ctx, 29)
+	if err != nil || !slices.Equal(subsGame, []string{acct}) {
+		t.Fatalf("GameChannelSubscribers(29) = %v, %v", subsGame, err)
+	}
+	subsPlat, err := m.PlatformChannelSubscribers(ctx, "WiiU")
+	if err != nil || !slices.Equal(subsPlat, []string{acct}) {
+		t.Fatalf("PlatformChannelSubscribers(WiiU) = %v, %v", subsPlat, err)
+	}
+	subsNone, err := m.GameChannelSubscribers(ctx, 99999)
+	if err != nil || subsNone == nil || len(subsNone) != 0 {
+		t.Fatalf("GameChannelSubscribers(99999) = %v, %v", subsNone, err)
+	}
+
 	// Mutating returned slices does not corrupt stored state.
 	saved.Games[0] = 99999
 	saved.Platforms[0] = "tampered"
@@ -93,6 +108,13 @@ func TestPGCommunityChannelPrefs(t *testing.T) {
 	}
 	if !slices.Equal(saved.Games, []int64{29, 42}) || !slices.Equal(saved.Platforms, []string{"wii-u", "switch", "xbox-360"}) {
 		t.Fatalf("PG normalized values = %+v", saved)
+	}
+
+	if subsGame, err := db.GameChannelSubscribers(ctx, 42); err != nil || !slices.Contains(subsGame, acct) {
+		t.Fatalf("PG GameChannelSubscribers(42) = %v, %v", subsGame, err)
+	}
+	if subsPlat, err := db.PlatformChannelSubscribers(ctx, "wiiu"); err != nil || !slices.Contains(subsPlat, acct) {
+		t.Fatalf("PG PlatformChannelSubscribers(wiiu) = %v, %v", subsPlat, err)
 	}
 
 	cleared, err := db.SetCommunityChannelPrefs(ctx, acct, []int64{}, []string{})

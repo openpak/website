@@ -5,6 +5,7 @@ import (
 	"errors"
 	"regexp"
 	"slices"
+	"sort"
 	"strings"
 	"time"
 
@@ -25,6 +26,8 @@ func init() {
 		platforms text[] NOT NULL DEFAULT '{}',
 		updated_at timestamptz NOT NULL DEFAULT now()
 	)`
+	migrations["0037_community_channel_prefs_gin"] = `CREATE INDEX IF NOT EXISTS community_channel_prefs_games_idx ON community_channel_prefs USING GIN (games);
+	CREATE INDEX IF NOT EXISTS community_channel_prefs_platforms_idx ON community_channel_prefs USING GIN (platforms)`
 }
 
 // CommunityChannelPrefs holds one account's subscribed sidebar game and console
@@ -52,18 +55,27 @@ func normalizeChannelGames(games []int64) []int64 {
 	return out
 }
 
+// NormalizePlatformSlug canonicalizes a console channel slug (aliasing wiiu/xbox360/x360).
+func NormalizePlatformSlug(raw string) (string, bool) {
+	slug := strings.ToLower(strings.TrimSpace(raw))
+	switch slug {
+	case "wiiu":
+		slug = "wii-u"
+	case "xbox360", "x360":
+		slug = "xbox-360"
+	}
+	if !validPlatformSlug.MatchString(slug) {
+		return "", false
+	}
+	return slug, true
+}
+
 func normalizeChannelPlatforms(platforms []string) []string {
 	out := make([]string, 0, min(len(platforms), maxSubscribedPlatforms))
 	seen := make(map[string]bool, len(platforms))
 	for _, raw := range platforms {
-		slug := strings.ToLower(strings.TrimSpace(raw))
-		switch slug {
-		case "wiiu":
-			slug = "wii-u"
-		case "xbox360", "x360":
-			slug = "xbox-360"
-		}
-		if !validPlatformSlug.MatchString(slug) || seen[slug] {
+		slug, ok := NormalizePlatformSlug(raw)
+		if !ok || seen[slug] {
 			continue
 		}
 		seen[slug] = true
@@ -160,4 +172,86 @@ func (m *Memory) SetCommunityChannelPrefs(_ context.Context, accountID string, g
 	}
 	m.channelPrefs[accountID] = cloneChannelPrefs(p)
 	return cloneChannelPrefs(p), nil
+}
+
+func (s *PG) GameChannelSubscribers(ctx context.Context, gameID int64) ([]string, error) {
+	if gameID <= 0 {
+		return []string{}, nil
+	}
+	rows, err := s.pool.Query(
+		ctx,
+		`SELECT account_id FROM community_channel_prefs WHERE games @> ARRAY[$1::bigint] ORDER BY account_id`,
+		gameID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+func (s *PG) PlatformChannelSubscribers(ctx context.Context, platform string) ([]string, error) {
+	slug, ok := NormalizePlatformSlug(platform)
+	if !ok {
+		return []string{}, nil
+	}
+	rows, err := s.pool.Query(
+		ctx,
+		`SELECT account_id FROM community_channel_prefs WHERE platforms @> ARRAY[$1::text] ORDER BY account_id`,
+		slug,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+func (m *Memory) GameChannelSubscribers(_ context.Context, gameID int64) ([]string, error) {
+	if gameID <= 0 {
+		return []string{}, nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []string{}
+	for acct, p := range m.channelPrefs {
+		if slices.Contains(p.Games, gameID) {
+			out = append(out, acct)
+		}
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+func (m *Memory) PlatformChannelSubscribers(_ context.Context, platform string) ([]string, error) {
+	slug, ok := NormalizePlatformSlug(platform)
+	if !ok {
+		return []string{}, nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []string{}
+	for acct, p := range m.channelPrefs {
+		if slices.Contains(p.Platforms, slug) {
+			out = append(out, acct)
+		}
+	}
+	sort.Strings(out)
+	return out, nil
 }

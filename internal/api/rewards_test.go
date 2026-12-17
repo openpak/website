@@ -55,12 +55,22 @@ func TestRewardsAPI(t *testing.T) {
 	if v.Badge == nil || v.Badge.ID != "badge-founder" {
 		t.Fatalf("badge: %+v", v.Badge)
 	}
+	var sawPack, sawSlot bool
 	for _, g := range v.Shop {
 		for _, it := range g.Items {
 			if it.Owned || it.Price == nil {
 				t.Errorf("shop lists %+v", it)
 			}
+			if it.Kind == "profile_icon" && it.PackSlug != "" && it.Pack != "" {
+				sawPack = true
+			}
+			if it.Kind == "game_cosmetic" && it.Slot != "" {
+				sawSlot = true
+			}
 		}
+	}
+	if !sawPack || !sawSlot {
+		t.Errorf("expected pack and slot metadata on /api/v1/me/rewards shop items (sawPack=%v sawSlot=%v)", sawPack, sawSlot)
 	}
 
 	// Claim, buy, equip and settings go through the account's own session.

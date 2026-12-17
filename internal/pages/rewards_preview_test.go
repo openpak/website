@@ -183,8 +183,8 @@ func TestWritePreviewRewards(t *testing.T) {
 	shoot("rewards-shop", "/account/rewards?tab=shop")
 	shoot("rewards-shop-themes", "/account/rewards?tab=shop&kind=theme")
 	shoot("rewards-shop-error", "/account/rewards?tab=shop&m=nopoints")
-	shoot("rewards-dialog", "/account/rewards?tab=shop#r-badge-launch-season")
-	shoot("rewards-dialog-short", "/account/rewards?tab=shop#r-theme-harbor")
+	shoot("rewards-dialog", "/account/rewards?tab=shop&kind=badge#r-badge-launch-season")
+	shoot("rewards-dialog-short", "/account/rewards?tab=shop&kind=theme#r-theme-harbor")
 
 	// My items with something of each kind and a Completed ladder; settings.
 	reset()

@@ -625,6 +625,48 @@ paths:
                     format: date-time
         '400':
           description: Invalid channel preferences payload
+  /me/community/channels/subscribers:
+    get:
+      tags:
+        - Community
+      summary: List visible account IDs subscribed to a specific game or console channel
+      operationId: getMeCommunityChannelSubscribers
+      parameters:
+        - name: game
+          in: query
+          required: false
+          description: Catalogue game ID to filter subscribers for (mutually exclusive with platform).
+          schema:
+            type: integer
+            format: int64
+        - name: platform
+          in: query
+          required: false
+          description: Console channel slug (e.g. switch, wii-u, ps3) to filter subscribers for (mutually exclusive with game).
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Account IDs subscribed to the specified channel (excluding blocked accounts)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  account_ids:
+                    type: array
+                    items:
+                      type: string
+              example:
+                account_ids:
+                  - acct-a
+                  - acct-b
+        '400':
+          description: Specify exactly one valid game ID or platform slug.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Community access unavailable for this account.
   /me/community/presence:
     post:
       tags:

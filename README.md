@@ -65,6 +65,12 @@ service throttles a request. Respect `Retry-After` before refreshing. Never
 automatically resubmit a claim. A throttled component stops the rest of the
 rewards page fetch so clients can keep their previous view.
 
+`/account/rewards?tab=shop` lands on top-level category cards (`?kind=`, `?sub=`
+for icon packs/game shelves, `?slot=` for game cosmetic slots, `?q=`,
+`?affordable=1`, and `?page=` at 24 items per page), while `/api/v1/me/rewards`
+continues returning the full shop catalogue enriched with additive `pack_slug`,
+`pack`, `slot` and `rarity` item fields.
+
 ## Community pilot
 
 The signed-in /account/community page and POST /api/v1/me/community use
@@ -158,7 +164,7 @@ POST /api/v1/me/community/staff/tickets requires a site administrator with activ
 
 POST /api/v1/me/community/presence refreshes an eligible player's 90-second presence lease. Omitting mode preserves the chosen setting. Invisible continues hiding game activity from friend views when the lease expires. The roster also surfaces live console and emulator sessions (`platform`, `client`, `console`) for non-invisible eligible accounts while keeping `game` visibility gated by `audience` and friendships. Migration 0029 stores only the latest mode, idle flag and expiry per account. Erasure deletes this row.
 
-`GET /api/v1/me/community/channels` and `PUT /api/v1/me/community/channels` persist each account's subscribed sidebar game IDs and console channel slugs in Postgres (migration `0036_community_channel_prefs`), normalize aliases such as `wiiu`/`xbox360`, notify other live `/api/v1/me/live` connections for the same account with `"channel-prefs"`, and are deleted on account erasure.
+`GET /api/v1/me/community/channels`, `PUT /api/v1/me/community/channels` and `GET /api/v1/me/community/channels/subscribers` persist and query each account's subscribed sidebar game IDs and console channel slugs in Postgres (migrations `0036_community_channel_prefs` and `0037_community_channel_prefs_gin`), normalize aliases such as `wiiu`/`xbox360`, filter subscribers against account blocks, notify other live `/api/v1/me/live` connections for the same account with `"channel-prefs"`, and are deleted on account erasure.
 
 POST /api/v1/me/community/lobbies reads configured Switch NEX feeds in parallel. Set COMMUNITY_LOBBY_URLS to a JSON object mapping game slugs (one entry per game) to trusted internal base URLs. The service uses NX_INTERNAL_KEY, rejects redirects, distinguishes unavailable feeds and returns anonymous slots except for self and visible friends. Verified `admin`, `developer` and `moderator` callers request `X-Community-Scope: staff-inspect` to view all public and private rooms with resolved member identities and room metadata. `GET /api/v1/avatars` and `/account` also include owned Rewards `profile_icon` items alongside the embedded 3D preset PNGs.
 

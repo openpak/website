@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/openpak/website/internal/chat"
 	"github.com/openpak/website/internal/store"
 )
 
@@ -135,5 +136,78 @@ func TestCommunityChannelPrefsAPI(t *testing.T) {
 	_ = json.Unmarshal(recCheckA.Body.Bytes(), &stillA)
 	if !stillA.Stored || !slices.Equal(stillA.Games, []int64{29, 42}) {
 		t.Fatalf("account A modified by account B: %+v", stillA)
+	}
+}
+
+func TestCommunityChannelSubscribersAPI(t *testing.T) {
+	s, fc, _ := newTestAPI(t)
+	fc.accounts["b@x.test"], fc.verified["b@x.test"] = "password-B-1", true
+	fc.accounts["c@x.test"], fc.verified["c@x.test"] = "password-C-1", true
+
+	tokA := mintFor(t, s, "a@x.test", "password-A-1")
+	tokB := mintFor(t, s, "b@x.test", "password-B-1")
+	tokC := mintFor(t, s, "c@x.test", "password-C-1")
+
+	const subPath = "/api/v1/me/community/channels/subscribers"
+
+	// Unauthenticated and ineligible callers are rejected.
+	if rec := do(t, s, http.MethodGet, subPath+"?platform=switch", "", nil); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated = %d, want 401", rec.Code)
+	}
+	if rec := do(t, s, http.MethodGet, subPath+"?platform=switch", tokA, nil); rec.Code != http.StatusForbidden {
+		t.Fatalf("ineligible = %d, want 403", rec.Code)
+	}
+
+	s.Chat = &chat.Client{CommunityEligible: func(context.Context, string) bool { return true }}
+
+	// Bad / ambiguous query params return 400.
+	for _, bad := range []string{subPath, subPath + "?game=42&platform=switch", subPath + "?game=abc", subPath + "?game=0", subPath + "?platform=bad!slug"} {
+		if rec := do(t, s, http.MethodGet, bad, tokA, nil); rec.Code != http.StatusBadRequest {
+			t.Fatalf("%s = %d, want 400", bad, rec.Code)
+		}
+	}
+
+	// Seed subscriptions across A, B, and C.
+	_ = do(t, s, http.MethodPut, "/api/v1/me/community/channels", tokA, map[string]any{"games": []int{42}, "platforms": []string{"switch", "wiiu"}})
+	_ = do(t, s, http.MethodPut, "/api/v1/me/community/channels", tokB, map[string]any{"games": []int{42, 55}, "platforms": []string{"wiiu"}})
+	_ = do(t, s, http.MethodPut, "/api/v1/me/community/channels", tokC, map[string]any{"games": []int{42}, "platforms": []string{"ps3", "wii-u"}})
+
+	parse := func(rec *httptest.ResponseRecorder) []string {
+		t.Helper()
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
+		}
+		var out struct {
+			AccountIDs []string `json:"account_ids"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out.AccountIDs
+	}
+
+	// Block C when viewer is A so A must not see C in subscribers.
+	s.Social = &scaledSocial{Social: fc, blockedSelf: map[string]bool{"acct-c@x.test": true}}
+	gameSubs := parse(do(t, s, http.MethodGet, subPath+"?game=42", tokA, nil))
+	if !slices.Equal(gameSubs, []string{"acct-a@x.test", "acct-b@x.test"}) {
+		t.Fatalf("game=42 subs for A = %v, want [acct-a@x.test acct-b@x.test]", gameSubs)
+	}
+
+	// Restore normal social graph for viewer B.
+	s.Social = fc
+	wiiuSubs := parse(do(t, s, http.MethodGet, subPath+"?platform=wiiu", tokB, nil))
+	if !slices.Equal(wiiuSubs, []string{"acct-a@x.test", "acct-b@x.test", "acct-c@x.test"}) {
+		t.Fatalf("platform=wiiu subs for B = %v", wiiuSubs)
+	}
+
+	ps3Subs := parse(do(t, s, http.MethodGet, subPath+"?platform=ps3", tokB, nil))
+	if !slices.Equal(ps3Subs, []string{"acct-c@x.test"}) {
+		t.Fatalf("platform=ps3 subs = %v", ps3Subs)
+	}
+
+	// Non-nil empty array when nobody has subscribed.
+	emptyRec := do(t, s, http.MethodGet, subPath+"?game=777", tokA, nil)
+	if !strings.Contains(emptyRec.Body.String(), `"account_ids":[]`) {
+		t.Fatalf("expected non-nil empty array, got %s", emptyRec.Body.String())
 	}
 }

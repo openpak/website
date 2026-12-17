@@ -182,13 +182,62 @@
 
 {{else if eq .Tab "shop"}}
 <section aria-labelledby="shop-h">
-  <div class="section-head"><h2 id="shop-h">{{t $l "rewards.tab.shop"}}</h2><p>{{t $l "rewards.shop.sub"}}</p></div>
-  {{with .Chips}}
+  <div class="section-head"><h2 id="shop-h">{{with .ShopTitle}}{{.}}{{else}}{{t $l "rewards.tab.shop"}}{{end}}</h2><p>{{with .ShopSubtitle}}{{.}}{{else}}{{t $l "rewards.shop.sub"}}{{end}}</p></div>
+  {{with .ShopCrumbs}}
+  <nav class="rwcrumbs" aria-label="{{t $l "rewards.tab.shop"}}">
+    {{range $i, $c := .}}{{if $i}}<span class="sep" aria-hidden="true">/</span>{{end}}{{if $c.Current}}<span aria-current="page">{{$c.Label}}</span>{{else}}<a href="{{$c.Href}}">{{$c.Label}}</a>{{end}}{{end}}
+  </nav>
+  {{end}}
+  {{if or .ShopCards .Shop .Upcoming .ShopHasFilter}}
+  <div class="rwbar-tools">
+    <form method="get" action="/account/rewards" class="rwsearch">
+      <input type="hidden" name="tab" value="shop">
+      {{if .Kind}}<input type="hidden" name="kind" value="{{.Kind}}">{{end}}
+      {{if .ShopSub}}<input type="hidden" name="sub" value="{{.ShopSub}}">{{end}}
+      {{if .ShopSlot}}<input type="hidden" name="slot" value="{{.ShopSlot}}">{{end}}
+      {{if .ShopAffordActive}}<input type="hidden" name="affordable" value="1">{{end}}
+      <input type="search" name="q" value="{{.ShopQuery}}" placeholder="{{.ShopSearchPlaceholder}}" aria-label="{{.ShopSearchPlaceholder}}" class="field">
+      <button type="submit" class="small">{{t $l "rewards.shop.search.btn"}}</button>
+      {{if .ShopClearHref}}<a class="btn small" href="{{.ShopClearHref}}">{{t $l "rewards.shop.clear"}}</a>{{end}}
+    </form>
+    <div class="rwtools-right">
+      {{if .ShopAffordHref}}<a class="btn small{{if .ShopAffordActive}} primary{{end}}" href="{{.ShopAffordHref}}"{{if .ShopAffordActive}} aria-pressed="true"{{end}}>{{t $l "rewards.shop.affordable"}}</a>{{end}}
+      {{if .ShopViewAllHref}}<a class="btn small" href="{{.ShopViewAllHref}}">{{.ShopViewAllLabel}}</a>{{end}}
+    </div>
+  </div>
+  {{end}}
+
+  {{if and (not .ShopCards) (not .Shop) (not .Upcoming) (not .ShopHasFilter)}}<p class="empty">{{t $l "rewards.empty.shop"}}</p>{{else}}
+
+  {{if or (eq .ShopMode "categories") (eq .ShopMode "subcategories")}}
+  <ul class="rwcats" aria-label="{{t $l "rewards.tab.shop"}}">
+    {{range .ShopCards}}
+    <li>
+      <a class="rwcat" href="{{.Href}}">
+        <span class="rwcat-art{{if .Wide}} is-wide{{end}}{{if .IsGame}} is-game{{end}}{{if eq (len .Previews) 1}} is-single{{end}}">
+          {{if .Previews}}{{range .Previews}}<img src="{{.}}" alt="" loading="lazy">{{end}}{{else}}<span class="art-placeholder txt"><b>{{.Label}}</b></span>{{end}}
+        </span>
+        <span class="rwcat-body">
+          <span class="rwcat-title">{{.Label}}</span>
+          {{with .SubLabel}}<span class="rwcat-sub">{{.}}</span>{{end}}
+          <span class="rwcat-meta">
+            <span>{{.CountText}}{{with .PriceText}} · {{.}}{{end}}</span>
+            {{with .AffordText}}<span class="badge beta">{{.}}</span>{{end}}
+          </span>
+        </span>
+      </a>
+    </li>
+    {{end}}
+  </ul>
+  {{else}}
+  {{with .ShopSubChips}}
   <ul class="board-pick" aria-label="{{t $l "rewards.filter"}}" data-pillselect>
-    {{range .}}<li><a href="/account/rewards?tab=shop{{if .Kind}}&amp;kind={{.Kind}}{{end}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a></li>{{end}}
+    {{range .}}<li><a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a></li>{{end}}
   </ul>
   {{end}}
-  {{if and (not .Shop) (not .Upcoming)}}<p class="empty">{{t $l "rewards.empty.shop"}}</p>{{else}}
+  {{if and (not .Shop) .ShopHasFilter}}
+  <p class="empty">{{t $l "rewards.shop.search.empty"}}</p>
+  {{else}}
   {{range .ShopGroups}}
   <h3 class="rwgroup">{{if .GameArt}}<img class="gicon" src="{{.GameArt}}" alt="" width="32" height="32">{{end}}{{.Label}} <span class="text-muted">{{len .Items}}</span></h3>
   <ul class="gtiles under{{if .Wide}} wide{{end}}">
@@ -203,6 +252,15 @@
     </li>
     {{end}}
   </ul>
+  {{end}}
+  {{with .ShopPager}}
+  <nav class="rwpager" aria-label="{{.Summary}}">
+    {{if .PrevHref}}<a class="btn small" href="{{.PrevHref}}">{{t $l "rewards.shop.prev"}}</a>{{else}}<span class="btn small is-disabled" aria-disabled="true">{{t $l "rewards.shop.prev"}}</span>{{end}}
+    <span class="rwpager-sum">{{.Summary}}</span>
+    {{if .NextHref}}<a class="btn small" href="{{.NextHref}}">{{t $l "rewards.shop.next"}}</a>{{else}}<span class="btn small is-disabled" aria-disabled="true">{{t $l "rewards.shop.next"}}</span>{{end}}
+  </nav>
+  {{end}}
+  {{end}}
   {{end}}
 
   {{/* Seasonal items before their date: the same tiles, not buyable, after everything that can be bought now. */}}
@@ -219,7 +277,7 @@
   </ul>
   {{end}}
 
-  {{/* Each item's confirm dialog: what it is, what it costs, what is left, and the one button that spends. */}}
+  {{/* Each item's confirm dialog: only emitted for visible items on the current page. */}}
   {{range .Shop}}
   <dialog id="r-{{.ID}}" class="card tdialog" aria-labelledby="r-{{.ID}}-h">
     <header class="thero">
