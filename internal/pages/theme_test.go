@@ -175,7 +175,13 @@ func TestShopPreviewAndUpcoming(t *testing.T) {
 			t.Errorf("shop lacks %q", want)
 		}
 	}
-	themeShop := authedRequest(s, rec, http.MethodGet, "/account/rewards?tab=shop&kind=theme", nil).Body.String()
+	themeCats := authedRequest(s, rec, http.MethodGet, "/account/rewards?tab=shop&kind=theme", nil).Body.String()
+	for _, want := range []string{`class="rwcats"`, "OpenPak Palettes", "Console Eras"} {
+		if !strings.Contains(themeCats, want) {
+			t.Errorf("theme categories lacks %q", want)
+		}
+	}
+	themeShop := authedRequest(s, rec, http.MethodGet, "/account/rewards?tab=shop&kind=theme&sub=palettes", nil).Body.String()
 	for _, want := range []string{`data-preview-id="theme-harbor"`, `data-preview-owned="0"`} {
 		if !strings.Contains(themeShop, want) {
 			t.Errorf("theme shop lacks %q", want)

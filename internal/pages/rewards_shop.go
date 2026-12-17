@@ -13,10 +13,7 @@ import (
 	"github.com/openpak/website/internal/rewards"
 )
 
-const (
-	shopPageSize        = 24
-	shopPackDrillMinNum = 17
-)
+const shopPageSize = 24
 
 var eraPackOrder = []string{
 	"ds-era",
@@ -33,12 +30,25 @@ var eraPackOrder = []string{
 
 type shopQuery struct {
 	Kind           string
+	Game           string
 	Sub            string
 	Slot           string
+	Rarity         string
 	Query          string
 	AffordableOnly bool
 	Page           int
 	FullAPI        bool
+}
+
+type shopCardSection struct {
+	Title string
+	Cards []shopCard
+}
+
+type subCategoryGroup struct {
+	Key   string
+	Label string
+	Items []itemView
 }
 
 type shopCard struct {
@@ -79,18 +89,16 @@ type shopPager struct {
 
 func shopQueryFromRequest(r *http.Request) shopQuery {
 	q := r.URL.Query()
-	sub := strings.TrimSpace(q.Get("sub"))
-	if sub == "" {
-		sub = strings.TrimSpace(q.Get("game"))
-	}
 	page, _ := strconv.Atoi(q.Get("page"))
 	if page < 1 {
 		page = 1
 	}
 	return shopQuery{
 		Kind:           strings.TrimSpace(q.Get("kind")),
-		Sub:            sub,
+		Game:           strings.TrimSpace(q.Get("game")),
+		Sub:            strings.TrimSpace(q.Get("sub")),
 		Slot:           strings.TrimSpace(q.Get("slot")),
+		Rarity:         strings.TrimSpace(q.Get("rarity")),
 		Query:          strings.TrimSpace(q.Get("q")),
 		AffordableOnly: q.Get("affordable") == "1",
 		Page:           page,
@@ -102,11 +110,17 @@ func rewardsShopURL(sq shopQuery) string {
 	if sq.Kind != "" {
 		v.Set("kind", sq.Kind)
 	}
+	if sq.Game != "" {
+		v.Set("game", sq.Game)
+	}
 	if sq.Sub != "" {
 		v.Set("sub", sq.Sub)
 	}
 	if sq.Slot != "" {
 		v.Set("slot", sq.Slot)
+	}
+	if sq.Rarity != "" {
+		v.Set("rarity", sq.Rarity)
 	}
 	if sq.Query != "" {
 		v.Set("q", sq.Query)
@@ -135,7 +149,55 @@ func slugifyPack(label string) string {
 	return strings.Trim(b.String(), "-")
 }
 
-// packForItem derives a stable pack/collection slug and label for profile icons and themes.
+var dstSurvivorPrefixes = []string{
+	"wilson ", "willow ", "wolfgang ", "wendy ", "wx-78 ", "wickerbottom ",
+	"woodie ", "wes ", "maxwell ", "wigfrid ", "webber ", "winona ",
+	"warly ", "wortox ", "wormwood ", "wurt ", "walter ", "wanda ",
+}
+
+func classifyDSTPack(name string) (string, string) {
+	lower := strings.ToLower(strings.TrimSpace(name))
+	switch {
+	case strings.Contains(lower, "starter pack"):
+		return "starter-packs", "Starter Packs"
+	case strings.Contains(lower, "wardrobe") || strings.Contains(lower, "deluxe"):
+		return "deluxe-wardrobes", "Deluxe & Wardrobes"
+	case strings.Contains(lower, "victorian"):
+		return "victorian", "Victorian"
+	case strings.Contains(lower, "hallowed") || strings.Contains(lower, "o'lantern"):
+		return "hallowed-nights", "Hallowed Nights"
+	case strings.Contains(lower, "costume"):
+		return "costumes", "Costumes"
+	case strings.Contains(lower, "snowfallen") || strings.Contains(lower, "merrymaker") || strings.Contains(lower, "winter"):
+		return "winter-snowfallen", "Winter & Snowfallen"
+	case strings.Contains(lower, "verdant") || strings.Contains(lower, "spring") || strings.Contains(lower, "roseate") || strings.Contains(lower, "rosy"):
+		return "verdant-roseate", "Verdant & Roseate"
+	case strings.Contains(lower, "moonbound") || strings.Contains(lower, "lunar"):
+		return "moonbound", "Moonbound"
+	case strings.Contains(lower, "magmatic") || strings.Contains(lower, "gladiator"):
+		return "forge-gladiator", "Forge & Gladiator"
+	case strings.Contains(lower, "triumphant") || strings.Contains(lower, "shadow") || strings.Contains(lower, "dark"):
+		return "triumphant-shadow", "Triumphant & Shadow"
+	case strings.Contains(lower, "archaic"):
+		return "archaic", "Archaic"
+	case strings.Contains(lower, "guest of honor"):
+		return "guest-of-honor", "Guest of Honor"
+	case strings.Contains(lower, "swashbuckler") || strings.Contains(lower, "pirate"):
+		return "swashbuckler", "Swashbuckler"
+	case strings.Contains(lower, "masquerad"):
+		return "masquerader", "Masquerader"
+	case strings.Contains(lower, "survivor"):
+		return "survivor-chests", "Survivor Chests"
+	}
+	for _, p := range dstSurvivorPrefixes {
+		if strings.HasPrefix(lower, p) {
+			return "survivor-chests", "Survivor Chests"
+		}
+	}
+	return "belongings-packs", "Belongings & Packs"
+}
+
+// packForItem derives a stable pack/collection slug and label for profile icons, themes, and game collections.
 func packForItem(lang string, it rewards.Item) (string, string) {
 	switch it.Kind {
 	case "profile_icon":
@@ -159,6 +221,11 @@ func packForItem(lang string, it rewards.Item) (string, string) {
 			return "console-eras", i18n.T(lang, "rewards.shop.pack.eras")
 		}
 		return "palettes", i18n.T(lang, "rewards.shop.pack.palettes")
+	case "game_cosmetic":
+		if it.Game != nil && it.Game.GameID == "dst" {
+			return classifyDSTPack(it.Name)
+		}
+		return "", ""
 	default:
 		return "", ""
 	}
@@ -167,6 +234,12 @@ func packForItem(lang string, it rewards.Item) (string, string) {
 func packSortRank(slug, label string) (int, int, string) {
 	if slug == "classics" {
 		return 0, 0, ""
+	}
+	if slug == "palettes" {
+		return 0, 0, strings.ToLower(label)
+	}
+	if slug == "console-eras" {
+		return 0, 1, strings.ToLower(label)
 	}
 	for i, prefix := range eraPackOrder {
 		if strings.HasPrefix(slug, prefix) {
@@ -191,6 +264,178 @@ func sortPackGroups(keys []string, labels map[string]string) {
 		}
 		return li < lj
 	})
+}
+
+var slotCategoryLabels = map[string]string{
+	"skin":        "Skins",
+	"animation":   "Animations",
+	"emote":       "Emotes",
+	"footsteps":   "Footsteps",
+	"colour":      "Colours",
+	"color":       "Colors",
+	"pattern":     "Patterns",
+	"costume":     "Costumes",
+	"celebration": "Celebrations",
+	"faceplate":   "Faceplates",
+	"hat":         "Hats",
+	"pet":         "Pets",
+	"visor":       "Visors",
+	"nameplate":   "Nameplates",
+	"nickname":    "Nicknames",
+	"banner":      "Banners",
+	"kart":        "Karts",
+	"wheel":       "Wheels",
+	"decal":       "Decals",
+	"paint":       "Paint Jobs",
+	"sticker":     "Stickers",
+	"character":   "Characters",
+	"pack":        "Packs",
+	"bundle":      "Bundles",
+	"avatar":      "Avatars",
+}
+
+func slotCategoryLabel(slot string) string {
+	clean := strings.TrimSpace(strings.ToLower(slot))
+	if lbl, ok := slotCategoryLabels[clean]; ok {
+		return lbl
+	}
+	return titleCaseSlot(slot)
+}
+
+var rarityOrder = []string{"common", "rare", "epic", "legendary", "event"}
+
+func titleCaseRarity(r string) string {
+	return titleCaseSlot(r)
+}
+
+func collectOrderedRarities(items []itemView) []string {
+	have := map[string]bool{}
+	for _, it := range items {
+		r := strings.TrimSpace(strings.ToLower(it.Rarity))
+		if r != "" {
+			have[r] = true
+		}
+	}
+	var out []string
+	for _, r := range rarityOrder {
+		if have[r] {
+			out = append(out, r)
+			delete(have, r)
+		}
+	}
+	var rest []string
+	for r := range have {
+		rest = append(rest, r)
+	}
+	sort.Strings(rest)
+	return append(out, rest...)
+}
+
+func deriveSubCategories(lang, kind, gameID string, items []itemView) (string, []subCategoryGroup) {
+	if kind == "game_cosmetic" {
+		bySlot := map[string][]itemView{}
+		for _, it := range items {
+			sl := strings.TrimSpace(strings.ToLower(it.Slot))
+			if sl != "" {
+				bySlot[sl] = append(bySlot[sl], it)
+			}
+		}
+		if len(bySlot) >= 2 {
+			keys := make([]string, 0, len(bySlot))
+			for sl := range bySlot {
+				keys = append(keys, sl)
+			}
+			sort.Slice(keys, func(i, j int) bool {
+				return strings.ToLower(slotCategoryLabel(keys[i])) < strings.ToLower(slotCategoryLabel(keys[j]))
+			})
+			out := make([]subCategoryGroup, 0, len(keys))
+			for _, sl := range keys {
+				out = append(out, subCategoryGroup{
+					Key:   sl,
+					Label: slotCategoryLabel(sl),
+					Items: bySlot[sl],
+				})
+			}
+			return "slot", out
+		}
+
+		pKeys, byPack, pLabels := groupByPack(items)
+		if len(pKeys) >= 2 {
+			sort.Slice(pKeys, func(i, j int) bool {
+				if pKeys[i] == "belongings-packs" {
+					return false
+				}
+				if pKeys[j] == "belongings-packs" {
+					return true
+				}
+				return strings.ToLower(pLabels[pKeys[i]]) < strings.ToLower(pLabels[pKeys[j]])
+			})
+			out := make([]subCategoryGroup, 0, len(pKeys))
+			for _, slug := range pKeys {
+				out = append(out, subCategoryGroup{
+					Key:   slug,
+					Label: pLabels[slug],
+					Items: byPack[slug],
+				})
+			}
+			return "pack", out
+		}
+
+		if len(items) >= 12 {
+			rarities := collectOrderedRarities(items)
+			if len(rarities) >= 2 {
+				byRarity := map[string][]itemView{}
+				for _, it := range items {
+					r := strings.TrimSpace(strings.ToLower(it.Rarity))
+					if r != "" {
+						byRarity[r] = append(byRarity[r], it)
+					}
+				}
+				out := make([]subCategoryGroup, 0, len(rarities))
+				for _, r := range rarities {
+					out = append(out, subCategoryGroup{
+						Key:   r,
+						Label: titleCaseRarity(r),
+						Items: byRarity[r],
+					})
+				}
+				return "rarity", out
+			}
+		}
+		_ = gameID
+		return "", nil
+	}
+
+	pKeys, byPack, pLabels := groupByPack(items)
+	if len(pKeys) >= 2 {
+		out := make([]subCategoryGroup, 0, len(pKeys))
+		for _, slug := range pKeys {
+			out = append(out, subCategoryGroup{
+				Key:   slug,
+				Label: pLabels[slug],
+				Items: byPack[slug],
+			})
+		}
+		return "pack", out
+	}
+
+	if kind == "badge" {
+		var limitedItems, standardItems []itemView
+		for _, it := range items {
+			if it.Limited {
+				limitedItems = append(limitedItems, it)
+			} else {
+				standardItems = append(standardItems, it)
+			}
+		}
+		if len(limitedItems) > 0 && len(standardItems) > 0 {
+			return "limited", []subCategoryGroup{
+				{Key: "limited", Label: i18n.T(lang, "rewards.limited"), Items: limitedItems},
+				{Key: "standard", Label: i18n.T(lang, "rewards.filter.all"), Items: standardItems},
+			}
+		}
+	}
+	return "", nil
 }
 
 func formatItemCount(lang string, n int) string {
@@ -321,7 +566,7 @@ func matchesShopQuery(it itemView, query string) bool {
 		return true
 	}
 	q := strings.ToLower(query)
-	for _, field := range []string{it.Name, it.Description, it.Pack, it.GameName, it.KindLabel, it.Slot, it.Where} {
+	for _, field := range []string{it.Name, it.Description, it.Pack, it.GameName, it.KindLabel, it.Slot, it.Rarity, it.Where} {
 		if field != "" && strings.Contains(strings.ToLower(field), q) {
 			return true
 		}
@@ -330,27 +575,55 @@ func matchesShopQuery(it itemView, query string) bool {
 }
 
 func populateShopDrilldown(lang string, page *rewardsPage, forSale, upcomingAll []itemView, sq shopQuery) {
+	// Support legacy ?kind=game_cosmetic&sub=<gid>[&slot=...][&page=...] and ?game=<gid> URLs.
+	if sq.Kind == "game_cosmetic" && sq.Game == "" && sq.Sub != "" && sq.Sub != "all" {
+		_, byGameAll, _ := groupByGame(forSale)
+		if _, ok := byGameAll[sq.Sub]; ok {
+			sq.Game = sq.Sub
+			sq.Sub = sq.Slot
+			if sq.Sub == "" && sq.Page > 1 {
+				sq.Sub = "all"
+			}
+			sq.Slot = ""
+		}
+	}
+	if sq.Kind == "" && sq.Game != "" {
+		sq.Kind = "game_cosmetic"
+	}
+
 	kinds := orderedKinds(forSale)
 	if sq.Kind != "" && !slices.Contains(kinds, sq.Kind) {
-		sq.Kind, sq.Sub, sq.Slot = "", "", ""
+		sq.Kind, sq.Game, sq.Sub, sq.Slot, sq.Rarity = "", "", "", "", ""
 	}
 	if sq.Kind == "" {
-		sq.Sub, sq.Slot = "", ""
+		sq.Game, sq.Sub, sq.Slot, sq.Rarity = "", "", "", ""
+	}
+	if sq.Game != "" {
+		if sq.Kind != "game_cosmetic" {
+			sq.Game = ""
+		} else {
+			_, byGameAll, _ := groupByGame(forSale)
+			if _, ok := byGameAll[sq.Game]; !ok {
+				sq.Game, sq.Sub, sq.Slot, sq.Rarity = "", "", "", ""
+			}
+		}
 	}
 
 	page.Kind = sq.Kind
+	page.ShopGame = sq.Game
 	page.ShopSub = sq.Sub
 	page.ShopSlot = sq.Slot
+	page.ShopRarity = sq.Rarity
 	page.ShopQuery = sq.Query
 	page.ShopAffordActive = sq.AffordableOnly
-	page.ShopHasFilter = sq.Query != "" || sq.AffordableOnly || sq.Sub != "" || sq.Slot != ""
+	page.ShopHasFilter = sq.Query != "" || sq.AffordableOnly || sq.Sub != "" || sq.Slot != "" || sq.Rarity != ""
 
 	affordToggle := sq
 	affordToggle.AffordableOnly = !sq.AffordableOnly
 	affordToggle.Page = 1
 	page.ShopAffordHref = rewardsShopURL(affordToggle)
-	if sq.Query != "" || sq.AffordableOnly || sq.Slot != "" {
-		clr := shopQuery{Kind: sq.Kind, Sub: sq.Sub}
+	if sq.Query != "" || sq.AffordableOnly || sq.Slot != "" || sq.Rarity != "" {
+		clr := shopQuery{Kind: sq.Kind, Game: sq.Game, Sub: sq.Sub}
 		page.ShopClearHref = rewardsShopURL(clr)
 	}
 
@@ -358,9 +631,23 @@ func populateShopDrilldown(lang string, page *rewardsPage, forSale, upcomingAll 
 	page.ShopSubtitle = i18n.T(lang, "rewards.shop.sub")
 	page.ShopSearchPlaceholder = i18n.T(lang, "rewards.shop.search")
 
-	// 1. Landing Categories screen.
-	if sq.Kind == "" && sq.Query == "" && !sq.AffordableOnly {
+	subSummaryFor := func(k, subMode string, subCount int) string {
+		if subCount < 2 {
+			return ""
+		}
+		if k == "profile_icon" && subMode == "pack" {
+			return fmt.Sprintf(i18n.T(lang, "rewards.shop.packs"), subCount)
+		}
+		if (k == "theme" || k == "game_cosmetic") && subMode == "pack" {
+			return fmt.Sprintf(i18n.T(lang, "rewards.shop.collections"), subCount)
+		}
+		return fmt.Sprintf(i18n.T(lang, "rewards.shop.subcategories"), subCount)
+	}
+
+	// 1. Landing Categories screen: Profile/App categories + each supported game as its own top-level category.
+	if sq.Kind == "" && sq.Game == "" && sq.Query == "" && !sq.AffordableOnly {
 		page.ShopMode = "categories"
+		var coreCards, gameCards []shopCard
 		for _, k := range kinds {
 			var kItems []itemView
 			for _, it := range forSale {
@@ -368,185 +655,245 @@ func populateShopDrilldown(lang string, page *rewardsPage, forSale, upcomingAll 
 					kItems = append(kItems, it)
 				}
 			}
-			var subLabel string
-			switch k {
-			case "profile_icon":
-				packs, _, _ := groupByPack(kItems)
-				if len(packs) >= 2 {
-					subLabel = fmt.Sprintf(i18n.T(lang, "rewards.shop.packs"), len(packs))
+			if k == "game_cosmetic" {
+				gKeys, byGame, gLabels := groupByGame(kItems)
+				for _, gid := range gKeys {
+					gItems := byGame[gid]
+					subMode, subs := deriveSubCategories(lang, "game_cosmetic", gid, gItems)
+					subLabel := gItems[0].Consoles
+					if summary := subSummaryFor("game_cosmetic", subMode, len(subs)); summary != "" {
+						if subLabel != "" {
+							subLabel = subLabel + " · " + summary
+						} else {
+							subLabel = summary
+						}
+					}
+					gameCards = append(gameCards, buildShopCard(
+						lang, gid, gLabels[gid], subLabel,
+						rewardsShopURL(shopQuery{Kind: "game_cosmetic", Game: gid}),
+						gItems, false, true,
+					))
 				}
-			case "game_cosmetic":
-				games, _, _ := groupByGame(kItems)
-				if len(games) >= 2 {
-					subLabel = fmt.Sprintf(i18n.T(lang, "rewards.shop.games"), len(games))
-				}
-			case "theme":
-				cols, _, _ := groupByPack(kItems)
-				if len(cols) >= 2 {
-					subLabel = fmt.Sprintf(i18n.T(lang, "rewards.shop.collections"), len(cols))
-				}
+				continue
 			}
-			page.ShopCards = append(page.ShopCards, buildShopCard(
-				lang, k, kindName(lang, "rewards.k.", k), subLabel, rewardsShopURL(shopQuery{Kind: k}),
-				kItems, k == "theme", k == "game_cosmetic",
+			subMode, subs := deriveSubCategories(lang, k, "", kItems)
+			coreCards = append(coreCards, buildShopCard(
+				lang, k, kindName(lang, "rewards.k.", k), subSummaryFor(k, subMode, len(subs)),
+				rewardsShopURL(shopQuery{Kind: k}),
+				kItems, k == "theme", false,
 			))
 		}
+		if len(coreCards) > 0 && len(gameCards) > 0 {
+			page.ShopSections = []shopCardSection{
+				{Title: i18n.T(lang, "rewards.shop.sec.openpak"), Cards: coreCards},
+				{Title: i18n.T(lang, "rewards.shop.sec.games"), Cards: gameCards},
+			}
+		} else if len(coreCards) > 0 {
+			page.ShopSections = []shopCardSection{{Cards: coreCards}}
+		} else if len(gameCards) > 0 {
+			page.ShopSections = []shopCardSection{{Cards: gameCards}}
+		}
+		page.ShopCards = append(append([]shopCard{}, coreCards...), gameCards...)
 		page.Upcoming = upcomingAll
 		return
 	}
 
-	// Narrow to chosen top-level kind if selected.
-	var kindItems []itemView
-	for _, it := range forSale {
-		if sq.Kind == "" || it.Kind == sq.Kind {
-			kindItems = append(kindItems, it)
+	// Legacy ?tab=shop&kind=game_cosmetic directory -> list each game category linking to ?kind=game_cosmetic&game=<gid>.
+	if sq.Kind == "game_cosmetic" && sq.Game == "" && sq.Query == "" && !sq.AffordableOnly {
+		var gameCosmetics []itemView
+		for _, it := range forSale {
+			if it.Kind == "game_cosmetic" {
+				gameCosmetics = append(gameCosmetics, it)
+			}
+		}
+		gKeys, byGame, gLabels := groupByGame(gameCosmetics)
+		if len(gKeys) > 0 {
+			page.ShopMode = "subcategories"
+			page.ShopTitle = kindName(lang, "rewards.k.", "game_cosmetic")
+			page.ShopSubtitle = fmt.Sprintf(i18n.T(lang, "rewards.shop.games"), len(gKeys))
+			page.ShopSearchPlaceholder = fmt.Sprintf(i18n.T(lang, "rewards.shop.search.in"), page.ShopTitle)
+			page.ShopCrumbs = []shopCrumb{
+				{Label: i18n.T(lang, "rewards.tab.shop"), Href: rewardsShopURL(shopQuery{})},
+				{Label: page.ShopTitle, Current: true},
+			}
+			for _, gid := range gKeys {
+				gItems := byGame[gid]
+				subMode, subs := deriveSubCategories(lang, "game_cosmetic", gid, gItems)
+				subLabel := gItems[0].Consoles
+				if summary := subSummaryFor("game_cosmetic", subMode, len(subs)); summary != "" {
+					if subLabel != "" {
+						subLabel = subLabel + " · " + summary
+					} else {
+						subLabel = summary
+					}
+				}
+				page.ShopCards = append(page.ShopCards, buildShopCard(
+					lang, gid, gLabels[gid], subLabel,
+					rewardsShopURL(shopQuery{Kind: "game_cosmetic", Game: gid}),
+					gItems, false, true,
+				))
+			}
+			page.ShopSections = []shopCardSection{{Cards: page.ShopCards}}
+			for _, iv := range upcomingAll {
+				if iv.Kind == "game_cosmetic" {
+					page.Upcoming = append(page.Upcoming, iv)
+				}
+			}
+			return
 		}
 	}
 
-	// 2. Sub-categories screen (Game items by game; large Profile icons catalog by pack).
-	if sq.Kind != "" && sq.Sub == "" && sq.Query == "" && !sq.AffordableOnly {
-		if sq.Kind == "game_cosmetic" {
-			gKeys, byGame, gLabels := groupByGame(kindItems)
-			if len(gKeys) >= 2 {
-				page.ShopMode = "subcategories"
-				page.ShopTitle = kindName(lang, "rewards.k.", sq.Kind)
-				page.ShopSubtitle = fmt.Sprintf(i18n.T(lang, "rewards.shop.games"), len(gKeys))
-				page.ShopSearchPlaceholder = fmt.Sprintf(i18n.T(lang, "rewards.shop.search.in"), page.ShopTitle)
-				page.ShopCrumbs = []shopCrumb{
-					{Label: i18n.T(lang, "rewards.tab.shop"), Href: rewardsShopURL(shopQuery{})},
-					{Label: page.ShopTitle, Current: true},
-				}
-				for _, gid := range gKeys {
-					gItems := byGame[gid]
-					page.ShopCards = append(page.ShopCards, buildShopCard(
-						lang, gid, gLabels[gid], gItems[0].Consoles,
-						rewardsShopURL(shopQuery{Kind: sq.Kind, Sub: gid}),
-						gItems, false, true,
-					))
-				}
-				for _, iv := range upcomingAll {
-					if iv.Kind == sq.Kind {
-						page.Upcoming = append(page.Upcoming, iv)
-					}
-				}
-				return
-			}
+	// Narrow to chosen top-level category (kind, plus game when inside a game category).
+	var catItems []itemView
+	for _, it := range forSale {
+		if sq.Kind != "" && it.Kind != sq.Kind {
+			continue
 		}
-		if sq.Kind == "profile_icon" {
-			pKeys, byPack, pLabels := groupByPack(kindItems)
-			if len(pKeys) >= 2 && len(kindItems) >= shopPackDrillMinNum {
-				page.ShopMode = "subcategories"
-				page.ShopTitle = kindName(lang, "rewards.k.", sq.Kind)
-				page.ShopSubtitle = fmt.Sprintf(i18n.T(lang, "rewards.shop.packs"), len(pKeys))
-				page.ShopSearchPlaceholder = fmt.Sprintf(i18n.T(lang, "rewards.shop.search.in"), page.ShopTitle)
-				page.ShopViewAllHref = rewardsShopURL(shopQuery{Kind: sq.Kind, Sub: "all"})
-				page.ShopViewAllLabel = fmt.Sprintf(i18n.T(lang, "rewards.shop.view.all"), len(kindItems))
-				page.ShopCrumbs = []shopCrumb{
-					{Label: i18n.T(lang, "rewards.tab.shop"), Href: rewardsShopURL(shopQuery{})},
-					{Label: page.ShopTitle, Current: true},
-				}
-				for _, slug := range pKeys {
-					page.ShopCards = append(page.ShopCards, buildShopCard(
-						lang, slug, pLabels[slug], "",
-						rewardsShopURL(shopQuery{Kind: sq.Kind, Sub: slug}),
-						byPack[slug], false, false,
-					))
-				}
-				for _, iv := range upcomingAll {
-					if iv.Kind == sq.Kind {
-						page.Upcoming = append(page.Upcoming, iv)
-					}
-				}
-				return
-			}
+		if sq.Game != "" && (it.Game == nil || it.Game.GameID != sq.Game) {
+			continue
 		}
+		catItems = append(catItems, it)
+	}
+
+	catLabel := ""
+	if sq.Game != "" {
+		catLabel = gameNames[sq.Game]
+		if len(catItems) > 0 && catItems[0].GameName != "" {
+			catLabel = catItems[0].GameName
+		}
+		if catLabel == "" {
+			catLabel = titleCaseSlot(sq.Game)
+		}
+	} else if sq.Kind != "" {
+		catLabel = kindName(lang, "rewards.k.", sq.Kind)
+	}
+
+	var subMode string
+	var subs []subCategoryGroup
+	if sq.Kind != "" && (sq.Kind != "game_cosmetic" || sq.Game != "") {
+		subMode, subs = deriveSubCategories(lang, sq.Kind, sq.Game, catItems)
+	}
+
+	// Promote explicit ?slot= into subcategory key when this category subdivides by slot.
+	if sq.Sub == "" && sq.Slot != "" && subMode == "slot" {
+		sq.Sub = strings.ToLower(sq.Slot)
+		sq.Slot = ""
+		page.ShopSub = sq.Sub
+		page.ShopSlot = ""
+	}
+
+	// 2. Subcategories screen inside a category (whenever >=2 subcategories exist and no sub/filter is chosen).
+	if len(subs) >= 2 && sq.Sub == "" && sq.Slot == "" && sq.Rarity == "" && sq.Query == "" && !sq.AffordableOnly {
+		page.ShopMode = "subcategories"
+		page.ShopTitle = catLabel
+		page.ShopSubtitle = subSummaryFor(sq.Kind, subMode, len(subs))
+		page.ShopSearchPlaceholder = fmt.Sprintf(i18n.T(lang, "rewards.shop.search.in"), page.ShopTitle)
+		page.ShopViewAllHref = rewardsShopURL(shopQuery{Kind: sq.Kind, Game: sq.Game, Sub: "all"})
+		page.ShopViewAllLabel = fmt.Sprintf(i18n.T(lang, "rewards.shop.view.all"), len(catItems))
+		page.ShopCrumbs = []shopCrumb{
+			{Label: i18n.T(lang, "rewards.tab.shop"), Href: rewardsShopURL(shopQuery{})},
+			{Label: page.ShopTitle, Current: true},
+		}
+		for _, s := range subs {
+			page.ShopCards = append(page.ShopCards, buildShopCard(
+				lang, s.Key, s.Label, "",
+				rewardsShopURL(shopQuery{Kind: sq.Kind, Game: sq.Game, Sub: s.Key}),
+				s.Items, sq.Kind == "theme", sq.Kind == "game_cosmetic",
+			))
+		}
+		page.ShopSections = []shopCardSection{{Cards: page.ShopCards}}
+		for _, iv := range upcomingAll {
+			if sq.Kind != "" && iv.Kind != sq.Kind {
+				continue
+			}
+			if sq.Game != "" && (iv.Game == nil || iv.Game.GameID != sq.Game) {
+				continue
+			}
+			page.Upcoming = append(page.Upcoming, iv)
+		}
+		return
 	}
 
 	// 3. Items mode (filtered + paginated).
 	page.ShopMode = "items"
 
 	var subLabel string
-	// Build sub-filter chips where useful & validate sq.Sub / sq.Slot.
-	if sq.Kind == "theme" && sq.Query == "" && !sq.AffordableOnly {
-		pKeys, _, pLabels := groupByPack(kindItems)
-		if sq.Sub != "" && sq.Sub != "all" && !slices.Contains(pKeys, sq.Sub) {
+	if sq.Sub != "" && sq.Sub != "all" {
+		idx := slices.IndexFunc(subs, func(s subCategoryGroup) bool { return s.Key == sq.Sub })
+		if idx < 0 {
 			sq.Sub = ""
 			page.ShopSub = ""
+		} else {
+			subLabel = subs[idx].Label
 		}
-		if len(pKeys) >= 2 {
+	}
+
+	if len(subs) >= 2 && len(subs) <= 8 && sq.Query == "" && !sq.AffordableOnly {
+		page.ShopSubChips = append(page.ShopSubChips, shopFilterChip{
+			Label:   i18n.T(lang, "rewards.filter.all"),
+			Href:    rewardsShopURL(shopQuery{Kind: sq.Kind, Game: sq.Game, Sub: "all"}),
+			Current: sq.Sub == "" || sq.Sub == "all",
+		})
+		for _, s := range subs {
 			page.ShopSubChips = append(page.ShopSubChips, shopFilterChip{
-				Label:   i18n.T(lang, "rewards.filter.all"),
-				Href:    rewardsShopURL(shopQuery{Kind: "theme"}),
-				Current: sq.Sub == "" || sq.Sub == "all",
+				Label:   s.Label,
+				Href:    rewardsShopURL(shopQuery{Kind: sq.Kind, Game: sq.Game, Sub: s.Key}),
+				Current: sq.Sub == s.Key,
 			})
-			for _, slug := range pKeys {
-				page.ShopSubChips = append(page.ShopSubChips, shopFilterChip{
-					Label:   pLabels[slug],
-					Href:    rewardsShopURL(shopQuery{Kind: "theme", Sub: slug}),
-					Current: sq.Sub == slug,
-				})
-			}
 		}
+	}
+
+	var subScoped []itemView
+	for _, it := range catItems {
 		if sq.Sub != "" && sq.Sub != "all" {
-			subLabel = pLabels[sq.Sub]
-		}
-	} else if sq.Kind == "profile_icon" && sq.Sub != "" && sq.Sub != "all" {
-		pKeys, _, pLabels := groupByPack(kindItems)
-		if !slices.Contains(pKeys, sq.Sub) {
-			sq.Sub = ""
-			page.ShopSub = ""
-		} else {
-			subLabel = pLabels[sq.Sub]
-		}
-	} else if sq.Kind == "game_cosmetic" && sq.Sub != "" && sq.Sub != "all" {
-		gKeys, byGame, gLabels := groupByGame(kindItems)
-		if !slices.Contains(gKeys, sq.Sub) {
-			sq.Sub, sq.Slot = "", ""
-			page.ShopSub, page.ShopSlot = "", ""
-		} else {
-			subLabel = gLabels[sq.Sub]
-			var slots []string
-			seenSlot := map[string]bool{}
-			for _, it := range byGame[sq.Sub] {
-				if it.Slot != "" && !seenSlot[it.Slot] {
-					seenSlot[it.Slot] = true
-					slots = append(slots, it.Slot)
+			switch subMode {
+			case "slot":
+				if strings.ToLower(it.Slot) != sq.Sub {
+					continue
+				}
+			case "pack":
+				if it.PackSlug != sq.Sub {
+					continue
+				}
+			case "rarity":
+				if strings.ToLower(it.Rarity) != sq.Sub {
+					continue
+				}
+			case "limited":
+				if (sq.Sub == "limited") != it.Limited {
+					continue
 				}
 			}
-			sort.Strings(slots)
-			if sq.Slot != "" && !seenSlot[sq.Slot] {
-				sq.Slot = ""
-				page.ShopSlot = ""
-			}
-			if len(slots) >= 2 && sq.Query == "" && !sq.AffordableOnly {
-				page.ShopSubChips = append(page.ShopSubChips, shopFilterChip{
-					Label:   i18n.T(lang, "rewards.filter.all"),
-					Href:    rewardsShopURL(shopQuery{Kind: sq.Kind, Sub: sq.Sub}),
-					Current: sq.Slot == "",
-				})
-				for _, sl := range slots {
-					page.ShopSubChips = append(page.ShopSubChips, shopFilterChip{
-						Label:   titleCaseSlot(sl),
-						Href:    rewardsShopURL(shopQuery{Kind: sq.Kind, Sub: sq.Sub, Slot: sl}),
-						Current: sq.Slot == sl,
-					})
-				}
-			}
+		}
+		subScoped = append(subScoped, it)
+	}
+
+	rarities := collectOrderedRarities(subScoped)
+	if sq.Rarity != "" && !slices.Contains(rarities, sq.Rarity) {
+		sq.Rarity = ""
+		page.ShopRarity = ""
+	}
+	if sq.Kind == "game_cosmetic" && subMode != "rarity" && len(rarities) >= 2 && sq.Query == "" && !sq.AffordableOnly {
+		page.ShopRarityChips = append(page.ShopRarityChips, shopFilterChip{
+			Label:   i18n.T(lang, "rewards.shop.all.rarities"),
+			Href:    rewardsShopURL(shopQuery{Kind: sq.Kind, Game: sq.Game, Sub: sq.Sub}),
+			Current: sq.Rarity == "",
+		})
+		for _, r := range rarities {
+			page.ShopRarityChips = append(page.ShopRarityChips, shopFilterChip{
+				Label:   titleCaseRarity(r),
+				Href:    rewardsShopURL(shopQuery{Kind: sq.Kind, Game: sq.Game, Sub: sq.Sub, Rarity: r}),
+				Current: sq.Rarity == r,
+			})
 		}
 	}
 
 	var matched []itemView
-	for _, it := range kindItems {
-		if sq.Sub != "" && sq.Sub != "all" {
-			if sq.Kind == "game_cosmetic" {
-				if it.Game == nil || it.Game.GameID != sq.Sub {
-					continue
-				}
-			} else if it.PackSlug != sq.Sub {
-				continue
-			}
-		}
+	for _, it := range subScoped {
 		if sq.Slot != "" && it.Slot != sq.Slot {
+			continue
+		}
+		if sq.Rarity != "" && strings.ToLower(it.Rarity) != sq.Rarity {
 			continue
 		}
 		if sq.AffordableOnly && !it.Affordable {
@@ -561,20 +908,22 @@ func populateShopDrilldown(lang string, page *rewardsPage, forSale, upcomingAll 
 	// Build breadcrumbs & headings.
 	page.ShopCrumbs = []shopCrumb{{Label: i18n.T(lang, "rewards.tab.shop"), Href: rewardsShopURL(shopQuery{})}}
 	if sq.Kind != "" {
-		kindLabel := kindName(lang, "rewards.k.", sq.Kind)
 		if sq.Sub != "" {
-			page.ShopCrumbs = append(page.ShopCrumbs, shopCrumb{Label: kindLabel, Href: rewardsShopURL(shopQuery{Kind: sq.Kind})})
+			page.ShopCrumbs = append(page.ShopCrumbs, shopCrumb{
+				Label: catLabel,
+				Href:  rewardsShopURL(shopQuery{Kind: sq.Kind, Game: sq.Game}),
+			})
 			crumbLabel := subLabel
 			if sq.Sub == "all" || crumbLabel == "" {
 				crumbLabel = i18n.T(lang, "rewards.filter.all")
-				page.ShopTitle = kindLabel
+				page.ShopTitle = catLabel
 			} else {
 				page.ShopTitle = crumbLabel
 			}
 			page.ShopCrumbs = append(page.ShopCrumbs, shopCrumb{Label: crumbLabel, Current: true})
 		} else {
-			page.ShopTitle = kindLabel
-			page.ShopCrumbs = append(page.ShopCrumbs, shopCrumb{Label: kindLabel, Current: true})
+			page.ShopTitle = catLabel
+			page.ShopCrumbs = append(page.ShopCrumbs, shopCrumb{Label: catLabel, Current: true})
 		}
 		page.ShopSearchPlaceholder = fmt.Sprintf(i18n.T(lang, "rewards.shop.search.in"), page.ShopTitle)
 	} else {
@@ -625,11 +974,15 @@ func populateShopDrilldown(lang string, page *rewardsPage, forSale, upcomingAll 
 		}
 	}
 
-	if sq.Query == "" && !sq.AffordableOnly && (sq.Sub == "" || sq.Sub == "all") && curPage == 1 {
+	if sq.Query == "" && !sq.AffordableOnly && sq.Rarity == "" && (sq.Sub == "" || sq.Sub == "all") && curPage == 1 {
 		for _, iv := range upcomingAll {
-			if sq.Kind == "" || iv.Kind == sq.Kind {
-				page.Upcoming = append(page.Upcoming, iv)
+			if sq.Kind != "" && iv.Kind != sq.Kind {
+				continue
 			}
+			if sq.Game != "" && (iv.Game == nil || iv.Game.GameID != sq.Game) {
+				continue
+			}
+			page.Upcoming = append(page.Upcoming, iv)
 		}
 	}
 }

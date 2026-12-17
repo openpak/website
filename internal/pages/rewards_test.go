@@ -3,6 +3,7 @@ package pages
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"image"
 	"image/png"
 	"net/http"
@@ -77,13 +78,14 @@ func TestRewardsPage(t *testing.T) {
 		}
 	}
 
-	// The shop lands on visual category cards, then drills down into kind/pack/game shelves and confirm dialogs.
-	has("/account/rewards?tab=shop", `class="rwcats"`, `class="rwcat"`, `kind=badge`, `kind=profile_icon`, `kind=theme`, `kind=game_cosmetic`)
-	lacks("/account/rewards?tab=shop", `id="r-badge-launch-season"`)
+	// The shop lands on visual category cards (Profile & App + each game as its own category), then drills down into subcategories and confirm dialogs.
+	has("/account/rewards?tab=shop", `class="rwcats"`, `class="rwcat"`, `kind=badge`, `kind=profile_icon`, `kind=theme`, `game=dst`, `game=stumble-guys`, "Don&#39;t Starve Together", "Stumble Guys")
+	lacks("/account/rewards?tab=shop", `>Game items<`, `id="r-badge-launch-season"`)
 	has("/account/rewards?tab=shop&kind=badge", `class="gtiles under"`, `href="#r-badge-launch-season"`, `id="r-badge-launch-season"`, "100 pts",
 		"Redeem for 100 points", `name="key"`)
-	has("/account/rewards?tab=shop&kind=theme", `class="gtiles under wide"`, "Harbor", "You need 280 more points.")
-	lacks("/account/rewards?tab=shop&kind=theme", "Launch Season")
+	has("/account/rewards?tab=shop&kind=theme", `class="rwcats"`, "OpenPak Palettes", "Console Eras")
+	has("/account/rewards?tab=shop&kind=theme&sub=palettes", `class="gtiles under wide"`, "Harbor", "You need 280 more points.")
+	lacks("/account/rewards?tab=shop&kind=theme&sub=palettes", "Launch Season")
 	lacks("/account/rewards?tab=shop&kind=badge", `id="r-badge-founder"`) // granted-only items are not for sale
 
 	// The collection: the Founder seal apart, the rest grouped.
@@ -253,7 +255,7 @@ func TestRewardsGameCosmetics(t *testing.T) {
 		return w.Body.String()
 	}
 	gamesRoot := get("/account/rewards?tab=shop&kind=game_cosmetic")
-	for _, want := range []string{`class="rwcats"`, `sub=dst`, `sub=stumble-guys`, "Don&#39;t Starve Together", "Stumble Guys"} {
+	for _, want := range []string{`class="rwcats"`, `game=dst`, `game=stumble-guys`, "Don&#39;t Starve Together", "Stumble Guys"} {
 		if !strings.Contains(gamesRoot, want) {
 			t.Errorf("game categories lacks %q", want)
 		}
@@ -391,12 +393,18 @@ func TestRewardsShopDrilldown(t *testing.T) {
 	}
 	// Seed >24 DST items and another Stumble Guys slot to test game pagination + slot filtering.
 	for i := 1; i <= 28; i++ {
+		name := fmt.Sprintf("Starter Pack %d", 2000+i)
+		if i%2 == 0 {
+			name = fmt.Sprintf("Complete Victorian Chest %d", i)
+		}
 		st.Extra = append(st.Extra, rewardstest.Item{
 			ID: "dst-extra-" + string(rune('a'+(i-1)/26)) + string(rune('a'+(i-1)%26)), Kind: "game_cosmetic",
-			Name: "DST Extra Pack " + string(rune('A'+i%26)), Price: &p80,
+			Name: name, Price: &p80,
 			Platforms: []string{"switch"}, GameID: "dst", GameSlot: "pack", Rarity: "rare",
 		})
 	}
+	st.Owned["dst-skin-wilson-formal"] = true
+	st.Owned["dst-skin-willow-festive"] = true
 	st.Extra = append(st.Extra,
 		rewardstest.Item{ID: "sg-emote-cheer", Kind: "game_cosmetic", Name: "Cheer Emote", Price: &p80, Platforms: []string{"switch"}, GameID: "stumble-guys", GameSlot: "emote", Rarity: "common"},
 		rewardstest.Item{ID: "theme-era-switch", Kind: "theme", Name: "Switch Era", Description: "Red and blue.", Price: &p450, Platforms: []string{"web", "app"}},
@@ -415,10 +423,13 @@ func TestRewardsShopDrilldown(t *testing.T) {
 	if strings.Contains(root, "<dialog ") {
 		t.Fatal("shop root unexpectedly emitted item dialogs")
 	}
-	for _, want := range []string{`class="rwcats"`, "Badges", "Profile icons", "Themes", "Game items"} {
+	for _, want := range []string{`class="rwcats"`, "Profile &amp; App", "Games", "Badges", "Profile icons", "Themes", "Don&#39;t Starve Together", "Stumble Guys", "game=dst", "game=stumble-guys"} {
 		if !strings.Contains(root, want) {
 			t.Errorf("shop root lacks %q", want)
 		}
+	}
+	if strings.Contains(root, ">Game items<") {
+		t.Fatal("shop root unexpectedly merged games under Game items")
 	}
 
 	iconPacks := get("/account/rewards?tab=shop&kind=profile_icon")
@@ -441,23 +452,50 @@ func TestRewardsShopDrilldown(t *testing.T) {
 		t.Errorf("all icons pagination failed")
 	}
 
-	themes := get("/account/rewards?tab=shop&kind=theme")
-	if !strings.Contains(themes, "OpenPak Palettes") || !strings.Contains(themes, "Console Eras") {
-		t.Errorf("theme collection chips missing")
+	themeSubs := get("/account/rewards?tab=shop&kind=theme")
+	for _, want := range []string{`class="rwcats"`, "OpenPak Palettes", "Console Eras", `sub=all`, "View all"} {
+		if !strings.Contains(themeSubs, want) {
+			t.Errorf("theme subcategories lacks %q", want)
+		}
 	}
 	eraThemes := get("/account/rewards?tab=shop&kind=theme&sub=console-eras")
-	if !strings.Contains(eraThemes, "Switch Era") || strings.Contains(eraThemes, "Harbor") {
+	if !strings.Contains(eraThemes, "Switch Era") || strings.Contains(eraThemes, "Harbor") || !strings.Contains(eraThemes, "OpenPak Palettes") {
 		t.Errorf("theme console-eras filter failed")
 	}
 
-	dstPage2 := get("/account/rewards?tab=shop&kind=game_cosmetic&sub=dst&page=2")
+	dstSubs := get("/account/rewards?tab=shop&kind=game_cosmetic&game=dst")
+	for _, want := range []string{`class="rwcats"`, "Starter Packs", "Victorian", `sub=all`, "View all"} {
+		if !strings.Contains(dstSubs, want) {
+			t.Errorf("dst subcategories lacks %q", want)
+		}
+	}
+	dstVictorian := get("/account/rewards?tab=shop&kind=game_cosmetic&game=dst&sub=victorian")
+	if !strings.Contains(dstVictorian, "Complete Victorian Chest 2") || strings.Contains(dstVictorian, "Starter Pack 2001") {
+		t.Errorf("dst victorian subcategory filter failed")
+	}
+
+	dstPage2 := get("/account/rewards?tab=shop&kind=game_cosmetic&game=dst&sub=all&page=2")
 	if !strings.Contains(dstPage2, `class="rwpager"`) || !strings.Contains(dstPage2, "Page 2 of 2") {
 		t.Errorf("dst pagination failed")
 	}
+	dstLegacyPage2 := get("/account/rewards?tab=shop&kind=game_cosmetic&sub=dst&page=2")
+	if !strings.Contains(dstLegacyPage2, `class="rwpager"`) || !strings.Contains(dstLegacyPage2, "Page 2 of 2") {
+		t.Errorf("legacy dst pagination failed")
+	}
 
-	sgEmotes := get("/account/rewards?tab=shop&kind=game_cosmetic&sub=stumble-guys&slot=emote")
+	sgSubs := get("/account/rewards?tab=shop&kind=game_cosmetic&game=stumble-guys")
+	for _, want := range []string{`class="rwcats"`, "Emotes", "Skins", `sub=all`, "View all"} {
+		if !strings.Contains(sgSubs, want) {
+			t.Errorf("stumble guys subcategories lacks %q", want)
+		}
+	}
+	sgEmotes := get("/account/rewards?tab=shop&kind=game_cosmetic&game=stumble-guys&sub=emote")
 	if !strings.Contains(sgEmotes, "Cheer Emote") || strings.Contains(sgEmotes, "Blue Runner") {
-		t.Errorf("stumble-guys slot filter failed")
+		t.Errorf("stumble-guys emote subcategory failed")
+	}
+	sgLegacyEmotes := get("/account/rewards?tab=shop&kind=game_cosmetic&sub=stumble-guys&slot=emote")
+	if !strings.Contains(sgLegacyEmotes, "Cheer Emote") || strings.Contains(sgLegacyEmotes, "Blue Runner") {
+		t.Errorf("legacy stumble-guys slot filter failed")
 	}
 
 	search := get("/account/rewards?tab=shop&q=Cheer+Emote")

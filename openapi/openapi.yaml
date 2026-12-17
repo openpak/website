@@ -601,6 +601,13 @@ paths:
                   type: array
                   items:
                     type: string
+            example:
+              games:
+                - 29
+                - 42
+              platforms:
+                - switch
+                - wii-u
       responses:
         '200':
           description: Normalized subscribed game IDs and console channel slugs saved for this account

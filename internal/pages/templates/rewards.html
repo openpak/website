@@ -193,8 +193,10 @@
     <form method="get" action="/account/rewards" class="rwsearch">
       <input type="hidden" name="tab" value="shop">
       {{if .Kind}}<input type="hidden" name="kind" value="{{.Kind}}">{{end}}
+      {{if .ShopGame}}<input type="hidden" name="game" value="{{.ShopGame}}">{{end}}
       {{if .ShopSub}}<input type="hidden" name="sub" value="{{.ShopSub}}">{{end}}
       {{if .ShopSlot}}<input type="hidden" name="slot" value="{{.ShopSlot}}">{{end}}
+      {{if .ShopRarity}}<input type="hidden" name="rarity" value="{{.ShopRarity}}">{{end}}
       {{if .ShopAffordActive}}<input type="hidden" name="affordable" value="1">{{end}}
       <input type="search" name="q" value="{{.ShopQuery}}" placeholder="{{.ShopSearchPlaceholder}}" aria-label="{{.ShopSearchPlaceholder}}" class="field">
       <button type="submit" class="small">{{t $l "rewards.shop.search.btn"}}</button>
@@ -210,8 +212,10 @@
   {{if and (not .ShopCards) (not .Shop) (not .Upcoming) (not .ShopHasFilter)}}<p class="empty">{{t $l "rewards.empty.shop"}}</p>{{else}}
 
   {{if or (eq .ShopMode "categories") (eq .ShopMode "subcategories")}}
-  <ul class="rwcats" aria-label="{{t $l "rewards.tab.shop"}}">
-    {{range .ShopCards}}
+  {{range .ShopSections}}
+  {{with .Title}}<h3 class="rwgroup">{{.}}</h3>{{end}}
+  <ul class="rwcats" aria-label="{{if .Title}}{{.Title}}{{else}}{{t $l "rewards.tab.shop"}}{{end}}">
+    {{range .Cards}}
     <li>
       <a class="rwcat" href="{{.Href}}">
         <span class="rwcat-art{{if .Wide}} is-wide{{end}}{{if .IsGame}} is-game{{end}}{{if eq (len .Previews) 1}} is-single{{end}}">
@@ -229,9 +233,15 @@
     </li>
     {{end}}
   </ul>
+  {{end}}
   {{else}}
   {{with .ShopSubChips}}
   <ul class="board-pick" aria-label="{{t $l "rewards.filter"}}" data-pillselect>
+    {{range .}}<li><a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a></li>{{end}}
+  </ul>
+  {{end}}
+  {{with .ShopRarityChips}}
+  <ul class="board-pick" aria-label="{{t $l "rewards.shop.all.rarities"}}" data-pillselect>
     {{range .}}<li><a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a></li>{{end}}
   </ul>
   {{end}}
