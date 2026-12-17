@@ -156,7 +156,10 @@ func (s *Server) handleCommunityVerse(w http.ResponseWriter, r *http.Request, to
 			writeError(w, 503, "Removal unconfirmed")
 			return
 		}
-		s.live.room(tok.ID, "verse", id, true)
+		if s.DB != nil {
+			_ = s.DB.DeleteVersePost(ctx, input.Post)
+		}
+		s.live.notifyChannelActivity(tok.ID, "verse", id)
 		writeJSON(w, 200, map[string]string{"deleted": ack.Deleted})
 		return
 	}
@@ -235,15 +238,21 @@ func (s *Server) handleCommunityVerse(w http.ResponseWriter, r *http.Request, to
 			root = input.Post
 		}
 		if post != "" && s.versePeer(ctx, bindings[post]) == tok.AccountID {
+			if s.DB != nil {
+				_ = s.DB.RecordVersePost(ctx, id, tok.AccountID, post)
+			}
 			published, _ := visible[0]["body"].(string)
 			s.recordMentions(ctx, store.Mention{Author: tok.AccountID, Channel: input.Channel, Game: input.Game, Community: id, Post: post, Root: root}, published)
 		}
+	}
+	if s.DB != nil && input.Page <= 1 && (input.Action == "fresh" || input.Action == "popular" || input.Action == "thread") {
+		_ = s.DB.MarkVerseRead(ctx, tok.AccountID, id)
 	}
 	result["posts"], _ = json.Marshal(visible)
 	result["unavailable"], _ = json.Marshal(len(posts) - len(visible))
 	switch input.Action {
 	case "post", "reply", "yeah", "unyeah", "react", "unreact":
-		s.live.room(tok.ID, "verse", id, true)
+		s.live.notifyChannelActivity(tok.ID, "verse", id)
 	case "fresh", "popular", "thread":
 		s.live.room(tok.ID, "verse", id, false)
 	}

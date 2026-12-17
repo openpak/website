@@ -73,6 +73,23 @@ func (h *liveHub) room(token, kind, target string, changed bool) {
 		}
 	}
 }
+
+// notifyChannelActivity broadcasts an invalidation hint to other connected clients
+// (subject to per-recipient authorization in handleLive) so sidebar unread badges
+// refresh even when the viewer does not currently have that channel or game open.
+func (h *liveHub) notifyChannelActivity(token, kind, target string) {
+	if target == "" {
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for c := range h.clients {
+		if c.token == token {
+			continue
+		}
+		c.offer(liveEvent{kind, target})
+	}
+}
 func (c *liveClient) offer(e liveEvent) {
 	select {
 	case c.pending <- e:

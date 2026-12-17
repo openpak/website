@@ -77,6 +77,11 @@ type Store interface {
 	SetCommunityChannelPrefs(context.Context, string, []int64, []string) (CommunityChannelPrefs, error)
 	GameChannelSubscribers(context.Context, int64) ([]string, error)
 	PlatformChannelSubscribers(context.Context, string) ([]string, error)
+	RecordVersePost(ctx context.Context, communityID, authorID, postID string) error
+	DeleteVersePost(ctx context.Context, postID string) error
+	MarkVerseRead(ctx context.Context, accountID, communityID string) error
+	MarkAllVerseRead(ctx context.Context, accountID string) error
+	VerseUnreadByAuthor(ctx context.Context, accountID string, communityIDs []string) ([]VerseAuthorCount, error)
 	PutWebSession(ctx context.Context, s WebSession) error
 	GetWebSession(ctx context.Context, coreSessionID string) (WebSession, error)
 	DeleteWebSession(ctx context.Context, coreSessionID string) error

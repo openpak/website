@@ -17,6 +17,9 @@ type Memory struct {
 	mentions      []Mention
 	presence      map[string]CommunityPresence
 	channelPrefs  map[string]CommunityChannelPrefs
+	verseEvents   []verseEvent
+	nextVerseEvID int64
+	verseReads    map[[2]string]int64
 	mu            sync.Mutex
 	cfg           SiteConfig
 	tokens        map[string]APIToken // by hash

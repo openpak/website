@@ -1,12 +1,15 @@
 package api
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"strings"
 
@@ -56,21 +59,151 @@ func (s *Server) registerChat(mux *http.ServeMux) {
 			http.Error(w, "Invalid command", 400)
 			return
 		}
-		if s.Chat.ForwardCommunity(w, r.Context(), tok.AccountID, string(data)) {
-			var cmd struct{ Action, Channel string }
-			if json.Unmarshal(data, &cmd) == nil {
-				if cmd.Channel == "" {
-					cmd.Channel = "updates"
+		var cmd struct{ Action, Channel string }
+		_ = json.Unmarshal(data, &cmd)
+		if cmd.Channel == "" {
+			cmd.Channel = "updates"
+		}
+		if cmd.Action == "download" {
+			_ = s.Chat.ForwardCommunity(w, r.Context(), tok.AccountID, string(data))
+			return
+		}
+		rec := httptest.NewRecorder()
+		if !s.Chat.ForwardCommunity(rec, r.Context(), tok.AccountID, string(data)) {
+			maps.Copy(w.Header(), rec.Header())
+			w.WriteHeader(rec.Code)
+			_, _ = w.Write(rec.Body.Bytes())
+			return
+		}
+		if cmd.Action == "read_all" && s.DB != nil {
+			_ = s.DB.MarkAllVerseRead(r.Context(), tok.AccountID)
+		}
+		body := s.enrichCommunityUnreads(r.Context(), tok.AccountID, cmd.Action, cmd.Channel, rec.Body.Bytes())
+		maps.Copy(w.Header(), rec.Header())
+		w.Header().Del("Content-Length")
+		w.WriteHeader(rec.Code)
+		_, _ = w.Write(body)
+		switch cmd.Action {
+		case "", "list":
+			s.live.room(tok.ID, "channel", cmd.Channel, false)
+		case "send":
+			s.live.notifyChannelActivity(tok.ID, "channel", cmd.Channel)
+		case "remove", "pin", "unpin", "like", "unlike", "join", "leave":
+			s.live.room(tok.ID, "channel", cmd.Channel, true)
+		}
+	}))
+}
+
+func (s *Server) enrichCommunityUnreads(ctx context.Context, accountID, action, activeChannel string, raw []byte) []byte {
+	if s.DB == nil {
+		return raw
+	}
+	var snap map[string]json.RawMessage
+	if json.Unmarshal(raw, &snap) != nil || snap["channels"] == nil {
+		return raw
+	}
+	var channels []map[string]any
+	if json.Unmarshal(snap["channels"], &channels) != nil {
+		return raw
+	}
+	commSet := map[string]bool{}
+	channelComm := make(map[int]string)
+	for i, ch := range channels {
+		verseURL, _ := ch["verse_url"].(string)
+		cid, ok := strings.CutPrefix(verseURL, "https://verse.openpak.org/communities/")
+		if !ok || cid == "" {
+			continue
+		}
+		name, _ := ch["name"].(string)
+		if action == "read" && name == activeChannel {
+			_ = s.DB.MarkVerseRead(ctx, accountID, cid)
+		}
+		channelComm[i] = cid
+		commSet[cid] = true
+	}
+	gameComm := map[int64]string{}
+	if prefs, err := s.DB.GetCommunityChannelPrefs(ctx, accountID); err == nil && len(prefs.Games) > 0 {
+		wantGames := make(map[int64]bool, len(prefs.Games))
+		for _, gid := range prefs.Games {
+			wantGames[gid] = true
+		}
+		if titles, err := s.DB.ListRequests(ctx, "title", ""); err == nil {
+			for _, t := range titles {
+				if !wantGames[t.ID] {
+					continue
 				}
-				switch cmd.Action {
-				case "", "list":
-					s.live.room(tok.ID, "channel", cmd.Channel, false)
-				case "send", "remove", "pin", "unpin", "like", "unlike", "join", "leave":
-					s.live.room(tok.ID, "channel", cmd.Channel, true)
+				if cid, ok := strings.CutPrefix(pages.VerseURL(t), "https://verse.openpak.org/communities/"); ok && cid != "" {
+					gameComm[t.ID] = cid
+					commSet[cid] = true
 				}
 			}
 		}
-	}))
+	}
+	if len(commSet) == 0 {
+		return raw
+	}
+	cids := make([]string, 0, len(commSet))
+	for cid := range commSet {
+		cids = append(cids, cid)
+	}
+	byAuthor, err := s.DB.VerseUnreadByAuthor(ctx, accountID, cids)
+	if err != nil || len(byAuthor) == 0 {
+		return raw
+	}
+	blocked := map[string]bool{accountID: false}
+	countsByComm := map[string]int{}
+	for _, row := range byAuthor {
+		if row.Count <= 0 {
+			continue
+		}
+		b, known := blocked[row.AuthorID]
+		if !known {
+			if s.Social != nil {
+				rel, relErr := s.Social.Relationship(ctx, accountID, row.AuthorID)
+				b = relErr == nil && (rel == core.RelBlockedBySelf || rel == core.RelBlockedByOther)
+			}
+			blocked[row.AuthorID] = b
+		}
+		if !b {
+			countsByComm[row.CommunityID] += row.Count
+		}
+	}
+	changed := false
+	for i, cid := range channelComm {
+		if cnt := countsByComm[cid]; cnt > 0 {
+			existing := 0
+			if v, ok := channels[i]["unread_count"].(float64); ok && v > 0 {
+				existing = int(v)
+			}
+			channels[i]["unread"] = true
+			channels[i]["unread_count"] = existing + cnt
+			changed = true
+		}
+	}
+	if len(gameComm) > 0 {
+		gameUnreads := map[string]int{}
+		for gid, cid := range gameComm {
+			if cnt := countsByComm[cid]; cnt > 0 {
+				gameUnreads[strconv.FormatInt(gid, 10)] = cnt
+			}
+		}
+		if len(gameUnreads) > 0 {
+			if encoded, err := json.Marshal(gameUnreads); err == nil {
+				snap["game_unreads"] = encoded
+				changed = true
+			}
+		}
+	}
+	if !changed {
+		return raw
+	}
+	if encodedCh, err := json.Marshal(channels); err == nil {
+		snap["channels"] = encodedCh
+	}
+	if out, err := json.Marshal(snap); err == nil {
+		return out
+	}
+	return raw
 }
 
 func chatErr(w http.ResponseWriter, err error) {

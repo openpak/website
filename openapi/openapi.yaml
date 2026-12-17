@@ -2591,6 +2591,11 @@ paths:
                       - 'null'
                     items:
                       $ref: '#/components/schemas/CommunityChannel'
+                  game_unreads:
+                    type: object
+                    additionalProperties:
+                      type: integer
+                    description: Unread OpenVerse post counts keyed by subscribed game ID
                   posts:
                     type:
                       - array
@@ -8147,6 +8152,8 @@ components:
           type: boolean
         unread:
           type: boolean
+        unread_count:
+          type: integer
         muted:
           type: boolean
         reports:
