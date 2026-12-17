@@ -1,0 +1,561 @@
+openapi: 3.1.0
+info:
+  title: OpenPak network registry
+  version: 2.0.0
+  description: |-
+    Build-time network policy distribution. Exchange a CI assertion at /build-sessions, call /resolve with the build bearer, then fetch metadata, the manifest and its listed artifacts. Build credentials are separate from player tokens. Do not enter CI credentials in the browser client.
+
+    Examples use synthetic data. Replace placeholders, dates and identifiers with values from your own test account. Credential and signed-document examples are deliberately unusable. Requests target live services.
+servers:
+  - url: https://openpak.org/api/v2/network
+security:
+  - build: []
+paths:
+  /build-sessions:
+    post:
+      summary: Exchange a CI assertion for a short-lived build token
+      security:
+        - ci: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - client_hash
+                - platform
+                - channel
+              properties:
+                client_hash:
+                  type: string
+                platform:
+                  type: string
+                channel:
+                  type: string
+            example:
+              client_hash: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+              platform: switch
+              channel: stable
+      responses:
+        '201':
+          description: Temporary build session
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  session_id:
+                    type: string
+                  build_token:
+                    type: string
+                  token_type:
+                    const: Bearer
+                  expires_at:
+                    type: string
+                    format: date-time
+              example:
+                session_id: example-session
+                build_token: example-only
+                token_type: Bearer
+                expires_at: '2026-01-15T12:00:00Z'
+        '403':
+          description: Credential, registration or resolved revision does not permit the request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistryError'
+        '429':
+          description: Rate limited. Respect Retry-After.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistryError'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Delay in seconds.
+        '503':
+          description: Registry temporarily unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistryError'
+        '400':
+          description: Malformed request or digest.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistryError'
+      tags:
+        - Build sessions
+      description: Use a CI assertion in the Authorization header. The returned build_token expires at expires_at.
+        Keep it in memory for this job only.
+      operationId: postBuildSessions
+  /resolve:
+    post:
+      summary: Resolve the requested or current policy revision
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                bundle_sha256:
+                  type: string
+            example: {}
+        required: true
+      responses:
+        '200':
+          description: Resolved revision
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  bundle_sha256:
+                    type: string
+                  manifest_sha256:
+                    type: string
+                  policy_id:
+                    type: string
+                  platform:
+                    type: string
+                  channel:
+                    type: string
+                  canonical_policy_sha256:
+                    type: string
+                  sequence:
+                    type: integer
+                  issued_at:
+                    type: string
+                    format: date-time
+                  metadata_paths:
+                    type: array
+                    items:
+                      type: string
+              example:
+                bundle_sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                manifest_sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                canonical_policy_sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+                sequence: 10
+                policy_id: example
+                platform: switch
+                channel: stable
+                issued_at: '2026-01-15T12:00:00Z'
+                metadata_paths:
+                  - root.json
+                  - targets.json
+                  - snapshot.json
+                  - timestamp.json
+        '429':
+          description: Rate limited. Respect Retry-After.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistryError'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Delay in seconds.
+        '503':
+          description: Registry temporarily unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistryError'
+        '403':
+          description: Credential, registration or resolved revision does not permit the request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistryError'
+        '401':
+          description: Build credential missing, expired or rejected.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistryError'
+        '400':
+          description: Malformed request or digest.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistryError'
+        '404':
+          description: Requested revision or metadata not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistryError'
+        '410':
+          description: The specified bundle has been withdrawn.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistryError'
+      description: Send an empty JSON object for the current channel revision. A supplied digest selects exactly
+        that revision with no fallback. Resolve before fetching metadata, bundles or artifacts with this session.
+      tags:
+        - Policy distribution
+      operationId: postResolve
+  /metadata/{name}:
+    get:
+      summary: Read signed metadata by name
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema:
+            type: string
+            enum:
+              - root.json
+              - targets.json
+              - snapshot.json
+              - timestamp.json
+        - name: If-None-Match
+          in: header
+          schema:
+            type: string
+          description: Send the exact ETag from a previous successful response.
+      responses:
+        '200':
+          description: Metadata document
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  signed:
+                    type: object
+                  signatures:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        keyid:
+                          type: string
+                        sig:
+                          type: string
+              example:
+                signed:
+                  _type: targets
+                  version: 1
+                signatures:
+                  - keyid: example
+                    sig: example-only
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Opaque validator for this representation.
+        '304':
+          description: Unchanged
+        '429':
+          description: Rate limited. Respect Retry-After.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistryError'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Delay in seconds.
+        '503':
+          description: Registry temporarily unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistryError'
+        '403':
+          description: Credential, registration or resolved revision does not permit the request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistryError'
+        '401':
+          description: Build credential missing, expired or rejected.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistryError'
+        '404':
+          description: Requested revision or metadata not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistryError'
+      description: Use metadata_paths from the resolved revision. Keep the signed bytes intact for client verification.
+      tags:
+        - Policy distribution
+      operationId: getMetadataName
+  /bundles/{sha256}:
+    get:
+      summary: Download a policy bundle by digest
+      parameters:
+        - $ref: '#/components/parameters/digest'
+        - name: If-None-Match
+          in: header
+          schema:
+            type: string
+          description: Send the exact ETag from a previous successful response.
+      responses:
+        '200':
+          description: Resolved manifest in JSON
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  kind:
+                    type: string
+                  policy_id:
+                    type: string
+                  platform:
+                    type: string
+                  channel:
+                    type: string
+                  schema_version:
+                    type: integer
+                  sequence:
+                    type: integer
+                  required_capabilities:
+                    type: array
+                    items:
+                      type: string
+                  payloads:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        path:
+                          type: string
+                        media_type:
+                          type: string
+                        sha256:
+                          type: string
+                        length:
+                          type: integer
+              example:
+                schema_version: 1
+                kind: example
+                policy_id: example
+                platform: switch
+                channel: stable
+                sequence: 10
+                required_capabilities: []
+                payloads:
+                  - path: example.json
+                    media_type: application/json
+                    length: 42
+                    sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Opaque validator for this representation.
+        '304':
+          description: Unchanged
+        '429':
+          description: Rate limited. Respect Retry-After.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistryError'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Delay in seconds.
+        '503':
+          description: Registry temporarily unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistryError'
+        '403':
+          description: Credential, registration or resolved revision does not permit the request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistryError'
+        '401':
+          description: Build credential missing, expired or rejected.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistryError'
+        '400':
+          description: Malformed request or digest.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistryError'
+      description: Use the bundle digest from resolve. Each payload has a byte length, media type, path and digest.
+        Fetch its contents separately.
+      tags:
+        - Policy distribution
+      operationId: getBundlesSha256
+  /artifacts/{sha256}:
+    get:
+      summary: Download a policy artifact by digest
+      parameters:
+        - $ref: '#/components/parameters/digest'
+        - name: If-None-Match
+          in: header
+          schema:
+            type: string
+          description: Send the exact ETag from a previous successful response.
+      responses:
+        '200':
+          description: Artifact bytes
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: binary
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Opaque validator for this representation.
+        '304':
+          description: Unchanged
+        '429':
+          description: Rate limited. Respect Retry-After.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistryError'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Delay in seconds.
+        '503':
+          description: Registry temporarily unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistryError'
+        '403':
+          description: Credential, registration or resolved revision does not permit the request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistryError'
+        '401':
+          description: Build credential missing, expired or rejected.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistryError'
+        '400':
+          description: Malformed request or digest.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistryError'
+      description: Use a digest listed in payloads. The media type varies by payload. Verify both the digest and
+        byte length before consuming the file.
+      tags:
+        - Policy distribution
+      operationId: getArtifactsSha256
+  /clients/self:
+    get:
+      summary: Inspect the authenticated build client
+      responses:
+        '200':
+          description: Client metadata
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  client_id:
+                    type: string
+                  repository:
+                    type: string
+                  kind:
+                    type: string
+                  status:
+                    type: string
+                  environment:
+                    type: string
+                  platforms:
+                    type: array
+                    items:
+                      type: string
+                  channels:
+                    type: array
+                    items:
+                      type: string
+              example:
+                client_id: example
+                repository: example/client
+                kind: example
+                status: active
+                environment: test
+                platforms:
+                  - switch
+                channels:
+                  - stable
+        '429':
+          description: Rate limited. Respect Retry-After.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistryError'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Delay in seconds.
+        '503':
+          description: Registry temporarily unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistryError'
+        '401':
+          description: Build credential missing, expired or rejected.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistryError'
+      description: Inspect which platforms and channels this client can request. The result is limited to the caller’s
+        registration.
+      tags:
+        - Build sessions
+      operationId: getClientsSelf
+components:
+  securitySchemes:
+    ci:
+      type: http
+      scheme: bearer
+    build:
+      type: http
+      scheme: bearer
+  parameters:
+    digest:
+      in: path
+      name: sha256
+      required: true
+      schema:
+        type: string
+        pattern: ^[0-9a-f]{64}$
+  schemas:
+    RegistryError:
+      type: object
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        request_id:
+          type: string
+        retry_after_seconds:
+          type: integer

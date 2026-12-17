@@ -3,8 +3,9 @@
   <h1>{{t .Lang "auth.login.title"}}</h1>
   <form method="post" action="/login" class="form-stack mt-6">
     {{with .Next}}<input type="hidden" name="next" value="{{.}}">{{end}}
-    <label for="email">{{t .Lang "auth.email"}}</label>
-    <input id="email" name="email" type="email" required autocomplete="email" autofocus>
+    <label for="email">{{t .Lang "auth.login.identifier"}}</label>
+    <input id="email" name="email" type="text" required autocomplete="username" autocapitalize="off" spellcheck="false" aria-describedby="login-hint" autofocus>
+    <p class="hint" id="login-hint">{{t .Lang "auth.login.handleHint"}}</p>
     <label for="password">{{t .Lang "auth.password"}}</label>
     <input id="password" name="password" type="password" required autocomplete="current-password">
     <button type="submit" class="btn primary">{{t .Lang "nav.signin"}}</button>

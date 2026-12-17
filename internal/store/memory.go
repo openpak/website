@@ -12,28 +12,37 @@ import (
 // Memory is an in-process Store for tests and (optionally) ephemeral
 // development runs. It implements the same contract as PG.
 type Memory struct {
-	mu          sync.Mutex
-	cfg         SiteConfig
-	tokens      map[string]APIToken // by hash
-	requests    []Request
-	changes     []RequestChange
-	votes       map[int64]map[string]bool // request id -> account id -> voted
-	shopLinks   []ShopLink
-	compat      map[compatKey]bool          // one verdict per account per title, client and OS
-	playability map[int64]map[string]string // request id -> client -> playability
-	nextReqID   int64
-	audit       []AuditEntry
-	auditSeq    int64
-	media       map[[2]string]MediaRecord
-	webSessions map[string]WebSession
-	nextToken   int
-	pushTokens  map[string]PushToken // by token
-	pushOwner   map[string]string    // token -> account
-	pushCursor  uint64
-	bans        map[string]Ban
-	support     supportMem
-	locks       map[string]bool        // TryLock leases
-	discord     map[string]DiscordLink // by account id
+	developers    map[string]bool
+	calls         []CallRecord
+	mentions      []Mention
+	presence      map[string]CommunityPresence
+	channelPrefs  map[string]CommunityChannelPrefs
+	verseEvents   []verseEvent
+	nextVerseEvID int64
+	verseReads    map[[2]string]int64
+	mu            sync.Mutex
+	cfg           SiteConfig
+	tokens        map[string]APIToken // by hash
+	requests      []Request
+	changes       []RequestChange
+	votes         map[int64]map[string]bool // request id -> account id -> voted
+	shopLinks     []ShopLink
+	compat        map[compatKey]bool          // one verdict per account per title, client and OS
+	playability   map[int64]map[string]string // request id -> client -> playability
+	titleFeatures map[int64][]TitleFeature    // request id -> ordered checklist
+	nextReqID     int64
+	audit         []AuditEntry
+	auditSeq      int64
+	media         map[[2]string]MediaRecord
+	webSessions   map[string]WebSession
+	nextToken     int
+	pushTokens    map[string]PushToken // by token
+	pushOwner     map[string]string    // token -> account
+	pushCursor    uint64
+	bans          map[string]Ban
+	support       supportMem
+	locks         map[string]bool        // TryLock leases
+	discord       map[string]DiscordLink // by account id
 }
 
 // NewMemory returns an empty in-memory store with registrations open.
@@ -313,7 +322,58 @@ func (m *Memory) DeleteRequest(_ context.Context, id int64, actor string) error 
 		return ErrHasVotes
 	}
 	m.log(id, actor, "delete", diff(fields(m.requests[i]), nil))
+	delete(m.titleFeatures, id)
 	m.requests = slices.Delete(m.requests, i, i+1)
+	return nil
+}
+
+func (m *Memory) ListTitleFeatures(_ context.Context) (map[int64][]TitleFeature, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make(map[int64][]TitleFeature, len(m.titleFeatures))
+	for id, list := range m.titleFeatures {
+		copied := make([]TitleFeature, len(list))
+		copy(copied, list)
+		out[id] = copied
+	}
+	return out, nil
+}
+
+func (m *Memory) ReplaceTitleFeatures(_ context.Context, requestID int64, features []TitleFeature, actor string) error {
+	clean, err := NormalizeTitleFeatures(features)
+	if err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	i := m.indexOf(requestID)
+	if i < 0 {
+		return ErrNotFound
+	}
+	if m.requests[i].Kind != "title" {
+		return ErrInvalid
+	}
+	existing := m.titleFeatures[requestID]
+	if slices.EqualFunc(existing, clean, func(a, b TitleFeature) bool {
+		return a.Label == b.Label && a.Supported == b.Supported && a.Sort == b.Sort
+	}) {
+		return nil
+	}
+	if m.titleFeatures == nil {
+		m.titleFeatures = map[int64][]TitleFeature{}
+	}
+	now := time.Now()
+	stored := make([]TitleFeature, len(clean))
+	for idx, f := range clean {
+		f.RequestID = requestID
+		f.UpdatedAt = now
+		stored[idx] = f
+	}
+	m.titleFeatures[requestID] = stored
+	m.requests[i].LastUpdated = now
+	m.log(requestID, actor, "update", map[string]FieldChange{
+		"features": {Old: formatFeaturesForAudit(existing), New: formatFeaturesForAudit(clean)},
+	})
 	return nil
 }
 
@@ -418,4 +478,17 @@ func (m *Memory) SetPushCursor(_ context.Context, v uint64) error {
 	defer m.mu.Unlock()
 	m.pushCursor = v
 	return nil
+}
+
+func (m *Memory) RecentAvatars(ctx context.Context) ([]MediaRecord, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var rows []MediaRecord
+	for _, r := range m.media {
+		if r.Kind == "avatar" {
+			rows = append(rows, r)
+		}
+	}
+	sort.Slice(rows, func(i, j int) bool { return rows[i].UpdatedAt.After(rows[j].UpdatedAt) })
+	return rows[:min(20, len(rows))], nil
 }

@@ -61,7 +61,7 @@ func featureIcon(feature store.Request) string {
 		{[]string{"auth", "token", "dauth", "membership"}, "lock"},
 		{[]string{"security", "parental", "terms", "country"}, "shield"},
 		{[]string{"friend", "invitation", "matchmaking", "federation"}, "users"},
-		{[]string{"voice", "chat", "messaging", "miiverse"}, "chat"},
+		{[]string{"voice", "chat", "messaging", "miiverse", "openpak community"}, "chat"},
 		{[]string{"save", "progress", "history"}, "save"},
 		{[]string{"account", "profile", "avatar", "gamertag"}, "user"},
 		{[]string{"link", "enrol", "nat", "relay"}, "link"},

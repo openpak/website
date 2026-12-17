@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/openpak/website/internal/attachments"
+	"github.com/openpak/website/internal/chat"
 	"github.com/openpak/website/internal/store"
 	"github.com/openpak/website/internal/support"
 )
@@ -120,4 +121,53 @@ func TestTicketsAPI(t *testing.T) {
 	if tk, _ := db.GetTicket(context.Background(), 1); tk.Status != store.TicketWaiting {
 		t.Fatalf("status: %s", tk.Status)
 	}
+}
+
+func TestStaffQueue(t *testing.T) {
+	s, _, db := newTestAPI(t)
+	tok := mintFor(t, s, "a@x.test", "password-A-1")
+	s.Support = &support.Service{DB: db, Files: attachments.NewMemory()}
+	const path = "/api/v1/me/community/staff/tickets"
+	permitted := false
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !permitted {
+			w.WriteHeader(403)
+			return
+		}
+		w.Write([]byte(`{"channels":[{"name":"tickets","private":true,"history":true,"manage":true}]}`))
+	}))
+	defer upstream.Close()
+	s.Chat = &chat.Client{BaseURL: upstream.URL, HTTP: upstream.Client(), CommunityEligible: func(context.Context, string) bool { return true }}
+	call := func(action string, code int) string {
+		rec := do(t, s, "POST", path, tok, map[string]any{"action": action, "id": 1, "status": "open", "message": "test " + action})
+		if rec.Code != code {
+			t.Fatalf("%s %d %s", action, rec.Code, rec.Body.String())
+		}
+		return rec.Body.String()
+	}
+	call("list", 403)
+	s.AdminIDs = []string{"acct-a@x.test"}
+	call("view", 403)
+	permitted = true
+	do(t, s, "POST", "/api/v1/me/tickets", tok, map[string]string{"subject": "Saves vanished", "category": "saves", "message": "All gone"})
+	s.Identity = mentionIdentity{&handleIdentity{Identity: s.Identity}}
+	if strings.Contains(call("list", 200), "author1") {
+		t.Fatal("creator in list")
+	}
+	view := call("view", 200)
+	if !strings.Contains(view, `"handle":"author1"`) || strings.Contains(view, "a@x.test") {
+		t.Fatal("wrong owner projection")
+	}
+	call("note", 200)
+	call("reply", 200)
+	if strings.Count(call("view", 200), `"sender":"Pakka"`) != 1 {
+		t.Fatal("only public responses should be Pakka")
+	}
+	if !strings.Contains(call("view", 200), "test note") || strings.Contains(do(t, s, "GET", "/api/v1/me/tickets/1", tok, nil).Body.String(), "test note") {
+		t.Fatal("note visibility")
+	}
+	call("close", 200)
+	call("reply", 400)
+	call("reopen", 200)
+	call("draft", 502)
 }

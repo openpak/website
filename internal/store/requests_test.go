@@ -12,7 +12,7 @@ func TestVotableRule(t *testing.T) {
 			t.Errorf("title %q should be votable", s)
 		}
 	}
-	for _, s := range []string{"live", "beta"} {
+	for _, s := range []string{"live", "beta", "no-multiplayer", "not-feasible"} {
 		if (Request{Kind: "title", Status: s}).Votable() {
 			t.Errorf("title %q should not be votable", s)
 		}
@@ -32,13 +32,18 @@ func TestToggleVoteRefusesNonVotable(t *testing.T) {
 		{Kind: "title", Name: "Mario Kart 8 Deluxe", Status: "beta", Sort: 1},
 		{Kind: "feature", Name: "Cloud saves", Status: "planned", Sort: 2},
 		{Kind: "title", Name: "Tetris 99", Status: "requestable", Sort: 3},
+		{Kind: "title", Name: "Cuphead", Status: "no-multiplayer", Sort: 4},
 	})
 	beta := idOf(t, m, "Mario Kart 8 Deluxe")
 	feat := idOf(t, m, "Cloud saves")
 	ok := idOf(t, m, "Tetris 99")
+	sp := idOf(t, m, "Cuphead")
 
 	if _, err := m.ToggleVote(ctx, beta, "acct-a"); !errors.Is(err, ErrNotVotable) {
 		t.Errorf("beta title vote: err = %v, want ErrNotVotable", err)
+	}
+	if _, err := m.ToggleVote(ctx, sp, "acct-a"); !errors.Is(err, ErrNotVotable) {
+		t.Errorf("no-multiplayer title vote: err = %v, want ErrNotVotable", err)
 	}
 	if _, err := m.ToggleVote(ctx, feat, "acct-a"); !errors.Is(err, ErrNotVotable) {
 		t.Errorf("feature vote: err = %v, want ErrNotVotable", err)

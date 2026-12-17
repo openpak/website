@@ -127,6 +127,8 @@ var languages = map[string]Catalogue{
 		"landing.cta":              "Create your account",
 		"auth.register.title":      "Create your OpenPak account",
 		"auth.login.title":         "Sign in",
+		"auth.login.identifier":    "Email address or OpenPak handle",
+		"auth.login.handleHint":    "You can include or omit the @ before your handle.",
 		"auth.email":               "Email address",
 		"auth.password":            "Password",
 		"account.profile.bio":      "Bio",

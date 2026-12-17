@@ -6,6 +6,7 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
+RUN apk add --no-cache curl && ./scripts/scalar.sh
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/app ./cmd/website
 # The v2 network registry ships in the same image but runs as its own container
 # (command /app/openpak-registry; docs/registry.md): its keys never reach the website.

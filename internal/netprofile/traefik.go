@@ -2,6 +2,7 @@ package netprofile
 
 import (
 	"fmt"
+	"net"
 	"os"
 	"regexp"
 	"sort"
@@ -87,6 +88,14 @@ func ParseRoutes(data []byte) (Routes, error) {
 	return out, nil
 }
 
+func isCatchAllPattern(v string) bool {
+	switch v {
+	case "*", ".+", ".*", "^.+$", "^.*$":
+		return true
+	}
+	return false
+}
+
 func collect(rule string, names, patterns map[string]bool) bool {
 	found := false
 	for _, m := range ruleToken.FindAllStringSubmatch(rule, -1) {
@@ -96,9 +105,16 @@ func collect(rule string, names, patterns map[string]bool) bool {
 			continue
 		}
 		if strings.Contains(kind, "Regexp") {
+			if isCatchAllPattern(value) {
+				continue
+			}
 			patterns[value] = true
 		} else {
-			names[strings.ToLower(strings.TrimSuffix(value, "."))] = true
+			clean := strings.ToLower(strings.TrimSuffix(value, "."))
+			if net.ParseIP(clean) != nil {
+				continue
+			}
+			names[clean] = true
 		}
 	}
 	return found

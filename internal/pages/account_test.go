@@ -1,8 +1,14 @@
 package pages
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"image"
+	"image/png"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -12,6 +18,9 @@ import (
 
 	"github.com/openpak/website/internal/chat"
 	"github.com/openpak/website/internal/core"
+	"github.com/openpak/website/internal/media"
+	"github.com/openpak/website/internal/rewards/rewardstest"
+	"github.com/openpak/website/internal/store"
 )
 
 // Deleting the account asks for the tick box and the password; with both, the account goes,
@@ -172,5 +181,275 @@ func TestProfileShowsTheAccountMii(t *testing.T) {
 	rec = authedRequest(s, a, http.MethodGet, "/account", nil)
 	if strings.Contains(rec.Body.String(), "studio.mii.nintendo.com") {
 		t.Fatal("account without a Mii shows one")
+	}
+}
+
+func TestChatActionsPage(t *testing.T) {
+	s, fc, _ := newTestServer(t)
+	a, b := seedTwoAccounts(fc)
+	me, peer := "acct-"+a, "acct-"+b
+	fc.friends = []friendRow{{requester: me, addressee: peer, accepted: true}}
+	loginA := login(t, s, a, "password-A-1")
+	requests := 0
+	svc := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == "POST" {
+			if !strings.HasSuffix(r.URL.Path, "/messages/"+peer+"/3") {
+				t.Error("wrong peer")
+			}
+			requests++
+			w.Write([]byte(`{"id":3,"revision":7,"edited":true}`))
+			return
+		}
+		if strings.HasSuffix(r.URL.Path, "/conversations") {
+			w.Write([]byte(`{"conversations":[]}`))
+			return
+		}
+		w.Write([]byte(`{"messages":[{"id":3,"from_account":"` + me + `","kind":"text","body":"</textarea><script>alert(1)</script>","edited":true,"pinned":true,"sender_reactions":["👩🏽‍💻","🎮"],"recipient_reactions":["🔥"]},{"id":4,"reply_to":3,"recipient_reactions":["🦊"],"from_account":"` + peer + `","kind":"text","body":"other"},{"id":5,"from_account":"` + me + `","kind":"text","deleted":true}]}`))
+	}))
+	defer svc.Close()
+	s.Chat = chat.New(svc.URL, "k")
+	rec := authedRequest(s, loginA, "GET", "/account/chat?with="+url.QueryEscape(peer), nil)
+	html := rec.Body.String()
+	if !strings.Contains(html, "Pinned on this page (1)") || strings.Count(html, `href="#dm-3"`) != 2 {
+		t.Fatal("missing pin or reply link")
+	}
+	for _, glyph := range []string{"🎮", "👩🏽‍💻", "🦊"} {
+		if !strings.Contains(html, "Remove "+glyph) {
+			t.Fatal("missing own reaction", glyph)
+		}
+	}
+	if strings.Contains(html, "Remove 🔥") || !strings.Contains(html, "🔥") {
+		t.Fatal("other participant reaction misattributed")
+	}
+	if rec.Code != 200 || strings.Count(html, "Message actions") != 2 || strings.Count(html, "Save edit") != 1 || strings.Contains(html, "<script>alert(1)") || !strings.Contains(html, "Message deleted") {
+		t.Fatalf("invalid DM actions (%d), actions=%d", rec.Code, strings.Count(html, "Message actions"))
+	}
+	rec = authedRequest(s, loginA, "POST", "/account/chat/send", &url.Values{"peer": {peer}, "action": {"edit"}, "body": {"updated"}, "id": {"3"}})
+	if rec.Code != 303 || requests != 1 {
+		t.Fatal(rec.Code, requests)
+	}
+}
+
+func TestGroupInbox(t *testing.T) {
+	s, fc, _ := newTestServer(t)
+	a, b := seedTwoAccounts(fc)
+	me, peer := "acct-"+a, "acct-"+b
+	fc.friends = []friendRow{{requester: me, addressee: peer, accepted: true}}
+	loginA := login(t, s, a, "password-A-1")
+	svc := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"groups":[{"id":"one","joined":true,"title":"Our group"},{"id":"two","title":"New invite"}],"members":["first","second"],"messages":[{"id":44,"body":"<script>test</script>"}]}`))
+	}))
+	defer svc.Close()
+	s.Chat = chat.New(svc.URL, "k")
+	rec := authedRequest(s, loginA, "GET", "/account/chat/groups?room=one", nil)
+	html := rec.Body.String()
+	if rec.Code != 200 || !strings.Contains(html, "New invite") || !strings.Contains(html, "Mark as read") || strings.Contains(html, "<script>test</script>") {
+		t.Fatal("group inbox invalid", rec.Code)
+	}
+	if strings.Contains(html, "Manage group") {
+		t.Fatal("owner controls visible to member")
+	}
+	ownerSvc := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var cmd chat.GroupCommand
+		if err := json.NewDecoder(r.Body).Decode(&cmd); err != nil {
+			t.Error(err)
+		}
+		if cmd.Action == "send" {
+			if cmd.Filename != "test.txt" || len(cmd.Attachment) != 1<<20 {
+				t.Error("missing file")
+			}
+			w.Write([]byte(`{"room":"one"}`))
+			return
+		}
+		if cmd.Action == "download" {
+			if cmd.Message != 44 || cmd.Room != "one" {
+				t.Error("wrong file request")
+			}
+			w.Write([]byte(`{"filename":"race.txt","attachment":"b2s="}`))
+			return
+		}
+		if cmd.Action == "transfer" {
+			if cmd.Target != peer || cmd.Room != "one" {
+				t.Error("wrong group target")
+			}
+			w.Write([]byte(`{"room":"one"}`))
+			return
+		}
+		if cmd.Action == "history" && cmd.Pins && cmd.Query != "night" {
+			t.Error("missing search term")
+		}
+		w.Write([]byte(`{"groups":[{"id":"one","mine":true,"joined":true,"title":"Our group"}],"owner":"` + me + `","title":"Our group","members":["` + me + `","` + peer + `"],"messages":[{"id":44,"author":"` + me + `","body":"night","filename":"race.txt","reply_to":3,"preview":"<script>original</script>","reactions":{"👍":2},"mine":["👍"],"pinned":true},{"id":3,"author":"` + peer + `","body":"hello"}]}`))
+	}))
+	defer ownerSvc.Close()
+	s.Chat = chat.New(ownerSvc.URL, "k")
+	for _, valid := range []bool{false, true} {
+		var data bytes.Buffer
+		writer := multipart.NewWriter(&data)
+		writer.WriteField("action", "send")
+		writer.WriteField("room", "one")
+		var session string
+		for _, cookie := range loginA.Result().Cookies() {
+			if cookie.Name == "opak_session" {
+				session = cookie.Value
+			}
+		}
+		if valid {
+			writer.WriteField("csrf", s.Sessions.CSRFToken(session))
+		}
+		part, e := writer.CreateFormFile("file", "test.txt")
+		if e != nil {
+			t.Fatal(e)
+		}
+		part.Write(bytes.Repeat([]byte("x"), 1<<20))
+		writer.Close()
+		req := httptest.NewRequest("POST", groupPath, &data)
+		req.AddCookie(&http.Cookie{Name: "opak_session", Value: session})
+		req.Header.Set("Content-Type", writer.FormDataContentType())
+		result := httptest.NewRecorder()
+		s.Handler().ServeHTTP(result, req)
+		if !valid && result.Code != 403 || valid && (result.Code != 303 || result.Header().Get("Location") != groupPath+"?room=one") {
+			t.Fatalf("multipart csrf=%v: %v", valid, result.Code)
+		}
+	}
+	rec = authedRequest(s, loginA, "GET", "/account/chat/groups?room=one", nil)
+	html = rec.Body.String()
+	for _, want := range []string{"Download race.txt", "multipart/form-data", "Remove 👍", "Save changes", "Unpin", "Write a reply", "Manage group", "Confirm transfer", "Remove and delete messages", `value="close"`, `value="rename"`} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("missing owner control %q", want)
+		}
+	}
+	if strings.Count(html, "Delete for everyone") != 1 || strings.Contains(html, "<script>original</script>") {
+		t.Fatal("unsafe message actions")
+	}
+	rec = authedRequest(s, loginA, "POST", groupPath, &url.Values{"action": {"download"}, "message": {"44"}, "room": {"one"}})
+	if rec.Code != 200 || rec.Body.String() != "ok" || rec.Header().Get("Cache-Control") != "private, no-store" || rec.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatal("unsafe download")
+	}
+	rec = authedRequest(s, loginA, "POST", groupPath+"?room=one&pins=1", &url.Values{"action": {"search"}, "query": {"night"}})
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "Pinned messages") || strings.Contains(rec.Body.String(), "Mark as read") {
+		t.Fatal("filtered view allowed clearing unread")
+	}
+	rec = authedRequest(s, loginA, "POST", groupPath, &url.Values{"action": {"transfer"}, "room": {"one"}, "target": {peer}})
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != groupPath+"?room=one" {
+		t.Fatal("owner form did not reach service", rec.Code)
+	}
+
+}
+
+func TestAccountAvatarPickerPresetsAndShopIcons(t *testing.T) {
+	s, fc, db := newTestServer(t)
+	emailA, _ := seedTwoAccounts(fc)
+	a := login(t, s, emailA, "password-A-1")
+
+	var pngBuf bytes.Buffer
+	if err := png.Encode(&pngBuf, image.NewRGBA(image.Rect(0, 0, 16, 16))); err != nil {
+		t.Fatal(err)
+	}
+	st := rewardstest.NewState()
+	st.Owned["icon-tabby"] = true
+	st.Owned["badge-founder"] = true
+	st.ThemeAssets = map[string]string{"icon-tabby": pngBuf.String()}
+	s.Rewards = rewardstest.New(t, st)
+
+	body := authedRequest(s, a, http.MethodGet, "/account", nil).Body.String()
+	for _, want := range []string{
+		`/media/avatars/preset/aurora.png?v=3`,
+		`name="reward_item" value="icon-tabby"`,
+		`/account/rewards/preview/icon-tabby`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("/account lacks %q", want)
+		}
+	}
+	for _, notWant := range []string{`value="icon-ember-fox"`, `value="badge-founder"`} {
+		if strings.Contains(body, notWant) {
+			t.Errorf("/account unexpectedly rendered %q", notWant)
+		}
+	}
+
+	// Unowned shop icon is rejected with 403.
+	rec := authedRequest(s, a, http.MethodPost, "/account/avatar", &url.Values{"reward_item": {"icon-ember-fox"}})
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("unowned shop icon: got %d %s", rec.Code, rec.Body.String())
+	}
+
+	// Owned shop icon updates avatar, stamps media row, and equips profile_icon.
+	rec = authedRequest(s, a, http.MethodPost, "/account/avatar", &url.Values{"reward_item": {"icon-tabby"}})
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/account?m=saved" {
+		t.Fatalf("owned shop icon: got %d %s", rec.Code, rec.Header().Get("Location"))
+	}
+	if st.Equipped["profile_icon"] != "icon-tabby" {
+		t.Fatalf("profile_icon not equipped: %q", st.Equipped["profile_icon"])
+	}
+	if _, err := s.Media.Avatar(context.Background(), "acct-"+emailA, media.SizeSmall); err != nil {
+		t.Fatalf("avatar not stored: %v", err)
+	}
+	if _, err := db.GetMedia(context.Background(), "acct-"+emailA, "avatar"); err != nil {
+		t.Fatalf("media row not stamped: %v", err)
+	}
+
+	// Multipart form with an unselected browser file input still applies preset and reward_item.
+	cookie := cookieFrom(t, a)
+	csrf := s.Sessions.CSRFToken(cookie.Value)
+	for _, field := range [][2]string{{"preset", "aurora"}, {"reward_item", "icon-tabby"}} {
+		var mb bytes.Buffer
+		mw := multipart.NewWriter(&mb)
+		_ = mw.WriteField("csrf", csrf)
+		_ = mw.WriteField(field[0], field[1])
+		_, _ = mw.CreateFormFile("avatar", "") // empty browser file input
+		_ = mw.Close()
+		req := httptest.NewRequest(http.MethodPost, "/account/avatar", &mb)
+		req.Header.Set("Content-Type", mw.FormDataContentType())
+		req.AddCookie(cookie)
+		res := httptest.NewRecorder()
+		s.Handler().ServeHTTP(res, req)
+		if res.Code != http.StatusSeeOther || res.Header().Get("Location") != "/account?m=saved" {
+			t.Fatalf("multipart %s=%s with empty file: %d %s", field[0], field[1], res.Code, res.Body.String())
+		}
+	}
+
+	// Also verify stamps are populated cleanly on DB updates.
+	before := time.Now().Add(-time.Minute).UTC()
+	_ = db.UpsertMedia(context.Background(), store.MediaRecord{AccountID: "acct-" + emailA, Kind: "avatar", UpdatedAt: before})
+	rec = authedRequest(s, a, http.MethodPost, "/account/avatar", &url.Values{"reward_item": {"icon-tabby"}})
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("re-apply shop icon: %d", rec.Code)
+	}
+	gotMeta, err := db.GetMedia(context.Background(), "acct-"+emailA, "avatar")
+	if err != nil || !gotMeta.UpdatedAt.After(before) {
+		t.Fatalf("media row timestamp not updated: %+v err=%v", gotMeta, err)
+	}
+}
+
+func TestAccountPresenceAudienceSetting(t *testing.T) {
+	s, fc, db := newTestServer(t)
+	emailA, _ := seedTwoAccounts(fc)
+	a := login(t, s, emailA, "password-A-1")
+
+	body := authedRequest(s, a, http.MethodGet, "/account", nil).Body.String()
+	if !strings.Contains(body, `id="presence-audience"`) || !strings.Contains(body, `<option value="community" selected>`) {
+		t.Fatalf("expected /account privacy form to default to community:\n%s", body)
+	}
+
+	for _, audience := range []string{"nobody", "friends", "community"} {
+		rec := authedRequest(s, a, http.MethodPost, "/account/presence", &url.Values{"audience": {audience}})
+		if rec.Code != http.StatusSeeOther || !strings.Contains(rec.Header().Get("Location"), "presence-saved") {
+			t.Fatalf("save audience=%s: code=%d loc=%q", audience, rec.Code, rec.Header().Get("Location"))
+		}
+		st, err := db.CommunityStatuses(context.Background(), []string{"acct-" + emailA})
+		if err != nil || st["acct-"+emailA].EffectiveAudience() != audience || st["acct-"+emailA].Status() != "" {
+			t.Fatalf("audience=%s stored=%+v err=%v", audience, st, err)
+		}
+		page := authedRequest(s, a, http.MethodGet, "/account", nil).Body.String()
+		wantSelected := fmt.Sprintf(`<option value="%s" selected>`, audience)
+		if !strings.Contains(page, wantSelected) {
+			t.Fatalf("expected %s selected after save", wantSelected)
+		}
+	}
+
+	bad := authedRequest(s, a, http.MethodPost, "/account/presence", &url.Values{"audience": {"strangers"}})
+	if bad.Code != http.StatusSeeOther || !strings.Contains(bad.Header().Get("Location"), "presence-failed") {
+		t.Fatalf("invalid audience: code=%d loc=%q", bad.Code, bad.Header().Get("Location"))
 	}
 }

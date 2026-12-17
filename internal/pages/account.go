@@ -1,6 +1,7 @@
 package pages
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"github.com/openpak/website/internal/i18n"
 	"github.com/openpak/website/internal/media"
 	"github.com/openpak/website/internal/miistudio"
+	"github.com/openpak/website/internal/rewards"
 	"github.com/openpak/website/internal/store"
 	"github.com/openpak/website/internal/wfc"
 )
@@ -37,10 +39,12 @@ type accountView struct {
 	// MiiURL is the account's Mii rendered by Mii Studio; empty when the account has none.
 	MiiURL      string
 	Presets     []string
-	Bio         string
-	Motto       string
-	DisplayName string
-	Country     string
+	ShopIcons   []rewards.Item
+	Bio          string
+	Motto        string
+	DisplayName  string
+	GameAudience string
+	Country      string
 	Birthday    string
 	Countries   []country
 	MaxBirthday string
@@ -190,6 +194,15 @@ func (s *Server) handleAccount(w http.ResponseWriter, r *http.Request) {
 	view.Sessions = sessions
 	view.friendsData = s.loadFriends(ctx, v.AccountID)
 	view.Presets = media.PresetIDs
+	if s.Rewards != nil && v.CoreSessionID != "" {
+		if items, err := s.Rewards.Inventory(ctx, v.CoreSessionID); err == nil {
+			for _, it := range items {
+				if it.Kind == "profile_icon" {
+					view.ShopIcons = append(view.ShopIcons, it)
+				}
+			}
+		}
+	}
 	// The console's user object carries both, and accounts made before registration asked for
 	// them hold neither; the form below is the only way to fill them in.
 	view.Countries, view.MaxBirthday = countries, time.Now().Format("2006-01-02")
@@ -198,6 +211,12 @@ func (s *Server) handleAccount(w http.ResponseWriter, r *http.Request) {
 		view.Bio, view.Motto = acct.Bio, acct.Motto
 	} else {
 		s.log.Error("get account", "err", err)
+	}
+	view.GameAudience = "community"
+	if s.DB != nil {
+		if statuses, err := s.DB.CommunityStatuses(ctx, []string{v.AccountID}); err == nil {
+			view.GameAudience = statuses[v.AccountID].EffectiveAudience()
+		}
 	}
 	// The security section reads the session's own account: the address may
 	// have changed since sign-in (email change), and the cached row follows.
@@ -302,6 +321,32 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 	// request reads what the core actually kept.
 	s.profiles().Invalidate(v.CoreSessionID)
 	redirectMsg(w, r, "/account", "profile-saved")
+}
+
+// handleUpdatePresence persists the user's rich game presence visibility ("community", "friends",
+// or "nobody") so users can opt out from /account#privacy on the web even without opening the app.
+func (s *Server) handleUpdatePresence(w http.ResponseWriter, r *http.Request) {
+	v, ok := s.postGuard(w, r)
+	if !ok {
+		return
+	}
+	audience := strings.TrimSpace(r.PostFormValue("audience"))
+	switch audience {
+	case "community", "friends", "nobody":
+	default:
+		redirectMsg(w, r, "/account#privacy", "presence-failed")
+		return
+	}
+	if s.DB == nil {
+		redirectMsg(w, r, "/account#privacy", "presence-failed")
+		return
+	}
+	if err := s.DB.SetCommunityAudience(r.Context(), v.AccountID, audience); err != nil {
+		s.log.Error("update presence audience", "err", err)
+		redirectMsg(w, r, "/account#privacy", "presence-failed")
+		return
+	}
+	redirectMsg(w, r, "/account#privacy", "presence-saved")
 }
 
 // handleDeleteAccount ends the account. Both the password and the tick box are asked for: the
@@ -426,11 +471,15 @@ func (s *Server) handleAvatarUpload(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "too many uploads; slow down", http.StatusTooManyRequests)
 		return
 	}
-	// One form, two ways to choose: upload a file, or pick a built-in. An
-	// uploaded file wins — it is the more deliberate act, and the tiles
-	// cannot be made mutually exclusive without script.
-	if file, _, err := r.FormFile("avatar"); err == nil {
+	// One form, three ways to choose: upload a file, pick a purchased
+	// Rewards profile icon, or pick a built-in. An uploaded file wins — it is
+	// the more deliberate act, and the tiles cannot be made mutually
+	// exclusive without script.
+	file, hdr, fileErr := r.FormFile("avatar")
+	if fileErr == nil {
 		defer file.Close()
+	}
+	if fileErr == nil && (hdr.Size > 0 || hdr.Filename != "") {
 		if err := s.Media.StoreAvatar(r.Context(), v.AccountID, file); err != nil {
 			if errors.Is(err, media.ErrInvalid) {
 				http.Error(w, "upload a PNG or JPEG up to 4 MiB", http.StatusBadRequest)
@@ -439,6 +488,39 @@ func (s *Server) handleAvatarUpload(w http.ResponseWriter, r *http.Request) {
 			s.log.Error("store avatar", "err", err)
 			http.Error(w, "could not store avatar", http.StatusInternalServerError)
 			return
+		}
+	} else if rewardItem := r.PostFormValue("reward_item"); rewardItem != "" {
+		if s.Rewards == nil {
+			http.Error(w, "rewards are not available", http.StatusServiceUnavailable)
+			return
+		}
+		items, err := s.Rewards.Inventory(r.Context(), v.CoreSessionID)
+		if err != nil {
+			s.log.Error("rewards inventory for avatar", "err", err)
+			http.Error(w, "could not verify profile icon", http.StatusBadGateway)
+			return
+		}
+		if !ownsProfileIcon(items, rewardItem) {
+			http.Error(w, "you do not own this profile icon", http.StatusForbidden)
+			return
+		}
+		imgBytes, err := s.Rewards.AvatarImage(r.Context(), rewardItem)
+		if err != nil {
+			s.log.Error("fetch reward avatar", "item", rewardItem, "err", err)
+			http.Error(w, "could not load profile icon", http.StatusBadGateway)
+			return
+		}
+		if err := s.Media.StoreAvatar(r.Context(), v.AccountID, bytes.NewReader(imgBytes)); err != nil {
+			if errors.Is(err, media.ErrInvalid) {
+				http.Error(w, "could not store profile icon", http.StatusBadGateway)
+				return
+			}
+			s.log.Error("store reward avatar", "err", err)
+			http.Error(w, "could not store avatar", http.StatusInternalServerError)
+			return
+		}
+		if err := s.Rewards.Equip(r.Context(), v.CoreSessionID, "profile_icon", rewardItem); err != nil && s.log != nil {
+			s.log.Warn("equip profile icon after avatar change", "item", rewardItem, "err", err)
 		}
 	} else if preset := r.PostFormValue("preset"); preset != "" {
 		if err := s.Media.StorePreset(r.Context(), v.AccountID, preset); err != nil {
@@ -595,6 +677,7 @@ func (s *Server) loadFriends(ctx context.Context, accountID string) friendsData 
 	for _, f := range friends {
 		ids = append(ids, f.AccountID)
 	}
+	statuses, statusErr := s.DB.CommunityStatuses(ctx, ids)
 	presence, err := s.Invites.Presence(ctx, ids)
 	if err != nil {
 		s.log.Error("presence", "err", err)
@@ -605,7 +688,12 @@ func (s *Server) loadFriends(ctx context.Context, accountID string) friendsData 
 	d.Friends = make([]friendCard, len(friends))
 	for i, f := range friends {
 		row := friendCard{Friend: f}
-		if p, ok := presence[f.AccountID]; ok {
+		if statusErr != nil || statuses[f.AccountID].Status() == "invisible" {
+			d.Friends[i] = row
+			continue
+		}
+		row.Online = statuses[f.AccountID].Status() != ""
+		if p, ok := presence[f.AccountID]; ok && statuses[f.AccountID].CanShowGame() {
 			row.Online = true
 			row.Platform = platformLabel(p.Namespace)
 			row.Console = namespaceConsole(p.Namespace)
@@ -721,8 +809,7 @@ func (s *Server) handleFriendDecline(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	// Decline = remove the pending row (RemoveFriend covers pending).
-	if err := s.Social.RemoveFriend(r.Context(), v.AccountID, r.PostFormValue("account_id")); err != nil {
+	if err := s.Social.DeclineFriend(r.Context(), v.AccountID, r.PostFormValue("account_id")); err != nil && !errors.Is(err, core.ErrConflict) {
 		s.log.Error("decline friend", "err", err)
 		http.Error(w, "could not decline request", http.StatusInternalServerError)
 		return

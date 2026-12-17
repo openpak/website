@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -19,6 +20,7 @@ func (s *Server) registerTickets(mux *http.ServeMux) {
 	h := func(pattern string, h http.HandlerFunc) { mux.HandleFunc("POST /api/v1"+pattern, h) }
 	g := func(pattern string, h http.HandlerFunc) { mux.HandleFunc("GET /api/v1"+pattern, h) }
 	g("/me/tickets", s.auth(s.handleTickets))
+	h("/me/community/staff/tickets", s.auth(s.handleStaffTickets))
 	h("/me/tickets", s.auth(s.handleOpenTicket))
 	g("/me/tickets/{id}", s.auth(s.handleTicket))
 	h("/me/tickets/{id}/messages", s.auth(s.handleTicketReply))
@@ -38,6 +40,9 @@ func ticketMessageJSON(m store.TicketMessage) map[string]any {
 	}
 	out := map[string]any{"id": m.ID, "from": from, "body": m.Body,
 		"created_at": m.CreatedAt.UTC().Format(time.RFC3339), "attachment": nil}
+	if m.Staff && !m.Internal {
+		out["sender"] = "Pakka"
+	}
 	if m.Attachment.Key != "" {
 		out["attachment"] = map[string]any{"name": m.Attachment.Name, "size": m.Attachment.Size,
 			"url": "/api/v1/me/tickets/" + strconv.FormatInt(m.TicketID, 10) + "/attachments/" + strconv.FormatInt(m.ID, 10)}
@@ -187,4 +192,105 @@ func (s *Server) handleTicketAttachment(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	s.Support.Files.Serve(w, r, att.Key, att.Name)
+}
+
+func (s *Server) handleStaffTickets(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	ctx := r.Context()
+	if !slices.Contains(s.AdminIDs, tok.AccountID) || !s.Chat.CanManageTickets(ctx, tok.AccountID) {
+		writeError(w, 403, "staff access required")
+		return
+	}
+	if s.ticketsOff(w) {
+		return
+	}
+	var cmd struct {
+		Action, Message, Status string
+		ID                      int64
+	}
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<10)).Decode(&cmd) != nil {
+		writeError(w, 400, "invalid request")
+		return
+	}
+	if cmd.Action == "list" && slices.Contains([]string{"open", "waiting", "closed"}, cmd.Status) {
+		list, e := s.DB.ListTickets(ctx, store.TicketFilter{Status: cmd.Status}, 100)
+		if e != nil {
+			writeError(w, 503, "queue unavailable")
+			return
+		}
+		rows := []any{}
+		for _, t := range list {
+			rows = append(rows, ticketJSON(t))
+		}
+		writeJSON(w, 200, map[string]any{"tickets": rows})
+		return
+	}
+	if cmd.ID <= 0 {
+		writeError(w, 400, "ticket required")
+		return
+	}
+	t, e := s.DB.GetTicket(ctx, cmd.ID)
+	if e != nil {
+		writeError(w, 404, "ticket unavailable")
+		return
+	}
+	switch cmd.Action {
+	case "view":
+		msgs, e := s.DB.TicketMessages(ctx, t.ID, true)
+		if e != nil {
+			writeError(w, 503, "thread unavailable")
+			return
+		}
+		rows := []any{}
+		for _, m := range msgs {
+			v := ticketMessageJSON(m)
+			if !m.Staff {
+				v["from"] = "player"
+			}
+			v["internal"] = m.Internal
+			if a, ok := v["attachment"].(map[string]any); ok {
+				delete(a, "url")
+			}
+			rows = append(rows, v)
+		}
+		ticket := ticketJSON(t)
+		// Only show a verified current account on the authorised ticket detail view.
+		// Unlinked Discord tickets must never be associated by name or email.
+		if t.AccountID != "" && !strings.HasPrefix(t.AccountID, "discord:") && s.Identity != nil {
+			if acct, err := s.Identity.GetAccount(ctx, t.AccountID); err == nil && acct.ID == t.AccountID && acct.Status == "active" && acct.Handle != "" {
+				ticket["creator"] = map[string]string{"handle": acct.Handle, "avatar_url": s.avatarURL(ctx, acct.ID)}
+			}
+		}
+		writeJSON(w, 200, map[string]any{"ticket": ticket, "messages": rows})
+		return
+	case "reply", "note":
+		if t.Status == store.TicketClosed || strings.TrimSpace(cmd.Message) == "" {
+			writeError(w, 400, "open ticket and message required")
+			return
+		}
+		_, e = s.Support.StaffReply(ctx, t.ID, tok.AccountID, cmd.Message, cmd.Action == "note", nil, "")
+	case "close", "reopen":
+		status := store.TicketClosed
+		if cmd.Action == "reopen" {
+			status = store.TicketOpen
+		}
+		_, e = s.Support.UpdateFrom(ctx, "admin", t.ID, tok.AccountID, &status, nil)
+	case "draft", "t3":
+		bridge, _ := s.Support.Bridge.(*support.PakkaBridge)
+		result, err := bridge.Assist(ctx, t.ID, tok.AccountID, cmd.Action)
+		if err != nil {
+			writeError(w, 502, "Pakka unavailable")
+			return
+		}
+		writeJSON(w, 200, map[string]string{"result": result})
+		return
+	default:
+		writeError(w, 400, "invalid action")
+		return
+	}
+	if e != nil {
+		writeError(w, 400, "ticket update failed")
+		return
+	}
+	writeJSON(w, 200, map[string]bool{"ok": true})
 }

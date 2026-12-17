@@ -72,6 +72,25 @@ the admin title forms call the same store method. `GET /api/v1/catalog.json` is 
 read-only export in the old `openpak/catalog` file's shape plus `date_added` and
 `last_updated`. Each entry has a `title_id` (16 hex, unique when set) for tools that
 join on the console id.
+
+The `/sites` directory links to OpenPak Community on Fluxer. Keep the existing
+Discord invite separate in the footer and Help. To list Community under
+`/features` → Core services, check the catalogue for the row first and use
+the admin API above to create it only when absent. The initial text chat
+trial uses the following record.
+
+```json
+{
+  "kind": "feature",
+  "name": "OpenPak Community",
+  "console": "Shared",
+  "category": "Core service",
+  "backend": "fluxer",
+  "status": "alpha",
+  "notes": "Use the OpenPak Community app with OpenPak sign-in."
+}
+```
+
 Help tickets: `GET`/`POST /api/v1/me/tickets`, `GET /me/tickets/{id}`, `POST
 /me/tickets/{id}/messages` and `GET /me/tickets/{id}/attachments/{message}` (JSON, or
 multipart with a 10 MB `attachment`). Crash reports: `POST /api/v1/crash-reports` is public
@@ -105,10 +124,12 @@ family may leave. One conditional GET per launch: ETag in, 304 out.
   custom map. Switch Patcher and the boot updater split the Nintendo domain
   into selected services to preserve NAT checks. The exact rule sends the
   sharing applet to nx-share for Album and in-game posts.
-- A routed name no platform claims is omitted and logged loudly;
-  `internal/netprofile`'s drift test fails the build when the shipped map
-  stops covering the live routing (refresh `testdata/traefik.yml` from the
-  box in the same PR as the map change).
+- A routed name with no platform or dedicated DNS owner is omitted and logged loudly when the
+  unclaimed set first appears or changes (Traefik catch-all regexes such as
+  ``HostSNIRegexp(`^.+$`)`` and literal IP `Host(...)` routes are ignored as
+  non-DNS routes); `internal/netprofile`'s drift test fails the build when the
+  shipped map stops covering the live routing (refresh `testdata/traefik.yml`
+  from the box in the same PR as the map change).
 - The server may narrow, never widen: every emitted family is inside what
   the console's clients already compile in.
 - `nn-sssl-dns` reads the same map (NP-4), so the real-console resolver and
@@ -132,3 +153,11 @@ Adapters do not publish codes yet, so while `public_code` is empty the
 website asks the adapter itself (`ADAPTER_INTERNAL_URL`), and a pasted link
 subject still resolves through `Links.GetLinkBySubject`. The order lives in
 `internal/accounts` and is the same on the site and the API.
+
+### Xbox 360 DNS ownership
+
+The Xbox 360 DNS service owns the exact records `notice.xbox.com` and `nexus.passport.com`. Profile drift checks recognize that ownership. Neither domain is added to signed client profiles, and other unmatched names still trigger drift reports.
+
+### Retired Community host
+
+Set `RETIRED_COMMUNITY_ADDR` only when replacing an older Community frontend. Point the old hostname at that separate listener. GET and HEAD on the root lead to current sign-in instructions. All other paths and methods return 410. The listener never relays credentials or query parameters to another service.

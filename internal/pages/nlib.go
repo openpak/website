@@ -8,9 +8,12 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/openpak/website/internal/store"
 )
 
 // nlib is the public Switch title database the saves page names games and draws icons from.
@@ -65,7 +68,9 @@ func switchTitleName(ctx context.Context, id string) string {
 	return t.Name
 }
 
-// handleSwitchIcon relays a 256px icon for a Switch title id.
+// handleSwitchIcon relays a 256px icon for a Switch title id. When upstream nlib
+// returns 404 for an alternate or patched title id, it checks the catalogue for a
+// canonical primary Switch title id sharing the same entry.
 func (s *Server) handleSwitchIcon(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if !switchID.MatchString(id) {
@@ -73,6 +78,20 @@ func (s *Server) handleSwitchIcon(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id = nlibTitleID(id)
+	if notFound := s.serveSwitchIconID(w, r, id); !notFound {
+		return
+	}
+	if s != nil && s.DB != nil {
+		if primary := canonicalSwitchTitleID(r.Context(), s.DB, id); primary != "" && primary != id {
+			if notFound := s.serveSwitchIconID(w, r, primary); !notFound {
+				return
+			}
+		}
+	}
+	http.NotFound(w, r)
+}
+
+func (s *Server) serveSwitchIconID(w http.ResponseWriter, r *http.Request, id string) (notFound bool) {
 	if f, err := os.Open(filepath.Join(switchIconDir, id+".jpg")); err == nil {
 		defer f.Close()
 		if info, err := f.Stat(); err == nil && info.Mode().IsRegular() {
@@ -80,35 +99,54 @@ func (s *Server) handleSwitchIcon(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Cache-Control", "public, max-age=2592000")
 			w.Header().Set("X-Content-Type-Options", "nosniff")
 			http.ServeContent(w, r, info.Name(), info.ModTime(), f)
-			return
+			return false
 		}
 	}
 	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, nlibBase+id+"/icon/256/256", nil)
 	if err != nil {
-		http.NotFound(w, r)
-		return
+		return true
 	}
 	resp, err := nlibHTTP.Do(req)
 	if err != nil {
 		if r.Context().Err() != nil {
-			return
+			return false
 		}
 		temporaryIcon(w, r)
-		return
+		return false
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests {
 		temporaryIcon(w, r)
-		return
+		return false
 	}
 	if resp.StatusCode != http.StatusOK || !strings.HasPrefix(resp.Header.Get("Content-Type"), "image/") {
-		http.NotFound(w, r)
-		return
+		return true
 	}
 	w.Header().Set("Content-Type", resp.Header.Get("Content-Type"))
 	w.Header().Set("Cache-Control", "public, max-age=2592000")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	_, _ = io.Copy(w, io.LimitReader(resp.Body, 1<<20))
+	return false
+}
+
+func canonicalSwitchTitleID(ctx context.Context, db store.Store, id string) string {
+	reqs, err := db.ListRequests(ctx, "title", "")
+	if err != nil {
+		return ""
+	}
+	upper := strings.ToUpper(id)
+	for _, req := range reqs {
+		if req.Console != "Switch" || req.TitleID == "" || strings.EqualFold(req.TitleID, upper) {
+			continue
+		}
+		if !switchID.MatchString(req.TitleID) {
+			continue
+		}
+		if slices.ContainsFunc(req.TitleIDs, func(tid string) bool { return strings.EqualFold(tid, upper) }) {
+			return nlibTitleID(req.TitleID)
+		}
+	}
+	return ""
 }
 
 // Keep the placeholder local and short-lived so recovered artwork replaces it.

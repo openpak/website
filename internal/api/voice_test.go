@@ -12,6 +12,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/openpak/website/internal/chat"
 	"github.com/openpak/website/internal/metrics"
 	"github.com/openpak/website/internal/voice"
 )
@@ -217,5 +218,29 @@ func TestVoiceSocketUpgradesThroughTheMiddleware(t *testing.T) {
 	if _, resp, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http")+"/api/v1/me/voice/ws?code=NOPE22",
 		&websocket.DialOptions{HTTPHeader: http.Header{"Authorization": {"Bearer " + tok}}}); err == nil || resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("unknown room: %v", err)
+	}
+}
+
+func TestListedVoiceAccess(t *testing.T) {
+	s, _, _ := newTestAPI(t)
+	tok := signIn(t, s)
+	const path = "/api/v1/me/voice/rooms"
+	allowed := false
+	s.Chat = &chat.Client{CommunityEligible: func(context.Context, string) bool { return allowed }}
+	if do(t, s, "POST", path+"?listed=true", tok, nil).Code != 403 {
+		t.Fatal("unenrolled create")
+	}
+	allowed = true
+	rec := do(t, s, "POST", path+"?listed=true", tok, nil)
+	var made struct{ Room voice.Room }
+	if rec.Code != 201 || json.Unmarshal(rec.Body.Bytes(), &made) != nil || made.Room.Kind != "public" {
+		t.Fatal(rec.Body)
+	}
+	if do(t, s, "GET", path, tok, nil).Code != 200 {
+		t.Fatal("directory")
+	}
+	allowed = false
+	if do(t, s, "GET", path, tok, nil).Code != 403 || do(t, s, "GET", path+"/"+made.Room.Code, tok, nil).Code != 404 || do(t, s, "GET", "/api/v1/me/voice/ws?code="+made.Room.Code, tok, nil).Code != 404 {
+		t.Fatal("revoked")
 	}
 }

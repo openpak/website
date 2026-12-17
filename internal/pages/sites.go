@@ -17,6 +17,7 @@ func (o openSite) Mark() string { return "/static/sites/" + o.Key + ".svg" }
 
 // openSites is the directory in the order /sites shows it.
 var openSites = []openSite{
+	{"community", "OpenPak Community", CommunityURL},
 	{"opensplat", "OpenSplat", "https://splat.openpak.org"},
 	{"openkart", "OpenKart", "https://kart.openpak.org"},
 	{"openmaker", "OpenMaker", "https://maker.openpak.org"},

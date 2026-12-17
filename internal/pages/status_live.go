@@ -66,7 +66,7 @@ type liveState struct {
 	v    *liveView
 }
 
-type catEntry struct{ Name, Console string }
+type catEntry struct{ Name, Console, TitleID string }
 
 // titleEntries indexes the catalogue by title id with each title's console, for the cover art.
 func (s *Server) titleEntries(ctx context.Context) map[string]catEntry {
@@ -81,7 +81,7 @@ func (s *Server) titleEntries(ctx context.Context) map[string]catEntry {
 		}
 		for _, id := range append([]string{r.TitleID}, r.TitleIDs...) {
 			if id != "" {
-				out[strings.ToUpper(id)] = catEntry{r.Name, r.Console}
+				out[strings.ToUpper(id)] = catEntry{r.Name, r.Console, r.TitleID}
 			}
 		}
 	}
@@ -142,7 +142,11 @@ func (s *Server) buildLive(ctx context.Context, lang string) *liveView {
 		seen[e.Name+"|"+e.Console] = true
 		lt := liveTitle{ID: strings.ToUpper(tp.TitleID), Name: e.Name, Console: e.Console, Slug: consoleSlug(e.Console), Players: tp.Players}
 		if e.Console == "Switch" {
-			lt.Art = "/titles/icon/" + lt.ID
+			artID := lt.ID
+			if e.TitleID != "" {
+				artID = strings.ToUpper(e.TitleID)
+			}
+			lt.Art = "/titles/icon/" + artID
 		} else {
 			lt.Art = artPath(e.Console, e.Name)
 		}

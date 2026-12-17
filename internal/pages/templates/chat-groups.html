@@ -1,0 +1,192 @@
+{{template "header" .}}
+{{template "acctnav" .}}
+<main class="mx-auto w-full max-w-2xl">
+<a href="/account/chat">← Direct messages</a>
+<h1>Group messages</h1>
+{{if .Failed}}<p role="alert">Group action unavailable. Check your connection and that everyone in the group can message each other.</p>{{end}}
+{{with .Active}}
+<section class="card p-4 mt-4">
+  <h2>{{.Title}}</h2>
+  <div class="sub">{{range $.History.Members}}<span class="mr-2">{{index $.Names .}}</span>{{end}}</div>
+  {{if .Mine}}
+  <details class="mt-3"><summary class="cursor-pointer">Manage group · {{len $.History.Members}} joined · {{len $.History.Pending}} invited</summary>
+    <form method="post" class="mt-3 flex gap-2">
+      <input type="hidden" name="csrf" value="{{$.CSRF}}">
+      <input type="hidden" name="room" value="{{.ID}}">
+      <input name="title" value="{{.Title}}" maxlength="60" aria-label="Group name" required class="flex-1 min-w-0 bg-neutral-900 rounded p-2">
+      <button class="btn" name="action" value="rename">Rename</button>
+    </form>
+    {{if $.Candidates}}
+    <form method="post" class="mt-3 flex gap-2">
+      <input type="hidden" name="csrf" value="{{$.CSRF}}">
+      <input type="hidden" name="room" value="{{.ID}}">
+      <select class="flex-1 min-w-0 bg-neutral-900 rounded p-2" name="target" aria-label="Choose a friend" required>
+        <option value="">Choose a friend</option>
+        {{range $.Candidates}}<option value="{{.AccountID}}">{{.DisplayName}}</option>{{end}}
+      </select>
+      <button class="btn" name="action" value="invite">Invite</button>
+    </form>
+    {{end}}
+    {{if $.History.Pending}}<p class="sub mt-3">Resolve pending invitations before transferring ownership.</p>{{end}}
+    {{range $.History.Pending}}
+    <form method="post" class="mt-2">
+      <input type="hidden" name="csrf" value="{{$.CSRF}}">
+      <input type="hidden" name="room" value="{{$.Active.ID}}">
+      <input type="hidden" name="target" value="{{.}}">
+      {{or (index $.Names .) "Invited friend"}} <button class="btn" name="action" value="revoke">Cancel invitation</button>
+    </form>
+    {{end}}
+    {{range $.History.Members}}{{if ne . $.History.Owner}}
+    <form method="post" class="mt-3">
+      <input type="hidden" name="csrf" value="{{$.CSRF}}">
+      <input type="hidden" name="room" value="{{$.Active.ID}}">
+      <input type="hidden" name="target" value="{{.}}">
+      <strong>{{or (index $.Names .) "Group member"}}</strong>
+      <details><summary class="cursor-pointer">Remove member</summary>
+        <p>They will lose access and their messages will be deleted for everyone.</p>
+        <button class="btn" name="action" value="remove">Remove and delete messages</button>
+      </details>
+      {{if not $.History.Pending}}
+      <details><summary class="cursor-pointer">Transfer ownership</summary>
+        <p>You will remain a member. The new owner can remove members or close the group for everyone.</p>
+        <button class="btn" name="action" value="transfer">Confirm transfer</button>
+      </details>
+      {{end}}
+    </form>
+    {{end}}{{end}}
+  </details>
+  {{end}}
+  <form method="post" action="?room={{.ID}}{{if $.Pins}}&amp;pins=1{{end}}" class="mt-3 flex gap-2">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <input type="search" name="query" aria-label="Search group" value="{{$.Query}}" maxlength="120" placeholder="Search messages" class="min-w-0 flex-1 bg-neutral-900 rounded p-2">
+    <button class="btn" name="action" value="search">Search</button>
+    {{if $.Pins}}<a class="btn" href="?room={{.ID}}">All messages</a>{{else}}<a class="btn" href="?room={{.ID}}&amp;pins=1">Pins</a>{{end}}
+  </form>
+  {{if $.Pins}}<h3>Pinned messages</h3>{{end}}
+  {{if $.Earlier}}
+  <form method="post" action="?room={{.ID}}{{if $.Pins}}&amp;pins=1{{end}}">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <input type="hidden" name="query" value="{{$.Query}}">
+    <input type="hidden" name="before" value="{{$.Earlier}}">
+    <button class="btn" name="action" value="search">Earlier messages</button>
+  </form>{{end}}
+  {{range $.History.Messages}}
+    <article class="mt-3">
+    {{if .Deleted}}<p class="sub">Message deleted</p>{{else}}
+      <strong>{{or (index $.Names .Author) "Member"}}</strong>
+      <time class="text-xs">{{.At.UTC.Format "Jan 2 15:04 UTC"}}</time>
+      {{if .Edited}}<span class="sub">edited</span>{{end}}
+      {{if .Pinned}}<span class="sub">Pinned</span>{{end}}
+      {{if .ReplyTo}}<blockquote class="sub break-words">↳ {{or .Preview "Message deleted"}}</blockquote>{{end}}
+      <p class="whitespace-pre-wrap break-words">{{.Body}}</p>
+      {{if .Filename}}<form method="post">
+        <input type="hidden" name="csrf" value="{{$.CSRF}}">
+        <input type="hidden" name="room" value="{{$.Active.ID}}">
+        <input type="hidden" name="message" value="{{.ID}}">
+        <button class="btn" name="action" value="download">Download {{.Filename}}</button>
+      </form>{{end}}
+      {{range $emoji,$count := .Reactions}}<span class="mr-2">{{$emoji}} {{$count}}</span>{{end}}
+      <details>
+        <summary class="cursor-pointer sub">Message actions</summary>
+        <form method="post">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}">
+          <input type="hidden" name="room" value="{{$.Active.ID}}">
+          <input type="hidden" name="message" value="{{.ID}}">
+          <input type="hidden" name="action" value="react">
+          {{range arr "👍" "❤️" "😂" "🎉" "😢" "👀"}}<button class="btn" name="emoji" value="{{.}}" aria-label="React {{.}}">{{.}}</button>{{end}}
+        </form>
+        <form method="post" class="flex flex-wrap gap-2">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}">
+          <input type="hidden" name="room" value="{{$.Active.ID}}">
+          <input type="hidden" name="message" value="{{.ID}}">
+          <input type="hidden" name="action" value="react">
+          <input name="emoji" aria-label="Emoji reaction" placeholder="Paste an emoji" required maxlength="32" class="input w-36">
+          <button class="btn">Add reaction</button>
+        </form>
+        {{if .Mine}}<form method="post">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}">
+          <input type="hidden" name="room" value="{{$.Active.ID}}">
+          <input type="hidden" name="message" value="{{.ID}}">
+          <input type="hidden" name="action" value="unreact">
+          {{range .Mine}}<button class="btn" name="emoji" value="{{.}}">Remove {{.}}</button>{{end}}
+        </form>{{end}}
+        <form method="post">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}">
+          <input type="hidden" name="room" value="{{$.Active.ID}}">
+          <input type="hidden" name="message" value="{{.ID}}">
+          <button class="btn" name="action" value="{{if .Pinned}}unpin{{else}}pin{{end}}">{{if .Pinned}}Unpin{{else}}Pin{{end}}</button>
+          {{if eq .Author $.Self}}
+          <details><summary class="cursor-pointer">Edit message</summary>
+            <textarea name="body" aria-label="Edit message" class="w-full bg-neutral-900 rounded p-2">{{.Body}}</textarea>
+            <button class="btn" name="action" value="edit">Save changes</button>
+          </details>
+          <details><summary class="cursor-pointer">Delete message</summary>
+            <button class="btn" name="action" value="delete">Delete for everyone</button>
+          </details>{{end}}
+        </form>
+        {{if gt (len $.History.Members) 1}}
+        <form enctype="multipart/form-data" method="post" class="flex flex-wrap gap-2">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}">
+          <input type="hidden" name="room" value="{{$.Active.ID}}">
+          <input type="hidden" name="nonce" value="{{index $.ReplyNonces .ID}}">
+          <input type="hidden" name="reply_to" value="{{.ID}}">
+          <input name="body" placeholder="Write a reply" aria-label="Reply" maxlength="2000" class="min-w-0 flex-1 bg-neutral-900 rounded p-2">
+          <label class="basis-full text-xs">PNG, JPEG, TXT or LOG · up to 1 MiB <input type="file" name="file" accept=".png,.jpg,.jpeg,.txt,.log"></label>
+          <button class="btn" name="action" value="send">Reply</button>
+        </form>{{end}}
+      </details>
+    {{end}}
+    </article>
+  {{else}}<p class="sub">{{if $.Query}}No matching messages.{{else if $.Pins}}No pinned messages.{{else}}No messages here yet.{{end}}</p>{{end}}
+  <a class="btn" href="?room={{.ID}}">Latest messages</a>
+  {{if $.Latest}}<form method="post">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <input type="hidden" name="room" value="{{.ID}}">
+    <input type="hidden" name="through" value="{{$.Latest}}">
+    <button class="btn" name="action" value="read">Mark as read</button>
+  </form>{{end}}
+  {{if gt (len $.History.Members) 1}}
+  <form enctype="multipart/form-data" method="post" class="mt-4 flex flex-wrap gap-2">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <input type="hidden" name="room" value="{{.ID}}">
+    <input type="hidden" name="nonce" value="{{$.Nonce}}">
+    <input name="body" aria-label="Message group" maxlength="2000" placeholder="Message group" class="flex-1 min-w-0 bg-neutral-900 rounded p-2">
+    <label class="basis-full text-xs">PNG, JPEG, TXT or LOG · up to 1 MiB <input type="file" name="file" accept=".png,.jpg,.jpeg,.txt,.log"></label>
+          <button class="btn primary" name="action" value="send">Send</button>
+  </form>
+  {{else}}<p>Waiting for a friend to accept.</p>{{end}}
+</section>
+{{end}}
+<section class="card p-4 mt-4">
+<h2>Your groups</h2>
+{{range .Groups}}
+  <div class="mt-4">
+    {{if .Unavailable}}Group unavailable{{else if .Joined}}<a href="?room={{.ID}}">{{.Title}}{{if .Unread}} · {{.Unread}} unread{{end}}</a>
+    {{else}}<strong>{{.Title}}</strong> · invitation from {{index $.Names .Owner}}. Only new messages are visible after joining.{{end}}
+    <form method="post" class="mt-2">
+      <input type="hidden" name="csrf" value="{{$.CSRF}}">
+      <input type="hidden" name="room" value="{{.ID}}">
+      {{if not .Unavailable}}
+        {{if .Joined}}<input type="hidden" name="muted" value="{{not .Muted}}">
+          <button class="btn" name="action" value="mute">{{if .Muted}}Unmute{{else}}Mute{{end}}</button>
+        {{else}}<button class="btn primary" name="action" value="join">Accept</button>{{end}}
+      {{end}}
+      {{if .Joined}}<details><summary class="cursor-pointer">{{if .Mine}}Close group{{else}}Leave group{{end}}</summary>
+        <button class="btn" name="action" value="{{if .Mine}}close{{else}}leave{{end}}">{{if .Mine}}Delete this group and its messages for everyone{{else}}Leave and delete my messages{{end}}</button>
+      </details>{{else}}<button class="btn" name="action" value="decline">Decline</button>{{end}}
+    </form>
+  </div>
+{{else}}<p class="sub">No groups or invitations yet.</p>{{end}}
+</section>
+<details class="card mt-4 p-4"><summary class="cursor-pointer">New group</summary>
+<form method="post">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <input type="text" name="title" placeholder="Group name" aria-label="Group name" required maxlength="60" class="w-full bg-neutral-900 rounded p-2">
+  <p>Invite 2 to 9 friends. Everyone must be able to message each other.</p>
+  {{range .Friends}}<label class="block"><input type="checkbox" name="invite" value="{{.AccountID}}"> {{.DisplayName}}</label>{{end}}
+  <button class="btn primary" name="action" value="create">Invite friends</button>
+</form>
+</details>
+</main>
+{{template "acctend"}}
+{{template "footer" .}}

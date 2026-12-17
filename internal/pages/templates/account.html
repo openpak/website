@@ -292,6 +292,23 @@
   </form>
 </section>
 
+<section class="card pad" aria-labelledby="privacy-h" id="privacy">
+  <div class="section-head">
+    <h2 id="privacy-h">{{t .Lang "account.privacy.title"}}</h2>
+    <p>{{t .Lang "account.privacy.hint"}}</p>
+  </div>
+  <form method="post" action="/account/presence" class="form-stack max-w-md">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label for="presence-audience">{{t .Lang "account.privacy.audience"}}</label>
+    <select id="presence-audience" name="audience">
+      <option value="community"{{if eq .GameAudience "community"}} selected{{end}}>{{t .Lang "account.privacy.community"}}</option>
+      <option value="friends"{{if eq .GameAudience "friends"}} selected{{end}}>{{t .Lang "account.privacy.friends"}}</option>
+      <option value="nobody"{{if eq .GameAudience "nobody"}} selected{{end}}>{{t .Lang "account.privacy.nobody"}}</option>
+    </select>
+    <button type="submit">{{t .Lang "account.privacy.submit"}}</button>
+  </form>
+</section>
+
 <p class="hint">Your handle is permanent. Changing your account name does not change your console IDs.</p>
 
 <section class="card pad" aria-labelledby="pw-h" id="password">
@@ -452,7 +469,13 @@
         {{range .Presets}}
         <label class="pick">
           <input type="radio" name="preset" value="{{.}}">
-          <img src="/media/avatars/preset/{{.}}.png" alt="{{.}}" width="64" height="64" loading="lazy">
+          <img src="/media/avatars/preset/{{.}}.png?v=3" alt="{{.}}" width="64" height="64" loading="lazy">
+        </label>
+        {{end}}
+        {{range .ShopIcons}}
+        <label class="pick" title="{{.Name}}">
+          <input type="radio" name="reward_item" value="{{.ID}}">
+          <img src="/account/rewards/preview/{{.ID}}" alt="{{.Name}}" width="64" height="64" loading="lazy">
         </label>
         {{end}}
         {{/* The last tile is the upload: a real file input, styled. */}}

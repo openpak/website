@@ -174,7 +174,7 @@ func (s *PG) RequestVotes(ctx context.Context, requestID int64, accountID string
 }
 
 // Statuses is every status a request may hold. A write naming anything else is refused.
-var Statuses = []string{"live", "working", "beta", "alpha", "partial", "in-development", "planned", "requestable", "not-feasible"}
+var Statuses = []string{"live", "working", "beta", "alpha", "partial", "in-development", "planned", "requestable", "not-feasible", "no-multiplayer"}
 
 var (
 	// ErrInvalid is a request that fails validation; the wrapped message says why.

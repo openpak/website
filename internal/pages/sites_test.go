@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openpak/website/internal/i18n"
 	"github.com/openpak/website/internal/store"
 )
 
@@ -47,6 +48,47 @@ func TestSitesDirectory(t *testing.T) {
 	}
 	if got := strings.Count(titles, "Open OpenSmash"); got != 1 {
 		t.Errorf("Super Smash Bros. Ultimate should have one OpenSmash button, got %d", got)
+	}
+}
+
+func TestCommunityDirectoryAndFeature(t *testing.T) {
+	s, _, db := newTestServer(t)
+	if _, err := db.CreateRequest(context.Background(), store.Request{
+		Kind: "feature", Name: "OpenPak Community", Category: "Core service",
+		Console: "Website", Backend: "fluxer", Status: "alpha",
+	}, "test"); err != nil {
+		t.Fatal(err)
+	}
+	h := s.Handler()
+	page := func(path, lang string) string {
+		t.Helper()
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest(http.MethodGet, path, nil)
+		r.Header.Set("Accept-Language", lang)
+		h.ServeHTTP(w, r)
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s (%s) returned %d", path, lang, w.Code)
+		}
+		return w.Body.String()
+	}
+	for _, lang := range i18n.Supported() {
+		body := page("/sites", lang)
+		for _, want := range []string{
+			`href="https://docs.openpak.org/players/account/#sign-in-to-openpak-community" rel="noopener" aria-label="OpenPak Community"`,
+			`/static/sites/community.svg`, "Fluxer", `href="https://discord.gg/`,
+		} {
+			if !strings.Contains(body, want) {
+				t.Errorf("/sites (%s) missing %q", lang, want)
+			}
+		}
+		if strings.Contains(body, "sites.community.") {
+			t.Errorf("/sites (%s) has untranslated Community copy", lang)
+		}
+	}
+	features := page("/features", "en")
+	if !strings.Contains(features, `data-name="OpenPak Community" data-console="Core services" data-status="alpha"`) ||
+		!strings.Contains(features, `href="#i-chat"`) {
+		t.Error("Community should appear under Core services with alpha status and a chat icon")
 	}
 }
 

@@ -78,3 +78,22 @@ func TestFriendCodesIncludesEveryConsoleIdentity(t *testing.T) {
 		}
 	}
 }
+
+type handleLookup struct{ codeIdentity }
+
+func (handleLookup) CheckHandle(context.Context, string) (core.HandleCheck, error) {
+	return core.HandleCheck{}, nil
+}
+func (handleLookup) ResolveHandle(_ context.Context, name string) (string, error) {
+	if name == "LeiaOrgana" {
+		return "linked", nil
+	}
+	return "", core.ErrNotFound
+}
+func TestRequestByHandle(t *testing.T) {
+	for input, want := range map[string]string{" @LeiaOrgana ": "linked", "LeiaOrgana": "linked", "@@LeiaOrgana": ""} {
+		if got := ResolveFriendCode(context.Background(), handleLookup{}, nil, nil, CodeHandle, input, ""); got != want {
+			t.Fatalf("%q resolved to %q", input, got)
+		}
+	}
+}

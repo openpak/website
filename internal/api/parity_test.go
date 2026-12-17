@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/openpak/website/internal/core"
 	"github.com/openpak/website/internal/store"
 )
 
@@ -13,13 +14,18 @@ import (
 func TestDeclineFriendRequest(t *testing.T) {
 	s, fc, _ := newTestAPI(t)
 	tok := signIn(t, s)
-	fc.friends["acct-b@x.test"] = []string{"acct-a@x.test"} // B asked A
+	fc.incoming = []core.Friend{{AccountID: "acct-b@x.test"}}
 	rec := do(t, s, http.MethodPost, "/api/v1/me/friends/requests/decline", tok, map[string]string{"account_id": "acct-b@x.test"})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("decline: %d %s", rec.Code, rec.Body.String())
 	}
-	if len(fc.friends["acct-b@x.test"]) != 0 {
-		t.Fatalf("the request is still pending: %v", fc.friends)
+	if len(fc.incoming) != 0 {
+		t.Fatal("still pending")
+	}
+	fc.friends["acct-b@x.test"] = []string{"acct-a@x.test"}
+	do(t, s, http.MethodPost, "/api/v1/me/friends/requests/decline", tok, map[string]string{"account_id": "acct-b@x.test"})
+	if len(fc.friends["acct-b@x.test"]) != 1 {
+		t.Fatal("stale decline removed a friendship")
 	}
 }
 

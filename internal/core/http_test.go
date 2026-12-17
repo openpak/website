@@ -150,3 +150,36 @@ func TestWithLangSendsAcceptLanguage(t *testing.T) {
 		t.Errorf("Accept-Language %q", got)
 	}
 }
+
+func TestActiveSessionsHMAC(t *testing.T) {
+	key := "0123456789abcdef0123456789abcdef"
+	var gotHeader string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/internal/v1/active-sessions" {
+			http.NotFound(w, r)
+			return
+		}
+		gotHeader = r.Header.Get("X-Active-Sessions-Key")
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`[{"account_id":"acct-1","handle":"alice","namespace":"switch","title_id":"0100152000022000","client":"switch"}]`))
+	}))
+	defer srv.Close()
+
+	c, err := NewHTTP(srv.URL, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.ActiveSessions(context.Background(), "too-short"); err == nil {
+		t.Fatal("expected error for short internal key")
+	}
+	rows, err := c.ActiveSessions(context.Background(), key)
+	if err != nil {
+		t.Fatalf("ActiveSessions error: %v", err)
+	}
+	if gotHeader == "" || len(gotHeader) != 64 {
+		t.Fatalf("unexpected header %q", gotHeader)
+	}
+	if len(rows) != 1 || rows[0].AccountID != "acct-1" || rows[0].Handle != "alice" || rows[0].TitleID != "0100152000022000" {
+		t.Fatalf("unexpected rows: %+v", rows)
+	}
+}

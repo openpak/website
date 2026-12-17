@@ -170,16 +170,19 @@ func TestShopPreviewAndUpcoming(t *testing.T) {
 	s.Rewards = rewardstest.New(t, st)
 
 	shop := authedRequest(s, rec, http.MethodGet, "/account/rewards?tab=shop", nil).Body.String()
-	for _, want := range []string{`data-preview-id="theme-harbor"`, `data-preview-owned="0"`, "Winter 2026", "Coming 1 Dec", "Coming 28 Dec", `class="gtile soon"`, "120 pts"} {
+	for _, want := range []string{`class="rwcats"`, "Winter 2026", "Coming 1 Dec", "Coming 28 Dec", `class="gtile soon"`, "120 pts"} {
 		if !strings.Contains(shop, want) {
 			t.Errorf("shop lacks %q", want)
 		}
 	}
-	if strings.Contains(shop, `data-preview-id="theme-moss"`) {
-		t.Error("an owned theme is not in the shop")
+	themeShop := authedRequest(s, rec, http.MethodGet, "/account/rewards?tab=shop&kind=theme", nil).Body.String()
+	for _, want := range []string{`data-preview-id="theme-harbor"`, `data-preview-owned="0"`} {
+		if !strings.Contains(themeShop, want) {
+			t.Errorf("theme shop lacks %q", want)
+		}
 	}
-	if strings.Index(shop, "Winter 2026") < strings.LastIndex(shop, `class="gtile"`) {
-		t.Error("upcoming cards come after what can be bought")
+	if strings.Contains(themeShop, `data-preview-id="theme-moss"`) {
+		t.Error("an owned theme is not in the shop")
 	}
 	if strings.Contains(shop, `href="#r-badge-winter-2026"`) {
 		t.Error("an upcoming item must not open a buy dialog")

@@ -1,8 +1,10 @@
 package pages
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -18,6 +20,7 @@ import (
 
 	"github.com/openpak/website/internal/i18n"
 	"github.com/openpak/website/internal/rewards"
+	"github.com/openpak/website/internal/store"
 )
 
 // /account/rewards: the signed-in account's points, missions, shop, collection and settings, read and
@@ -35,7 +38,13 @@ var itemKinds = []string{"badge", "profile_icon", "theme", "title", "switch_icon
 // gameNames are the proper names a hosted game is shown under; none of them is translated. A game this site
 // has no name for is shown by its id, spaced.
 var gameNames = map[string]string{
-	"dst": "Don't Starve Together", "stumble-guys": "Stumble Guys", "fall-guys": "Fall Guys", "xbox360-avatar": "Xbox 360 avatar items",
+	"dst":                 "Don't Starve Together",
+	"stumble-guys":        "Stumble Guys",
+	"fall-guys":           "Fall Guys",
+	"among-us":            "Among Us",
+	"crash-team-racing":   "Crash Team Racing Nitro-Fueled",
+	"super-animal-royale": "Super Animal Royale",
+	"xbox360-avatar":      "Xbox 360 avatar items",
 }
 
 // gameShort is a shorter name for a tile's game chip; none today: a chip carries the game's full name and wraps.
@@ -44,9 +53,13 @@ var gameShort = map[string]string{}
 // gameArtOf is where the site hosts a hosted game's own title art: a Switch game's icon route, any other game's
 // cover tile under /static/art/titles. "" when it has none, and the tile then draws the game's name.
 var gameArtOf = map[string]struct{ Console, Name, SwitchID string }{
-	"dst":            {"Switch", "Don't Starve Together", "010090100E334000"},
-	"stumble-guys":   {"Switch", "Stumble Guys", "0100A9E01AE9A000"},
-	"xbox360-avatar": {"Xbox 360", "Xbox 360 avatar items", ""},
+	"dst":                 {"Switch", "Don't Starve Together", "010090100E334000"},
+	"stumble-guys":        {"Switch", "Stumble Guys", "0100A9E01AE9A000"},
+	"fall-guys":           {"Switch", "Fall Guys", "0100C3C015738000"},
+	"among-us":            {"Switch", "Among Us", "0100B0C013912000"},
+	"crash-team-racing":   {"Switch", "Crash Team Racing Nitro-Fueled", "0100F9F00C696000"},
+	"super-animal-royale": {"Switch", "Super Animal Royale", "0100DB3011E8C000"},
+	"xbox360-avatar":      {"Xbox 360", "Xbox 360 avatar items", ""},
 }
 
 // platformNames are the proper names a catalogue platform is shown under; none of them is translated.
@@ -70,6 +83,10 @@ type itemView struct {
 	GameChip  string // game items: the name on a tile's chip (the full name, wrapped)
 	Consoles  string // game items: where it works, "Switch"
 	Art       string // game items: the game's own title art, "" when the site has none
+	PackSlug  string // shop pack/collection slug for drill-down
+	Pack      string // shop pack/collection label for drill-down
+	Slot      string // game items: cosmetic slot ("pack", "skin", "emote", ...)
+	Rarity    string // game items: cosmetic rarity
 	Soon      bool   // not for sale yet: shown as a card with its date
 	When      string // "Coming 1 Dec"
 }
@@ -157,12 +174,29 @@ type rewardsPage struct {
 	Ledger                  []ledgerView
 
 	// Shop.
-	Kind       string // the active filter; empty for all
-	Chips      []kindChip
-	Upcoming   []itemView  // seasonal items before their date: cards after the shelves, not buyable
-	Shop       []itemView  // what the filter shows, flat (the dialogs)
-	ShopGroups []kindGroup // the same, by kind (the shelves)
-	PlayTime   string      // time played in total
+	Kind                  string // the active filter; empty for all
+	Chips                 []kindChip
+	ShopMode              string // categories, subcategories or items
+	ShopTitle             string
+	ShopSubtitle          string
+	ShopSub               string
+	ShopSlot              string
+	ShopQuery             string
+	ShopAffordActive      bool
+	ShopAffordHref        string
+	ShopClearHref         string
+	ShopSearchPlaceholder string
+	ShopViewAllHref       string
+	ShopViewAllLabel      string
+	ShopHasFilter         bool
+	ShopCrumbs            []shopCrumb
+	ShopCards             []shopCard
+	ShopSubChips          []shopFilterChip
+	ShopPager             *shopPager
+	Upcoming              []itemView  // seasonal items before their date: cards after the shelves, not buyable
+	Shop                  []itemView  // what the filter shows, flat (the dialogs)
+	ShopGroups            []kindGroup // the same, by kind (the shelves)
+	PlayTime              string      // time played in total
 
 	// My items: what is equipped in each slot, then everything owned by kind (earned ladder badges are one tile
 	// per family, in the Badges group).
@@ -197,7 +231,7 @@ func (s *Server) handleRewards(w http.ResponseWriter, r *http.Request) {
 		s.render(w, http.StatusOK, "rewards.html", page)
 		return
 	}
-	if err := s.buildRewards(r.Context(), lang, v.CoreSessionID, r.URL.Query().Get("kind"), tab == "missions", &page); err != nil {
+	if err := s.buildRewardsWithShop(r.Context(), lang, v.CoreSessionID, shopQueryFromRequest(r), tab == "missions", &page); err != nil {
 		s.log.Warn("rewards: me", "err", err)
 		page.Failed = true
 		s.render(w, http.StatusOK, "rewards.html", page)
@@ -207,9 +241,13 @@ func (s *Server) handleRewards(w http.ResponseWriter, r *http.Request) {
 	s.render(w, http.StatusOK, "rewards.html", page)
 }
 
-// buildRewards fills page with everything the Rewards screens show for one session: the header, missions as tiles,
-// the points history (withLedger), the shop, and My items. The web page and the app's API share it.
+// buildRewards fills page with everything the Rewards screens show for one session (full shop catalog).
 func (s *Server) buildRewards(ctx context.Context, lang, sid, kindWant string, withLedger bool, page *rewardsPage) error {
+	return s.buildRewardsWithShop(ctx, lang, sid, shopQuery{Kind: kindWant, FullAPI: true}, withLedger, page)
+}
+
+// buildRewardsWithShop fills page with the account's rewards screens, applying sq to the shop tab when not FullAPI.
+func (s *Server) buildRewardsWithShop(ctx context.Context, lang, sid string, sq shopQuery, withLedger bool, page *rewardsPage) error {
 	me, err := s.Rewards.Me(ctx, sid)
 	if err != nil {
 		return err
@@ -304,31 +342,41 @@ func (s *Server) buildRewards(ctx context.Context, lang, sid, kindWant string, w
 		}
 		return x.Cost < y.Cost
 	})
-	page.Chips, page.Kind = kindChips(lang, forSale, kindWant)
-	for _, it := range forSale {
-		if page.Kind == "" || it.Kind == page.Kind {
-			page.Shop = append(page.Shop, it)
-		}
-	}
-	page.ShopGroups = shelvesOf(lang, page.Shop)
 	up, err := s.Rewards.Upcoming(ctx, sid)
 	if status, _ := RewardsFailure(err); status == http.StatusTooManyRequests {
 		return err
 	}
+	var upcomingAll []itemView
 	if err == nil {
 		now := time.Now()
 		for _, it := range up {
 			// Only items dated ahead, priced, not owned and not already closed; the rest is not this card's business.
 			if it.AvailableFrom == nil || !it.AvailableFrom.After(now) || it.Price == nil || it.Owned ||
-				(it.AvailableUntil != nil && !it.AvailableUntil.After(now)) || (page.Kind != "" && it.Kind != page.Kind) {
+				(it.AvailableUntil != nil && !it.AvailableUntil.After(now)) {
 				continue
 			}
 			iv := s.itemOf(lang, me, it)
 			iv.Soon = true
 			iv.When = fmt.Sprintf(i18n.T(lang, "rewards.coming"), i18n.DateShort(lang, *it.AvailableFrom))
-			page.Upcoming = append(page.Upcoming, iv)
+			upcomingAll = append(upcomingAll, iv)
 		}
-		sort.SliceStable(page.Upcoming, func(a, b int) bool { return page.Upcoming[a].AvailableFrom.Before(*page.Upcoming[b].AvailableFrom) })
+		sort.SliceStable(upcomingAll, func(a, b int) bool { return upcomingAll[a].AvailableFrom.Before(*upcomingAll[b].AvailableFrom) })
+	}
+	if sq.FullAPI {
+		page.Chips, page.Kind = kindChips(lang, forSale, sq.Kind)
+		for _, it := range forSale {
+			if page.Kind == "" || it.Kind == page.Kind {
+				page.Shop = append(page.Shop, it)
+			}
+		}
+		page.ShopGroups = shelvesOf(lang, page.Shop)
+		for _, iv := range upcomingAll {
+			if page.Kind == "" || iv.Kind == page.Kind {
+				page.Upcoming = append(page.Upcoming, iv)
+			}
+		}
+	} else {
+		populateShopDrilldown(lang, page, forSale, upcomingAll, sq)
 	}
 	if h := me.Account.LifetimePlaySeconds / 3600; h >= 1 {
 		page.PlayTime = fmt.Sprintf(i18n.T(lang, "rewards.hours"), h) // whole hours: it sits in a narrow tile
@@ -397,7 +445,9 @@ func (s *Server) itemOf(lang string, me rewards.Me, it rewards.Item) itemView {
 		}
 		where = append(where, n)
 	}
+	iv.PackSlug, iv.Pack = packForItem(lang, it)
 	if g := it.Game; g != nil {
+		iv.Slot, iv.Rarity = g.Slot, g.Rarity
 		n, ok := gameNames[g.GameID]
 		if !ok {
 			n = strings.ReplaceAll(g.GameID, "-", " ")
@@ -635,7 +685,7 @@ func rewardsBack(w http.ResponseWriter, r *http.Request, tab, msg string, extra 
 
 // rewardsAction runs one POST against the service and goes back to the page with a message code: to
 // okTab when it worked, to failTab when it did not, so an error is shown beside what caused it.
-func (s *Server) rewardsAction(w http.ResponseWriter, r *http.Request, okTab, failTab string, do func(sid string) (url.Values, error), ok string) {
+func (s *Server) rewardsAction(w http.ResponseWriter, r *http.Request, okTab, failTab string, do func(v *viewer) (url.Values, error), ok string) {
 	v, good := s.postGuard(w, r)
 	if !good {
 		return
@@ -646,7 +696,7 @@ func (s *Server) rewardsAction(w http.ResponseWriter, r *http.Request, okTab, fa
 		rewardsBack(w, r, tab, "failed", nil)
 		return
 	}
-	extra, err := do(v.CoreSessionID)
+	extra, err := do(v)
 	if err == nil {
 		rewardsBack(w, r, okTab, ok, extra)
 		return
@@ -671,14 +721,14 @@ func (s *Server) rewardsAction(w http.ResponseWriter, r *http.Request, okTab, fa
 }
 
 func (s *Server) handleRewardsClaim(w http.ResponseWriter, r *http.Request) {
-	s.rewardsAction(w, r, "missions", "missions", func(sid string) (url.Values, error) {
-		n, err := s.Rewards.Claim(r.Context(), sid, r.PostFormValue("mission"), r.PostFormValue("period"))
+	s.rewardsAction(w, r, "missions", "missions", func(v *viewer) (url.Values, error) {
+		n, err := s.Rewards.Claim(r.Context(), v.CoreSessionID, r.PostFormValue("mission"), r.PostFormValue("period"))
 		return url.Values{"n": {strconv.Itoa(n)}}, err
 	}, "claimed")
 }
 
 func (s *Server) handleRewardsRedeem(w http.ResponseWriter, r *http.Request) {
-	s.rewardsAction(w, r, "collection", "shop", func(sid string) (url.Values, error) {
+	s.rewardsAction(w, r, "collection", "shop", func(v *viewer) (url.Values, error) {
 		// The form carries a key made when the page was drawn, so submitting the same form twice is
 		// charged once; a form without one gets a fresh key.
 		key := r.PostFormValue("key")
@@ -688,7 +738,7 @@ func (s *Server) handleRewardsRedeem(w http.ResponseWriter, r *http.Request) {
 			key = hex.EncodeToString(b)
 		}
 		item := r.PostFormValue("item")
-		err := s.Rewards.Redeem(r.Context(), sid, item, key)
+		err := s.Rewards.Redeem(r.Context(), v.CoreSessionID, item, key)
 		return url.Values{"i": {item}}, err
 	}, "redeemed")
 }
@@ -699,14 +749,53 @@ func (s *Server) handleRewardsEquip(w http.ResponseWriter, r *http.Request) {
 	if item == "" {
 		msg = "unequipped"
 	}
-	s.rewardsAction(w, r, "collection", "collection", func(sid string) (url.Values, error) {
-		return url.Values{"i": {item}}, s.Rewards.Equip(r.Context(), sid, r.PostFormValue("slot"), item)
+	s.rewardsAction(w, r, "collection", "collection", func(v *viewer) (url.Values, error) {
+		slot := r.PostFormValue("slot")
+		if err := s.Rewards.Equip(r.Context(), v.CoreSessionID, slot, item); err != nil {
+			return url.Values{"i": {item}}, err
+		}
+		if slot == "profile_icon" && item != "" && s.Media != nil {
+			s.applyRewardsAvatar(r.Context(), v.AccountID, item)
+		}
+		return url.Values{"i": {item}}, nil
 	}, msg)
 }
 
+func (s *Server) applyRewardsAvatar(ctx context.Context, accountID, itemID string) {
+	imgBytes, err := s.Rewards.AvatarImage(ctx, itemID)
+	if err != nil {
+		if s.log != nil {
+			s.log.Warn("rewards: fetch profile icon avatar", "item", itemID, "err", err)
+		}
+		return
+	}
+	if err := s.Media.StoreAvatar(ctx, accountID, bytes.NewReader(imgBytes)); err != nil {
+		if s.log != nil {
+			s.log.Warn("rewards: store profile icon avatar", "item", itemID, "err", err)
+		}
+		return
+	}
+	if s.DB != nil {
+		if err := s.DB.UpsertMedia(ctx, store.MediaRecord{
+			AccountID: accountID, Kind: "avatar", UpdatedAt: time.Now().UTC(),
+		}); err != nil && s.log != nil {
+			s.log.Error("media metadata", "err", err)
+		}
+	}
+}
+
+func ownsProfileIcon(items []rewards.Item, id string) bool {
+	for _, it := range items {
+		if it.ID == id && it.Kind == "profile_icon" {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Server) handleRewardsSettings(w http.ResponseWriter, r *http.Request) {
-	s.rewardsAction(w, r, "settings", "settings", func(sid string) (url.Values, error) {
-		return nil, s.Rewards.Settings(r.Context(), sid, r.PostFormValue("showcase") == "1", r.PostFormValue("paused") == "1")
+	s.rewardsAction(w, r, "settings", "settings", func(v *viewer) (url.Values, error) {
+		return nil, s.Rewards.Settings(r.Context(), v.CoreSessionID, r.PostFormValue("showcase") == "1", r.PostFormValue("paused") == "1")
 	}, "saved")
 }
 
@@ -721,10 +810,23 @@ func (s *Server) handleRewardsPreview(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	w.Header().Set("Content-Type", ct)
+	sum := sha256.Sum256(body)
+	etag := fmt.Sprintf(`"%x"`, sum[:16])
+	w.Header().Set("ETag", etag)
+	w.Header().Set("Cache-Control", "public, max-age=60, must-revalidate")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
-	w.Header().Set("Cache-Control", "public, max-age=3600")
+	if inm := r.Header.Get("If-None-Match"); inm != "" {
+		for _, tag := range strings.Split(inm, ",") {
+			t := strings.TrimSpace(tag)
+			t = strings.TrimPrefix(t, "W/")
+			if t == etag || t == "*" {
+				w.WriteHeader(http.StatusNotModified)
+				return
+			}
+		}
+	}
+	w.Header().Set("Content-Type", ct)
 	_, _ = w.Write(body)
 }
 

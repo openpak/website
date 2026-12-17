@@ -108,6 +108,8 @@ var cataloguePTBR = Catalogue{
 	"landing.cta":                       "Criar sua conta",
 	"auth.register.title":               "Criar sua conta OpenPak",
 	"auth.login.title":                  "Entrar",
+	"auth.login.identifier":             "E-mail ou nome de usuário do OpenPak",
+	"auth.login.handleHint":             "Você pode digitar seu nome de usuário com ou sem @.",
 	"auth.email":                        "Endereço de e-mail",
 	"auth.password":                     "Senha",
 	"account.profile.bio":               "Biografia",

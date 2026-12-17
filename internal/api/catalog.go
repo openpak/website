@@ -73,6 +73,8 @@ type titleBody struct {
 	// Playability is how far the game itself runs per client — a different axis from
 	// Status. It merges: only the named clients change, "" deletes that client's row.
 	Playability map[string]string `json:"playability"`
+	// Features replaces the title's tracked feature checklist (supported/planned items).
+	Features *[]store.TitleFeature `json:"features"`
 }
 
 // decodeStrict reads a small JSON body and refuses unknown fields: a misspelt "stauts" must
@@ -110,6 +112,15 @@ func (s *Server) handleCreateTitle(w http.ResponseWriter, r *http.Request, actor
 		writeError(w, http.StatusBadRequest, "playability is set with PATCH, not at creation")
 		return
 	}
+	var cleanFeatures []store.TitleFeature
+	if b.Features != nil {
+		var err error
+		cleanFeatures, err = store.NormalizeTitleFeatures(*b.Features)
+		if err != nil {
+			s.catalogError(w, err)
+			return
+		}
+	}
 	if b.Sort != nil {
 		if *b.Sort < 0 {
 			writeError(w, http.StatusBadRequest, "sort must not be negative")
@@ -122,7 +133,17 @@ func (s *Server) handleCreateTitle(w http.ResponseWriter, r *http.Request, actor
 		s.catalogError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, requestJSON(created))
+	if b.Features != nil {
+		if err := s.DB.ReplaceTitleFeatures(r.Context(), created.ID, cleanFeatures, actor); err != nil {
+			s.catalogError(w, err)
+			return
+		}
+	}
+	out := requestJSON(created)
+	if created.Kind == "title" {
+		attachFeatures(out, cleanFeatures)
+	}
+	writeJSON(w, http.StatusCreated, out)
 }
 
 func (s *Server) handleUpdateTitle(w http.ResponseWriter, r *http.Request, actor string) {
@@ -143,6 +164,12 @@ func (s *Server) handleUpdateTitle(w http.ResponseWriter, r *http.Request, actor
 		writeError(w, http.StatusBadRequest, "sort must not be negative")
 		return
 	}
+	if b.Features != nil {
+		if _, err := store.NormalizeTitleFeatures(*b.Features); err != nil {
+			s.catalogError(w, err)
+			return
+		}
+	}
 	updated, err := s.DB.UpdateRequest(r.Context(), id, store.RequestPatch{Name: b.Name, Console: b.Console,
 		Category: b.Category, Backend: b.Backend, Status: b.Status, Notes: b.Notes, Sort: b.Sort,
 		TitleID: b.TitleID, TitleIDs: b.TitleIDs, Playability: b.Playability}, actor)
@@ -150,7 +177,26 @@ func (s *Server) handleUpdateTitle(w http.ResponseWriter, r *http.Request, actor
 		s.catalogError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, requestJSON(updated))
+	if b.Features != nil {
+		if err := s.DB.ReplaceTitleFeatures(r.Context(), id, *b.Features, actor); err != nil {
+			s.catalogError(w, err)
+			return
+		}
+		if reqs, err := s.DB.ListRequests(r.Context(), updated.Kind, ""); err == nil {
+			for _, q := range reqs {
+				if q.ID == id {
+					updated = q
+					break
+				}
+			}
+		}
+	}
+	out := requestJSON(updated)
+	if updated.Kind == "title" {
+		feats, _ := s.DB.ListTitleFeatures(r.Context())
+		attachFeatures(out, feats[updated.ID])
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *Server) handleDeleteTitle(w http.ResponseWriter, r *http.Request, actor string) {
@@ -184,7 +230,7 @@ func (s *Server) catalogError(w http.ResponseWriter, err error) {
 func requestJSON(q store.Request) map[string]any {
 	m := map[string]any{
 		"id": q.ID, "kind": q.Kind, "name": q.Name, "console": q.Console,
-		"category": q.Category, "backend": q.Backend, "status": q.Status, "notes": q.Notes,
+		"category": q.Category, "backend": q.Backend, "status": q.Status, "votable": q.Votable(), "notes": q.Notes,
 		"sort": q.Sort, "title_id": q.TitleID, "title_ids": titleIDs(q), "date_added": q.DateAdded.UTC().Format(time.RFC3339),
 		"last_updated": q.LastUpdated.UTC().Format(time.RFC3339),
 	}
@@ -197,6 +243,21 @@ func requestJSON(q store.Request) map[string]any {
 		m["art_url"] = pages.TitleArtURL(q)
 	}
 	return m
+}
+
+func attachFeatures(m map[string]any, feats []store.TitleFeature) {
+	items := make([]map[string]any, len(feats))
+	for i, f := range feats {
+		items[i] = map[string]any{
+			"label":     f.Label,
+			"supported": f.Supported,
+		}
+	}
+	done, total, progress := store.SummarizeFeatures(feats)
+	m["features"] = items
+	m["features_done"] = done
+	m["features_total"] = total
+	m["progress"] = progress
 }
 
 // titleIDs is a request's ids for JSON: never null, and never missing the primary.

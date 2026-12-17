@@ -60,6 +60,28 @@ type WebSession struct {
 
 // Store is the interface handlers depend on (faked in tests).
 type Store interface {
+	DeveloperIDs(context.Context) ([]string, error)
+	SetDeveloper(context.Context, string, bool) error
+	AddMention(context.Context, Mention) error
+	Mentions(context.Context, string, int, bool, bool) ([]Mention, error)
+	ReadMentions(context.Context, string, []string) error
+	RecordCalls(context.Context, []CallRecord) error
+	RecentCalls(context.Context, string) ([]CallRecord, error)
+	ClearCalls(context.Context, string) error
+	ActiveCommunity(context.Context) ([]string, error)
+	CommunityRoster(context.Context) ([]string, error)
+	SetCommunityPresence(context.Context, string, string, bool, PresenceOptions) (CommunityPresence, error)
+	SetCommunityAudience(context.Context, string, string) error
+	CommunityStatuses(context.Context, []string) (map[string]CommunityPresence, error)
+	GetCommunityChannelPrefs(context.Context, string) (CommunityChannelPrefs, error)
+	SetCommunityChannelPrefs(context.Context, string, []int64, []string) (CommunityChannelPrefs, error)
+	GameChannelSubscribers(context.Context, int64) ([]string, error)
+	PlatformChannelSubscribers(context.Context, string) ([]string, error)
+	RecordVersePost(ctx context.Context, communityID, authorID, postID string) error
+	DeleteVersePost(ctx context.Context, postID string) error
+	MarkVerseRead(ctx context.Context, accountID, communityID string) error
+	MarkAllVerseRead(ctx context.Context, accountID string) error
+	VerseUnreadByAuthor(ctx context.Context, accountID string, communityIDs []string) ([]VerseAuthorCount, error)
 	PutWebSession(ctx context.Context, s WebSession) error
 	GetWebSession(ctx context.Context, coreSessionID string) (WebSession, error)
 	DeleteWebSession(ctx context.Context, coreSessionID string) error
@@ -77,6 +99,7 @@ type Store interface {
 
 	AddAudit(ctx context.Context, actorID, action, detail string) error
 	ListAudit(ctx context.Context, limit int) ([]AuditEntry, error)
+	RecentAvatars(context.Context) ([]MediaRecord, error)
 
 	UpsertMedia(ctx context.Context, m MediaRecord) error
 	GetMedia(ctx context.Context, accountID, kind string) (MediaRecord, error)
@@ -110,6 +133,7 @@ type Store interface {
 	CompatStore
 	ShopStore
 	PlayabilityStore
+	TitleFeatureStore
 	DiscordStore
 }
 

@@ -70,3 +70,20 @@ func TestEmbeddedMapInsideSignedCeiling(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestXboxDNSOwnershipDoesNotGrantProfileRedirects(t *testing.T) {
+	m, err := parseMap(embeddedMap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := []string{"notice.xbox.com", "nexus.passport.com"}
+	for _, name := range names {
+		if claimedByAny(m, name) || dedicatedDNSOwner(name) != "x360-dns" {
+			t.Fatalf("incorrect ownership of %s", name)
+		}
+	}
+	bad := Drift(m, Routes{Names: append(names, "other.xbox.com", "other.passport.com")})
+	if strings.Join(bad, ",") != "other.xbox.com,other.passport.com" {
+		t.Fatalf("unexpected drift: %v", bad)
+	}
+}

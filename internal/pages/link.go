@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -40,10 +41,10 @@ type linkView struct {
 	// ConsoleName is the in-game name typed with a 5-digit Wii/DS number (the second factor
 	// when the browser is not on the console's network).
 	ConsoleName string
-	TitleName string
-	Handle    string
-	Gamertag  string
-	Expires   string
+	TitleName   string
+	Handle      string
+	Gamertag    string
+	Expires     string
 	// Question and Done are the confirm and success sentences, names filled in.
 	Question string
 	Note     string // overrides the standard confirm note when set
@@ -76,6 +77,21 @@ func linkNext(raw string) string {
 	// there validates client and redirect_uri itself, so only the path is allowed through here.
 	if u.Path == "/account/sso/authorize" && len(u.RawQuery) <= 1024 {
 		return "/account/sso/authorize?" + u.RawQuery
+	}
+	if u.Path == "/account/oidc/authorize" && len(u.RawQuery) <= 1024 {
+		return "/account/oidc/authorize?" + u.RawQuery
+	}
+	if u.Path == "/account/developers" {
+		return u.Path
+	}
+	if u.Path == "/account/community/connect" {
+		return "/account/community/connect"
+	}
+	if u.Path == "/account/community" {
+		if id, err := strconv.ParseUint(u.Query().Get("verse"), 10, 64); err == nil && id > 0 {
+			return "/account/community?verse=" + strconv.FormatUint(id, 10)
+		}
+		return "/account/community"
 	}
 	if u.Path == "/account/saves" {
 		return "/account/saves"

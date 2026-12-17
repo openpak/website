@@ -283,6 +283,45 @@ func TestAFloodIsCappedNotRelayed(t *testing.T) {
 	}
 }
 
+func TestDirectoryOnlyListsOccupiedPublicRooms(t *testing.T) {
+	h := New(Config{})
+	public := h.CreatePublicRoom()
+	if len(h.Directory()) != 0 {
+		t.Fatal("empty public room")
+	}
+	for _, r := range []Room{public, h.CreateRoom(), h.GameRoom("test", 8)} {
+		h.rooms[r.Code].peers["a"] = &conn{}
+	}
+	got := h.Directory()
+	if len(got) != 1 || got[0].Code != public.Code || got[0].Count != 1 || got[0].Capacity != MaxPeers {
+		t.Fatal(got)
+	}
+	delete(h.rooms[public.Code].peers, "a")
+	if len(h.Directory()) != 0 {
+		t.Fatal("stale room")
+	}
+}
+
+func TestGroupDeclineIsPerRecipient(t *testing.T) {
+	h := New(Config{})
+	key := Conversation{Group: "group"}
+	call := h.ConversationRoom(key, true)
+	r := h.rooms[call.Code]
+	r.invited = map[string]bool{"b": true, "c": true}
+	r.ringUntil = time.Now().Add(time.Minute)
+	r.peers["a"] = &conn{}
+	if h.Decline(call.Code, "outsider") || !h.Decline(call.Code, "b") || h.Decline(call.Code, "b") {
+		t.Fatal("decline audience")
+	}
+	if h.Ringing(call.Code, "b") || !h.Ringing(call.Code, "c") || h.ConversationRoom(key, false) != call {
+		t.Fatal("decline interfered with group")
+	}
+	r.ringUntil = time.Now().Add(-time.Minute)
+	if h.Decline(call.Code, "c") || h.Ringing(call.Code, "c") {
+		t.Fatal("expired invitation")
+	}
+}
+
 func TestActiveRoomOfReturnsShareableConnectedRoomsOnly(t *testing.T) {
 	h := New(Config{})
 	if _, _, ok := h.ActiveRoomOf(""); ok {

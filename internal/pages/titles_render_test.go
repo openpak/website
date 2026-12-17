@@ -2,6 +2,8 @@ package pages
 
 import (
 	"bytes"
+	"context"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -9,17 +11,6 @@ import (
 	"github.com/openpak/website/internal/core"
 	"github.com/openpak/website/internal/store"
 )
-
-type titlesPage struct {
-	baseData
-	Titles      []titleRow
-	Requestable []store.Request
-	Consoles    []string
-	Statuses    []string
-	AllStatuses []string
-	ByVotes     bool
-	Back        string
-}
 
 func renderTitles(t *testing.T, pg titlesPage) string {
 	t.Helper()
@@ -45,7 +36,7 @@ func TestTitlesVoteGating(t *testing.T) {
 
 	// Signed out, not-started: a Request affordance to sign in, no form, and a
 	// console logo for the row.
-	out := renderTitles(t, titlesPage{baseData{Lang: "en", Path: "/titles"}, titleRows(votableRow, nil, nil, nil, nil), nil, []string{"Switch"}, []string{"requestable"}, nil, false, "/titles"})
+	out := renderTitles(t, titlesPage{baseData: baseData{Lang: "en", Path: "/titles"}, Titles: titleRows(votableRow, nil, nil, nil, nil), Consoles: []string{"Switch"}, Statuses: []string{"requestable"}, Back: "/titles"})
 	for _, want := range []string{"Tetris 99", "/static/titles.js", "Sign in to request", "Request", "/static/consoles/switch.svg"} {
 		if !bytes.Contains([]byte(out), []byte(want)) {
 			t.Errorf("signed-out not-started missing %q", want)
@@ -57,7 +48,7 @@ func TestTitlesVoteGating(t *testing.T) {
 
 	// Signed in, not-started: a request form with the id and CSRF token, the
 	// "Requested" label (Voted), and NO vote count (ranking is admin-only).
-	in := renderTitles(t, titlesPage{baseData{Lang: "en", Path: "/titles", User: &viewUser{ID: "acct-a"}, CSRF: "tok"}, titleRows(votableRow, nil, nil, nil, nil), nil, []string{"Switch"}, []string{"requestable"}, nil, false, "/titles"})
+	in := renderTitles(t, titlesPage{baseData: baseData{Lang: "en", Path: "/titles", User: &viewUser{ID: "acct-a"}, CSRF: "tok"}, Titles: titleRows(votableRow, nil, nil, nil, nil), Consoles: []string{"Switch"}, Statuses: []string{"requestable"}, Back: "/titles"})
 	for _, want := range []string{`action="/request/vote"`, `name="id" value="7"`, `value="tok"`, "Requested"} {
 		if !bytes.Contains([]byte(in), []byte(want)) {
 			t.Errorf("signed-in not-started missing %q", want)
@@ -69,7 +60,7 @@ func TestTitlesVoteGating(t *testing.T) {
 
 	// Admin, not-started: the vote count rides the button, and the scoreboard
 	// toggle is present.
-	adm := renderTitles(t, titlesPage{baseData{Lang: "en", Path: "/titles", User: &viewUser{ID: "acct-a"}, CSRF: "tok", Admin: true}, titleRows(votableRow, nil, nil, nil, nil), nil, []string{"Switch"}, []string{"requestable"}, nil, false, "/titles"})
+	adm := renderTitles(t, titlesPage{baseData: baseData{Lang: "en", Path: "/titles", User: &viewUser{ID: "acct-a"}, CSRF: "tok", Admin: true}, Titles: titleRows(votableRow, nil, nil, nil, nil), Consoles: []string{"Switch"}, Statuses: []string{"requestable"}, Back: "/titles"})
 	for _, want := range []string{"· 3", `href="/titles?sort=votes"`} {
 		if !bytes.Contains([]byte(adm), []byte(want)) {
 			t.Errorf("admin view missing %q", want)
@@ -77,7 +68,7 @@ func TestTitlesVoteGating(t *testing.T) {
 	}
 
 	// Signed in, alpha: a status pill, never a request form (alpha is started).
-	al := renderTitles(t, titlesPage{baseData{Lang: "en", Path: "/titles", User: &viewUser{ID: "acct-a"}, CSRF: "tok"}, titleRows(alphaRow, nil, nil, nil, nil), nil, []string{"Switch"}, []string{"alpha"}, nil, false, "/titles"})
+	al := renderTitles(t, titlesPage{baseData: baseData{Lang: "en", Path: "/titles", User: &viewUser{ID: "acct-a"}, CSRF: "tok"}, Titles: titleRows(alphaRow, nil, nil, nil, nil), Consoles: []string{"Switch"}, Statuses: []string{"alpha"}, Back: "/titles"})
 	if !bytes.Contains([]byte(al), []byte(">alpha<")) {
 		t.Error("alpha row should show its status pill")
 	}
@@ -86,7 +77,7 @@ func TestTitlesVoteGating(t *testing.T) {
 	}
 
 	// Signed in, NON-votable (beta): status shown, but no request UI at all.
-	beta := renderTitles(t, titlesPage{baseData{Lang: "en", Path: "/titles", User: &viewUser{ID: "acct-a"}, CSRF: "tok"}, titleRows(betaRow, nil, nil, nil, nil), nil, []string{"Switch"}, []string{"beta"}, nil, false, "/titles"})
+	beta := renderTitles(t, titlesPage{baseData: baseData{Lang: "en", Path: "/titles", User: &viewUser{ID: "acct-a"}, CSRF: "tok"}, Titles: titleRows(betaRow, nil, nil, nil, nil), Consoles: []string{"Switch"}, Statuses: []string{"beta"}, Back: "/titles"})
 	if !bytes.Contains([]byte(beta), []byte("Mario Kart 8 Deluxe")) || !bytes.Contains([]byte(beta), []byte(">beta<")) {
 		t.Error("beta row should still show name and status")
 	}
@@ -275,4 +266,110 @@ func TestSwitchSummary(t *testing.T) {
 	if r.SummaryKey() != "compat.mixed" {
 		t.Fatal("failure report suppressed")
 	}
+}
+
+func TestTitlesNoMultiplayerAndFeaturesRender(t *testing.T) {
+	rows := titleRows([]store.Request{
+		{ID: 1, Kind: "title", Name: "Mario Kart 8 Deluxe", Console: "Switch", Backend: "NEX", Status: "live", TitleID: "0100152000022000"},
+		{ID: 2, Kind: "title", Name: "YouTube", Console: "Switch", Status: "no-multiplayer", TitleID: "01003A400C3DA000"},
+	}, nil, nil, nil, nil)
+	rows[0].Features = []store.TitleFeature{
+		{Label: "Online Play", Supported: true},
+		{Label: "Tournaments", Supported: false},
+	}
+	rows[0].FeaturesDone, rows[0].FeaturesTotal, rows[0].Progress = store.SummarizeFeatures(rows[0].Features)
+	rows[0].Online = 4
+	out := renderTitles(t, titlesPage{
+		baseData:    baseData{Lang: "en", Path: "/titles", User: &viewUser{ID: "acct-a"}, CSRF: "tok"},
+		Titles:      rows,
+		CountsOK:    true,
+		OnlineTotal: 4,
+		OnlineGames: 1,
+		Featured:    &rows[0],
+		OnlineRows:  []titleRow{rows[0]},
+		Consoles:    []string{"Switch"},
+		Statuses:    []string{"live", "no-multiplayer"},
+		AllStatuses: allStatuses,
+		Back:        "/titles",
+	})
+	for _, want := range []string{
+		`id="titles-featured"`,
+		`id="titles-online"`,
+		`class="gt-ring `,
+		`<progress class="gt-prog `,
+		`1 of 2 features`,
+		`50%`,
+		`>Online Play<`,
+		`>Tournaments<`,
+		`>no multiplayer<`,
+		`titles-row gtile archived`,
+		`4 players online`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("rendered page missing %q", want)
+		}
+	}
+	for _, forbidden := range []string{`action="/request/vote"`, `style="`, "Sign in to request"} {
+		if strings.Contains(out, forbidden) {
+			t.Errorf("rendered page must not contain %q", forbidden)
+		}
+	}
+}
+
+func TestHandleTitlesExcludesNoMultiplayerFromVotesAndRequests(t *testing.T) {
+	s, fc, db := newTestServer(t)
+	emailA, _ := seedTwoAccounts(fc)
+	s.AdminAccountIDs = []string{"acct-" + emailA}
+	ctx := context.Background()
+	if err := db.SeedRequests(ctx, []store.Request{
+		{Kind: "title", Name: "Mario Kart 8 Deluxe", Console: "Switch", Status: "live", TitleID: "0100152000022000"},
+		{Kind: "title", Name: "YouTube", Console: "Switch", Status: "no-multiplayer", TitleID: "01003A400C3DA000", TitleIDs: []string{"01003A400C3DA000", "05003A400C3DA000"}},
+		{Kind: "title", Name: "Rocket League", Console: "Switch", Status: "requestable", TitleID: "01005EE0036EC000"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	mk := idByName(t, db, "Mario Kart 8 Deluxe")
+	if err := db.ReplaceTitleFeatures(ctx, mk, []store.TitleFeature{
+		{Label: "Online Play", Supported: true},
+		{Label: "Room Codes", Supported: true},
+	}, "admin"); err != nil {
+		t.Fatal(err)
+	}
+
+	admin := login(t, s, emailA, "password-A-1")
+	w := authedRequest(s, admin, http.MethodGet, "/titles", nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("GET /titles: %d", w.Code)
+	}
+	body := w.Body.String()
+	// Request dialog only lists Rocket League, never YouTube or Mario Kart 8 Deluxe.
+	if idx := strings.Index(body, `id="request-dialog"`); idx >= 0 {
+		dlg := body[idx:]
+		if !strings.Contains(dlg, "Rocket League") {
+			t.Errorf("request dialog missing Rocket League")
+		}
+		if strings.Contains(dlg, "YouTube") {
+			t.Errorf("request dialog must exclude no-multiplayer YouTube")
+		}
+	} else {
+		t.Fatal("missing request-dialog")
+	}
+
+	// Admin ?sort=votes excludes no-multiplayer titles.
+	votesBody := authedRequest(s, admin, http.MethodGet, "/titles?sort=votes", nil).Body.String()
+	if strings.Contains(votesBody, `data-name="YouTube"`) {
+		t.Errorf("votes scoreboard must exclude no-multiplayer title YouTube")
+	}
+}
+
+func idByName(t *testing.T, db store.Store, name string) int64 {
+	t.Helper()
+	reqs, _ := db.ListRequests(context.Background(), "title", "")
+	for _, r := range reqs {
+		if r.Name == name {
+			return r.ID
+		}
+	}
+	t.Fatalf("missing seeded title %q", name)
+	return 0
 }

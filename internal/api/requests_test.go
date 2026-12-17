@@ -116,4 +116,41 @@ func TestRequestsListAndVote(t *testing.T) {
 	if v, _, _ := db.RequestVotes(ctx, feats[0].ID, "acct-a"); v != 0 {
 		t.Errorf("refused feature vote still recorded %d votes", v)
 	}
+
+	// Non-multiplayer titles are listed in /api/v1/titles & /api/v1/requests with
+	// requestable=false / votable=false, and voting is refused with 409.
+	sp, err := db.CreateRequest(ctx, store.Request{
+		Kind: "title", Name: "YouTube", Console: "Switch", Status: "no-multiplayer",
+		TitleID: "01003A400C3DA000", TitleIDs: []string{"01003A400C3DA000", "05003A400C3DA000"},
+	}, "admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec := do(t, s, http.MethodPost, "/api/v1/requests/"+strconv.FormatInt(sp.ID, 10)+"/vote", bearer, nil); rec.Code != http.StatusConflict {
+		t.Fatalf("no-multiplayer vote: %d, want 409; body=%s", rec.Code, rec.Body.String())
+	}
+	rec = do(t, s, http.MethodGet, "/api/v1/titles", "", nil)
+	var titlesResp struct {
+		Titles []struct {
+			ID          int64    `json:"id"`
+			Status      string   `json:"status"`
+			Requestable bool     `json:"requestable"`
+			TitleIDs    []string `json:"title_ids"`
+		} `json:"titles"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &titlesResp); err != nil {
+		t.Fatal(err)
+	}
+	foundSP := false
+	for _, tl := range titlesResp.Titles {
+		if tl.ID == sp.ID {
+			foundSP = true
+			if tl.Status != "no-multiplayer" || tl.Requestable || len(tl.TitleIDs) != 2 {
+				t.Fatalf("unexpected no-multiplayer title row: %+v", tl)
+			}
+		}
+	}
+	if !foundSP {
+		t.Fatalf("no-multiplayer title missing from /api/v1/titles")
+	}
 }

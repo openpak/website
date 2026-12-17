@@ -1,14 +1,20 @@
 package pages
 
 import (
+	"bytes"
+	"context"
+	"image"
+	"image/png"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/openpak/website/internal/media"
 	"github.com/openpak/website/internal/rewards"
 	"github.com/openpak/website/internal/rewards/rewardstest"
-	"time"
 )
 
 func TestRewardsPage(t *testing.T) {
@@ -71,12 +77,14 @@ func TestRewardsPage(t *testing.T) {
 		}
 	}
 
-	// The shop is a shelf of tiles with a confirm dialog each; an affordable item is a button, one that is too dear says how much is missing.
-	has("/account/rewards?tab=shop", `class="gtiles under"`, `class="gtiles under wide"`, `href="#r-badge-launch-season"`, `id="r-badge-launch-season"`, "100 pts",
-		"Redeem for 100 points", "You need 280 more points.", `name="key"`)
-	has("/account/rewards?tab=shop&kind=theme", "Harbor")
+	// The shop lands on visual category cards, then drills down into kind/pack/game shelves and confirm dialogs.
+	has("/account/rewards?tab=shop", `class="rwcats"`, `class="rwcat"`, `kind=badge`, `kind=profile_icon`, `kind=theme`, `kind=game_cosmetic`)
+	lacks("/account/rewards?tab=shop", `id="r-badge-launch-season"`)
+	has("/account/rewards?tab=shop&kind=badge", `class="gtiles under"`, `href="#r-badge-launch-season"`, `id="r-badge-launch-season"`, "100 pts",
+		"Redeem for 100 points", `name="key"`)
+	has("/account/rewards?tab=shop&kind=theme", `class="gtiles under wide"`, "Harbor", "You need 280 more points.")
 	lacks("/account/rewards?tab=shop&kind=theme", "Launch Season")
-	lacks("/account/rewards?tab=shop", `id="r-badge-founder"`) // granted-only items are not for sale
+	lacks("/account/rewards?tab=shop&kind=badge", `id="r-badge-founder"`) // granted-only items are not for sale
 
 	// The collection: the Founder seal apart, the rest grouped.
 	has("/account/rewards?tab=collection", "Founder", "Equipped", `name="slot" value="badge"`, "Unequip")
@@ -186,7 +194,7 @@ func TestRewardsBadgeTiles(t *testing.T) {
 		t.Errorf("the Kart ladder is %d tiles", n)
 	}
 
-	shop := get("/account/rewards?tab=shop")
+	shop := get("/account/rewards?tab=shop&kind=profile_icon&sub=all")
 	if strings.Contains(shop, `id="r-icon-tabby"`) || !strings.Contains(shop, `id="r-icon-ember-fox"`) || strings.Contains(shop, "Owned") {
 		t.Error("the shop lists something owned, or lacks something for sale")
 	}
@@ -195,6 +203,23 @@ func TestRewardsBadgeTiles(t *testing.T) {
 	form := url.Values{"slot": {"badge"}, "item": {"badge-kart-25"}}
 	if w := authedRequest(s, rec, http.MethodPost, "/account/rewards/equip", &form); w.Code != http.StatusSeeOther {
 		t.Errorf("equip: %d", w.Code)
+	}
+
+	// Equipping a profile_icon also updates the live OpenPak avatar and stamps the media row.
+	var pngBuf bytes.Buffer
+	if err := png.Encode(&pngBuf, image.NewRGBA(image.Rect(0, 0, 16, 16))); err != nil {
+		t.Fatal(err)
+	}
+	st.ThemeAssets = map[string]string{"icon-tabby": pngBuf.String()}
+	iconForm := url.Values{"slot": {"profile_icon"}, "item": {"icon-tabby"}}
+	if w := authedRequest(s, rec, http.MethodPost, "/account/rewards/equip", &iconForm); w.Code != http.StatusSeeOther {
+		t.Fatalf("equip profile_icon: %d", w.Code)
+	}
+	if _, err := s.Media.Avatar(context.Background(), "acct-a@x.test", media.SizeSmall); err != nil {
+		t.Fatalf("profile_icon avatar not stored: %v", err)
+	}
+	if got, err := s.DB.GetMedia(context.Background(), "acct-a@x.test", "avatar"); err != nil || got.UpdatedAt.IsZero() {
+		t.Fatalf("profile_icon media row not stamped: %+v err=%v", got, err)
 	}
 }
 
@@ -227,24 +252,25 @@ func TestRewardsGameCosmetics(t *testing.T) {
 		}
 		return w.Body.String()
 	}
-	shop := get("/account/rewards?tab=shop&kind=game_cosmetic")
-	for _, want := range []string{"Festive Willow", "Blue Runner", "Don&#39;t Starve Together, Switch", "Stumble Guys, Switch", "Game item"} {
-		if !strings.Contains(shop, want) {
-			t.Errorf("shop lacks %q", want)
+	gamesRoot := get("/account/rewards?tab=shop&kind=game_cosmetic")
+	for _, want := range []string{`class="rwcats"`, `sub=dst`, `sub=stumble-guys`, "Don&#39;t Starve Together", "Stumble Guys"} {
+		if !strings.Contains(gamesRoot, want) {
+			t.Errorf("game categories lacks %q", want)
 		}
 	}
-	// The game's own art is the tile; the game and console are on the card; the item's name is printed once per tile.
-	for _, want := range []string{`src="/titles/icon/010090100E334000"`, `src="/titles/icon/0100A9E01AE9A000"`, `<span class="badge">Don&#39;t Starve Together</span> <span class="hint">Switch</span>`, `<span class="badge">Stumble Guys</span> <span class="hint">Switch</span>`} {
-		if !strings.Contains(shop, want) {
-			t.Errorf("shop lacks %q", want)
+	dstShop := get("/account/rewards?tab=shop&kind=game_cosmetic&sub=dst")
+	sgShop := get("/account/rewards?tab=shop&kind=game_cosmetic&sub=stumble-guys")
+	for _, want := range []string{"Festive Willow", "Don&#39;t Starve Together, Switch", "Game item", `src="/titles/icon/010090100E334000"`, `<span class="badge">Don&#39;t Starve Together</span> <span class="hint">Switch</span>`, `<h3 class="rwgroup"><img class="gicon" src="/titles/icon/010090100E334000" alt="" width="32" height="32">Don&#39;t Starve Together `} {
+		if !strings.Contains(dstShop, want) {
+			t.Errorf("dst shop lacks %q", want)
 		}
 	}
-	// One shelf per game, each headed by the game's icon and name.
-	for _, want := range []string{`<h3 class="rwgroup"><img class="gicon" src="/titles/icon/010090100E334000" alt="" width="32" height="32">Don&#39;t Starve Together `, `<h3 class="rwgroup"><img class="gicon" src="/titles/icon/0100A9E01AE9A000" alt="" width="32" height="32">Stumble Guys `} {
-		if !strings.Contains(shop, want) {
-			t.Errorf("shop lacks the game shelf %q", want)
+	for _, want := range []string{"Blue Runner", "Stumble Guys, Switch", "Game item", `src="/titles/icon/0100A9E01AE9A000"`, `<span class="badge">Stumble Guys</span> <span class="hint">Switch</span>`, `<h3 class="rwgroup"><img class="gicon" src="/titles/icon/0100A9E01AE9A000" alt="" width="32" height="32">Stumble Guys `} {
+		if !strings.Contains(sgShop, want) {
+			t.Errorf("stumble guys shop lacks %q", want)
 		}
 	}
+	shop := dstShop + sgShop
 	if strings.Contains(shop, "<b>Festive Willow</b>") {
 		t.Error("the item's name is drawn inside the tile art as well as in its caption")
 	}
@@ -265,6 +291,20 @@ func TestRewardsGameCosmetics(t *testing.T) {
 	if got := itemJSON(s.itemOf("en", rewards.Me{}, rewards.Item{ID: "x", Kind: "game_cosmetic", Name: "T", Game: &rewards.GameInfo{GameID: "dst"}})).Img; got != "/titles/icon/010090100E334000" {
 		t.Errorf("app image: %q", got)
 	}
+	for gid, want := range map[string]struct{ name, img string }{
+		"fall-guys":           {"Fall Guys", "/titles/icon/0100C3C015738000"},
+		"among-us":            {"Among Us", "/titles/icon/0100B0C013912000"},
+		"crash-team-racing":   {"Crash Team Racing Nitro-Fueled", "/titles/icon/0100F9F00C696000"},
+		"super-animal-royale": {"Super Animal Royale", "/titles/icon/0100DB3011E8C000"},
+	} {
+		iv := s.itemOf("en", rewards.Me{}, rewards.Item{ID: "x", Kind: "game_cosmetic", Name: "T", Game: &rewards.GameInfo{GameID: gid}})
+		if iv.GameName != want.name {
+			t.Errorf("%s name = %q, want %q", gid, iv.GameName, want.name)
+		}
+		if got := itemJSON(iv).Img; got != want.img {
+			t.Errorf("%s app image = %q, want %q", gid, got, want.img)
+		}
+	}
 	mine := get("/account/rewards?tab=collection")
 	if !strings.Contains(mine, "Formal Wilson") || !strings.Contains(mine, `<img class="gicon" src="/titles/icon/010090100E334000" alt="" width="32" height="32">Don&#39;t Starve Together`) {
 		t.Error("collection lacks the owned game item")
@@ -274,5 +314,168 @@ func TestRewardsGameCosmetics(t *testing.T) {
 	}
 	if !strings.Contains(mine, `<span class="badge">Don&#39;t Starve Together</span> <span class="hint">Switch</span>`) {
 		t.Error("collection does not say which game the item is for")
+	}
+}
+
+func TestRewardsPreviewETag(t *testing.T) {
+	s, _, _ := newTestServer(t)
+	st := rewardstest.NewState()
+	var pngBuf bytes.Buffer
+	if err := png.Encode(&pngBuf, image.NewRGBA(image.Rect(0, 0, 8, 8))); err != nil {
+		t.Fatal(err)
+	}
+	st.ThemeAssets = map[string]string{"badge-founder": pngBuf.String()}
+	s.Rewards = rewardstest.New(t, st)
+	mux := s.Handler()
+
+	rec1 := httptest.NewRecorder()
+	mux.ServeHTTP(rec1, httptest.NewRequest(http.MethodGet, "/account/rewards/preview/badge-founder", nil))
+	if rec1.Code != http.StatusOK {
+		t.Fatalf("first preview status: %d", rec1.Code)
+	}
+	etag := rec1.Header().Get("ETag")
+	if etag == "" {
+		t.Fatal("missing ETag header on preview response")
+	}
+	if got := rec1.Header().Get("Cache-Control"); got != "public, max-age=60, must-revalidate" {
+		t.Fatalf("Cache-Control: got %q, want %q", got, "public, max-age=60, must-revalidate")
+	}
+	if rec1.Body.Len() == 0 {
+		t.Fatal("empty preview body")
+	}
+
+	req2 := httptest.NewRequest(http.MethodGet, "/account/rewards/preview/badge-founder", nil)
+	req2.Header.Set("If-None-Match", etag)
+	rec2 := httptest.NewRecorder()
+	mux.ServeHTTP(rec2, req2)
+	if rec2.Code != http.StatusNotModified {
+		t.Fatalf("conditional match status: got %d, want 304", rec2.Code)
+	}
+	if rec2.Body.Len() != 0 {
+		t.Fatalf("304 response unexpectedly had %d body bytes", rec2.Body.Len())
+	}
+
+	req3 := httptest.NewRequest(http.MethodGet, "/account/rewards/preview/badge-founder", nil)
+	req3.Header.Set("If-None-Match", `"stale-etag"`)
+	rec3 := httptest.NewRecorder()
+	mux.ServeHTTP(rec3, req3)
+	if rec3.Code != http.StatusOK || rec3.Body.Len() != rec1.Body.Len() {
+		t.Fatalf("mismatched If-None-Match: status=%d len=%d want len=%d", rec3.Code, rec3.Body.Len(), rec1.Body.Len())
+	}
+}
+
+func TestRewardsShopDrilldown(t *testing.T) {
+	s, fc, _ := newTestServer(t)
+	seedTwoAccounts(fc)
+	rec := login(t, s, "a@x.test", "password-A-1")
+
+	st := rewardstest.NewState()
+	st.Balance, st.Lifetime = 200, 200
+	p150 := 150
+	p450 := 450
+	p80 := 80
+	// Seed >16 profile_icon items across multiple packs so profile_icon drills into pack cards.
+	for i := 1; i <= 10; i++ {
+		st.Extra = append(st.Extra, rewardstest.Item{
+			ID: "icon-extra-snack-" + string(rune('a'+i-1)), Kind: "profile_icon",
+			Name: "Snack Icon " + string(rune('A'+i-1)), Description: "Treat. Part of the Snacks pack.",
+			Price: &p150, Platforms: []string{"web", "app"},
+		})
+	}
+	for i := 1; i <= 10; i++ {
+		st.Extra = append(st.Extra, rewardstest.Item{
+			ID: "icon-extra-switch-" + string(rune('a'+i-1)), Kind: "profile_icon",
+			Name: "Switch Icon " + string(rune('A'+i-1)), Description: "Split color. Part of the Switch Era: Party Pack.",
+			Price: &p450, Platforms: []string{"web", "app"},
+		})
+	}
+	// Seed >24 DST items and another Stumble Guys slot to test game pagination + slot filtering.
+	for i := 1; i <= 28; i++ {
+		st.Extra = append(st.Extra, rewardstest.Item{
+			ID: "dst-extra-" + string(rune('a'+(i-1)/26)) + string(rune('a'+(i-1)%26)), Kind: "game_cosmetic",
+			Name: "DST Extra Pack " + string(rune('A'+i%26)), Price: &p80,
+			Platforms: []string{"switch"}, GameID: "dst", GameSlot: "pack", Rarity: "rare",
+		})
+	}
+	st.Extra = append(st.Extra,
+		rewardstest.Item{ID: "sg-emote-cheer", Kind: "game_cosmetic", Name: "Cheer Emote", Price: &p80, Platforms: []string{"switch"}, GameID: "stumble-guys", GameSlot: "emote", Rarity: "common"},
+		rewardstest.Item{ID: "theme-era-switch", Kind: "theme", Name: "Switch Era", Description: "Red and blue.", Price: &p450, Platforms: []string{"web", "app"}},
+	)
+	s.Rewards = rewardstest.New(t, st)
+	get := func(path string) string {
+		t.Helper()
+		w := authedRequest(s, rec, http.MethodGet, path, nil)
+		if w.Code != 200 {
+			t.Fatalf("%s: %d", path, w.Code)
+		}
+		return w.Body.String()
+	}
+
+	root := get("/account/rewards?tab=shop")
+	if strings.Contains(root, "<dialog ") {
+		t.Fatal("shop root unexpectedly emitted item dialogs")
+	}
+	for _, want := range []string{`class="rwcats"`, "Badges", "Profile icons", "Themes", "Game items"} {
+		if !strings.Contains(root, want) {
+			t.Errorf("shop root lacks %q", want)
+		}
+	}
+
+	iconPacks := get("/account/rewards?tab=shop&kind=profile_icon")
+	if strings.Contains(iconPacks, "<dialog ") {
+		t.Fatal("profile_icon packs screen unexpectedly emitted item dialogs")
+	}
+	for _, want := range []string{`class="rwcats"`, "Classics", "Snacks Pack", "Switch Era: Party Pack", `sub=all`, "View all"} {
+		if !strings.Contains(iconPacks, want) {
+			t.Errorf("profile_icon packs lacks %q", want)
+		}
+	}
+
+	snacks := get("/account/rewards?tab=shop&kind=profile_icon&sub=snacks-pack")
+	if !strings.Contains(snacks, "Snack Icon A") || strings.Contains(snacks, "Switch Icon A") || !strings.Contains(snacks, `class="rwcrumbs"`) {
+		t.Errorf("snacks pack filter failed")
+	}
+
+	allIconsP2 := get("/account/rewards?tab=shop&kind=profile_icon&sub=all&page=2")
+	if !strings.Contains(allIconsP2, `class="rwpager"`) || !strings.Contains(allIconsP2, "Page 2 of ") {
+		t.Errorf("all icons pagination failed")
+	}
+
+	themes := get("/account/rewards?tab=shop&kind=theme")
+	if !strings.Contains(themes, "OpenPak Palettes") || !strings.Contains(themes, "Console Eras") {
+		t.Errorf("theme collection chips missing")
+	}
+	eraThemes := get("/account/rewards?tab=shop&kind=theme&sub=console-eras")
+	if !strings.Contains(eraThemes, "Switch Era") || strings.Contains(eraThemes, "Harbor") {
+		t.Errorf("theme console-eras filter failed")
+	}
+
+	dstPage2 := get("/account/rewards?tab=shop&kind=game_cosmetic&sub=dst&page=2")
+	if !strings.Contains(dstPage2, `class="rwpager"`) || !strings.Contains(dstPage2, "Page 2 of 2") {
+		t.Errorf("dst pagination failed")
+	}
+
+	sgEmotes := get("/account/rewards?tab=shop&kind=game_cosmetic&sub=stumble-guys&slot=emote")
+	if !strings.Contains(sgEmotes, "Cheer Emote") || strings.Contains(sgEmotes, "Blue Runner") {
+		t.Errorf("stumble-guys slot filter failed")
+	}
+
+	search := get("/account/rewards?tab=shop&q=Cheer+Emote")
+	if !strings.Contains(search, "Cheer Emote") || strings.Contains(search, "Switch Era") {
+		t.Errorf("global shop search failed")
+	}
+
+	affordSnacks := get("/account/rewards?tab=shop&kind=profile_icon&sub=snacks-pack&affordable=1")
+	if !strings.Contains(affordSnacks, "Snack Icon A") {
+		t.Errorf("affordable filter inside snacks pack failed")
+	}
+	affordSwitch := get("/account/rewards?tab=shop&kind=profile_icon&sub=switch-era-party-pack&affordable=1")
+	if strings.Contains(affordSwitch, "Switch Icon A") || !strings.Contains(affordSwitch, "Candy") {
+		t.Errorf("affordable filter failed to exclude pricey items while keeping 150pt ones")
+	}
+
+	empty := get("/account/rewards?tab=shop&q=no-match-xyz-999")
+	if !strings.Contains(empty, "No items match your filter.") {
+		t.Errorf("empty filter notice missing")
 	}
 }

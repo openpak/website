@@ -65,10 +65,13 @@ func FromEnv() []Client {
 
 // Grant is what a code stands for.
 type Grant struct {
+	ShareAvatar bool // Fluxer only, explicitly selected at approval
 	Client      string
 	AccountID   string
 	RedirectURI string
 	Challenge   string // PKCE S256 challenge, "" when the client did not use one
+	SessionID   string // OIDC only, revalidated at redemption
+	Nonce       string
 	expires     time.Time
 }
 
@@ -125,6 +128,10 @@ func (c Client) SecretOK(secret string) bool {
 
 // Issue mints a single-use code for the account. Expired codes are swept on the way.
 func (s *Service) Issue(client, accountID, redirectURI, challenge string) string {
+	return s.issue(Grant{Client: client, AccountID: accountID, RedirectURI: redirectURI, Challenge: challenge})
+}
+
+func (s *Service) issue(grant Grant) string {
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
 		panic(err)
@@ -138,7 +145,8 @@ func (s *Service) Issue(client, accountID, redirectURI, challenge string) string
 			delete(s.codes, k)
 		}
 	}
-	s.codes[code] = Grant{Client: client, AccountID: accountID, RedirectURI: redirectURI, Challenge: challenge, expires: now.Add(CodeTTL)}
+	grant.expires = now.Add(CodeTTL)
+	s.codes[code] = grant
 	return code
 }
 
@@ -179,3 +187,11 @@ func (s *Service) AnyClientAccepts(uri string) bool {
 	}
 	return false
 }
+
+// IssueDeveloper binds workspace access to the original website session.
+// Only the in-process workspace redeems these codes, using PKCE.
+func (s *Service) IssueDeveloper(account, session, challenge string) string {
+	return s.issue(Grant{Client: "developers", AccountID: account, SessionID: session, RedirectURI: DeveloperCallback, Challenge: challenge})
+}
+
+const DeveloperCallback = "https://developer.openpak.org/callback"

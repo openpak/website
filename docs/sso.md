@@ -75,3 +75,43 @@ Environment of the website (the shared `.env`); a client with no secret is not r
 `SSO_CLIENT_<NAME>_REDIRECTS` (comma-separated https origins) replaces the default, for example
 a staging host. `NN_ACCOUNT_INTERNAL_URL` and `NN_ACCOUNT_INTERNAL_KEY` (already used by the app
 API) give `wiiu_pid`. Add a new client by adding a row to `builtin` in `internal/sso/sso.go`.
+
+## OpenID Connect for Fluxer
+
+This optional pilot uses the existing website session and its normal two-step login.
+It has its own authorization codes, signing key and client registration. The legacy
+subsite endpoints and their shared secrets remain separate.
+
+Set the following on a single website process. Leave the callback unset to disable
+the provider. A configured provider refuses to start with invalid key material.
+
+| Setting | Value |
+| --- | --- |
+| `FLUXER_OIDC_CALLBACK` | Exact HTTPS URL of the Fluxer web app ending in `/auth/sso/callback` |
+| `FLUXER_OIDC_SECRET` | Dedicated random client secret, at least 32 characters |
+| `FLUXER_OIDC_SUBJECT_KEY` | Separate random key of at least 32 characters. Keep it stable and backed up to preserve account links |
+| `FLUXER_OIDC_KEY_FILE` | Path to a private PEM-encoded PKCS8 RSA signing key of at least 2048 bits readable only by the service |
+
+Use the issuer `https://openpak.org`, client ID `fluxer`, scope `openid profile`
+and a username-mode instance with automatic provisioning and provider usernames.
+Leave the allowed email domains empty. Keep local administrator recovery available
+while testing. See [Fluxer provider configuration](https://docs.fluxer.com/operator/sign-in/).
+For desktop handoff the system browser must trust both sites.
+
+Discovery at `/.well-known/openid-configuration` advertises `/account/oidc/authorize`,
+`/oidc/token`, `/oidc/jwks` and `/oidc/userinfo`. Preserve the exact request query.
+Keep authorization URLs, cookies, headers and request bodies out of logs. Require
+HTTPS throughout. Sign-in requires an active website session, a handle, Community
+eligibility and explicit approval. The policy is rechecked at redemption. Codes
+require PKCE S256 and expire after one minute. ID tokens use RS256 and expire
+after two minutes. The single-use UserInfo bearer expires after one minute.
+Only the pairwise subject and handle are disclosed. This bearer grants no access
+to the app API. In-memory grants are lost on restart.
+
+Signing out of OpenPak does not terminate an existing Fluxer session. Administrators
+must terminate those sessions in Fluxer when removing access. Test revocation
+and recovery before expanding the pilot.
+
+## Developer workspace
+
+The optional [developer workspace](developers.md) redeems single-use codes in the website process with a fixed callback and PKCE. Its separate grant list controls access.

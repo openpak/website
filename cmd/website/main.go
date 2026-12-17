@@ -82,6 +82,23 @@ func run(log *slog.Logger) error {
 		return err
 	}
 	defer db.Close()
+	go func() {
+		tick := time.NewTicker(time.Hour)
+		defer tick.Stop()
+		for {
+			if err := db.PurgeMentions(ctx); err != nil && ctx.Err() == nil {
+				log.Warn("mention cleanup failed")
+			}
+			if err := db.PurgeCalls(ctx); err != nil && ctx.Err() == nil {
+				log.Warn("private call history cleanup failed")
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+			}
+		}
+	}()
 	// Core clients: versioned HTTP + gRPC contracts only.
 	coreHTTP, err := core.NewHTTP(cfg.CoreBaseURL, cfg.CoreHTTPTimeout)
 	if err != nil {
@@ -153,10 +170,28 @@ func run(log *slog.Logger) error {
 	pageSrv.Saves = savesCli
 
 	chatCli := chat.New(os.Getenv("CHAT_URL"), os.Getenv("CHAT_INTERNAL_KEY"))
+	communityChat := chat.New(os.Getenv("COMMUNITY_CHAT_URL"), os.Getenv("COMMUNITY_CHAT_KEY"))
 	if chatCli == nil {
 		log.Info("chat: CHAT_URL not set; the chat page says so and the API answers 503")
 	}
 	pageSrv.Chat = chatCli
+	if chatCli != nil {
+		members := map[string]bool{}
+		for _, id := range strings.Split(os.Getenv("COMMUNITY_ACCOUNT_IDS"), ",") {
+			if id = strings.TrimSpace(id); id != "" {
+				members[id] = true
+			}
+		}
+		backend := communityChat
+		openEnrollment := os.Getenv("COMMUNITY_OPEN_ENROLLMENT") == "1"
+		chatCli.CommunityBackend = backend
+		pageSrv.CommunityMember = func(id string) bool {
+			return backend != nil && backend.Key != "" && id != "" && (openEnrollment || members[id])
+		}
+		chatCli.CommunityEligible = func(ctx context.Context, id string) bool {
+			return pageSrv.CommunityMember(id) && pageSrv.PakkaEligible(ctx, id)
+		}
+	}
 
 	// The neutral leaderboards core: only its health (/healthz/leaderboards) and account erasure
 	// concern the site; the rankings it shows come through the rankings contract.
@@ -218,7 +253,24 @@ func run(log *slog.Logger) error {
 		log.Info("rewards: REWARDS_URL not set; /account/rewards says it is not available")
 	}
 	// Subsite sign-in: only clients with SSO_CLIENT_<NAME>_SECRET set are registered.
-	pageSrv.SSO = sso.New(sso.FromEnv())
+	clients := sso.FromEnv()
+	developerAddr := os.Getenv("DEVELOPERS_ADDR")
+	if developerAddr != "" {
+		clients = append(clients, sso.Client{ID: "developers", Origins: []string{"https://developer.openpak.org"}})
+	}
+	pageSrv.SSO = sso.New(clients)
+	pageSrv.OIDC, err = sso.ProviderFromEnv()
+	if err != nil {
+		return err
+	}
+	if pageSrv.OIDC != nil && mediaSvc != nil && os.Getenv("FLUXER_OIDC_AVATAR") == "1" {
+		pageSrv.OIDC.AvatarPNG = func(ctx context.Context, id string) ([]byte, error) {
+			if _, err := db.GetMedia(ctx, id, "avatar"); errors.Is(err, store.ErrNotFound) {
+				return media.PresetImage(media.PresetForAccount(id), media.SizeSmall)
+			}
+			return mediaSvc.Avatar(ctx, id, media.SizeSmall)
+		}
+	}
 	// Discord account linking for Pakka: needs DISCORD_OAUTH_CLIENT_ID and DISCORD_OAUTH_CLIENT_SECRET.
 	apiSrv.Discord = discordlink.FromEnv()
 	if pageSrv.Discord = discordlink.FromEnv(); pageSrv.Discord == nil {
@@ -233,7 +285,17 @@ func run(log *slog.Logger) error {
 	pageSrv.Companion = comp
 	apiSrv.Companion = comp
 	apiSrv.Chat = chatCli
+	if chatCli != nil {
+		chatCli.OnStored = apiSrv.MessageStored
+		chatCli.OnPrivateMessage = apiSrv.PrivateMentions
+		chatCli.OnGroup = apiSrv.GroupChanged
+	}
 	apiSrv.AdminIDs = cfg.AdminAccountIDs
+	apiSrv.ActiveSessions = func(ctx context.Context) ([]core.ActiveSession, error) {
+		return coreHTTP.ActiveSessions(ctx, cfg.CoreInternalKey)
+	}
+	apiSrv.ActiveSessionsCacheTTL = 5 * time.Second
+	apiSrv.RosterCacheTTL = 30 * time.Second
 	apiSrv.MailLimit = pageSrv.MailLimit // one mail budget per address across site and app
 	apiSrv.MinAge = cfg.MinAge
 	apiSrv.Turnstile = pageSrv.Turnstile // one key pair for the forms, the app and the widget page
@@ -284,6 +346,7 @@ func run(log *slog.Logger) error {
 	} else {
 		notifier := push.NewNotifier(coreGRPC, coreGRPC, coreGRPC, db, fcm, log)
 		go notifier.Run(ctx)
+		apiSrv.StartCallPush(ctx, notifier.Call)
 		if chatCli != nil {
 			// A slow provider must never block message delivery or spawn unlimited workers.
 			queue := make(chan string, 128)
@@ -353,6 +416,15 @@ func run(log *slog.Logger) error {
 		{Name: "saves", Erase: savesCli.WipeAccount},
 		{Name: "chat", Erase: chatCli.EraseAccount},
 	}
+	// Emoji selections use the same OpenVerse bridge key and must also
+	// be erased after a member loses Community access.
+	if base, key := os.Getenv("COMMUNITY_VERSE_URL"), os.Getenv("COMMUNITY_VERSE_KEY"); base != "" && key != "" {
+		erasureSteps = append(erasureSteps, erasure.HTTPStep("openverse-reactions", []string{strings.TrimRight(base, "/")}, key, &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}))
+	}
+	// Do not check pilot invitations here. Revocation can precede erasure.
+	if communityChat != nil && communityChat.Key != "" {
+		erasureSteps = append(erasureSteps, erasure.Step{Name: "community", Erase: communityChat.EraseAccount})
+	}
 	if lbCli != nil { // optional: an unconfigured step would hold every account back
 		erasureSteps = append(erasureSteps, erasure.Step{Name: "leaderboards", Erase: lbCli.EraseAccount})
 	}
@@ -389,6 +461,7 @@ func run(log *slog.Logger) error {
 	log.Info("erasure: finaliser started", "every", cfg.ErasureInterval)
 	if pakkaBridge != nil {
 		apiSrv.Pakka = pakkaBridge
+		pageSrv.CommunityPakka = pakkaBridge
 		log.Info("pakka app bridge enabled")
 	}
 	pageSrv.Support = supportSvc
@@ -411,6 +484,7 @@ func run(log *slog.Logger) error {
 	adminSrv.Federation = coreGRPC
 	if logsStore != nil { // a nil *Store in the interface would read as configured
 		adminSrv.Logs = logsStore
+		apiSrv.StaffLogs = logsStore
 	}
 	adminSrv.Operators = db
 	adminSrv.Moderation = coreGRPC
@@ -499,6 +573,7 @@ func run(log *slog.Logger) error {
 	}
 	pageSrv.RegisterRoutes(mux)
 	apiSrv.RegisterRoutes(mux)
+	go apiSrv.FollowFriends(ctx, coreGRPC)
 	adminSrv.RegisterRoutes(mux)
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServer(http.Dir("web/static"))))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
@@ -516,6 +591,9 @@ func run(log *slog.Logger) error {
 	}
 	if chatCli != nil {
 		behind["chat"] = chatCli
+	}
+	if communityChat != nil && communityChat.Key != "" {
+		behind["community"] = communityChat
 	}
 	if lbCli != nil {
 		behind["leaderboards"] = lbCli
@@ -582,13 +660,24 @@ func run(log *slog.Logger) error {
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
-	errCh := make(chan error, 1)
+	listeners := []*http.Server{metricsSrv, srv}
+	errCh := make(chan error, 3)
+	if developerAddr != "" {
+		workspace := &http.Server{Addr: developerAddr, Handler: pageSrv.DeveloperWorkspace(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 45 * time.Second, WriteTimeout: 90 * time.Second, IdleTimeout: 60 * time.Second}
+		listeners = append(listeners, workspace)
+		go func() { errCh <- workspace.ListenAndServe() }()
+	}
+	if addr := os.Getenv("RETIRED_COMMUNITY_ADDR"); addr != "" {
+		legacy := &http.Server{Addr: addr, Handler: http.HandlerFunc(retiredCommunity), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second}
+		listeners = append(listeners, legacy)
+		go func() { errCh <- legacy.ListenAndServe() }()
+	}
 	go func() { errCh <- srv.ListenAndServe() }()
 	log.Info("website listening", "addr", cfg.HTTPAddr, "environment", cfg.Environment, "lang", i18n.Lang("en"))
 
 	select {
 	case <-ctx.Done():
-		drain(6*time.Second, metricsSrv, srv)
+		drain(6*time.Second, listeners...)
 		return nil
 	case err := <-errCh:
 		if errors.Is(err, http.ErrServerClosed) {

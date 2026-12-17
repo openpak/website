@@ -173,7 +173,7 @@ func AccountByEmail(ctx context.Context, mod core.Moderation, typed string) stri
 func ResolveFriendCode(ctx context.Context, identity core.Identity, links core.Links, ad *adapter.Client, kind, typed, switchSubject string) string {
 	if kind == CodeHandle || kind == "" {
 		if handles, ok := identity.(core.Handles); ok {
-			if id, err := handles.ResolveHandle(ctx, strings.TrimSpace(typed)); err == nil {
+			if id, err := handles.ResolveHandle(ctx, strings.TrimPrefix(strings.TrimSpace(typed), "@")); err == nil {
 				return id
 			}
 		}

@@ -147,9 +147,12 @@ type Service struct {
 	opts Options
 	m    *PlatformMap
 
-	mu    sync.Mutex
-	built map[string]built
-	ca    *caCache
+	mu           sync.Mutex
+	built        map[string]built
+	ca           *caCache
+	loggedDrift  bool
+	lastDriftKey string
+	lastDropKey  map[string]string
 }
 
 type built struct {
@@ -329,14 +332,20 @@ func parseMap(data []byte) (*PlatformMap, error) {
 	return &m, nil
 }
 
-// Drift returns every routed name and pattern that no platform claims. An
-// empty result means the live routing is fully covered by the map: a client
-// of every console family is told about everything it could reach. Both the
-// CI drift test and generation itself go through this one rule.
+// These exact records belong to dedicated DNS and grant no profile redirect.
+func dedicatedDNSOwner(name string) string {
+	switch name {
+	case "notice.xbox.com", "nexus.passport.com":
+		return "x360-dns"
+	}
+	return ""
+}
+
+// Drift reports routes with no profile or dedicated DNS owner.
 func Drift(m *PlatformMap, routes Routes) []string {
 	var bad []string
 	for _, name := range routes.Names {
-		if !claimedByAny(m, name) {
+		if !claimedByAny(m, name) && dedicatedDNSOwner(name) == "" {
 			bad = append(bad, name)
 		}
 	}
@@ -454,13 +463,26 @@ func (s *Service) build(ctx context.Context, platform string) (built, error) {
 		}
 		return built{}, fmt.Errorf("netprofile: parse traefik config: %w", err)
 	}
-	for _, name := range Drift(s.m, routes) {
-		s.opts.Log.Error("netprofile: routed name no platform claims; omitting it from every profile", "name", name)
+	drift := Drift(s.m, routes)
+	driftKey := strings.Join(drift, "\x00")
+	if !s.loggedDrift || driftKey != s.lastDriftKey {
+		for _, name := range drift {
+			s.opts.Log.Error("netprofile: routed name no platform claims; omitting it from every profile", "name", name)
+		}
+		s.loggedDrift = true
+		s.lastDriftKey = driftKey
 	}
 
 	prof, dropped := s.m.generate(platform, routes, s.opts.Ceiling.Effective())
-	for _, d := range dropped {
-		s.opts.Log.Warn("netprofile: outside the redirect ceiling; dropped from the profile", "platform", prof.Platform, "entry", d)
+	dropKey := strings.Join(dropped, "\x00")
+	if s.lastDropKey == nil {
+		s.lastDropKey = map[string]string{}
+	}
+	if prevDrop, seen := s.lastDropKey[prof.Platform]; !seen || dropKey != prevDrop {
+		for _, d := range dropped {
+			s.opts.Log.Warn("netprofile: outside the redirect ceiling; dropped from the profile", "platform", prof.Platform, "entry", d)
+		}
+		s.lastDropKey[prof.Platform] = dropKey
 	}
 	prof.RecheckAfter = s.m.RecheckAfter
 	// Best-effort and cached: a CA that cannot be fetched right now leaves

@@ -18,11 +18,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/openpak/website/internal/wfc/wfctest"
 	"github.com/openpak/website/internal/core"
 	"github.com/openpak/website/internal/media"
 	"github.com/openpak/website/internal/session"
 	"github.com/openpak/website/internal/store"
+	"github.com/openpak/website/internal/wfc/wfctest"
 )
 
 // fakeCore mirrors contract semantics the API relies on.
@@ -287,6 +287,12 @@ func (f *fakeCore) RequestFriend(_ context.Context, requester, addressee string)
 	return nil
 }
 func (f *fakeCore) AcceptFriend(_ context.Context, _, _ string) error { return nil }
+func (f *fakeCore) DeclineFriend(_ context.Context, _, otherID string) error {
+	match := func(other core.Friend) bool { return other.AccountID == otherID }
+	f.incoming = slices.DeleteFunc(f.incoming, match)
+	f.outgoing = slices.DeleteFunc(f.outgoing, match)
+	return nil
+}
 func (f *fakeCore) RemoveFriend(_ context.Context, accountID, otherID string) error {
 	// Either direction, as the core's pending and accepted rows can be.
 	f.friends[accountID] = slices.DeleteFunc(f.friends[accountID], func(id string) bool { return id == otherID })
@@ -679,7 +685,7 @@ func TestAvatarChoicesAreListedAndSettable(t *testing.T) {
 	_ = json.Unmarshal(rec.Body.Bytes(), &a)
 
 	rec = do(t, s, http.MethodGet, "/api/v1/avatars", a.Token, nil)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "aurora") {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "/media/avatars/preset/aurora.png?v=3") || !strings.Contains(rec.Body.String(), `"kind":"preset"`) {
 		t.Fatalf("avatars: %d %s", rec.Code, rec.Body.String())
 	}
 	if rec := do(t, s, http.MethodPost, "/api/v1/me/avatar", a.Token,

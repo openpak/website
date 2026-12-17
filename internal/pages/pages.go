@@ -37,6 +37,7 @@ import (
 	"github.com/openpak/website/internal/media"
 	"github.com/openpak/website/internal/netmap"
 	"github.com/openpak/website/internal/news"
+	"github.com/openpak/website/internal/pakkachat"
 	"github.com/openpak/website/internal/pctl"
 	"github.com/openpak/website/internal/profilecache"
 	"github.com/openpak/website/internal/ratelimit"
@@ -72,7 +73,8 @@ type Server struct {
 	themes    themeCache // equipped themes and theme assets, kept briefly (theme.go)
 	// SSO signs subsites (splatnet.openpak.org, ...) in with this site's login; nil or with no
 	// client registered, the /account/sso routes are 404.
-	SSO *sso.Service
+	SSO  *sso.Service
+	OIDC *sso.Provider
 	// NNAdapter is nn-account, which knows the Wii U / 3DS PID of an account; nil leaves it out of SSO.
 	NNAdapter *adapter.Client
 	// Companion serves the per-title pages (rankings, stats) and the play history; nil leaves
@@ -104,8 +106,10 @@ type Server struct {
 	// parent-controlled OpenVerse level; nil = not configured (the section is hidden).
 	Supervision *supervision.Client
 	// Chat is the neutral chat service; nil renders the page as "not available".
-	Chat *chat.Client
-	live liveState // the /status overview, cached a few seconds
+	Chat            *chat.Client
+	CommunityMember func(string) bool
+	CommunityPakka  *pakkachat.Bridge
+	live            liveState // the /status overview, cached a few seconds
 
 	// StatusAPI is status.openpak.org/api/status, the checks run from another host; empty hides that part of /status.
 	StatusAPI string
@@ -171,16 +175,17 @@ type baseData struct {
 	// Asset is a fingerprint of the static files, appended to their URLs. Without it a CDN
 	// keeps serving the previous deploy's stylesheet for as long as its TTL says it may —
 	// which is exactly what happened: a cached 2.6 KB site.css against a 16 KB one on disk.
-	Asset   string
-	Lang    string
-	Title   string
-	Banner  string
-	RegOpen bool
-	User    *viewUser
-	Flash   string
-	CSRF    string
-	Path    string
-	Admin   bool
+	Asset           string
+	Lang            string
+	Title           string
+	Banner          string
+	RegOpen         bool
+	User            *viewUser
+	Flash           string
+	CSRF            string
+	Path            string
+	CommunityAccess bool
+	Admin           bool
 	// Theme is the signed-in account's equipped Rewards theme; nil draws the default look (theme.go).
 	Theme *themeView
 }
@@ -205,6 +210,7 @@ func (s *Server) data(r *http.Request, v *viewer, title string) baseData {
 		if rec, err := s.DB.GetMedia(r.Context(), v.AccountID, "avatar"); err == nil && !rec.UpdatedAt.IsZero() {
 			d.User.AvatarURL += "?v=" + strconv.FormatInt(rec.UpdatedAt.UnixNano(), 10)
 		}
+		d.CommunityAccess = s.CommunityMember != nil && s.CommunityMember(v.AccountID)
 		d.Admin = slices.Contains(s.AdminAccountIDs, v.AccountID)
 		d.CSRF = s.Sessions.CSRFToken(v.CoreSessionID)
 		d.Theme = s.equippedTheme(r.Context(), v.AccountID, v.CoreSessionID)
@@ -250,6 +256,10 @@ func flashText(lang, code string) string {
 		return i18n.T(lang, "account.profile.ok")
 	case "profile-failed":
 		return i18n.T(lang, "account.profile.failed")
+	case "presence-saved":
+		return i18n.T(lang, "account.privacy.ok")
+	case "presence-failed":
+		return i18n.T(lang, "account.privacy.failed")
 	case "delete-unconfirmed":
 		return i18n.T(lang, "account.delete.unconfirmed")
 	case "email-sent":
@@ -395,7 +405,12 @@ func (s *Server) postGuard(w http.ResponseWriter, r *http.Request) (*viewer, boo
 }
 
 func redirectMsg(w http.ResponseWriter, r *http.Request, to, msg string) {
-	http.Redirect(w, r, to+"?m="+url.QueryEscape(msg), http.StatusSeeOther)
+	path, frag, hasFrag := strings.Cut(to, "#")
+	target := path + "?m=" + url.QueryEscape(msg)
+	if hasFrag {
+		target += "#" + frag
+	}
+	http.Redirect(w, r, target, http.StatusSeeOther)
 }
 
 // Handler returns a standalone mux with all page routes; used by tests and
@@ -415,6 +430,7 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /admin/titles/status", s.handleSetTitleStatus)
 	mux.HandleFunc("POST /admin/titles/shops", s.handleSetShopLinks)
 	mux.HandleFunc("POST /admin/titles/playability", s.handleSetPlayability)
+	mux.HandleFunc("POST /admin/titles/features", s.handleSetTitleFeatures)
 	mux.HandleFunc("GET /register", s.handleRegisterForm)
 	mux.HandleFunc("POST /register", s.handleRegisterSubmit)
 	mux.HandleFunc("GET /verify", s.handleVerify)
@@ -439,6 +455,7 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /account/password", s.handleChangePassword)
 	mux.HandleFunc("POST /account/console-password", s.handleConsolePassword)
 	mux.HandleFunc("POST /account/profile", s.handleUpdateProfile)
+	mux.HandleFunc("POST /account/presence", s.handleUpdatePresence)
 	mux.HandleFunc("POST /account/delete", s.handleDeleteAccount)
 	mux.HandleFunc("POST /account/sessions/revoke", s.handleRevokeSession)
 	mux.HandleFunc("POST /account/link/revoke", s.handleUnlink)
@@ -457,7 +474,10 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /account/friends/unblock", s.handleFriendUnblock)
 	mux.HandleFunc("GET /account/invitations", s.handleInvitations)
 	mux.HandleFunc("POST /account/invitations/decline", s.handleDeclineInvitation)
+	mux.HandleFunc("GET /account/chat/groups", s.handleGroupPage)
+	mux.HandleFunc("POST /account/chat/groups", s.handleGroupAction)
 	mux.HandleFunc("GET /account/chat", s.handleChat)
+	s.registerCommunity(mux)
 	mux.HandleFunc("POST /account/chat/send", s.handleChatSend)
 	mux.HandleFunc("GET /account/saves", s.handleSaves)
 	mux.HandleFunc("GET /account/parental", s.handleParental)
@@ -484,6 +504,7 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /account/rewards/settings", s.handleRewardsSettings)
 	mux.HandleFunc("GET /account/rewards/preview/{id}", s.handleRewardsPreview)
 	mux.HandleFunc("GET /themes/{id}", s.handleTheme)
+	s.OIDC.Register(mux, s.handleOIDC, s.oidcProfile)
 	mux.HandleFunc("GET /account/sso/authorize", s.handleSSOAuthorize)
 	mux.HandleFunc("GET /account/sso/logout", s.handleSSOLogoutForm)
 	mux.HandleFunc("POST /account/sso/logout", s.handleSSOLogout)
@@ -516,6 +537,8 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /.well-known/security.txt", handleSecurityTxt)
 	mux.HandleFunc("GET /features", s.handleFeatures)
 	mux.HandleFunc("GET /sites", s.handleSites)
+	mux.HandleFunc("GET /account/developers", s.developerAccess)
+	mux.HandleFunc("POST /account/developers", s.developerAccess)
 	mux.HandleFunc("GET /downloads", s.handleDownloads)
 	mux.HandleFunc("GET /status", s.handleStatus)
 	mux.HandleFunc("GET /status/map.json", s.handleNetMapJSON)
@@ -610,7 +633,11 @@ func (s *Server) handleLanding(w http.ResponseWriter, r *http.Request) {
 				}
 				tl := tile{Name: t.Name, Console: namespaceConsole(c.Namespace), Href: href(t), Players: c.Players}
 				if c.Namespace == "switch" && switchID.MatchString(c.TitleID) {
-					tl.Art = "/titles/icon/" + c.TitleID
+					artID := c.TitleID
+					if t.TitleID != "" {
+						artID = t.TitleID
+					}
+					tl.Art = "/titles/icon/" + artID
 				}
 				seen[t.Name] = true
 				if tl.Art == "" {

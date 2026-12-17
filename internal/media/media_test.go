@@ -68,6 +68,7 @@ func TestStoreAvatarRejectsGarbage(t *testing.T) {
 // picking a built-in avatar must leave a decodable JPEG behind, because the
 // adapter serves those bytes at /1/<id> and /2/<id> (CR-2).
 func TestPresetsProduceConsoleJPEG(t *testing.T) {
+	assertEmbeddedPresetsResolve(t)
 	st, err := NewMemStorage(), error(nil)
 	if err != nil {
 		t.Fatal(err)
@@ -91,6 +92,38 @@ func TestPresetsProduceConsoleJPEG(t *testing.T) {
 	}
 	if err := svc.StorePreset(context.Background(), "acct-1", "not-a-preset"); err == nil {
 		t.Fatal("unknown preset must be rejected")
+	}
+}
+
+func assertEmbeddedPresetsResolve(t *testing.T) {
+	t.Helper()
+	for _, id := range PresetIDs {
+		raw, err := presetFS.ReadFile("presets/" + id + ".png")
+		if err != nil {
+			t.Fatalf("embedded preset %s missing: %v", id, err)
+		}
+		img, err := png.Decode(bytes.NewReader(raw))
+		if err != nil {
+			t.Fatalf("decode embedded preset %s: %v", id, err)
+		}
+		if b := img.Bounds(); b.Dx() <= 0 || b.Dy() <= 0 {
+			t.Fatalf("embedded preset %s has empty bounds %v", id, b)
+		}
+		cached, ok := embeddedPreset(id)
+		if !ok || cached == nil {
+			t.Fatalf("embeddedPreset(%q) did not resolve", id)
+		}
+		rendered, err := PresetImage(id, 128)
+		if err != nil {
+			t.Fatalf("PresetImage(%q): %v", id, err)
+		}
+		cfg, format, err := image.DecodeConfig(bytes.NewReader(rendered))
+		if err != nil || format != "png" || cfg.Width != 128 || cfg.Height != 128 {
+			t.Fatalf("PresetImage(%q): got %dx%d %q err=%v", id, cfg.Width, cfg.Height, format, err)
+		}
+	}
+	if fallback := drawPreset("missing-fallback", 64); fallback.Bounds().Dx() != 64 || fallback.Bounds().Dy() != 64 {
+		t.Fatalf("procedural fallback bounds = %v, want 64x64", fallback.Bounds())
 	}
 }
 

@@ -393,3 +393,16 @@ func (s *PG) SetPushCursor(ctx context.Context, version uint64) error {
 func init() {
 	migrations["0027_web_sessions_ids_only"] = `ALTER TABLE web_sessions DROP COLUMN IF EXISTS email, DROP COLUMN IF EXISTS display_name;`
 }
+
+// RecentAvatars uses existing media metadata so erasure applies to the feed too.
+func (s *PG) RecentAvatars(ctx context.Context) ([]MediaRecord, error) {
+	rows, err := s.pool.Query(ctx, `SELECT account_id,updated_at FROM media WHERE kind='avatar' ORDER BY updated_at DESC LIMIT 20`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (MediaRecord, error) {
+		var r MediaRecord
+		err := row.Scan(&r.AccountID, &r.UpdatedAt)
+		return r, err
+	})
+}

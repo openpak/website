@@ -2,9 +2,11 @@ package pages
 
 import (
 	"errors"
-	"html"
+	"io"
+	"mime"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/openpak/website/internal/chat"
@@ -18,6 +20,8 @@ import (
 // no script: a conversation is a form post away.
 
 type chatView struct {
+	Pins []chat.Message
+	Next int64
 	baseData
 	Available bool
 	Peers     []chatPeer        // friends who could join a conversation
@@ -34,6 +38,7 @@ type chatPeer struct {
 }
 
 type chatThread struct {
+	Unread   int
 	Peer     chatPeer
 	Newest   chat.Message
 	When     string
@@ -42,6 +47,8 @@ type chatThread struct {
 }
 
 type chatLine struct {
+	Parent   string
+	Message  chat.Message
 	Body     string
 	When     string
 	Outgoing bool
@@ -83,7 +90,7 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, c := range convs {
 		view.Threads = append(view.Threads, chatThread{
-			Peer:     chatPeer{AccountID: c.Peer, DisplayName: nameOf(c.Peer)},
+			Unread: c.Unread, Peer: chatPeer{AccountID: c.Peer, DisplayName: nameOf(c.Peer)},
 			Newest:   c.Newest,
 			When:     c.Newest.SentAt().UTC().Format("2006-01-02 15:04"),
 			Outgoing: c.Newest.From == v.AccountID,
@@ -103,13 +110,28 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if view.With != nil {
-		ms, err := s.Chat.History(ctx, v.AccountID, with, 0)
+		after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
+		ms, err := s.Chat.History(ctx, v.AccountID, with, max(after, 0))
 		if err != nil {
 			s.log.Error("chat: history", "err", err)
 		}
+		if len(ms) == 200 {
+			view.Next = ms[len(ms)-1].ID
+		}
+		byID := map[int64]chat.Message{}
 		for _, m := range ms {
+			if m.Pinned && !m.Deleted {
+				view.Pins = append(view.Pins, m)
+			}
+			byID[m.ID] = m
+		}
+		for _, m := range ms {
+			parent := ""
+			if original, ok := byID[m.ReplyTo]; m.ReplyTo != 0 && ok {
+				parent = lineBody(original)
+			}
 			view.Messages = append(view.Messages, chatLine{
-				Body:     lineBody(m),
+				Message: m, Body: lineBody(m), Parent: parent,
 				When:     m.SentAt().UTC().Format("2006-01-02 15:04"),
 				Outgoing: m.From == v.AccountID,
 			})
@@ -122,13 +144,17 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 // kinds named, escaped either way. The store's bytes never reach the browser
 // as markup.
 func lineBody(m chat.Message) string {
-	if m.Kind == "" || m.Kind == "text" {
-		return html.EscapeString(m.Body)
+	if m.Deleted {
+		return "Message deleted"
 	}
-	return html.EscapeString("[" + strings.ToUpper(m.Kind[:1]) + m.Kind[1:] + " message]")
+	if m.Kind == "" || m.Kind == "text" {
+		return m.Body
+	}
+	return "[" + strings.ToUpper(m.Kind[:1]) + m.Kind[1:] + " message]"
 }
 
 func (s *Server) handleChatSend(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1200000)
 	v, ok := s.postGuard(w, r)
 	if !ok {
 		return
@@ -143,7 +169,36 @@ func (s *Server) handleChatSend(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, back+"&m=chat+unavailable", http.StatusSeeOther)
 		return
 	}
-	if body == "" || peer == "" {
+	if action := r.PostFormValue("action"); action != "" {
+		id, err := strconv.ParseInt(r.PostFormValue("id"), 10, 64)
+		if action == "download" {
+			out, e := s.Chat.Group(r.Context(), v.AccountID, chat.GroupCommand{Action: "download_dm", Target: peer, Message: id})
+			writePrivateFile(w, out, e)
+			return
+		}
+		if action == "read" && err == nil && id > 0 && peer != "" {
+			if err = s.Chat.Read(r.Context(), v.AccountID, peer, id); err != nil {
+				back += "&m=Could+not+mark+as+read"
+			}
+			http.Redirect(w, r, back, http.StatusSeeOther)
+			return
+		}
+		if err != nil || peer == "" || (action != "delete" && s.Social.CanMessage(r.Context(), v.AccountID, peer) != nil) {
+			http.Redirect(w, r, back+"&m=Message+unavailable", http.StatusSeeOther)
+			return
+		}
+		if _, err = s.Chat.Change(r.Context(), v.AccountID, peer, id, action, body); err != nil {
+			back += "&m=Could+not+update+message"
+		}
+		http.Redirect(w, r, back, http.StatusSeeOther)
+		return
+	}
+	name, data, valid := readPrivateFile(r)
+	if !valid {
+		http.Error(w, "Choose one file up to 1 MiB", 400)
+		return
+	}
+	if (body == "" && name == "") || peer == "" {
 		http.Redirect(w, r, back+"&m=Write+a+message+first", http.StatusSeeOther)
 		return
 	}
@@ -161,10 +216,47 @@ func (s *Server) handleChatSend(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, back+"&m=The+message+could+not+be+sent", http.StatusSeeOther)
 		return
 	}
-	if _, err := s.Chat.Send(r.Context(), v.AccountID, peer, body, ""); err != nil {
+	var replyTo int64
+	if raw := r.PostFormValue("reply_to"); raw != "" {
+		id, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || id < 1 {
+			http.Redirect(w, r, back+"&m=Message+unavailable", http.StatusSeeOther)
+			return
+		}
+		replyTo = id
+	}
+	if _, err := s.Chat.SendFile(r.Context(), v.AccountID, peer, body, "", replyTo, name, data); err != nil {
 		s.log.Error("chat send", "err", err)
 		http.Redirect(w, r, back+"&m=The+message+could+not+be+sent", http.StatusSeeOther)
 		return
 	}
 	http.Redirect(w, r, back, http.StatusSeeOther)
+}
+
+func readPrivateFile(r *http.Request) (string, []byte, bool) {
+	if r.MultipartForm == nil || len(r.MultipartForm.File["file"]) == 0 {
+		return "", nil, true
+	}
+	files := r.MultipartForm.File["file"]
+	if len(files) != 1 || files[0].Size < 1 || files[0].Size > 1<<20 {
+		return "", nil, false
+	}
+	file, err := files[0].Open()
+	if err != nil {
+		return "", nil, false
+	}
+	defer file.Close()
+	data, err := io.ReadAll(file)
+	return files[0].Filename, data, err == nil
+}
+func writePrivateFile(w http.ResponseWriter, out chat.GroupResult, err error) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	if err != nil || len(out.Attachment) == 0 {
+		http.Error(w, "File unavailable", 404)
+		return
+	}
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": out.Filename}))
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Write(out.Attachment)
 }

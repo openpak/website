@@ -379,6 +379,12 @@ func (f *fakeCore) AcceptFriend(_ context.Context, addressee, requester string) 
 	r.accepted = true
 	return nil
 }
+func (f *fakeCore) DeclineFriend(_ context.Context, accountID, otherID string) error {
+	if r := f.findFriend(accountID, otherID); r != nil && !r.accepted {
+		r.tombstoned = true
+	}
+	return nil
+}
 func (f *fakeCore) RemoveFriend(_ context.Context, accountID, otherID string) error {
 	if r := f.findFriend(accountID, otherID); r != nil {
 		r.tombstoned = true

@@ -7,6 +7,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
@@ -18,6 +19,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/openpak/website/internal/accounts"
@@ -52,6 +54,8 @@ const TokenTTL = 30 * 24 * time.Hour
 
 // Server hosts the /api/v1 routes.
 type Server struct {
+	live     liveHub
+	callPush chan callAlert
 	Core     core.HTTP
 	Identity core.Identity
 	Social   core.Social
@@ -104,7 +108,8 @@ type Server struct {
 	MediaLimit *ratelimit.Limiter
 	DB         store.Store
 	Sessions   *session.Manager
-	AdminIDs   []string           // WEBSITE_ADMIN_ACCOUNT_IDS: may write the catalog with a session
+	AdminIDs   []string // WEBSITE_ADMIN_ACCOUNT_IDS: may write the catalog with a session
+	StaffLogs  staffLogSource
 	Auth       *ratelimit.Limiter // per IP, token minting
 	PerToken   *ratelimit.Limiter // per token, API calls
 	// MailLimit caps verification and reset mails per address; main shares the
@@ -126,6 +131,18 @@ type Server struct {
 	Discord   *discordlink.Client
 	// PakkaNotice reports Pakka data-use notice acceptance for the Discord lookup; nil = unknown.
 	PakkaNotice PakkaNotice
+	// ActiveSessions lists live console/emulator sessions for staff lobby inspection; nil = unavailable.
+	ActiveSessions func(context.Context) ([]core.ActiveSession, error)
+	// ActiveSessionsCacheTTL caches live console/emulator sessions for roster presence. Zero disables caching.
+	ActiveSessionsCacheTTL time.Duration
+	activeSessMu           sync.Mutex
+	activeSessAt           time.Time
+	activeSessRows         []core.ActiveSession
+	// RosterCacheTTL caches the resolved offline-capable Community roster directory. Zero disables caching.
+	RosterCacheTTL time.Duration
+	rosterMu       sync.Mutex
+	rosterAt       time.Time
+	rosterEntries  []rosterEntry
 }
 
 // New builds the API server.
@@ -150,6 +167,7 @@ func New(c core.HTTP, id core.Identity, soc core.Social, lnk core.Links, inv cor
 
 // RegisterRoutes mounts the API under the given path prefix.
 func (s *Server) RegisterRoutes(mux *http.ServeMux) {
+	s.registerCommunityLink(mux)
 	h := func(pattern string, h http.HandlerFunc) { mux.HandleFunc("POST /api/v1"+pattern, h) }
 	g := func(pattern string, h http.HandlerFunc) { mux.HandleFunc("GET /api/v1"+pattern, h) }
 	d := func(pattern string, h http.HandlerFunc) { mux.HandleFunc("DELETE /api/v1"+pattern, h) }
@@ -162,7 +180,14 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	d("/me", s.auth(s.handleDeleteAccount))     // DELETE /api/v1/me {"password"}
 	g("/me/sessions", s.auth(s.handleSessions)) // GET /api/v1/me/sessions
 	d("/me/sessions/{id}", s.auth(s.handleRevokeSession))
+	h("/me/community/presence", s.auth(s.handlePresence))
+	g("/me/community/channels", s.auth(s.handleGetCommunityChannels))
+	mux.HandleFunc("PUT /api/v1/me/community/channels", s.auth(s.handlePutCommunityChannels))
+	g("/me/community/channels/subscribers", s.auth(s.handleGetCommunityChannelSubscribers))
+	h("/me/community/lobbies", s.auth(s.handleLobbies))
 	g("/me/friends", s.auth(s.handleFriends)) // GET /api/v1/me/friends
+	g("/me/friends/{peer}/profile", s.auth(s.handleFriendProfile))
+	g("/me/community/players/{peer}", s.auth(s.handlePlayerCard))
 	s.registerSaves(mux)
 	s.registerChat(mux)
 	s.registerVoice(mux)
@@ -231,6 +256,7 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	s.registerBans(mux)
 	s.registerDiscord(mux)
 	s.registerTickets(mux)
+	h("/me/community/staff/logs", s.auth(s.handleStaffLogs))
 	s.registerInternalTickets(mux)
 	s.registerRewards(mux)
 	s.registerOperator(mux)
@@ -644,6 +670,8 @@ func (s *Server) handleFriends(w http.ResponseWriter, r *http.Request, tok store
 	}
 	// Presence is best-effort: a friends list that loads without it beats an
 	// error page, so a presence failure is logged and the list still renders.
+	w.Header().Set("Cache-Control", "private, no-store")
+	statuses, statusErr := s.DB.CommunityStatuses(r.Context(), ids)
 	presence, err := s.Invites.Presence(r.Context(), ids)
 	if err != nil {
 		s.log.Error("presence", "err", err)
@@ -656,7 +684,16 @@ func (s *Server) handleFriends(w http.ResponseWriter, r *http.Request, tok store
 	out := make([]map[string]any, 0, len(friends))
 	for _, f := range friends {
 		row := map[string]any{"account_id": f.AccountID, "display_name": f.DisplayName, "online": false, "avatar_url": s.avatarURL(r.Context(), f.AccountID)}
-		if p, ok := presence[f.AccountID]; ok {
+		status := statuses[f.AccountID].Status()
+		if statusErr != nil || status == "invisible" {
+			out = append(out, row)
+			continue
+		}
+		if status != "" {
+			row["status"] = status
+			row["online"] = true
+		}
+		if p, ok := presence[f.AccountID]; ok && statuses[f.AccountID].CanShowGame() {
 			row["online"] = true
 			pj := s.presenceJSON(r.Context(), catalogue, p)
 			// Flat on the row, as the fields always were, and as one object
@@ -749,9 +786,7 @@ func (s *Server) handleAccept(w http.ResponseWriter, r *http.Request, tok store.
 	writeJSON(w, http.StatusOK, map[string]string{"message": "friend added"})
 }
 
-// handleDecline: POST /api/v1/me/friends/requests/decline {"account_id"}. As on the website,
-// declining removes the pending row; /me/friends/remove does the same, and this is the name a
-// client looking for "decline" finds.
+// Decline or cancel only a pending request, even if another device just accepted it.
 func (s *Server) handleDecline(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
 	var req struct {
 		AccountID string `json:"account_id"`
@@ -759,7 +794,7 @@ func (s *Server) handleDecline(w http.ResponseWriter, r *http.Request, tok store
 	if !decodeSmall(w, r, &req) {
 		return
 	}
-	if err := s.Social.RemoveFriend(r.Context(), tok.AccountID, req.AccountID); err != nil {
+	if err := s.Social.DeclineFriend(r.Context(), tok.AccountID, req.AccountID); err != nil && !errors.Is(err, core.ErrConflict) {
 		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
@@ -1008,18 +1043,57 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request, tok
 	writeJSON(w, http.StatusOK, map[string]any{"saved": true})
 }
 
-// handleAvatarChoices lists the built-in avatars, so the app can offer the
-// same set as the website instead of hardcoding names that would drift.
-func (s *Server) handleAvatarChoices(w http.ResponseWriter, r *http.Request, _ store.APIToken) {
-	out := make([]map[string]string, 0, len(media.PresetIDs))
+// handleAvatarChoices lists the built-in avatars and any purchased Rewards
+// profile icons owned by the account, so the app can offer the same set as
+// the website instead of hardcoding names that would drift.
+func (s *Server) handleAvatarChoices(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
+	out := make([]map[string]any, 0, len(media.PresetIDs))
 	for _, id := range media.PresetIDs {
-		out = append(out, map[string]string{"id": id, "url": "/media/avatars/preset/" + id})
+		out = append(out, map[string]any{
+			"id":   id,
+			"name": titleCase(id),
+			"url":  "/media/avatars/preset/" + id + ".png?v=3",
+			"kind": "preset",
+		})
+	}
+	if s.Rewards != nil && tok.CoreSessionID != "" {
+		if items, err := s.Rewards.Inventory(r.Context(), tok.CoreSessionID); err == nil {
+			for _, it := range items {
+				if it.Kind != "profile_icon" {
+					continue
+				}
+				out = append(out, map[string]any{
+					"id":       it.ID,
+					"name":     it.Name,
+					"url":      "/account/rewards/preview/" + it.ID,
+					"kind":     "profile_icon",
+					"equipped": it.Equipped,
+				})
+			}
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"avatars": out})
 }
 
-// handleChooseAvatar sets one of the built-ins from JSON {"preset"}, or stores
-// an uploaded photo sent as multipart/form-data.
+func titleCase(s string) string {
+	if s == "" {
+		return ""
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
+}
+
+func ownsProfileIcon(items []rewards.Item, id string) bool {
+	for _, it := range items {
+		if it.ID == id && it.Kind == "profile_icon" {
+			return true
+		}
+	}
+	return false
+}
+
+// handleChooseAvatar sets one of the built-ins from JSON {"preset"}, applies an
+// owned Rewards profile icon from {"reward_item"} (or {"preset":"icon-..."}),
+// or stores an uploaded photo sent as multipart/form-data.
 func (s *Server) handleChooseAvatar(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
 	if s.Media == nil {
 		writeError(w, http.StatusServiceUnavailable, "avatars are not configured")
@@ -1034,10 +1108,19 @@ func (s *Server) handleChooseAvatar(w http.ResponseWriter, r *http.Request, tok 
 		return
 	}
 	var req struct {
-		Preset string `json:"preset"`
+		Preset     string `json:"preset"`
+		RewardItem string `json:"reward_item"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil || req.Preset == "" {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil || (req.Preset == "" && req.RewardItem == "") {
 		writeError(w, http.StatusBadRequest, "preset is required")
+		return
+	}
+	itemID := req.RewardItem
+	if itemID == "" && req.Preset != "" && !media.IsPreset(req.Preset) && strings.HasPrefix(req.Preset, "icon-") {
+		itemID = req.Preset
+	}
+	if itemID != "" {
+		s.chooseRewardAvatar(w, r, tok, itemID)
 		return
 	}
 	if err := s.Media.StorePreset(r.Context(), tok.AccountID, req.Preset); err != nil {
@@ -1053,6 +1136,42 @@ func (s *Server) handleChooseAvatar(w http.ResponseWriter, r *http.Request, tok 
 	writeJSON(w, http.StatusOK, map[string]any{"saved": true})
 }
 
+func (s *Server) chooseRewardAvatar(w http.ResponseWriter, r *http.Request, tok store.APIToken, itemID string) {
+	if s.Rewards == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "rewards are not available on this deployment", "code": "rewards_unavailable"})
+		return
+	}
+	ctx := r.Context()
+	items, err := s.Rewards.Inventory(ctx, tok.CoreSessionID)
+	if err != nil {
+		s.rewardsFailed(w, "inventory", err)
+		return
+	}
+	if !ownsProfileIcon(items, itemID) {
+		writeError(w, http.StatusForbidden, "you do not own this profile icon")
+		return
+	}
+	imgBytes, err := s.Rewards.AvatarImage(ctx, itemID)
+	if err != nil {
+		s.rewardsFailed(w, "avatar", err)
+		return
+	}
+	if err := s.Media.StoreAvatar(ctx, tok.AccountID, bytes.NewReader(imgBytes)); err != nil {
+		if errors.Is(err, media.ErrInvalid) {
+			writeError(w, http.StatusBadGateway, "not an image we can store")
+			return
+		}
+		s.log.Error("store reward avatar", "err", err)
+		writeError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	s.stampAvatar(r, tok.AccountID)
+	if err := s.Rewards.Equip(ctx, tok.CoreSessionID, "profile_icon", itemID); err != nil {
+		s.log.Warn("api: equip profile icon", "item", itemID, "err", err)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"saved": true})
+}
+
 // handleListRequests: GET /api/v1/requests?kind=title|feature → every votable
 // item with its vote count. Auth is optional: `voted` is false without a bearer
 // and reflects the caller's own votes with one. The app fetches all and
@@ -1065,9 +1184,16 @@ func (s *Server) handleListRequests(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
+	var feats map[int64][]store.TitleFeature
+	if kind == "" || kind == "title" {
+		feats, _ = s.DB.ListTitleFeatures(r.Context())
+	}
 	items := make([]map[string]any, 0, len(reqs))
 	for _, q := range reqs {
 		m := requestJSON(q)
+		if q.Kind == "title" {
+			attachFeatures(m, feats[q.ID])
+		}
 		m["votes"], m["voted"] = q.Votes, q.Voted
 		items = append(items, m)
 	}
@@ -1096,14 +1222,23 @@ func (s *Server) handleTitles(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
+	feats, err := s.DB.ListTitleFeatures(r.Context())
+	if err != nil {
+		s.log.Error("api: list title features", "err", err)
+		writeError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
 	idx := playabilityIndex(play)
 	titles := make([]map[string]any, 0, len(reqs))
 	for _, t := range store.CatalogOrder(reqs) {
-		titles = append(titles, map[string]any{
-			"id": t.ID, "name": t.Name, "console": t.Console, "category": t.Category, "title_id": t.TitleID,
-			"title_ids": titleIDs(t), "status": t.Status, "notes": t.Notes, "requestable": t.Votable(),
-			"playability": playabilityOf(idx, t.ID), "art_url": pages.TitleArtURL(t),
-		})
+		row := map[string]any{
+			"id": t.ID, "name": t.Name, "console": t.Console, "category": t.Category, "backend": t.Backend,
+			"title_id": t.TitleID, "title_ids": titleIDs(t), "status": t.Status, "notes": t.Notes,
+			"requestable": t.Votable(), "playability": playabilityOf(idx, t.ID), "art_url": pages.TitleArtURL(t),
+			"last_updated": t.LastUpdated.UTC().Format(time.RFC3339),
+		}
+		attachFeatures(row, feats[t.ID])
+		titles = append(titles, row)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"titles": titles})
 }
