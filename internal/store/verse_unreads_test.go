@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"testing"
+	"time"
 )
 
 func TestMemoryVerseUnreadsLifecycle(t *testing.T) {
@@ -70,6 +71,31 @@ func TestMemoryVerseUnreadsLifecycle(t *testing.T) {
 	rowsAfterAll, _ := m.VerseUnreadByAuthor(ctx, "viewer-1", []string{"100", "200"})
 	if len(rowsAfterAll) != 0 {
 		t.Fatalf("after MarkAllVerseRead = %+v", rowsAfterAll)
+	}
+
+	// RecordVersePostAt is idempotent and respects the timestamp backfill guard.
+	if err := m.MarkVerseRead(ctx, "viewer-2", "300"); err != nil {
+		t.Fatal(err)
+	}
+	oldAt := time.Now().UTC().Add(-10 * time.Minute)
+	newAt := time.Now().UTC().Add(10 * time.Second)
+	ok1, err := m.RecordVersePostAt(ctx, "300", "pakka", "old-backfill", oldAt)
+	if err != nil || !ok1 {
+		t.Fatalf("RecordVersePostAt(old) = (%v, %v), want (true, nil)", ok1, err)
+	}
+	okDup, err := m.RecordVersePostAt(ctx, "300", "pakka", "old-backfill", oldAt)
+	if err != nil || okDup {
+		t.Fatalf("RecordVersePostAt(dup) = (%v, %v), want (false, nil)", okDup, err)
+	}
+	if rows, _ := m.VerseUnreadByAuthor(ctx, "viewer-2", []string{"300"}); len(rows) != 0 {
+		t.Fatalf("backfilled old post should not appear unread after MarkVerseRead: %+v", rows)
+	}
+	if okNew, err := m.RecordVersePostAt(ctx, "300", "pakka", "new-post", newAt); err != nil || !okNew {
+		t.Fatalf("RecordVersePostAt(new) = (%v, %v), want (true, nil)", okNew, err)
+	}
+	rowsNew, _ := m.VerseUnreadByAuthor(ctx, "viewer-2", []string{"300"})
+	if len(rowsNew) != 1 || rowsNew[0] != (VerseAuthorCount{CommunityID: "300", AuthorID: "pakka", Count: 1}) {
+		t.Fatalf("newer post unread = %+v, want pakka count=1", rowsNew)
 	}
 }
 

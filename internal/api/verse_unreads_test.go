@@ -6,11 +6,14 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/openpak/website/internal/chat"
 	"github.com/openpak/website/internal/core"
+	"github.com/openpak/website/internal/pages"
 	"github.com/openpak/website/internal/store"
 )
 
@@ -206,4 +209,124 @@ func (s selectiveBlockSocial) Relationship(_ context.Context, _, target string) 
 		return core.RelBlockedBySelf, nil
 	}
 	return core.RelNone, nil
+}
+
+func TestSyncRecentVersePosts(t *testing.T) {
+	s, fc, _ := newTestAPI(t)
+	s.Identity = mentionIdentity{&handleIdentity{Identity: s.Identity}}
+	fc.accounts["b@x.test"], fc.verified["b@x.test"] = "password-B-1", true
+	tokB := mintFor(t, s, "b@x.test", "password-B-1")
+
+	const updatesComm = "15595937667962066637"
+	const switchComm = "10932996903433182699"
+	req, err := s.DB.CreateRequest(context.Background(), store.Request{
+		Kind:    "title",
+		Name:    "Mario Kart 8 Deluxe",
+		Console: "Switch",
+		Status:  "live",
+	}, "ops")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gameComm, ok := cutVerseID(req)
+	if !ok {
+		t.Fatalf("missing game community ID")
+	}
+	if _, err := s.DB.SetCommunityChannelPrefs(context.Background(), "acct-b@x.test", []int64{req.ID}, []string{"switch"}); err != nil {
+		t.Fatal(err)
+	}
+
+	now := time.Now().UTC()
+	recentSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/internal/community/recent-posts" {
+			http.NotFound(w, r)
+			return
+		}
+		if r.Header.Get("X-Community-Key") != "test-sync-key" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"items": []map[string]any{
+				{
+					"id":        "upd-1",
+					"community": updatesComm,
+					"created":   now.Add(-2 * time.Minute).Format(time.RFC3339Nano),
+					"binding":   map[string]string{"service": "pakka"},
+				},
+				{
+					"id":        "sw-1",
+					"community": switchComm,
+					"created":   now.Add(-1 * time.Minute).Format(time.RFC3339Nano),
+					"binding":   map[string]string{"account": "acct-a@x.test"},
+				},
+				{
+					"id":        "mk-1",
+					"community": gameComm,
+					"created":   now.Add(-30 * time.Second).Format(time.RFC3339Nano),
+					"binding":   map[string]string{"service": "pakka"},
+				},
+			},
+		})
+	}))
+	defer recentSrv.Close()
+
+	chatSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"channel": "updates",
+			"channels": []map[string]any{
+				{"name": "updates", "category": "community", "history": true, "private": false, "unread": false, "verse_url": "https://verse.openpak.org/communities/" + updatesComm},
+				{"name": "switch", "category": "platforms", "history": true, "private": false, "unread": false, "verse_url": "https://verse.openpak.org/communities/" + switchComm},
+			},
+			"posts": []any{},
+			"roles": []string{},
+		})
+	}))
+	defer chatSrv.Close()
+
+	t.Setenv("COMMUNITY_VERSE_URL", recentSrv.URL)
+	t.Setenv("COMMUNITY_VERSE_KEY", "test-sync-key")
+	t.Setenv("COMMUNITY_VERSE_ROOMS", `{"updates":"`+updatesComm+`","switch":"`+switchComm+`"}`)
+	s.Chat = &chat.Client{
+		HTTP:              chatSrv.Client(),
+		BaseURL:           chatSrv.URL,
+		CommunityEligible: func(context.Context, string) bool { return true },
+	}
+
+	if got := s.syncRecentVersePosts(context.Background()); got != 3 {
+		t.Fatalf("first sync inserted %d, want 3", got)
+	}
+	if got := s.syncRecentVersePosts(context.Background()); got != 0 {
+		t.Fatalf("second sync inserted %d, want 0", got)
+	}
+
+	rec := do(t, s, http.MethodPost, "/api/v1/me/community", tokB, map[string]any{"action": "list", "channel": "updates"})
+	if rec.Code != 200 {
+		t.Fatalf("community(list): %d %s", rec.Code, rec.Body.String())
+	}
+	var out struct {
+		Channels []struct {
+			Name        string `json:"name"`
+			Unread      bool   `json:"unread"`
+			UnreadCount int    `json:"unread_count"`
+		} `json:"channels"`
+		GameUnreads map[string]int `json:"game_unreads"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	if !out.Channels[0].Unread || out.Channels[0].UnreadCount != 1 {
+		t.Fatalf("updates unread = %+v, want unread=true count=1", out.Channels[0])
+	}
+	if !out.Channels[1].Unread || out.Channels[1].UnreadCount != 1 {
+		t.Fatalf("switch unread = %+v, want unread=true count=1", out.Channels[1])
+	}
+	if out.GameUnreads[fmt.Sprint(req.ID)] != 1 {
+		t.Fatalf("game_unreads = %+v, want %d=1", out.GameUnreads, req.ID)
+	}
+}
+
+func cutVerseID(t store.Request) (string, bool) {
+	u := pages.VerseURL(t)
+	return strings.CutPrefix(u, "https://verse.openpak.org/communities/")
 }

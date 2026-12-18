@@ -162,6 +162,11 @@ func (m *Memory) EraseAccount(_ context.Context, accountID string) error {
 			delete(m.verseReads, k)
 		}
 	}
+	for k := range m.verseReadAt {
+		if k[0] == accountID {
+			delete(m.verseReadAt, k)
+		}
+	}
 	gone := map[int64]bool{}
 	tickets := m.support.tickets[:0]
 	for _, t := range m.support.tickets {

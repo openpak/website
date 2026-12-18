@@ -2,7 +2,10 @@ package store
 
 import (
 	"context"
+	"errors"
 	"slices"
+	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -35,30 +38,46 @@ type VerseAuthorCount struct {
 }
 
 func (s *PG) RecordVersePost(ctx context.Context, communityID, authorID, postID string) error {
+	_, err := s.RecordVersePostAt(ctx, communityID, authorID, postID, time.Now().UTC())
+	return err
+}
+
+func (s *PG) RecordVersePostAt(ctx context.Context, communityID, authorID, postID string, createdAt time.Time) (bool, error) {
 	if communityID == "" || authorID == "" || postID == "" {
-		return nil
+		return false, nil
+	}
+	if createdAt.IsZero() {
+		createdAt = time.Now().UTC()
 	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer tx.Rollback(ctx)
 	var eventID int64
-	err = tx.QueryRow(ctx, `INSERT INTO community_verse_events(community_id, author_id, post_id)
- VALUES($1, $2, $3)
- ON CONFLICT (post_id) DO UPDATE SET post_id = EXCLUDED.post_id
- RETURNING id`, communityID, authorID, postID).Scan(&eventID)
+	err = tx.QueryRow(ctx, `INSERT INTO community_verse_events(community_id, author_id, post_id, created_at)
+ VALUES($1, $2, $3, $4)
+ ON CONFLICT (post_id) DO NOTHING
+ RETURNING id`, communityID, authorID, postID, createdAt).Scan(&eventID)
 	if err != nil {
-		return err
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil
+		}
+		return false, err
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO community_verse_reads(account_id, community_id, last_event_id, updated_at)
- VALUES($1, $2, $3, now())
+	if authorID != "pakka" && !strings.HasPrefix(authorID, "openverse:") {
+		if _, err = tx.Exec(ctx, `INSERT INTO community_verse_reads(account_id, community_id, last_event_id, updated_at)
+ VALUES($1, $2, $3, $4)
  ON CONFLICT (account_id, community_id) DO UPDATE
  SET last_event_id = GREATEST(community_verse_reads.last_event_id, EXCLUDED.last_event_id),
-     updated_at = now()`, authorID, communityID, eventID); err != nil {
-		return err
+     updated_at = GREATEST(community_verse_reads.updated_at, EXCLUDED.updated_at)`, authorID, communityID, eventID, createdAt); err != nil {
+			return false, err
+		}
 	}
-	return tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 func (s *PG) DeleteVersePost(ctx context.Context, postID string) error {
@@ -105,6 +124,7 @@ func (s *PG) VerseUnreadByAuthor(ctx context.Context, accountID string, communit
  WHERE e.community_id = ANY($2)
    AND e.author_id <> $1
    AND e.id > coalesce(r.last_event_id, 0)
+   AND (r.updated_at IS NULL OR e.created_at > r.updated_at)
  GROUP BY e.community_id, e.author_id`, accountID, communityIDs)
 	if err != nil {
 		return nil, err
@@ -117,39 +137,53 @@ type verseEvent struct {
 	communityID string
 	authorID    string
 	postID      string
+	createdAt   time.Time
 }
 
-func (m *Memory) RecordVersePost(_ context.Context, communityID, authorID, postID string) error {
+func (m *Memory) RecordVersePost(ctx context.Context, communityID, authorID, postID string) error {
+	_, err := m.RecordVersePostAt(ctx, communityID, authorID, postID, time.Now().UTC())
+	return err
+}
+
+func (m *Memory) RecordVersePostAt(_ context.Context, communityID, authorID, postID string, createdAt time.Time) (bool, error) {
 	if communityID == "" || authorID == "" || postID == "" {
-		return nil
+		return false, nil
+	}
+	if createdAt.IsZero() {
+		createdAt = time.Now().UTC()
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.verseReads == nil {
 		m.verseReads = map[[2]string]int64{}
 	}
-	var eventID int64
+	if m.verseReadAt == nil {
+		m.verseReadAt = map[[2]string]time.Time{}
+	}
 	for _, ev := range m.verseEvents {
 		if ev.postID == postID {
-			eventID = ev.id
-			break
+			return false, nil
 		}
 	}
-	if eventID == 0 {
-		m.nextVerseEvID++
-		eventID = m.nextVerseEvID
-		m.verseEvents = append(m.verseEvents, verseEvent{
-			id:          eventID,
-			communityID: communityID,
-			authorID:    authorID,
-			postID:      postID,
-		})
+	m.nextVerseEvID++
+	eventID := m.nextVerseEvID
+	m.verseEvents = append(m.verseEvents, verseEvent{
+		id:          eventID,
+		communityID: communityID,
+		authorID:    authorID,
+		postID:      postID,
+		createdAt:   createdAt,
+	})
+	if authorID != "pakka" && !strings.HasPrefix(authorID, "openverse:") {
+		key := [2]string{authorID, communityID}
+		if eventID > m.verseReads[key] {
+			m.verseReads[key] = eventID
+		}
+		if createdAt.After(m.verseReadAt[key]) {
+			m.verseReadAt[key] = createdAt
+		}
 	}
-	key := [2]string{authorID, communityID}
-	if eventID > m.verseReads[key] {
-		m.verseReads[key] = eventID
-	}
-	return nil
+	return true, nil
 }
 
 func (m *Memory) DeleteVersePost(_ context.Context, postID string) error {
@@ -173,6 +207,10 @@ func (m *Memory) MarkVerseRead(_ context.Context, accountID, communityID string)
 	if m.verseReads == nil {
 		m.verseReads = map[[2]string]int64{}
 	}
+	if m.verseReadAt == nil {
+		m.verseReadAt = map[[2]string]time.Time{}
+	}
+	now := time.Now().UTC()
 	var maxID int64
 	for _, ev := range m.verseEvents {
 		if ev.communityID == communityID && ev.id > maxID {
@@ -182,6 +220,9 @@ func (m *Memory) MarkVerseRead(_ context.Context, accountID, communityID string)
 	key := [2]string{accountID, communityID}
 	if cur, exists := m.verseReads[key]; !exists || maxID > cur {
 		m.verseReads[key] = maxID
+	}
+	if now.After(m.verseReadAt[key]) {
+		m.verseReadAt[key] = now
 	}
 	return nil
 }
@@ -195,6 +236,10 @@ func (m *Memory) MarkAllVerseRead(_ context.Context, accountID string) error {
 	if m.verseReads == nil {
 		m.verseReads = map[[2]string]int64{}
 	}
+	if m.verseReadAt == nil {
+		m.verseReadAt = map[[2]string]time.Time{}
+	}
+	now := time.Now().UTC()
 	maxByComm := map[string]int64{}
 	for _, ev := range m.verseEvents {
 		if ev.id > maxByComm[ev.communityID] {
@@ -205,6 +250,9 @@ func (m *Memory) MarkAllVerseRead(_ context.Context, accountID string) error {
 		key := [2]string{accountID, comm}
 		if maxID > m.verseReads[key] {
 			m.verseReads[key] = maxID
+		}
+		if now.After(m.verseReadAt[key]) {
+			m.verseReadAt[key] = now
 		}
 	}
 	return nil
@@ -228,8 +276,10 @@ func (m *Memory) VerseUnreadByAuthor(_ context.Context, accountID string, commun
 		if !wanted[ev.communityID] || ev.authorID == accountID {
 			continue
 		}
-		cursor := m.verseReads[[2]string{accountID, ev.communityID}]
-		if ev.id > cursor {
+		key := [2]string{accountID, ev.communityID}
+		cursor := m.verseReads[key]
+		readAt := m.verseReadAt[key]
+		if ev.id > cursor && (readAt.IsZero() || ev.createdAt.After(readAt)) {
 			counts[pair{ev.communityID, ev.authorID}]++
 		}
 	}

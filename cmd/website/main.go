@@ -675,6 +675,7 @@ func run(log *slog.Logger) error {
 		listeners = append(listeners, legacy)
 		go func() { errCh <- legacy.ListenAndServe() }()
 	}
+	go apiSrv.StartVerseSync(ctx, 10*time.Second)
 	go func() { errCh <- srv.ListenAndServe() }()
 	log.Info("website listening", "addr", cfg.HTTPAddr, "environment", cfg.Environment, "lang", i18n.Lang("en"))
 

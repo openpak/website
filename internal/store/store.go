@@ -80,6 +80,7 @@ type Store interface {
 	PlatformChannelSubscribers(context.Context, string) ([]string, error)
 	AllChannelPrefAccounts(context.Context) ([]string, error)
 	RecordVersePost(ctx context.Context, communityID, authorID, postID string) error
+	RecordVersePostAt(ctx context.Context, communityID, authorID, postID string, createdAt time.Time) (bool, error)
 	DeleteVersePost(ctx context.Context, postID string) error
 	MarkVerseRead(ctx context.Context, accountID, communityID string) error
 	MarkAllVerseRead(ctx context.Context, accountID string) error

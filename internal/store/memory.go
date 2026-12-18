@@ -20,6 +20,7 @@ type Memory struct {
 	verseEvents   []verseEvent
 	nextVerseEvID int64
 	verseReads    map[[2]string]int64
+	verseReadAt   map[[2]string]time.Time
 	mu            sync.Mutex
 	cfg           SiteConfig
 	tokens        map[string]APIToken // by hash
