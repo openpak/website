@@ -90,6 +90,7 @@ var publicCore = map[string][2]string{
 	"splatnet":        {"OpenSplat", "The Splatoon site: stage rotations and gatherings."},
 	"mario-maker":     {"OpenMaker", "The Super Mario Maker course site."},
 	"open-smash":      {"OpenSmash", "The Super Smash Bros. Ultimate Shared Content site."},
+	"open-crossing":   {"OpenCrossing", "The Animal Crossing: New Horizons catalogue for designs, dreams, and Happy Home showcases."},
 	"app-api":         {"App and API", "What the OpenPak app and your console use to reach your account."},
 }
 

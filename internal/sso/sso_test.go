@@ -102,11 +102,13 @@ func TestPKCE(t *testing.T) {
 func TestFromEnv(t *testing.T) {
 	t.Setenv("SSO_CLIENT_OPENMAKER_SECRET", "x")
 	t.Setenv("SSO_CLIENT_OPENSMASH_SECRET", "z")
+	t.Setenv("SSO_CLIENT_OPENCROSSING_SECRET", "c")
 	t.Setenv("SSO_CLIENT_REWARDS_SECRET", "y")
 	t.Setenv("SSO_CLIENT_REWARDS_REDIRECTS", "https://a.openpak.org, https://b.openpak.org")
 	got := FromEnv()
-	if len(got) != 3 || got[0].ID != "openmaker" || got[0].Origins[0] != "https://maker.openpak.org" ||
-		got[1].ID != "opensmash" || got[1].Origins[0] != "https://smash.openpak.org" || len(got[2].Origins) != 2 {
+	if len(got) != 4 || got[0].ID != "openmaker" || got[0].Origins[0] != "https://maker.openpak.org" ||
+		got[1].ID != "opensmash" || got[1].Origins[0] != "https://smash.openpak.org" ||
+		got[2].ID != "opencrossing" || got[2].Origins[0] != "https://crossing.openpak.org" || len(got[3].Origins) != 2 {
 		t.Fatalf("FromEnv: %+v", got)
 	}
 }

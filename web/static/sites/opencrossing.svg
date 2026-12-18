@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <title>OpenPak OpenCrossing</title>
+  <defs><linearGradient id="tint" x2="0" y2="1"><stop stop-color="white" stop-opacity=".18"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient></defs>
+  <path fill="#2f9e66" d="M64 5C110 5 123 18 123 64S110 123 64 123 5 110 5 64 18 5 64 5Z"/>
+  <path fill="url(#tint)" d="M64 5C110 5 123 18 123 64S110 123 64 123 5 110 5 64 18 5 64 5Z"/>
+  <path fill="white" d="M90 38C63 36 39 51 35 76c-2 11 4 19 13 20 22 2 44-16 47-44a14 14 0 0 0-5-14Z"/>
+  <path stroke="#2f9e66" stroke-width="6" stroke-linecap="round" d="M40 90C52 75 66 63 82 51"/>
+  <path stroke="#2f9e66" stroke-width="5" stroke-linecap="round" d="M56 72l-6-10M68 62l-5-8"/>
+</svg>

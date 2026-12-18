@@ -11,6 +11,10 @@
 Written by hand for recent releases; older entries are the commit subjects of each
 release, taken from git history. `git log` stays the source of truth.
 
+## v0.130.6 — 2026-12-18
+
+- **OpenCrossing registration (`openpak/prds#589`):** register SSO client `opencrossing` (`SSO_CLIENT_OPENCROSSING_SECRET`, `https://crossing.openpak.org`), list OpenCrossing in `/sites` with a bespoke leaf mark and six-language copy, link `Animal Crossing: New Horizons` (`Switch`) on `/titles`, and map `open-crossing` in `internal/netmap`.
+
 ## v0.130.5 — 2026-12-16
 
 - **OpenSmash registration (`openpak/prds#569`):** register SSO client `opensmash` (`SSO_CLIENT_OPENSMASH_SECRET`, `https://smash.openpak.org`), list OpenSmash in `/sites` with a bespoke mark and six-language copy, link `Super Smash Bros. Ultimate` (`Switch`) on `/titles`, and map `open-smash` in `internal/netmap`.

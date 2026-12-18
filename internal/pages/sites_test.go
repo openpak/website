@@ -18,6 +18,7 @@ func TestSitesDirectory(t *testing.T) {
 		{Kind: "title", Name: "Splatoon 3", Console: "Switch", Status: "beta"},
 		{Kind: "title", Name: "Super Mario Maker 2", Console: "Switch", Status: "beta"},
 		{Kind: "title", Name: "Super Smash Bros. Ultimate", Console: "Switch", Status: "beta"},
+		{Kind: "title", Name: "Animal Crossing: New Horizons", Console: "Switch", Status: "beta"},
 	})
 	get := func(path string) string {
 		w := httptest.NewRecorder()
@@ -28,8 +29,8 @@ func TestSitesDirectory(t *testing.T) {
 		return w.Body.String()
 	}
 	page := get("/sites")
-	for _, want := range []string{"https://splat.openpak.org", "https://kart.openpak.org", "https://maker.openpak.org", "https://smash.openpak.org", "https://verse.openpak.org",
-		"/static/sites/opensplat.svg", "/static/sites/opensmash.svg", `href="/sites"`} {
+	for _, want := range []string{"https://splat.openpak.org", "https://kart.openpak.org", "https://maker.openpak.org", "https://smash.openpak.org", "https://crossing.openpak.org", "https://verse.openpak.org",
+		"/static/sites/opensplat.svg", "/static/sites/opensmash.svg", "/static/sites/opencrossing.svg", `href="/sites"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("/sites lacks %q", want)
 		}
@@ -48,6 +49,9 @@ func TestSitesDirectory(t *testing.T) {
 	}
 	if got := strings.Count(titles, "Open OpenSmash"); got != 1 {
 		t.Errorf("Super Smash Bros. Ultimate should have one OpenSmash button, got %d", got)
+	}
+	if got := strings.Count(titles, "Open OpenCrossing"); got != 1 {
+		t.Errorf("Animal Crossing: New Horizons should have one OpenCrossing button, got %d", got)
 	}
 }
 
@@ -96,7 +100,7 @@ func TestSiteFor(t *testing.T) {
 	for _, c := range []struct{ name, console, want string }{
 		{"Splatoon", "Wii U", "opensplat"}, {"Mario Kart 8", "Wii U", "openkart"},
 		{"Super Mario Maker", "Wii U", "openmaker"}, {"Super Mario Maker", "3DS", "openmaker"},
-		{"Super Mario Maker 2", "Switch", "openmaker"}, {"Super Smash Bros. Ultimate", "Switch", "opensmash"}, {"Splatoon 2", "Switch", ""}, {"Mario Kart 8 Deluxe", "Switch", "openkart"},
+		{"Super Mario Maker 2", "Switch", "openmaker"}, {"Super Smash Bros. Ultimate", "Switch", "opensmash"}, {"Animal Crossing: New Horizons", "Switch", "opencrossing"}, {"Splatoon 2", "Switch", ""}, {"Mario Kart 8 Deluxe", "Switch", "openkart"},
 		{"Mario Kart 7", "3DS", "openkart"}, {"Mario Kart Wii", "Wii", "openkart"}, {"Mario Kart DS", "DS", ""},
 	} {
 		got := ""
