@@ -21,7 +21,7 @@ func (c *Client) ForwardCommunity(w http.ResponseWriter, ctx context.Context, ac
 		http.Error(w, "Community unavailable", 403)
 		return false
 	}
-	if len(cmd) > 1500000 || !json.Valid([]byte(cmd)) {
+	if len(cmd) > 6<<20 || !json.Valid([]byte(cmd)) {
 		http.Error(w, "Invalid command", 400)
 		return false
 	}
@@ -71,10 +71,10 @@ func (c *Client) ForwardCommunity(w http.ResponseWriter, ctx context.Context, ac
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if len(rooms) == 0 {
-		_, err = io.Copy(w, io.LimitReader(res.Body, 2<<20))
+		_, err = io.Copy(w, io.LimitReader(res.Body, 8<<20))
 		return err == nil
 	}
-	data, err := io.ReadAll(io.LimitReader(res.Body, 2<<20))
+	data, err := io.ReadAll(io.LimitReader(res.Body, 8<<20))
 	if err == nil {
 		data, err = projectRooms(data, rooms)
 	}

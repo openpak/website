@@ -2343,6 +2343,88 @@ paths:
         '503':
           description: OpenVerse unavailable
       operationId: postMeCommunityVerse
+  /me/community/gifs:
+    get:
+      tags:
+        - Community
+      summary: Search or browse trending GIFs via server-side KLIPY proxy
+      description: Returns privacy-preserving HMAC-signed proxy URLs for trending or searched GIFs. When unconfigured returns configured=false with an empty list.
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 80
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 10
+      responses:
+        '200':
+          description: GIF search results
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  configured:
+                    type: boolean
+                  next_page:
+                    type: integer
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        title:
+                          type: string
+                        preview_url:
+                          type: string
+                        gif_url:
+                          type: string
+                        width:
+                          type: integer
+                        height:
+                          type: integer
+                        size:
+                          type: integer
+        '401':
+          description: Sign-in required
+        '403':
+          description: Community unavailable
+        '502':
+          description: Upstream GIF search unavailable
+      operationId: getMeCommunityGifs
+  /community/gif-media:
+    get:
+      tags:
+        - Community
+      summary: Stream an HMAC-signed proxied GIF or WebP image
+      parameters:
+        - name: u
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: sig
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Image bytes with sandbox CSP and nosniff headers
+        '403':
+          description: Invalid or disallowed media link
+        '502':
+          description: Upstream media unavailable
+      operationId: getCommunityGifMedia
   /me/community/results:
     post:
       tags:

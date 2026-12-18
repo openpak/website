@@ -170,4 +170,40 @@ func TestStaffQueue(t *testing.T) {
 	call("reply", 400)
 	call("reopen", 200)
 	call("draft", 502)
+
+	// Wire a mocked Pakka assist endpoint to verify t3 creation with note, t3_status, and view projection.
+	var gotAction, gotNote string
+	pakkaSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			ID     int64  `json:"id"`
+			Actor  string `json:"actor"`
+			Action string `json:"action"`
+			Note   string `json:"note"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		gotAction = in.Action
+		gotNote = in.Note
+		w.Header().Set("Content-Type", "application/json")
+		switch in.Action {
+		case "t3_status":
+			_, _ = w.Write([]byte(`{"status":"opened","report_id":"bug-1234","t3_thread_id":"thr-1","t3_thread_url":"t3code://threads/thr-1"}`))
+		case "t3":
+			_, _ = w.Write([]byte(`{"result":"Opened T3 Code thread.","status":"opened","report_id":"bug-1234","t3_thread_id":"thr-1","t3_thread_url":"t3code://threads/thr-1"}`))
+		}
+	}))
+	defer pakkaSrv.Close()
+	s.Support.Bridge = &support.PakkaBridge{BaseURL: pakkaSrv.URL, Key: "k"}
+
+	t3Rec := do(t, s, "POST", path, tok, map[string]any{"action": "t3", "id": 1, "note": "Check Switch logs"})
+	if t3Rec.Code != 200 || gotAction != "t3" || gotNote != "Check Switch logs" || !strings.Contains(t3Rec.Body.String(), `"t3_thread_url":"t3code://threads/thr-1"`) {
+		t.Fatalf("unexpected t3 create: %d action=%q note=%q body=%s", t3Rec.Code, gotAction, gotNote, t3Rec.Body.String())
+	}
+	stRec := do(t, s, "POST", path, tok, map[string]any{"action": "t3_status", "id": 1})
+	if stRec.Code != 200 || !strings.Contains(stRec.Body.String(), `"opened":true`) || !strings.Contains(stRec.Body.String(), `"report_id":"bug-1234"`) {
+		t.Fatalf("unexpected t3_status: %d %s", stRec.Code, stRec.Body.String())
+	}
+	viewWithT3 := call("view", 200)
+	if !strings.Contains(viewWithT3, `"thread_url":"t3code://threads/thr-1"`) {
+		t.Fatalf("expected t3 metadata on view, got: %s", viewWithT3)
+	}
 }

@@ -151,27 +151,52 @@ func (b *PakkaBridge) SendTicketEvent(ctx context.Context, ev TicketEvent) error
 	return nil
 }
 
+// AssistResult mirrors Pakka's structured POST /v1/tickets/assist response.
+type AssistResult struct {
+	Result     string `json:"result,omitempty"`
+	Status     string `json:"status,omitempty"`
+	ReportID   string `json:"report_id,omitempty"`
+	ThreadID   string `json:"t3_thread_id,omitempty"`
+	ThreadURL  string `json:"t3_thread_url,omitempty"`
+	DeliveryID string `json:"t3_delivery_id,omitempty"`
+}
+
 func (p *PakkaBridge) Assist(ctx context.Context, id int64, actor, action string) (string, error) {
+	res, err := p.AssistWithNote(ctx, id, actor, action, "")
+	if err != nil {
+		return "", err
+	}
+	return res.Result, nil
+}
+
+func (p *PakkaBridge) AssistWithNote(ctx context.Context, id int64, actor, action, note string) (AssistResult, error) {
 	unavailable := fmt.Errorf("ticket assistance unavailable")
 	if p == nil || p.Key == "" {
-		return "", unavailable
+		return AssistResult{}, unavailable
 	}
-	data, _ := json.Marshal(map[string]any{"id": id, "actor": actor, "action": action})
+	payload := map[string]any{"id": id, "actor": actor, "action": action}
+	if note != "" {
+		payload["note"] = note
+	}
+	data, _ := json.Marshal(payload)
 	req, err := http.NewRequestWithContext(ctx, "POST", strings.TrimRight(p.BaseURL, "/")+"/v1/tickets/assist", bytes.NewReader(data))
 	if err != nil {
-		return "", unavailable
+		return AssistResult{}, unavailable
 	}
 	req.Header.Set("Authorization", "Bearer "+p.Key)
 	req.Header.Set("Content-Type", "application/json")
 	client := http.Client{Timeout: 80 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	res, err := client.Do(req)
 	if err != nil {
-		return "", unavailable
+		return AssistResult{}, unavailable
 	}
 	defer res.Body.Close()
-	var v struct{ Result string }
-	if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 64<<10)).Decode(&v) != nil || v.Result == "" {
-		return "", unavailable
+	var v AssistResult
+	if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 64<<10)).Decode(&v) != nil {
+		return AssistResult{}, unavailable
 	}
-	return v.Result, nil
+	if action != "t3_status" && v.Result == "" {
+		return AssistResult{}, unavailable
+	}
+	return v, nil
 }

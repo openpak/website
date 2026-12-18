@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -205,8 +206,8 @@ func (s *Server) handleStaffTickets(w http.ResponseWriter, r *http.Request, tok 
 		return
 	}
 	var cmd struct {
-		Action, Message, Status string
-		ID                      int64
+		Action, Message, Note, Status string
+		ID                            int64
 	}
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<10)).Decode(&cmd) != nil {
 		writeError(w, 400, "invalid request")
@@ -261,6 +262,19 @@ func (s *Server) handleStaffTickets(w http.ResponseWriter, r *http.Request, tok 
 				ticket["creator"] = map[string]string{"handle": acct.Handle, "avatar_url": s.avatarURL(ctx, acct.ID)}
 			}
 		}
+		if bridge, ok := s.Support.Bridge.(*support.PakkaBridge); ok && bridge != nil {
+			stCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+			if st, err := bridge.AssistWithNote(stCtx, t.ID, tok.AccountID, "t3_status", ""); err == nil && st.Status == "opened" {
+				ticket["t3"] = map[string]any{
+					"opened":      true,
+					"report_id":   st.ReportID,
+					"thread_id":   st.ThreadID,
+					"thread_url":  st.ThreadURL,
+					"delivery_id": st.DeliveryID,
+				}
+			}
+			cancel()
+		}
 		writeJSON(w, 200, map[string]any{"ticket": ticket, "messages": rows})
 		return
 	case "reply", "note":
@@ -275,14 +289,41 @@ func (s *Server) handleStaffTickets(w http.ResponseWriter, r *http.Request, tok 
 			status = store.TicketOpen
 		}
 		_, e = s.Support.UpdateFrom(ctx, "admin", t.ID, tok.AccountID, &status, nil)
-	case "draft", "t3":
+	case "t3_status":
 		bridge, _ := s.Support.Bridge.(*support.PakkaBridge)
-		result, err := bridge.Assist(ctx, t.ID, tok.AccountID, cmd.Action)
+		res, err := bridge.AssistWithNote(ctx, t.ID, tok.AccountID, "t3_status", "")
 		if err != nil {
 			writeError(w, 502, "Pakka unavailable")
 			return
 		}
-		writeJSON(w, 200, map[string]string{"result": result})
+		writeJSON(w, 200, map[string]any{
+			"opened":         res.Status == "opened",
+			"status":         res.Status,
+			"report_id":      res.ReportID,
+			"t3_thread_id":   res.ThreadID,
+			"t3_thread_url":  res.ThreadURL,
+			"t3_delivery_id": res.DeliveryID,
+		})
+		return
+	case "draft", "t3":
+		bridge, _ := s.Support.Bridge.(*support.PakkaBridge)
+		note := strings.TrimSpace(cmd.Note)
+		if cmd.Action == "t3" && note == "" {
+			note = strings.TrimSpace(cmd.Message)
+		}
+		res, err := bridge.AssistWithNote(ctx, t.ID, tok.AccountID, cmd.Action, note)
+		if err != nil {
+			writeError(w, 502, "Pakka unavailable")
+			return
+		}
+		writeJSON(w, 200, map[string]string{
+			"result":         res.Result,
+			"status":         res.Status,
+			"report_id":      res.ReportID,
+			"t3_thread_id":   res.ThreadID,
+			"t3_thread_url":  res.ThreadURL,
+			"t3_delivery_id": res.DeliveryID,
+		})
 		return
 	default:
 		writeError(w, 400, "invalid action")

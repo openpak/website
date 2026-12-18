@@ -30,6 +30,8 @@ func (s *Server) registerChat(mux *http.ServeMux) {
 	g := func(pattern string, h http.HandlerFunc) { mux.HandleFunc("GET /api/v1"+pattern, h) }
 	h := func(pattern string, hh http.HandlerFunc) { mux.HandleFunc("POST /api/v1"+pattern, hh) }
 	g("/me/community/news", s.auth(s.handleCommunityNews))
+	g("/me/community/gifs", s.auth(s.handleCommunityGifs))
+	g("/community/gif-media", s.handleCommunityGifMedia)
 	g("/me/community/mentions", s.auth(s.handleMentions))
 	h("/me/community/mentions/read", s.auth(s.handleReadMentions))
 	h("/me/community/verse", s.auth(s.handleCommunityVerse))
@@ -54,7 +56,7 @@ func (s *Server) registerChat(mux *http.ServeMux) {
 		pages.CommunityResults(w, r, s.DB, tok.AccountID, string(data))
 	}))
 	h("/me/community", s.auth(func(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
-		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1500000))
+		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 6<<20))
 		if err != nil {
 			http.Error(w, "Invalid command", 400)
 			return
@@ -300,7 +302,7 @@ func (s *Server) handleChatSend(w http.ResponseWriter, r *http.Request, tok stor
 		Nonce      string `json:"nonce"`
 		ReplyTo    int64  `json:"reply_to"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1500000)).Decode(&in); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 6<<20)).Decode(&in); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid JSON")
 		return
 	}
@@ -386,7 +388,7 @@ func (s *Server) handleChatRead(w http.ResponseWriter, r *http.Request, tok stor
 
 func (s *Server) handleGroups(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
 	var in chat.GroupCommand
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1500000))
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 6<<20))
 	decoder.DisallowUnknownFields()
 	if decoder.Decode(&in) != nil {
 		writeError(w, 400, "invalid group request")
