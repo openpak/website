@@ -576,6 +576,9 @@ func run(log *slog.Logger) error {
 	go apiSrv.FollowFriends(ctx, coreGRPC)
 	adminSrv.RegisterRoutes(mux)
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServer(http.Dir("web/static"))))
+	if cfg.GuidesDir != "" {
+		mux.Handle("GET /media/guides/", newGuidesHandler(cfg.GuidesDir))
+	}
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`{"status":"ok","service":"website"}`))

@@ -152,6 +152,11 @@ open `/admin` — empty means nobody, by design (fail closed).
   also published to the core's Media service (`PutAvatar`, best effort and
   logged) so adapters serve them to consoles; the website keeps serving its
   own copies.
+- **Video guides** (`GET /media/guides/`): optional read-only directory set via
+  `WEBSITE_GUIDES_DIR` (e.g. `/app/storage/guides`, mounted `:ro` from the host)
+  serving `manifest.json`, `.mp4`, thumbnails, and `.srt`/`.vtt` subtitles for
+  the Community app's Video guides view with HTTP Range support and CORS (`*`).
+  Hidden when unset.
 - **Account security** (`/account#security`): email address and whether it
   is confirmed (resend button), email change (the mailed link lands on
   `GET /email/confirm`, a page with a button), and two-factor authentication:

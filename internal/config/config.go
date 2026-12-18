@@ -43,6 +43,10 @@ type Config struct {
 	// ticket and crash files live in Postgres now; files found here are
 	// imported once at start-up, never deleted.
 	AttachmentsDir string
+	// GuidesDir is an optional read-only directory (WEBSITE_GUIDES_DIR) served
+	// publicly at GET /media/guides/ for Community app video tutorials,
+	// thumbnails, subtitles, and manifest.json. Unset disables the route.
+	GuidesDir string
 
 	// ErasureInterval is how often the account-erasure finaliser looks for
 	// closed accounts whose grace period is over (WEBSITE_ERASURE_INTERVAL,
@@ -93,6 +97,7 @@ func Load() (Config, error) {
 		Environment:           env("WEBSITE_ENVIRONMENT", "development"),
 		MediaDir:              env("WEBSITE_MEDIA_DIR", "storage/media"),
 		AttachmentsDir:        env("WEBSITE_ATTACHMENTS_DIR", "storage/attachments"),
+		GuidesDir:             strings.TrimSpace(os.Getenv("WEBSITE_GUIDES_DIR")),
 		NetProfileTraefikFile: os.Getenv("NETPROFILE_TRAEFIK_FILE"),
 		NetProfilePlatformMap: os.Getenv("NETPROFILE_PLATFORM_MAP"),
 		NetProfileCeilingFile: env("NETPROFILE_CEILING_FILE", "/data/netprofile-ceiling.json"),
