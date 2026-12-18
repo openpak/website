@@ -211,5 +211,9 @@ func (s *Server) handleTicketAttachment(w http.ResponseWriter, r *http.Request) 
 		http.NotFound(w, r)
 		return
 	}
+	if r.URL.Query().Get("inline") == "1" {
+		s.Support.Files.ServeInlineImage(w, r, att.Key, att.Name)
+		return
+	}
 	s.Support.Files.Serve(w, r, att.Key, att.Name)
 }

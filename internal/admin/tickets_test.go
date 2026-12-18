@@ -42,6 +42,9 @@ func TestTicketsAdmin(t *testing.T) {
 	if rec := get(mux, "/admin/tickets/attachments/1"); rec.Code != http.StatusOK || rec.Body.String() != "png" {
 		t.Fatalf("download: %d", rec.Code)
 	}
+	if rec := get(mux, "/admin/tickets/attachments/1?inline=1"); rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/octet-stream" {
+		t.Fatalf("inline non-image fallback: %d %v", rec.Code, rec.Header())
+	}
 
 	// An internal note (multipart, the way the form sends it) leaves the status alone.
 	var buf bytes.Buffer
@@ -101,5 +104,16 @@ func TestTicketsAdmin(t *testing.T) {
 	}
 	if strings.Join(actions, ",") != "ticket.assign,ticket.reopen,ticket.close,ticket.reply,ticket.reply,ticket.note" {
 		t.Fatalf("audit: %v", actions)
+	}
+	pngBytes := []byte{0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52}
+	pngMsg, err := s.Support.Reply(ctx, tk.ID, "acct-1", "real png", &support.Upload{Name: "real.png", Body: bytes.NewReader(pngBytes)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec := get(mux, "/admin/tickets/attachments/5?inline=1"); rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/png" {
+		t.Fatalf("inline png (msg %d): %d %v", pngMsg.ID, rec.Code, rec.Header())
+	}
+	if rec := get(mux, "/admin/tickets/1"); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `/admin/tickets/attachments/5?inline=1`) {
+		t.Fatalf("detail inline preview img missing: %d", rec.Code)
 	}
 }

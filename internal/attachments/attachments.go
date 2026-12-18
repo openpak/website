@@ -208,6 +208,52 @@ func ImportDir(ctx context.Context, pool *pgxpool.Pool, dir string) (imported, s
 	return imported, skipped, err
 }
 
+// IsSafeInlineImage reports whether contentType is a raster image format safe
+// to display inline inside a sandboxed response (never SVG, HTML, or XML).
+func IsSafeInlineImage(contentType string) bool {
+	ct := strings.ToLower(strings.TrimSpace(strings.Split(contentType, ";")[0]))
+	switch ct {
+	case "image/png", "image/jpeg", "image/gif", "image/webp":
+		return true
+	}
+	return false
+}
+
+// ServeInlineImage writes a stored raster image inline so browsers and the app
+// can preview it safely. Non-image or unsafe types (e.g., SVG/HTML) fall back
+// to Serve as an opaque download.
+func (s *Store) ServeInlineImage(w http.ResponseWriter, r *http.Request, key, name string) {
+	if s == nil {
+		http.NotFound(w, r)
+		return
+	}
+	data, err := s.read(key)
+	if errors.Is(err, ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	head := data
+	if len(head) > 512 {
+		head = head[:512]
+	}
+	ct := http.DetectContentType(head)
+	if !IsSafeInlineImage(ct) {
+		s.Serve(w, r, key, name)
+		return
+	}
+	w.Header().Set("Content-Type", ct)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("inline", map[string]string{"filename": CleanName(name)}))
+	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+	w.Header().Set("Cache-Control", "private, no-store")
+	_, _ = w.Write(data)
+}
+
 // Serve writes a stored file as a download. It is always served as an opaque
 // attachment, whatever it claims to be, so an uploaded HTML file can never
 // run in the site's origin.

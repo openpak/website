@@ -7647,6 +7647,48 @@ paths:
         '404':
           description: No such file, or not yours.
       operationId: getMeTicketsIdAttachmentsMessage
+  /me/community/staff/tickets/{id}/attachments/{message}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: message
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: inline
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+            - '1'
+        description: Set to `1` to serve safe raster images (`png`, `jpeg`, `gif`, `webp`) inline inside a sandboxed response; other types fall back to download.
+    get:
+      tags:
+        - Staff and services
+      summary: Download or preview a ticket attachment with staff ticket access
+      description: Requires both site administrator and private ticket channel access. Defaults to `application/octet-stream` with `Content-Disposition` attachment; pass `?inline=1` for safe raster image previews.
+      responses:
+        '200':
+          description: The file
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Staff access required
+        '404':
+          description: No such attachment
+      operationId: getMeCommunityStaffTicketsIdAttachmentsMessage
   /crash-reports:
     post:
       tags:

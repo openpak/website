@@ -26,6 +26,7 @@ func (s *Server) registerTickets(mux *http.ServeMux) {
 	g("/me/tickets/{id}", s.auth(s.handleTicket))
 	h("/me/tickets/{id}/messages", s.auth(s.handleTicketReply))
 	g("/me/tickets/{id}/attachments/{message}", s.auth(s.handleTicketAttachment))
+	g("/me/community/staff/tickets/{id}/attachments/{message}", s.auth(s.handleStaffTicketAttachment))
 }
 
 func ticketJSON(t store.Ticket) map[string]any {
@@ -46,7 +47,8 @@ func ticketMessageJSON(m store.TicketMessage) map[string]any {
 	}
 	if m.Attachment.Key != "" {
 		out["attachment"] = map[string]any{"name": m.Attachment.Name, "size": m.Attachment.Size,
-			"url": "/api/v1/me/tickets/" + strconv.FormatInt(m.TicketID, 10) + "/attachments/" + strconv.FormatInt(m.ID, 10)}
+			"content_type": m.Attachment.ContentType,
+			"url":          "/api/v1/me/tickets/" + strconv.FormatInt(m.TicketID, 10) + "/attachments/" + strconv.FormatInt(m.ID, 10)}
 	}
 	return out
 }
@@ -186,13 +188,46 @@ func (s *Server) handleTicketAttachment(w http.ResponseWriter, r *http.Request, 
 	if s.ticketsOff(w) {
 		return
 	}
+	ticketID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	id, _ := strconv.ParseInt(r.PathValue("message"), 10, 64)
+	m, err := s.DB.GetTicketMessage(r.Context(), id)
+	if err != nil || m.TicketID != ticketID || m.Attachment.Key == "" {
+		writeError(w, http.StatusNotFound, "no such attachment")
+		return
+	}
 	att, err := s.Support.Attachment(r.Context(), id, tok.AccountID, false)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "no such attachment")
 		return
 	}
+	if r.URL.Query().Get("inline") == "1" {
+		s.Support.Files.ServeInlineImage(w, r, att.Key, att.Name)
+		return
+	}
 	s.Support.Files.Serve(w, r, att.Key, att.Name)
+}
+
+func (s *Server) handleStaffTicketAttachment(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	if !slices.Contains(s.AdminIDs, tok.AccountID) || !s.Chat.CanManageTickets(r.Context(), tok.AccountID) {
+		writeError(w, http.StatusForbidden, "staff access required")
+		return
+	}
+	if s.ticketsOff(w) {
+		return
+	}
+	ticketID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	msgID, _ := strconv.ParseInt(r.PathValue("message"), 10, 64)
+	m, err := s.DB.GetTicketMessage(r.Context(), msgID)
+	if err != nil || m.TicketID != ticketID || m.Attachment.Key == "" {
+		writeError(w, http.StatusNotFound, "no such attachment")
+		return
+	}
+	if r.URL.Query().Get("inline") == "1" {
+		s.Support.Files.ServeInlineImage(w, r, m.Attachment.Key, m.Attachment.Name)
+		return
+	}
+	s.Support.Files.Serve(w, r, m.Attachment.Key, m.Attachment.Name)
 }
 
 func (s *Server) handleStaffTickets(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
@@ -250,7 +285,7 @@ func (s *Server) handleStaffTickets(w http.ResponseWriter, r *http.Request, tok 
 			}
 			v["internal"] = m.Internal
 			if a, ok := v["attachment"].(map[string]any); ok {
-				delete(a, "url")
+				a["url"] = "/api/v1/me/community/staff/tickets/" + strconv.FormatInt(m.TicketID, 10) + "/attachments/" + strconv.FormatInt(m.ID, 10)
 			}
 			rows = append(rows, v)
 		}

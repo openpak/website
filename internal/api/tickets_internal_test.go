@@ -167,6 +167,10 @@ func TestInternalTicketsUnlinkedAndLinked(t *testing.T) {
 	if rec.Code != http.StatusOK || rec.Body.String() != "error 2123-0011" {
 		t.Fatalf("fetch attachment: %d %q", rec.Code, rec.Body.String())
 	}
+	rec = do(http.MethodGet, "/internal/tickets/999/attachments/2", nil, "Bearer test-internal-secret")
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("mismatched ticket id fetch attachment: want 404, got %d", rec.Code)
+	}
 
 	// Staff internal note keeps status=open and omits notify_discord_user_id.
 	rec = do(http.MethodPost, "/internal/tickets/1/staff-reply", map[string]any{

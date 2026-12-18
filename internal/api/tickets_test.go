@@ -86,6 +86,9 @@ func TestTicketsAPI(t *testing.T) {
 	if rec := do(t, s, http.MethodGet, msg.Attachment.URL, tokA, nil); rec.Code != http.StatusOK || rec.Body.String() != "log line" {
 		t.Fatalf("download: %d", rec.Code)
 	}
+	if rec := do(t, s, http.MethodGet, "/api/v1/me/tickets/999/attachments/2", tokA, nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("mismatched ticket id download: %d", rec.Code)
+	}
 
 	// Staff answer (and a note the app must never see).
 	sup := s.Support
@@ -124,7 +127,8 @@ func TestTicketsAPI(t *testing.T) {
 }
 
 func TestStaffQueue(t *testing.T) {
-	s, _, db := newTestAPI(t)
+	s, fc, db := newTestAPI(t)
+	fc.accounts["b@x.test"], fc.verified["b@x.test"] = "password-B-1", true
 	tok := mintFor(t, s, "a@x.test", "password-A-1")
 	s.Support = &support.Service{DB: db, Files: attachments.NewMemory()}
 	const path = "/api/v1/me/community/staff/tickets"
@@ -205,5 +209,49 @@ func TestStaffQueue(t *testing.T) {
 	viewWithT3 := call("view", 200)
 	if !strings.Contains(viewWithT3, `"thread_url":"t3code://threads/thr-1"`) {
 		t.Fatalf("expected t3 metadata on view, got: %s", viewWithT3)
+	}
+
+	// Staff attachment metadata, authorized download, ?inline=1 preview, 403 unauthorized, and 404 ticket mismatch.
+	tokB := mintFor(t, s, "b@x.test", "password-B-1")
+	pngBytes := []byte{0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52}
+	var abuf bytes.Buffer
+	amw := multipart.NewWriter(&abuf)
+	_ = amw.WriteField("message", "Crash screenshot")
+	afw, _ := amw.CreateFormFile("attachment", "crash.png")
+	_, _ = afw.Write(pngBytes)
+	_ = amw.Close()
+	amux := http.NewServeMux()
+	s.RegisterRoutes(amux)
+	areq := httptest.NewRequest(http.MethodPost, "/api/v1/me/tickets/1/messages", &abuf)
+	areq.Header.Set("Content-Type", amw.FormDataContentType())
+	areq.Header.Set("Authorization", "Bearer "+tok)
+	arec := httptest.NewRecorder()
+	amux.ServeHTTP(arec, areq)
+	if arec.Code != http.StatusCreated {
+		t.Fatalf("upload png: %d %s", arec.Code, arec.Body.String())
+	}
+	var uploaded struct {
+		ID int64 `json:"id"`
+	}
+	_ = json.Unmarshal(arec.Body.Bytes(), &uploaded)
+	viewAtt := call("view", 200)
+	wantStaffURL := "/api/v1/me/community/staff/tickets/1/attachments/" + string(rune('0'+uploaded.ID))
+	if uploaded.ID >= 10 {
+		t.Fatalf("unexpected msg id %d", uploaded.ID)
+	}
+	if !strings.Contains(viewAtt, `"url":"`+wantStaffURL+`"`) || !strings.Contains(viewAtt, `"content_type":"image/png"`) || !strings.Contains(viewAtt, `"size":16`) {
+		t.Fatalf("expected staff attachment metadata (%s), got: %s", wantStaffURL, viewAtt)
+	}
+	if rec := do(t, s, http.MethodGet, wantStaffURL, tok, nil); rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/octet-stream" || !bytes.Equal(rec.Body.Bytes(), pngBytes) {
+		t.Fatalf("staff download: %d %v", rec.Code, rec.Header())
+	}
+	if rec := do(t, s, http.MethodGet, wantStaffURL+"?inline=1", tok, nil); rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/png" || !strings.HasPrefix(rec.Header().Get("Content-Disposition"), "inline;") {
+		t.Fatalf("staff inline preview: %d %v", rec.Code, rec.Header())
+	}
+	if rec := do(t, s, http.MethodGet, wantStaffURL, tokB, nil); rec.Code != http.StatusForbidden {
+		t.Fatalf("unauthorized staff download: %d", rec.Code)
+	}
+	if rec := do(t, s, http.MethodGet, "/api/v1/me/community/staff/tickets/999/attachments/"+string(rune('0'+uploaded.ID)), tok, nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("mismatched staff ticket attachment: %d", rec.Code)
 	}
 }

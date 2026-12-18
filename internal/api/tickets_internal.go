@@ -444,11 +444,12 @@ func (s *Server) handleInternalTicketAttachment(w http.ResponseWriter, r *http.R
 	if !internalAuthorized(w, r) || s.ticketsOff(w) {
 		return
 	}
+	ticketID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	msgID, _ := strconv.ParseInt(r.PathValue("message"), 10, 64)
-	att, err := s.Support.Attachment(r.Context(), msgID, "", true)
-	if err != nil {
+	m, err := s.DB.GetTicketMessage(r.Context(), msgID)
+	if err != nil || m.TicketID != ticketID || m.Attachment.Key == "" {
 		writeError(w, http.StatusNotFound, "no such attachment")
 		return
 	}
-	s.Support.Files.Serve(w, r, att.Key, att.Name)
+	s.Support.Files.Serve(w, r, m.Attachment.Key, m.Attachment.Name)
 }
