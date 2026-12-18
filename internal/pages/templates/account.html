@@ -83,7 +83,7 @@
            {{else if .Console}}<span class="flex size-12 shrink-0 items-center justify-center rounded-lg bg-paper-2"><picture class="console-mark"><source srcset="/static/consoles/{{consoleSlug .Console}}-dark.svg" media="(prefers-color-scheme: dark)"><img src="/static/consoles/{{consoleSlug .Console}}.svg" alt="" width="36" height="24"></picture></span>
            {{else}}<span class="avatar blank" aria-hidden="true">{{printf "%.1s" .DisplayName}}</span>{{end}}
           <span class="flex min-w-0 flex-1 flex-col">
-            <span class="name break-anywhere">{{.DisplayName}}</span>
+            <span class="name break-anywhere flex flex-wrap items-center gap-2">{{.DisplayName}}{{if .IsOfficial}} <span class="badge ok">Official</span>{{end}}</span>
             {{if .Online}}<span class="mt-0.5 flex flex-wrap items-center gap-2">
               <span class="badge ok">{{t $.Lang "friends.online"}}</span>
               <span class="sub break-anywhere">{{if .Game}}{{.Game}}{{else}}{{t $.Lang "friends.ingame"}}{{end}}{{if .Via}} · {{.Via}}{{end}}</span>
@@ -104,6 +104,7 @@
           </span>
         </div>
       </details>
+      {{if not .IsOfficial}}
       <div class="flex shrink-0 items-center gap-2">
         <form method="post" action="/account/friends/remove" class="inline">
           <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="account_id" value="{{.AccountID}}">
@@ -118,9 +119,22 @@
           </button>
         </form>
       </div>
+      {{end}}
     </li>
   {{end}}</ul>
   {{else}}<p class="empty">{{t .Lang "friends.list.none"}}</p>{{end}}
+  <form method="post" action="/account/preferences" class="mt-4 border-t border-line pt-4 flex flex-col gap-2 text-sm">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label class="flex items-center gap-2 cursor-pointer">
+      <input type="checkbox" name="mute_official_notifications" value="1"{{if .MuteOfficial}} checked{{end}}>
+      <span>Mute official account notifications</span>
+    </label>
+    <label class="flex items-center gap-2 cursor-pointer">
+      <input type="checkbox" name="opt_out_official_gifts" value="1"{{if .OptOutGifts}} checked{{end}}>
+      <span>Opt out of official weekend event gifts</span>
+    </label>
+    <div><button type="submit" class="mt-1">Save official preferences</button></div>
+  </form>
 </section>
 
 <section class="card pad" aria-labelledby="req-h" id="requests">

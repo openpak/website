@@ -37,22 +37,24 @@ type accountView struct {
 	AvatarURL      string
 	AvatarPending  bool
 	// MiiURL is the account's Mii rendered by Mii Studio; empty when the account has none.
-	MiiURL      string
-	Presets     []string
-	ShopIcons   []rewards.Item
+	MiiURL       string
+	Presets      []string
+	ShopIcons    []rewards.Item
 	Bio          string
 	Motto        string
 	DisplayName  string
 	GameAudience string
 	Country      string
-	Birthday    string
-	Countries   []country
-	MaxBirthday string
+	Birthday     string
+	Countries    []country
+	MaxBirthday  string
 	// Security: the address as the core has it, whether it is confirmed, and
 	// whether a second factor is on.
 	Email            string
 	EmailVerified    bool
 	TwoFactorEnabled bool
+	MuteOfficial     bool
+	OptOutGifts      bool
 	friendsData
 	// Console is the Wii U / 3DS sign-in: the ID to type and where its password comes from.
 	Console consoleRow
@@ -169,6 +171,12 @@ func (s *Server) handleAccount(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	view.Discord = s.discordView(r, v.AccountID, view.Lang)
+	if pc, ok := s.Identity.(core.PreferencesClient); ok {
+		if prefs, err := pc.GetPreferences(ctx, v.AccountID); err == nil {
+			view.MuteOfficial = prefs.MuteOfficialNotifications
+			view.OptOutGifts = prefs.OptOutOfficialGifts
+		}
+	}
 	if s.Saves != nil {
 		if kinds, err := s.Saves.Kinds(ctx); err == nil && (kinds["gdrive"] || kinds["onedrive"] || kinds["dropbox"] || kinds["pcloud"] || kinds["nextcloud"]) {
 			if st, err := s.Saves.Storage(ctx, v.AccountID); err == nil && !st.Connected {
@@ -823,6 +831,10 @@ func (s *Server) handleFriendRemove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.Social.RemoveFriend(r.Context(), v.AccountID, r.PostFormValue("account_id")); err != nil {
+		if errors.Is(err, core.ErrBlocked) {
+			http.Error(w, "official account cannot be removed", http.StatusForbidden)
+			return
+		}
 		s.log.Error("remove friend", "err", err)
 		http.Error(w, "could not remove friend", http.StatusInternalServerError)
 		return
@@ -836,8 +848,32 @@ func (s *Server) handleFriendBlock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.Social.Block(r.Context(), v.AccountID, r.PostFormValue("account_id")); err != nil {
+		if errors.Is(err, core.ErrBlocked) {
+			http.Error(w, "official account cannot be blocked", http.StatusForbidden)
+			return
+		}
 		s.log.Error("block", "err", err)
 		http.Error(w, "could not block", http.StatusInternalServerError)
+		return
+	}
+	redirectMsg(w, r, "/account", "saved")
+}
+
+func (s *Server) handlePreferencesUpdate(w http.ResponseWriter, r *http.Request) {
+	v, ok := s.postGuard(w, r)
+	if !ok {
+		return
+	}
+	pc, ok := s.Identity.(core.PreferencesClient)
+	if !ok {
+		http.Error(w, "preferences unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	mute := r.PostFormValue("mute_official_notifications") == "1"
+	optOut := r.PostFormValue("opt_out_official_gifts") == "1"
+	if _, err := pc.UpdatePreferences(r.Context(), v.AccountID, &mute, &optOut); err != nil {
+		s.log.Error("update preferences", "err", err)
+		http.Error(w, "could not save preferences", http.StatusInternalServerError)
 		return
 	}
 	redirectMsg(w, r, "/account", "saved")

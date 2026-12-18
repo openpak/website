@@ -92,6 +92,7 @@ type Account struct {
 	// EraseAfter is set while the account is closed: the moment the erasure
 	// finaliser erases it unless it is restored first.
 	EraseAfter time.Time
+	IsOfficial bool
 }
 
 // Friend is a friend or pending request counterparty.
@@ -99,6 +100,14 @@ type Friend struct {
 	AccountID   string
 	DisplayName string
 	Handle      string
+	IsOfficial  bool
+}
+
+// Preferences holds player-controlled opt-outs for official accounts (e.g. PakkaOfficial).
+type Preferences struct {
+	AccountID                 string `json:"account_id"`
+	MuteOfficialNotifications bool   `json:"mute_official_notifications"`
+	OptOutOfficialGifts       bool   `json:"opt_out_official_gifts"`
 }
 
 // Relationship between the viewer and another account.
@@ -227,6 +236,12 @@ type Identity interface {
 	// RequestDeletion starts deleting the account: the core disables it at once
 	// and revokes every one of its sessions.
 	RequestDeletion(ctx context.Context, accountID string) error
+}
+
+// PreferencesClient reads and updates official-account notification and event-gift preferences.
+type PreferencesClient interface {
+	GetPreferences(ctx context.Context, accountID string) (Preferences, error)
+	UpdatePreferences(ctx context.Context, accountID string, muteOfficial, optOutGifts *bool) (Preferences, error)
 }
 
 // MiiSource reads the account's primary Mii from the core: 96-byte Ver3 store

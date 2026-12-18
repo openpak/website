@@ -183,7 +183,44 @@ func (g *GRPC) GetAccount(ctx context.Context, accountID string) (Account, error
 	return Account{ID: resp.GetAccountId(), DisplayName: resp.GetDisplayName(), Handle: resp.GetHandle(),
 		Country: resp.GetCountry(), Birthday: resp.GetBirthday(), Bio: resp.GetBio(), Motto: resp.GetMotto(),
 		Status: statusName(resp.GetStatus()), EmailVerified: resp.GetEmailVerified(),
-		TwoFactorEnabled: resp.GetTwoFactorEnabled(), EraseAfter: unixTime(resp.GetEraseAfterUnix())}, nil
+		TwoFactorEnabled: resp.GetTwoFactorEnabled(), EraseAfter: unixTime(resp.GetEraseAfterUnix()),
+		IsOfficial: resp.GetIsOfficial()}, nil
+}
+
+// GetPreferences reads an account's official-account mute and event-gift preferences.
+func (g *GRPC) GetPreferences(ctx context.Context, accountID string) (Preferences, error) {
+	c := accountv1.NewIdentityClient(g.conn)
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	resp, err := c.GetPreferences(ctx, &accountv1.GetPreferencesRequest{AccountId: accountID})
+	if err != nil {
+		return Preferences{}, mapGRPC(err)
+	}
+	return Preferences{
+		AccountID:                 resp.GetAccountId(),
+		MuteOfficialNotifications: resp.GetMuteOfficialNotifications(),
+		OptOutOfficialGifts:       resp.GetOptOutOfficialGifts(),
+	}, nil
+}
+
+// UpdatePreferences updates an account's official-account mute and event-gift preferences.
+func (g *GRPC) UpdatePreferences(ctx context.Context, accountID string, muteOfficial, optOutGifts *bool) (Preferences, error) {
+	c := accountv1.NewIdentityClient(g.conn)
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	resp, err := c.UpdatePreferences(ctx, &accountv1.UpdatePreferencesRequest{
+		AccountId:                 accountID,
+		MuteOfficialNotifications: muteOfficial,
+		OptOutOfficialGifts:       optOutGifts,
+	})
+	if err != nil {
+		return Preferences{}, mapGRPC(err)
+	}
+	return Preferences{
+		AccountID:                 resp.GetAccountId(),
+		MuteOfficialNotifications: resp.GetMuteOfficialNotifications(),
+		OptOutOfficialGifts:       resp.GetOptOutOfficialGifts(),
+	}, nil
 }
 
 // DueDeletions lists closed accounts whose grace period is over (home only).
@@ -256,7 +293,7 @@ func (g *GRPC) ListFriends(ctx context.Context, accountID string) ([]Friend, err
 	}
 	out := make([]Friend, 0, len(resp.GetFriends()))
 	for _, f := range resp.GetFriends() {
-		out = append(out, Friend{AccountID: f.GetAccountId(), DisplayName: f.GetDisplayName()})
+		out = append(out, Friend{AccountID: f.GetAccountId(), DisplayName: f.GetDisplayName(), IsOfficial: f.GetIsOfficial()})
 	}
 	return out, nil
 }
@@ -269,7 +306,7 @@ func (g *GRPC) ListIncoming(ctx context.Context, accountID string) ([]Friend, er
 	}
 	out := make([]Friend, 0, len(resp.GetRequesters()))
 	for _, f := range resp.GetRequesters() {
-		out = append(out, Friend{AccountID: f.GetAccountId(), DisplayName: f.GetDisplayName()})
+		out = append(out, Friend{AccountID: f.GetAccountId(), DisplayName: f.GetDisplayName(), IsOfficial: f.GetIsOfficial()})
 	}
 	return out, nil
 }
@@ -282,7 +319,7 @@ func (g *GRPC) ListOutgoing(ctx context.Context, accountID string) ([]Friend, er
 	}
 	out := make([]Friend, 0, len(resp.GetAddressees()))
 	for _, f := range resp.GetAddressees() {
-		out = append(out, Friend{AccountID: f.GetAccountId(), DisplayName: f.GetDisplayName()})
+		out = append(out, Friend{AccountID: f.GetAccountId(), DisplayName: f.GetDisplayName(), IsOfficial: f.GetIsOfficial()})
 	}
 	return out, nil
 }

@@ -52,6 +52,8 @@ type fakeCore struct {
 	newEmail           string
 	status             map[string]string // account id -> core status; absent = active
 	closed             map[string]bool   // email -> closed, restorable
+	official           map[string]bool
+	prefs              map[string]core.Preferences
 }
 
 func newFakeCore() *fakeCore {
@@ -294,6 +296,9 @@ func (f *fakeCore) DeclineFriend(_ context.Context, _, otherID string) error {
 	return nil
 }
 func (f *fakeCore) RemoveFriend(_ context.Context, accountID, otherID string) error {
+	if f.official[accountID] || f.official[otherID] {
+		return core.ErrBlocked
+	}
 	// Either direction, as the core's pending and accepted rows can be.
 	f.friends[accountID] = slices.DeleteFunc(f.friends[accountID], func(id string) bool { return id == otherID })
 	f.friends[otherID] = slices.DeleteFunc(f.friends[otherID], func(id string) bool { return id == accountID })
@@ -302,7 +307,7 @@ func (f *fakeCore) RemoveFriend(_ context.Context, accountID, otherID string) er
 func (f *fakeCore) ListFriends(_ context.Context, id string) ([]core.Friend, error) {
 	var out []core.Friend
 	for _, other := range f.friends[id] {
-		out = append(out, core.Friend{AccountID: other, DisplayName: other})
+		out = append(out, core.Friend{AccountID: other, DisplayName: other, IsOfficial: f.official[other]})
 	}
 	return out, nil
 }
@@ -316,8 +321,31 @@ func (f *fakeCore) Relationship(_ context.Context, _, _ string) (core.Relationsh
 	return core.RelNone, nil
 }
 func (f *fakeCore) Block(_ context.Context, blocker, blocked string) error {
+	if f.official[blocker] || f.official[blocked] {
+		return core.ErrBlocked
+	}
 	f.blocks = append(f.blocks, [2]string{blocker, blocked})
 	return nil
+}
+func (f *fakeCore) GetPreferences(_ context.Context, accountID string) (core.Preferences, error) {
+	p := f.prefs[accountID]
+	p.AccountID = accountID
+	return p, nil
+}
+func (f *fakeCore) UpdatePreferences(_ context.Context, accountID string, muteOfficial, optOutGifts *bool) (core.Preferences, error) {
+	if f.prefs == nil {
+		f.prefs = map[string]core.Preferences{}
+	}
+	p := f.prefs[accountID]
+	p.AccountID = accountID
+	if muteOfficial != nil {
+		p.MuteOfficialNotifications = *muteOfficial
+	}
+	if optOutGifts != nil {
+		p.OptOutOfficialGifts = *optOutGifts
+	}
+	f.prefs[accountID] = p
+	return p, nil
 }
 func (f *fakeCore) Unblock(_ context.Context, _, _ string) error { return nil }
 func (f *fakeCore) CanMessage(_ context.Context, actorID, targetID string) error {

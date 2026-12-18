@@ -203,6 +203,9 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	h("/me/friends/remove", s.auth(s.handleRemove))
 	h("/me/friends/block", s.auth(s.handleBlock))
 	h("/me/friends/unblock", s.auth(s.handleUnblock))
+	g("/me/preferences", s.auth(s.handleGetPreferences))
+	mux.HandleFunc("PATCH /api/v1/me/preferences", s.auth(s.handleUpdatePreferences))
+	mux.HandleFunc("PUT /api/v1/me/preferences", s.auth(s.handleUpdatePreferences))
 	g("/me/invitations", s.auth(s.handleInvitations))
 	h("/me/invitations/decline", s.auth(s.handleDeclineInvitation))
 	h("/me/push", s.auth(s.handleRegisterPush))
@@ -684,7 +687,7 @@ func (s *Server) handleFriends(w http.ResponseWriter, r *http.Request, tok store
 	}
 	out := make([]map[string]any, 0, len(friends))
 	for _, f := range friends {
-		row := map[string]any{"account_id": f.AccountID, "display_name": f.DisplayName, "online": false, "avatar_url": s.avatarURL(r.Context(), f.AccountID)}
+		row := map[string]any{"account_id": f.AccountID, "display_name": f.DisplayName, "is_official": f.IsOfficial, "online": false, "avatar_url": s.avatarURL(r.Context(), f.AccountID)}
 		status := statuses[f.AccountID].Status()
 		if statusErr != nil || status == "invisible" {
 			out = append(out, row)
@@ -810,6 +813,10 @@ func (s *Server) handleRemove(w http.ResponseWriter, r *http.Request, tok store.
 		return
 	}
 	if err := s.Social.RemoveFriend(r.Context(), tok.AccountID, req.AccountID); err != nil {
+		if errors.Is(err, core.ErrBlocked) {
+			writeError(w, http.StatusForbidden, "official account cannot be removed")
+			return
+		}
 		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
@@ -824,10 +831,49 @@ func (s *Server) handleBlock(w http.ResponseWriter, r *http.Request, tok store.A
 		return
 	}
 	if err := s.Social.Block(r.Context(), tok.AccountID, req.AccountID); err != nil {
+		if errors.Is(err, core.ErrBlocked) {
+			writeError(w, http.StatusForbidden, "official account cannot be blocked")
+			return
+		}
 		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"message": "blocked"})
+}
+
+func (s *Server) handleGetPreferences(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
+	pc, ok := s.Identity.(core.PreferencesClient)
+	if !ok {
+		writeJSON(w, http.StatusOK, core.Preferences{AccountID: tok.AccountID})
+		return
+	}
+	prefs, err := pc.GetPreferences(r.Context(), tok.AccountID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	writeJSON(w, http.StatusOK, prefs)
+}
+
+func (s *Server) handleUpdatePreferences(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
+	var req struct {
+		MuteOfficialNotifications *bool `json:"mute_official_notifications"`
+		OptOutOfficialGifts       *bool `json:"opt_out_official_gifts"`
+	}
+	if !decodeSmall(w, r, &req) {
+		return
+	}
+	pc, ok := s.Identity.(core.PreferencesClient)
+	if !ok {
+		writeError(w, http.StatusServiceUnavailable, "preferences unavailable")
+		return
+	}
+	prefs, err := pc.UpdatePreferences(r.Context(), tok.AccountID, req.MuteOfficialNotifications, req.OptOutOfficialGifts)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	writeJSON(w, http.StatusOK, prefs)
 }
 
 func (s *Server) handleUnblock(w http.ResponseWriter, r *http.Request, tok store.APIToken) {

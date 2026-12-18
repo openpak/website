@@ -4867,6 +4867,113 @@ paths:
       description: Use an account ID from GET /me/blocked. Check the relationship again before enabling friend-only
         controls.
       operationId: postMeFriendsUnblock
+  /me/preferences:
+    get:
+      tags:
+        - Friends and invitations
+      summary: Read official-account notification and event-gift preferences
+      description: Returns the caller's mute and weekend event-gift opt-out preferences for canonical official accounts.
+      operationId: getMePreferences
+      responses:
+        '200':
+          description: Current preferences
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  account_id:
+                    type: string
+                  mute_official_notifications:
+                    type: boolean
+                  opt_out_official_gifts:
+                    type: boolean
+              example:
+                account_id: 00000000-0000-4000-8000-000000000042
+                mute_official_notifications: false
+                opt_out_official_gifts: false
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    patch:
+      tags:
+        - Friends and invitations
+      summary: Update official-account notification and event-gift preferences
+      description: Partially updates the caller's mute and weekend event-gift opt-out preferences.
+      operationId: patchMePreferences
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                mute_official_notifications:
+                  type: boolean
+                opt_out_official_gifts:
+                  type: boolean
+            example:
+              mute_official_notifications: true
+              opt_out_official_gifts: false
+      responses:
+        '200':
+          description: Updated preferences
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  account_id:
+                    type: string
+                  mute_official_notifications:
+                    type: boolean
+                  opt_out_official_gifts:
+                    type: boolean
+              example:
+                account_id: 00000000-0000-4000-8000-000000000042
+                mute_official_notifications: true
+                opt_out_official_gifts: false
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    put:
+      tags:
+        - Friends and invitations
+      summary: Replace official-account notification and event-gift preferences
+      description: Updates the caller's mute and weekend event-gift opt-out preferences.
+      operationId: putMePreferences
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                mute_official_notifications:
+                  type: boolean
+                opt_out_official_gifts:
+                  type: boolean
+            example:
+              mute_official_notifications: false
+              opt_out_official_gifts: true
+      responses:
+        '200':
+          description: Updated preferences
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  account_id:
+                    type: string
+                  mute_official_notifications:
+                    type: boolean
+                  opt_out_official_gifts:
+                    type: boolean
+              example:
+                account_id: 00000000-0000-4000-8000-000000000042
+                mute_official_notifications: false
+                opt_out_official_gifts: true
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /me/blocked:
     get:
       tags:
