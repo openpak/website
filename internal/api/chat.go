@@ -193,7 +193,7 @@ func (s *Server) enrichCommunityUnreads(ctx context.Context, accountID, action, 
 		}
 		b, known := blocked[row.AuthorID]
 		if !known {
-			if s.Social != nil {
+			if s.Social != nil && !isSyntheticVerseAuthor(row.AuthorID) {
 				rel, relErr := s.Social.Relationship(ctx, accountID, row.AuthorID)
 				b = relErr == nil && (rel == core.RelBlockedBySelf || rel == core.RelBlockedByOther)
 			}
@@ -239,6 +239,10 @@ func (s *Server) enrichCommunityUnreads(ctx context.Context, accountID, action, 
 		return out
 	}
 	return raw
+}
+
+func isSyntheticVerseAuthor(authorID string) bool {
+	return authorID == "" || authorID == "pakka" || strings.HasPrefix(authorID, "openverse:")
 }
 
 func chatErr(w http.ResponseWriter, err error) {

@@ -202,9 +202,13 @@ func TestVerseUnreadsAndReadTracking(t *testing.T) {
 type selectiveBlockSocial struct {
 	core.Social
 	blocked map[string]bool
+	seen    *[]string
 }
 
 func (s selectiveBlockSocial) Relationship(_ context.Context, _, target string) (core.Relationship, error) {
+	if s.seen != nil {
+		*s.seen = append(*s.seen, target)
+	}
 	if s.blocked[target] {
 		return core.RelBlockedBySelf, nil
 	}
@@ -261,6 +265,12 @@ func TestSyncRecentVersePosts(t *testing.T) {
 					"binding":   map[string]string{"account": "acct-a@x.test"},
 				},
 				{
+					"id":        "sw-2",
+					"community": switchComm,
+					"created":   now.Add(-45 * time.Second).Format(time.RFC3339Nano),
+					"binding":   map[string]string{},
+				},
+				{
 					"id":        "mk-1",
 					"community": gameComm,
 					"created":   now.Add(-30 * time.Second).Format(time.RFC3339Nano),
@@ -292,9 +302,11 @@ func TestSyncRecentVersePosts(t *testing.T) {
 		BaseURL:           chatSrv.URL,
 		CommunityEligible: func(context.Context, string) bool { return true },
 	}
+	var seenTargets []string
+	s.Social = selectiveBlockSocial{Social: fc, seen: &seenTargets}
 
-	if got := s.syncRecentVersePosts(context.Background()); got != 3 {
-		t.Fatalf("first sync inserted %d, want 3", got)
+	if got := s.syncRecentVersePosts(context.Background()); got != 4 {
+		t.Fatalf("first sync inserted %d, want 4", got)
 	}
 	if got := s.syncRecentVersePosts(context.Background()); got != 0 {
 		t.Fatalf("second sync inserted %d, want 0", got)
@@ -318,11 +330,14 @@ func TestSyncRecentVersePosts(t *testing.T) {
 	if !out.Channels[0].Unread || out.Channels[0].UnreadCount != 1 {
 		t.Fatalf("updates unread = %+v, want unread=true count=1", out.Channels[0])
 	}
-	if !out.Channels[1].Unread || out.Channels[1].UnreadCount != 1 {
-		t.Fatalf("switch unread = %+v, want unread=true count=1", out.Channels[1])
+	if !out.Channels[1].Unread || out.Channels[1].UnreadCount != 2 {
+		t.Fatalf("switch unread = %+v, want unread=true count=2", out.Channels[1])
 	}
 	if out.GameUnreads[fmt.Sprint(req.ID)] != 1 {
 		t.Fatalf("game_unreads = %+v, want %d=1", out.GameUnreads, req.ID)
+	}
+	if len(seenTargets) != 1 || seenTargets[0] != "acct-a@x.test" {
+		t.Fatalf("Relationship targets = %v, want only [acct-a@x.test] (no synthetic pakka/openverse IDs)", seenTargets)
 	}
 }
 
