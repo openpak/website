@@ -1997,7 +1997,7 @@ paths:
       description: |-
         Returns up to ten currently accessible previews per page. Advance offset by ten while more is true. Spoilers have an empty preview.
 
-        A private mention provides a source, message and room or peer. Public entries can identify a channel or game. Mark the returned post identifiers as read only after displaying them.
+        A private mention provides a source, message and room or peer. Public entries can identify a channel, game, or official announcement. Staff and Pakka posts can carry a target (such as `@everyone` or `@mk8d`). Mark the returned post identifiers as read only after displaying them.
       parameters:
         - in: query
           name: offset
@@ -2064,6 +2064,10 @@ paths:
                           type: boolean
                         spoiler:
                           type: boolean
+                        official:
+                          type: boolean
+                        target:
+                          type: string
                         created:
                           type: string
                           format: date-time

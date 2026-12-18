@@ -117,11 +117,21 @@ func (c *Client) StaffActivity(ctx context.Context, account string) (Activity, b
 }
 
 func (c *Client) readSnapshot(ctx context.Context, account, action, slug string, dest any) bool {
-	cmd, _ := json.Marshal(map[string]string{"action": action, "channel": slug})
+	return c.readSnapshotCmd(ctx, account, map[string]any{"action": action, "channel": slug}, dest)
+}
+
+func (c *Client) readSnapshotCmd(ctx context.Context, account string, cmd map[string]any, dest any) bool {
+	raw, err := json.Marshal(cmd)
+	if err != nil {
+		return false
+	}
 	if c.CommunityBackend != nil {
 		c = c.CommunityBackend
 	}
-	req, err := http.NewRequestWithContext(ctx, "POST", c.BaseURL+"/internal/accounts/"+url.PathEscape(account)+"/community", strings.NewReader(string(cmd)))
+	if c == nil || c.HTTP == nil || c.BaseURL == "" {
+		return false
+	}
+	req, err := http.NewRequestWithContext(ctx, "POST", c.BaseURL+"/internal/accounts/"+url.PathEscape(account)+"/community", bytes.NewReader(raw))
 	if err != nil {
 		return false
 	}
@@ -133,6 +143,81 @@ func (c *Client) readSnapshot(ctx context.Context, account, action, slug string,
 	}
 	defer res.Body.Close()
 	return res.StatusCode == 200 && json.NewDecoder(io.LimitReader(res.Body, 2<<20)).Decode(dest) == nil
+}
+
+// CommunityPost loads a single chat-backed community channel post as seen by
+// account so mention read-back enforces channel access and non-removed status.
+func (c *Client) CommunityPost(ctx context.Context, account, channel string, postID int64) (body, author string, ok bool) {
+	if c == nil || c.CommunityEligible == nil || !c.CommunityEligible(ctx, account) || channel == "" || postID < 1 {
+		return "", "", false
+	}
+	var snap struct {
+		Channels []channelAccess
+		Posts    []struct {
+			ID     int64
+			Author string
+			Body   string
+		}
+	}
+	if !c.readSnapshotCmd(ctx, account, map[string]any{
+		"action":  "list",
+		"channel": channel,
+		"before":  postID + 1,
+	}, &snap) {
+		return "", "", false
+	}
+	var readable bool
+	for _, ch := range snap.Channels {
+		if ch.Name == channel && ch.History {
+			readable = true
+			break
+		}
+	}
+	if !readable {
+		return "", "", false
+	}
+	for _, p := range snap.Posts {
+		if p.ID == postID {
+			return p.Body, p.Author, true
+		}
+	}
+	return "", "", false
+}
+
+// CommunityAnnouncement loads an official Pakka bulletin announcement from
+// #updates as seen by account.
+func (c *Client) CommunityAnnouncement(ctx context.Context, account, key string, revision int) (title, body string, ok bool) {
+	if c == nil || c.CommunityEligible == nil || !c.CommunityEligible(ctx, account) || key == "" {
+		return "", "", false
+	}
+	var snap struct {
+		Channels      []channelAccess
+		Announcements []struct {
+			Key      string
+			Revision int
+			Title    string
+			Body     string
+		}
+	}
+	if !c.readSnapshot(ctx, account, "list", "updates", &snap) {
+		return "", "", false
+	}
+	var readable bool
+	for _, ch := range snap.Channels {
+		if ch.Name == "updates" && ch.History {
+			readable = true
+			break
+		}
+	}
+	if !readable {
+		return "", "", false
+	}
+	for _, a := range snap.Announcements {
+		if a.Key == key && (revision == 0 || a.Revision == revision) {
+			return a.Title, a.Body, true
+		}
+	}
+	return "", "", false
 }
 func (c *Client) channelAccess(ctx context.Context, account, slug string) (channelAccess, bool) {
 	var access struct {

@@ -241,6 +241,10 @@ func requestJSON(q store.Request) map[string]any {
 	// The titles page's picture for the game (Switch icon or cover tile); "" when it has none.
 	if q.Kind == "title" {
 		m["art_url"] = pages.TitleArtURL(q)
+		if primary, aliases := titleMentionTags(q); primary != "" {
+			m["mention_tag"] = primary
+			m["mention_aliases"] = aliases
+		}
 	}
 	return m
 }

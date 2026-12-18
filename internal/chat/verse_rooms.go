@@ -58,6 +58,24 @@ func projectRooms(data []byte, rooms map[string]string) ([]byte, error) {
 	return json.Marshal(snap)
 }
 
+// RoomCommunityBySlug returns the configured OpenVerse community ID for slug, or "".
+func RoomCommunityBySlug(slug string) string {
+	return roomBindings()[slug]
+}
+
+// RoomSlugByCommunity returns the community channel slug mapped to communityID, or "".
+func RoomSlugByCommunity(communityID string) string {
+	if communityID == "" {
+		return ""
+	}
+	for slug, id := range roomBindings() {
+		if id == communityID {
+			return slug
+		}
+	}
+	return ""
+}
+
 // A fresh list checks pilot membership, role overrides and posting restrictions
 // using the same account as the original channel. Never trust a client room ID.
 func (c *Client) VerseRoom(ctx context.Context, account, slug string) (string, bool) {

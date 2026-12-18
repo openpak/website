@@ -180,7 +180,7 @@ func (m *Memory) MarkVerseRead(_ context.Context, accountID, communityID string)
 		}
 	}
 	key := [2]string{accountID, communityID}
-	if maxID > m.verseReads[key] {
+	if cur, exists := m.verseReads[key]; !exists || maxID > cur {
 		m.verseReads[key] = maxID
 	}
 	return nil
@@ -237,5 +237,46 @@ func (m *Memory) VerseUnreadByAuthor(_ context.Context, accountID string, commun
 	for k, cnt := range counts {
 		out = append(out, VerseAuthorCount{CommunityID: k.comm, AuthorID: k.author, Count: cnt})
 	}
+	return out, nil
+}
+
+// VerseCommunityParticipants returns distinct account IDs that have read or posted in communityID.
+func (s *PG) VerseCommunityParticipants(ctx context.Context, communityID string) ([]string, error) {
+	if communityID == "" {
+		return []string{}, nil
+	}
+	rows, err := s.pool.Query(ctx, `SELECT account_id FROM (
+		SELECT account_id FROM community_verse_reads WHERE community_id = $1
+		UNION
+		SELECT author_id AS account_id FROM community_verse_events WHERE community_id = $1
+	) p ORDER BY account_id`, communityID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+func (m *Memory) VerseCommunityParticipants(_ context.Context, communityID string) ([]string, error) {
+	if communityID == "" {
+		return []string{}, nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	seen := map[string]bool{}
+	for k := range m.verseReads {
+		if k[1] == communityID && k[0] != "" {
+			seen[k[0]] = true
+		}
+	}
+	for _, ev := range m.verseEvents {
+		if ev.communityID == communityID && ev.authorID != "" {
+			seen[ev.authorID] = true
+		}
+	}
+	out := make([]string, 0, len(seen))
+	for id := range seen {
+		out = append(out, id)
+	}
+	slices.Sort(out)
 	return out, nil
 }

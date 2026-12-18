@@ -242,7 +242,7 @@ func (s *Server) handleCommunityVerse(w http.ResponseWriter, r *http.Request, to
 				_ = s.DB.RecordVersePost(ctx, id, tok.AccountID, post)
 			}
 			published, _ := visible[0]["body"].(string)
-			s.recordMentions(ctx, store.Mention{Author: tok.AccountID, Channel: input.Channel, Game: input.Game, Community: id, Post: post, Root: root}, published)
+			s.recordMentions(ctx, store.Mention{Author: tok.AccountID, Channel: input.Channel, Game: input.Game, Community: id, Post: post, Root: root}, published, s.canBroadcastMentions(ctx, tok.AccountID, tok.ID))
 		}
 	}
 	if s.DB != nil && input.Page <= 1 && (input.Action == "fresh" || input.Action == "popular" || input.Action == "thread") {

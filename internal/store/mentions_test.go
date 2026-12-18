@@ -51,6 +51,47 @@ func TestPGMentions(t *testing.T) {
 		t.Fatal(rows, err)
 	}
 }
+func TestMemoryMentionTargets(t *testing.T) {
+	m := NewMemory()
+	ctx := t.Context()
+	if err := m.AddMentions(ctx, []Mention{
+		{Owner: "u1", Author: "staff", Source: "channel", Channel: "staff", Root: "10", Post: "channel:10", Target: "@everyone"},
+		{Owner: "u2", Author: "pakka", Source: "announcement", Channel: "updates", Root: "cup", Post: "announcement:cup:1", Target: "@mk8d"},
+		{Owner: "u1", Author: "writer", Source: "dm", Root: "5", Post: "dm:5"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	pubU1, err := m.Mentions(ctx, "u1", 0, false, false)
+	if err != nil || len(pubU1) != 1 || pubU1[0].Source != "channel" || pubU1[0].Target != "@everyone" {
+		t.Fatalf("public u1 mentions: %+v %v", pubU1, err)
+	}
+	allU1, err := m.Mentions(ctx, "u1", 0, false, true)
+	if err != nil || len(allU1) != 2 {
+		t.Fatalf("private+public u1 mentions: %+v %v", allU1, err)
+	}
+	pubU2, err := m.Mentions(ctx, "u2", 0, false, false)
+	if err != nil || len(pubU2) != 1 || pubU2[0].Source != "announcement" || pubU2[0].Target != "@mk8d" {
+		t.Fatalf("public u2 mentions: %+v %v", pubU2, err)
+	}
+	if _, err := m.SetCommunityChannelPrefs(ctx, "u1", []int64{4}, []string{"switch"}); err != nil {
+		t.Fatal(err)
+	}
+	accts, err := m.AllChannelPrefAccounts(ctx)
+	if err != nil || len(accts) != 1 || accts[0] != "u1" {
+		t.Fatalf("AllChannelPrefAccounts: %+v %v", accts, err)
+	}
+	if err := m.MarkVerseRead(ctx, "u1", "comm-en"); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.RecordVersePost(ctx, "comm-en", "u2", "post-1"); err != nil {
+		t.Fatal(err)
+	}
+	parts, err := m.VerseCommunityParticipants(ctx, "comm-en")
+	if err != nil || len(parts) != 2 || parts[0] != "u1" || parts[1] != "u2" {
+		t.Fatalf("VerseCommunityParticipants: %+v %v", parts, err)
+	}
+}
+
 func TestPGPrivateMentions(t *testing.T) {
 	db := testPG(t)
 	ctx := t.Context()

@@ -59,7 +59,7 @@ func (s *Server) registerChat(mux *http.ServeMux) {
 			http.Error(w, "Invalid command", 400)
 			return
 		}
-		var cmd struct{ Action, Channel string }
+		var cmd struct{ Action, Channel, Body string }
 		_ = json.Unmarshal(data, &cmd)
 		if cmd.Channel == "" {
 			cmd.Channel = "updates"
@@ -87,11 +87,44 @@ func (s *Server) registerChat(mux *http.ServeMux) {
 		case "", "list":
 			s.live.room(tok.ID, "channel", cmd.Channel, false)
 		case "send":
+			if strings.Contains(cmd.Body, "@") {
+				if postID := newestOwnCommunityPostID(rec.Body.Bytes(), cmd.Body); postID > 0 {
+					idStr := strconv.FormatInt(postID, 10)
+					s.recordMentions(r.Context(), store.Mention{
+						Author:  tok.AccountID,
+						Source:  "channel",
+						Channel: cmd.Channel,
+						Root:    idStr,
+						Post:    "channel:" + idStr,
+					}, cmd.Body, s.canBroadcastMentions(r.Context(), tok.AccountID, tok.ID))
+				}
+			}
 			s.live.notifyChannelActivity(tok.ID, "channel", cmd.Channel)
 		case "remove", "pin", "unpin", "like", "unlike", "join", "leave":
 			s.live.room(tok.ID, "channel", cmd.Channel, true)
 		}
 	}))
+}
+
+func newestOwnCommunityPostID(raw []byte, expectedBody string) int64 {
+	var snap struct {
+		Posts []struct {
+			ID   int64  `json:"id"`
+			Own  bool   `json:"own"`
+			Body string `json:"body"`
+		} `json:"posts"`
+	}
+	if json.Unmarshal(raw, &snap) != nil {
+		return 0
+	}
+	want := strings.TrimSpace(expectedBody)
+	var best int64
+	for _, p := range snap.Posts {
+		if p.Own && strings.TrimSpace(p.Body) == want && p.ID > best {
+			best = p.ID
+		}
+	}
+	return best
 }
 
 func (s *Server) enrichCommunityUnreads(ctx context.Context, accountID, action, activeChannel string, raw []byte) []byte {

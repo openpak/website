@@ -10,6 +10,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/openpak/website/internal/chat"
 	"github.com/openpak/website/internal/media"
 	"github.com/openpak/website/internal/pages"
 	"github.com/openpak/website/internal/store"
@@ -27,6 +28,86 @@ import (
 func (s *Server) registerInternal(mux *http.ServeMux) {
 	mux.HandleFunc("POST /internal/avatar", s.handleInternalAvatar)
 	mux.HandleFunc("GET /internal/titles/name", s.handleInternalTitleName)
+	mux.HandleFunc("POST /internal/community/mentions", s.handleInternalMentions)
+}
+
+func (s *Server) handleInternalMentions(w http.ResponseWriter, r *http.Request) {
+	key := internalKey()
+	if key == "" {
+		writeError(w, http.StatusServiceUnavailable, "internal surface is not configured")
+		return
+	}
+	if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+key)) != 1 {
+		writeError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	var req struct {
+		Source    string `json:"source"`
+		Community string `json:"community"`
+		Channel   string `json:"channel"`
+		Game      int64  `json:"game"`
+		Root      string `json:"root"`
+		Post      string `json:"post"`
+		Body      string `json:"body"`
+		Revision  int    `json:"revision"`
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10))
+	dec.DisallowUnknownFields()
+	if dec.Decode(&req) != nil || req.Post == "" || req.Root == "" || req.Body == "" {
+		writeError(w, http.StatusBadRequest, "invalid mentions request")
+		return
+	}
+	ctx := r.Context()
+	mention := store.Mention{
+		Author:    "pakka",
+		Source:    req.Source,
+		Community: req.Community,
+		Channel:   req.Channel,
+		Game:      req.Game,
+		Root:      req.Root,
+		Post:      req.Post,
+	}
+	switch req.Source {
+	case "":
+		if req.Community == "" {
+			writeError(w, http.StatusBadRequest, "community is required")
+			return
+		}
+		if mention.Channel == "" {
+			mention.Channel = chat.RoomSlugByCommunity(req.Community)
+		}
+		if mention.Channel == "" && mention.Game == 0 && s.DB != nil {
+			if titles, err := s.DB.ListRequests(ctx, "title", ""); err == nil {
+				wantURL := "https://verse.openpak.org/communities/" + req.Community
+				for _, t := range titles {
+					if pages.VerseURL(t) == wantURL {
+						mention.Game = t.ID
+						break
+					}
+				}
+			}
+		}
+		if s.DB != nil {
+			_ = s.DB.RecordVersePost(ctx, req.Community, "pakka", req.Post)
+		}
+		s.live.notifyChannelActivity("", "verse", req.Community)
+	case "announcement":
+		if mention.Channel == "" {
+			mention.Channel = "updates"
+		}
+		s.live.notifyChannelActivity("", "channel", mention.Channel)
+	case "channel":
+		if mention.Channel == "" {
+			writeError(w, http.StatusBadRequest, "channel is required")
+			return
+		}
+		s.live.notifyChannelActivity("", "channel", mention.Channel)
+	default:
+		writeError(w, http.StatusBadRequest, "unsupported source")
+		return
+	}
+	s.recordMentions(ctx, mention, req.Body, true)
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
 // handleInternalTitleName names a title for an adapter drawing a friend who is

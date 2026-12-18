@@ -255,3 +255,34 @@ func (m *Memory) PlatformChannelSubscribers(_ context.Context, platform string) 
 	sort.Strings(out)
 	return out, nil
 }
+
+// AllChannelPrefAccounts returns every account ID that has stored sidebar channel preferences.
+func (s *PG) AllChannelPrefAccounts(ctx context.Context) ([]string, error) {
+	rows, err := s.pool.Query(ctx, `SELECT account_id FROM community_channel_prefs ORDER BY account_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+func (m *Memory) AllChannelPrefAccounts(_ context.Context) ([]string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]string, 0, len(m.channelPrefs))
+	for acct := range m.channelPrefs {
+		if acct != "" {
+			out = append(out, acct)
+		}
+	}
+	sort.Strings(out)
+	return out, nil
+}
