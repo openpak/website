@@ -217,10 +217,17 @@ func packForItem(lang string, it rewards.Item) (string, string) {
 		}
 		return "classics", i18n.T(lang, "rewards.shop.pack.classics")
 	case "theme":
-		if strings.HasPrefix(it.ID, "theme-era-") {
+		switch {
+		case strings.HasPrefix(it.ID, "theme-era-"):
 			return "console-eras", i18n.T(lang, "rewards.shop.pack.eras")
+		case strings.HasPrefix(it.ID, "theme-game-"),
+			it.ID == "theme-kart", it.ID == "theme-maker", it.ID == "theme-splat":
+			return "game-palettes", i18n.T(lang, "rewards.shop.pack.games")
+		case strings.HasPrefix(it.ID, "theme-mood-"):
+			return "moods", i18n.T(lang, "rewards.shop.pack.moods")
+		default:
+			return "palettes", i18n.T(lang, "rewards.shop.pack.palettes")
 		}
-		return "palettes", i18n.T(lang, "rewards.shop.pack.palettes")
 	case "game_cosmetic":
 		if it.Game != nil && it.Game.GameID == "dst" {
 			return classifyDSTPack(it.Name)
@@ -238,8 +245,14 @@ func packSortRank(slug, label string) (int, int, string) {
 	if slug == "palettes" {
 		return 0, 0, strings.ToLower(label)
 	}
-	if slug == "console-eras" {
+	if slug == "game-palettes" {
 		return 0, 1, strings.ToLower(label)
+	}
+	if slug == "console-eras" {
+		return 0, 2, strings.ToLower(label)
+	}
+	if slug == "moods" {
+		return 0, 3, strings.ToLower(label)
 	}
 	for i, prefix := range eraPackOrder {
 		if strings.HasPrefix(slug, prefix) {

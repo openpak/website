@@ -408,6 +408,9 @@ func TestRewardsShopDrilldown(t *testing.T) {
 	st.Extra = append(st.Extra,
 		rewardstest.Item{ID: "sg-emote-cheer", Kind: "game_cosmetic", Name: "Cheer Emote", Price: &p80, Platforms: []string{"switch"}, GameID: "stumble-guys", GameSlot: "emote", Rarity: "common"},
 		rewardstest.Item{ID: "theme-era-switch", Kind: "theme", Name: "Switch Era", Description: "Red and blue.", Price: &p450, Platforms: []string{"web", "app"}},
+		rewardstest.Item{ID: "theme-kart", Kind: "theme", Name: "Kart", Description: "Amber racing.", Price: &p450, Platforms: []string{"web", "app"}},
+		rewardstest.Item{ID: "theme-game-island", Kind: "theme", Name: "Island Breeze", Description: "Tropical seafoam.", Price: &p450, Platforms: []string{"web", "app"}},
+		rewardstest.Item{ID: "theme-mood-synthwave", Kind: "theme", Name: "Synthwave", Description: "Midnight plum.", Price: &p450, Platforms: []string{"web", "app"}},
 	)
 	s.Rewards = rewardstest.New(t, st)
 	get := func(path string) string {
@@ -453,14 +456,29 @@ func TestRewardsShopDrilldown(t *testing.T) {
 	}
 
 	themeSubs := get("/account/rewards?tab=shop&kind=theme")
-	for _, want := range []string{`class="rwcats"`, "OpenPak Palettes", "Console Eras", `sub=all`, "View all"} {
+	for _, want := range []string{`class="rwcats"`, "OpenPak Palettes", "Game Palettes", "Console Eras", "Mood &amp; Atmosphere", `sub=all`, "View all"} {
 		if !strings.Contains(themeSubs, want) {
 			t.Errorf("theme subcategories lacks %q", want)
 		}
 	}
+	iPal := strings.Index(themeSubs, "OpenPak Palettes")
+	iGame := strings.Index(themeSubs, "Game Palettes")
+	iEra := strings.Index(themeSubs, "Console Eras")
+	iMood := strings.Index(themeSubs, "Mood &amp; Atmosphere")
+	if !(iPal >= 0 && iPal < iGame && iGame < iEra && iEra < iMood) {
+		t.Errorf("theme collections out of order: pal=%d game=%d era=%d mood=%d", iPal, iGame, iEra, iMood)
+	}
 	eraThemes := get("/account/rewards?tab=shop&kind=theme&sub=console-eras")
 	if !strings.Contains(eraThemes, "Switch Era") || strings.Contains(eraThemes, "Harbor") || !strings.Contains(eraThemes, "OpenPak Palettes") {
 		t.Errorf("theme console-eras filter failed")
+	}
+	gameThemes := get("/account/rewards?tab=shop&kind=theme&sub=game-palettes")
+	if !strings.Contains(gameThemes, "Kart") || !strings.Contains(gameThemes, "Island Breeze") || strings.Contains(gameThemes, "Harbor") || strings.Contains(gameThemes, "Synthwave") {
+		t.Errorf("theme game-palettes filter failed")
+	}
+	moodThemes := get("/account/rewards?tab=shop&kind=theme&sub=moods")
+	if !strings.Contains(moodThemes, "Synthwave") || strings.Contains(moodThemes, "Harbor") || strings.Contains(moodThemes, "Island Breeze") {
+		t.Errorf("theme moods filter failed")
 	}
 
 	dstSubs := get("/account/rewards?tab=shop&kind=game_cosmetic&game=dst")
