@@ -323,3 +323,110 @@ func (c *Client) EnrollCommunity(ctx context.Context, accounts ...string) error 
 	}
 	return nil
 }
+
+// ModerationAction mirrors chat's profile moderation timeline row.
+type ModerationAction struct {
+	At     time.Time `json:"at"`
+	Action string    `json:"action"`
+	Hours  int       `json:"hours,omitempty"`
+	Reason string    `json:"reason,omitempty"`
+	Actor  string    `json:"actor,omitempty"`
+}
+
+// MemberModerationInfo is returned by GET /internal/community/members/{account}.
+type MemberModerationInfo struct {
+	AccountID       string             `json:"account_id"`
+	Enrolled        bool               `json:"enrolled"`
+	Roles           []string           `json:"roles"`
+	Restricted      bool               `json:"restricted"`
+	RestrictedUntil *time.Time         `json:"restricted_until,omitempty"`
+	NoticesCount    int                `json:"notices_count"`
+	WarningsCount   int                `json:"warnings_count"`
+	RecentActions   []ModerationAction `json:"recent_actions"`
+}
+
+// MemberModeration fetches a member's Community roles, mute state, and moderation timeline.
+func (c *Client) MemberModeration(ctx context.Context, accountID string) (MemberModerationInfo, bool) {
+	if c == nil || accountID == "" {
+		return MemberModerationInfo{}, false
+	}
+	if c.CommunityBackend != nil {
+		c = c.CommunityBackend
+	}
+	if c.HTTP == nil || c.BaseURL == "" {
+		return MemberModerationInfo{}, false
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.BaseURL+"/internal/community/members/"+url.PathEscape(accountID), nil)
+	if err != nil {
+		return MemberModerationInfo{}, false
+	}
+	req.Header.Set("X-Internal-Key", c.Key)
+	res, err := c.HTTP.Do(req)
+	if err != nil {
+		return MemberModerationInfo{}, false
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return MemberModerationInfo{}, false
+	}
+	var out MemberModerationInfo
+	if json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&out) != nil {
+		return MemberModerationInfo{}, false
+	}
+	return out, true
+}
+
+// ModerateMember issues a warn, temporary mute (restrict), or lift (restore) via chat.
+func (c *Client) ModerateMember(ctx context.Context, actorID, targetID, action string, hours int, reason string) (MemberModerationInfo, int, string, error) {
+	if c == nil {
+		return MemberModerationInfo{}, http.StatusServiceUnavailable, "Community unavailable", ErrUnavailable
+	}
+	if c.CommunityBackend != nil {
+		c = c.CommunityBackend
+	}
+	if c.HTTP == nil || c.BaseURL == "" {
+		return MemberModerationInfo{}, http.StatusServiceUnavailable, "Community unavailable", ErrUnavailable
+	}
+	payload, err := json.Marshal(struct {
+		Actor  string `json:"actor"`
+		Action string `json:"action"`
+		Hours  int    `json:"hours,omitempty"`
+		Reason string `json:"reason,omitempty"`
+	}{
+		Actor:  actorID,
+		Action: action,
+		Hours:  hours,
+		Reason: reason,
+	})
+	if err != nil {
+		return MemberModerationInfo{}, http.StatusBadRequest, "Invalid moderation request", err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+"/internal/community/members/"+url.PathEscape(targetID)+"/moderate", bytes.NewReader(payload))
+	if err != nil {
+		return MemberModerationInfo{}, http.StatusServiceUnavailable, "Community unavailable", err
+	}
+	req.Header.Set("X-Internal-Key", c.Key)
+	req.Header.Set("Content-Type", "application/json")
+	res, err := c.HTTP.Do(req)
+	if err != nil {
+		return MemberModerationInfo{}, http.StatusServiceUnavailable, "Community unavailable", err
+	}
+	defer res.Body.Close()
+	raw, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	if res.StatusCode != http.StatusOK {
+		var e struct {
+			Error string `json:"error"`
+		}
+		_ = json.Unmarshal(raw, &e)
+		msg := e.Error
+		if msg == "" {
+			msg = "Moderation action failed"
+		}
+		return MemberModerationInfo{}, res.StatusCode, msg, fmt.Errorf("chat moderate status %d: %s", res.StatusCode, msg)
+	}
+	var out MemberModerationInfo
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return MemberModerationInfo{}, http.StatusBadGateway, "Invalid community response", err
+	}
+	return out, http.StatusOK, "", nil
+}

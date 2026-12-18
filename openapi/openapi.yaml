@@ -543,7 +543,56 @@ paths:
         '404':
           description: Profile unavailable
       description: The relationship is self, none, incoming, outgoing or friends. Only friends can receive recent
-        game activity. Treat absent activity as undisclosed. A blocked or unavailable account can return 404.
+        game activity. Treat absent activity as undisclosed. A blocked or unavailable account can return 404. Admins
+        and moderators receive full inspection metadata under staff.
+  /me/community/players/{peer}/moderate:
+    post:
+      tags:
+        - Community
+      summary: Issue a staff moderation action against a player (warn, restrict, restore, ban, unban)
+      operationId: postMeCommunityPlayersPeerModerate
+      parameters:
+        - name: peer
+          in: path
+          required: true
+          schema:
+            type: string
+          description: OpenPak account ID of the target player.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - action
+              properties:
+                action:
+                  type: string
+                  enum:
+                    - warn
+                    - restrict
+                    - restore
+                    - ban
+                    - unban
+                hours:
+                  type: integer
+                reason:
+                  type: string
+            example:
+              action: warn
+              reason: Watch language in lobby chat
+      responses:
+        '200':
+          description: Updated staff player card
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlayerCard'
+        '400':
+          description: Invalid moderation request
+        '403':
+          description: Staff access required or insufficient permission
   /me/community/channels:
     get:
       tags:

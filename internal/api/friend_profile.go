@@ -11,6 +11,10 @@ import (
 func (s *Server) handleFriendProfile(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	ctx, viewer, peer := r.Context(), tok.AccountID, r.PathValue("peer")
+	if isAdmin, isMod := s.staffModRole(ctx, tok); (isAdmin || isMod) && peer != "" {
+		s.handleStaffPlayerCard(w, r, tok, peer, isAdmin, isMod)
+		return
+	}
 	allowed := func() bool { return peer != "" && peer != viewer && s.Social.CanMessage(ctx, viewer, peer) == nil }
 	if !allowed() {
 		writeError(w, 404, "unavailable")
@@ -57,6 +61,10 @@ func (s *Server) handlePlayerCard(w http.ResponseWriter, r *http.Request, tok st
 	ctx, peer := r.Context(), r.PathValue("peer")
 	if peer == "" || s.Chat == nil || s.Chat.CommunityEligible == nil || !s.Chat.CommunityEligible(ctx, tok.AccountID) {
 		writeError(w, 403, "unavailable")
+		return
+	}
+	if isAdmin, isMod := s.staffModRole(ctx, tok); isAdmin || isMod {
+		s.handleStaffPlayerCard(w, r, tok, peer, isAdmin, isMod)
 		return
 	}
 	state := "self"

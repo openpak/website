@@ -446,3 +446,44 @@ func (c *Client) SharedSwitchGames(ctx context.Context) map[string]bool {
 	c.nextGames = time.Now().Add(5 * time.Minute)
 	return games
 }
+
+// AdminAccountSummary is the compact rewards summary shown on staff player cards.
+type AdminAccountSummary struct {
+	Balance          int               `json:"balance"`
+	Frozen           bool              `json:"frozen"`
+	BadgeCount       int               `json:"badge_count"`
+	RedemptionsCount int               `json:"redemptions_count"`
+	Equipped         map[string]string `json:"equipped,omitempty"`
+}
+
+// AdminAccount fetches a summary of an account's points, badges, and redemptions.
+func (c *Client) AdminAccount(ctx context.Context, actor, accountID string) (AdminAccountSummary, error) {
+	var out AdminAccountSummary
+	if c == nil || c.AdminKey == "" || accountID == "" {
+		return out, ErrUnavailable
+	}
+	var raw struct {
+		Account     Account           `json:"account"`
+		Equipped    map[string]string `json:"equipped"`
+		Redemptions []struct {
+			ItemID string `json:"item_id"`
+			State  string `json:"state"`
+		} `json:"redemptions"`
+	}
+	if err := c.do(ctx, http.MethodGet, "/internal/v1/admin/accounts/"+url.PathEscape(accountID), c.admin(actor), nil, &raw); err != nil {
+		return out, err
+	}
+	out.Balance = raw.Account.Balance
+	out.Frozen = raw.Account.Frozen
+	out.Equipped = raw.Equipped
+	for _, r := range raw.Redemptions {
+		if r.State != "granted" {
+			continue
+		}
+		out.RedemptionsCount++
+		if strings.HasPrefix(r.ItemID, "badge-") {
+			out.BadgeCount++
+		}
+	}
+	return out, nil
+}
