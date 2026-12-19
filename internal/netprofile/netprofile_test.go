@@ -89,9 +89,9 @@ func TestSwitchProfileIsGeneratedFromTheLiveRouting(t *testing.T) {
 		}
 	}
 	// The connection test reaches OpenPak too -- OpenPak answers that probe as a service. The
-	// only names a Switch still sends to the real internet are Klei's content delivery, which
-	// carries no account and serves the game its own data.
-	if strings.Join(p.Redirect.Never, ",") != "cdn-galette.klei.com,galette.klei.com" {
+	// only names a Switch still sends to the real internet are Klei's content delivery and
+	// public MOTD endpoints, which carry no account and serve the game its own data.
+	if strings.Join(p.Redirect.Never, ",") != "cdn-galette.klei.com,galette.klei.com,klei-motd.klei.com,motd.klei.com" {
 		t.Errorf("never holds %v", p.Redirect.Never)
 	}
 	if !coveredByAny("conntest.nintendowifi.net", p.Redirect.Suffixes) {

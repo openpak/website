@@ -88,10 +88,12 @@ platforms:
       # second responder is named its own box here.
       "nncs2-lp1.n.n.srv.nintendo.net": "145.241.228.207"
     never:
-      # Klei's content delivery. Redirecting it would take the game's own patch data away from
-      # it for no gain: it needs no account, and it answers an OpenPak console today.
+      # Klei's content delivery and public MOTD news/assets (v1.31.0 added klei-motd.klei.com).
+      # Redirecting them takes away patch data and main-menu news for no gain: they need no account.
       - "galette.klei.com"
       - "cdn-galette.klei.com"
+      - "motd.klei.com"
+      - "klei-motd.klei.com"
     services: {}               # Switch clients resolve names; nothing addresses a URL
 
   wiiu:
