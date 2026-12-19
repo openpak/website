@@ -83,7 +83,7 @@ var networkOverride = map[string][]string{
 	"sonic-all-stars-racing-transformed-wiiu": {"wiiu"}, "terraria-wiiu": {"wiiu"},
 	"pokemon-home": {"switch"}, "pokemon-global-link": {"ds"},
 	"among-us": {"switch"}, "astroneer": {"switch"}, "fall-guys": {"switch"}, "fall-guys-round": {"switch"},
-	"stumble-guys": {"switch"}, "unrailed": {"switch"}, "minecraft-dungeons": {"switch"},
+	"stumble-guys": {"switch"}, "unrailed": {"switch"}, "minecraft-dungeons": {"switch"}, "minecraft-bedrock": {"switch"},
 	"spelunky2":    {"switch"},
 	"rotationator": {"wiiu"},
 	"core-keeper":  {"switch"}, "go-go-town": {"switch"}, "metal-gear-solid-peace-walker": {"switch"},
