@@ -67,6 +67,8 @@ platforms:
       - ".live.com"
       - ".mojang.com"
       - ".microsoft.com"
+      - ".minecraft-services.net"
+      - ".minecraft.net"
       # Klei's own stack: Don't Starve Together reaches no Nintendo service beyond its BAAS
       # account, and servers/klei answers the login and the lobby browser. The content tier
       # (galette) is in `never` below -- it serves the game's own data and it works.
