@@ -45,6 +45,7 @@ var gameNames = map[string]string{
 	"crash-team-racing":   "Crash Team Racing Nitro-Fueled",
 	"super-animal-royale": "Super Animal Royale",
 	"splatoon-2":          "Splatoon 2",
+	"splatoon-3":          "Splatoon 3",
 	"xbox360-avatar":      "Xbox 360 avatar items",
 }
 
@@ -61,6 +62,7 @@ var gameArtOf = map[string]struct{ Console, Name, SwitchID string }{
 	"crash-team-racing":   {"Switch", "Crash Team Racing Nitro-Fueled", "0100F9F00C696000"},
 	"super-animal-royale": {"Switch", "Super Animal Royale", "0100DB3011E8C000"},
 	"splatoon-2":          {"Switch", "Splatoon 2", "0100F8F0000A2000"},
+	"splatoon-3":          {"Switch", "Splatoon 3", "0100C2500FC20000"},
 	"xbox360-avatar":      {"Xbox 360", "Xbox 360 avatar items", ""},
 }
 
