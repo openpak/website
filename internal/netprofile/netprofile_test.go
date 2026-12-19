@@ -80,7 +80,7 @@ func TestSwitchProfileIsGeneratedFromTheLiveRouting(t *testing.T) {
 		t.Errorf("switch is told about a family it never resolves: %v", p.Redirect.Suffixes)
 	}
 	// The console splits .nintendo.net into selected services before writing hosts.
-	if strings.Join(p.Redirect.Exact, ",") != "news-lp1.pokemon-home.com,web-lp1.share.srv.nintendo.net" {
+	if strings.Join(p.Redirect.Exact, ",") != "app.splatoon2.nintendo.net,news-lp1.pokemon-home.com,web-lp1.share.srv.nintendo.net" {
 		t.Errorf("unexpected Switch exact rules: %v", p.Redirect.Exact)
 	}
 	for _, name := range []string{"matchmaker.among.us", "matchmaker-eu.among.us", "matchmaker-as.among.us"} {

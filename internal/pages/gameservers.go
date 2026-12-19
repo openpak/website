@@ -73,6 +73,8 @@ func gameServerHealth() map[string]string {
 		"0100ED9024EB8000": healthURL("PHOTON_HEALTH_URL", "http://openpak-photon:8080/health"),
 		"010065D018172000": healthURL("MOVING_OUT_2_HEALTH_URL", "http://openpak-photon:8080/health"),
 		"0100F8F0000A2000": nexd("SPLATOON2_HEALTH_URL", 22322),
+		"01003BC0000A0000": nexd("SPLATOON2_HEALTH_URL", 22322),
+		"01003C700009C000": nexd("SPLATOON2_HEALTH_URL", 22322),
 		"0100C2500FC20000": healthURL("SPLATOON3_HEALTH_URL", "http://openpak-splatoon-3:21013/health"),
 		"0100E65002BB8000": healthURL("STARDEW_HEALTH_URL", "http://openpak-stardew:21011/health"),
 		"0100E46006708000": healthURL("TERRARIA_HEALTH_URL", "http://openpak-terraria:21117/health"),

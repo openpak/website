@@ -11,6 +11,10 @@
 Written by hand for recent releases; older entries are the commit subjects of each
 release, taken from git history. `git log` stays the source of truth.
 
+## Unreleased
+
+- Splatoon 2 regional parity and League webview host (`internal/pages/titles.go`, `internal/pages/gameservers.go`, `internal/netprofile/platforms.yml`, `openpak/prds#613`): register Japanese Splatoon 2 (`01003C700009C000`) alongside US/EU for title resolution, evidence canonicalization, and health mapping, and add `app.splatoon2.nintendo.net` to the Switch network profile exact host list.
+
 ## v0.130.6 — 2026-12-18
 
 - **OpenCrossing registration (`openpak/prds#589`):** register SSO client `opencrossing` (`SSO_CLIENT_OPENCROSSING_SECRET`, `https://crossing.openpak.org`), list OpenCrossing in `/sites` with a bespoke leaf mark and six-language copy, link `Animal Crossing: New Horizons` (`Switch`) on `/titles`, and map `open-crossing` in `internal/netmap`.

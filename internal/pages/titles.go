@@ -28,6 +28,7 @@ var titleNames = map[string]string{
 	// by the European edition's.
 	"0100C9C00E25C800": "Mario Golf: Super Rush",
 	"0100F8F0000A2000": "Splatoon 2",
+	"01003C700009C000": "Splatoon 2",
 }
 
 // titleName is case-insensitive: the core reports a title id in lower case
@@ -1115,7 +1116,7 @@ func SwitchGameKey(name string) string {
 // EvidenceID handles known alternate IDs absent from the editable catalogue.
 func EvidenceID(id string) string {
 	switch id = baseTitleID(id); id {
-	case "0100F8F0000A2000":
+	case "0100F8F0000A2000", "01003C700009C000":
 		return "01003BC0000A0000"
 	case "0100C9C00E25C800":
 		return "0100C9C00E25C000"

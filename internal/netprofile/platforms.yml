@@ -76,10 +76,11 @@ platforms:
       # Dungeons log in there. Nothing of ours serves it yet; nx-baas answers every call with
       # PlayFab's own ServiceUnavailable (playfab.go), so the console never reaches Microsoft.
       - ".playfabapi.com"
-    # Both Switch clients split .nintendo.net to spare NAT checks. Route the sharing applet explicitly.
+    # Both Switch clients split .nintendo.net to spare NAT checks. Route the sharing applet and Splatoon 2 webview explicitly.
     exact:
       - "news-lp1.pokemon-home.com"
       - "web-lp1.share.srv.nintendo.net"
+      - "app.splatoon2.nintendo.net"
     overrides:
       # The NAT check probes two addresses from one socket and decides the
       # console's NAT type from what each of them saw. Both probes collapsing
