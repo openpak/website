@@ -87,9 +87,14 @@ func (f devTransport) RoundTrip(r *http.Request) (*http.Response, error) { retur
 func TestDeveloperRequests(t *testing.T) {
 	mux := http.NewServeMux()
 	count := 0
+	var seen []string
 	registerDeveloperRequests(mux, devTransport(func(r *http.Request) (*http.Response, error) {
 		count++
-		if r.URL.String() != "https://openpak.org/api/v1/companion/titles?x=1" || r.Header.Get("Idempotency-Key") != "example" || r.Header.Get("Cookie") != "" || r.Header.Get("X-Internal-Key") != "" || r.Header.Get("Authorization") != "Bearer test" {
+		seen = append(seen, r.URL.String())
+		if r.Header.Get("Cookie") != "" || r.Header.Get("X-Internal-Key") != "" {
+			t.Fatal("unexpected secret header forwarded")
+		}
+		if r.URL.Host == "openpak.org" && (r.URL.String() != "https://openpak.org/api/v1/companion/titles?x=1" || r.Header.Get("Idempotency-Key") != "example" || r.Header.Get("Authorization") != "Bearer test") {
 			t.Fatal("unexpected forwarded request")
 		}
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("{}")), Header: http.Header{"Set-Cookie": {"unexpected=true"}, "Content-Type": {"application/json"}}}, nil
@@ -99,6 +104,11 @@ func TestDeveloperRequests(t *testing.T) {
 		want      int
 	}{
 		{"openpak.org/api/v1/companion/titles?x=1", devOrigin, 200},
+		{"splat.openpak.org/api/s2/schedules", devOrigin, 200},
+		{"splat.openpak.org/api/s3/schedule", devOrigin, 200},
+		{"verse.openpak.org/api/v1/communities", devOrigin, 200},
+		{"verse.openpak.org/api/v1/feed", devOrigin, 404},
+		{"crossing.openpak.org/api/v1/items", devOrigin, 200},
 		{"openpak.org/api/v1/companion/titles?x=1", "https://example.com", 403},
 		{"openpak.org/api/v1/internal/crash-reports", devOrigin, 404},
 		{"example.org/api/v1/me", devOrigin, 404},
@@ -117,7 +127,7 @@ func TestDeveloperRequests(t *testing.T) {
 			t.Errorf("%s got %d want %d", tc.p, rec.Code, tc.want)
 		}
 	}
-	if count != 1 {
-		t.Fatal(count)
+	if count != 5 {
+		t.Fatalf("got %d forwarded requests (%v), want 5", count, seen)
 	}
 }

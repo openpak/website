@@ -1,21 +1,21 @@
 openapi: 3.1.0
 info:
-  title: OpenPak network registry
+  title: OpenPak Network v2 Registry API
   version: 2.0.0
   description: |-
     Build-time network policy distribution. Exchange a CI assertion at /build-sessions, call /resolve with the build bearer, then fetch metadata, the manifest and its listed artifacts. Build credentials are separate from player tokens. Do not enter CI credentials in the browser client.
 
     Examples use synthetic data. Replace placeholders, dates and identifiers with values from your own test account. Credential and signed-document examples are deliberately unusable. Requests target live services.
 servers:
-  - url: https://openpak.org/api/v2/network
+- url: https://openpak.org/api/v2/network
 security:
-  - build: []
+- build: []
 paths:
   /build-sessions:
     post:
-      summary: Exchange a CI assertion for a short-lived build token
+      summary: Create Build Session Token
       security:
-        - ci: []
+      - ci: []
       requestBody:
         required: true
         content:
@@ -23,9 +23,9 @@ paths:
             schema:
               type: object
               required:
-                - client_hash
-                - platform
-                - channel
+              - client_hash
+              - platform
+              - channel
               properties:
                 client_hash:
                   type: string
@@ -89,13 +89,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/RegistryError'
       tags:
-        - Build sessions
-      description: Use a CI assertion in the Authorization header. The returned build_token expires at expires_at.
-        Keep it in memory for this job only.
+      - Build sessions
+      description: Use a CI assertion in the Authorization header. The returned build_token expires at expires_at. Keep it
+        in memory for this job only.
       operationId: postBuildSessions
   /resolve:
     post:
-      summary: Resolve the requested or current policy revision
+      summary: Resolve Network Policy Revision
       requestBody:
         content:
           application/json:
@@ -145,10 +145,10 @@ paths:
                 channel: stable
                 issued_at: '2026-01-15T12:00:00Z'
                 metadata_paths:
-                  - root.json
-                  - targets.json
-                  - snapshot.json
-                  - timestamp.json
+                - root.json
+                - targets.json
+                - snapshot.json
+                - timestamp.json
         '429':
           description: Rate limited. Respect Retry-After.
           content:
@@ -196,30 +196,31 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RegistryError'
-      description: Send an empty JSON object for the current channel revision. A supplied digest selects exactly
-        that revision with no fallback. Resolve before fetching metadata, bundles or artifacts with this session.
+      description: Send an empty JSON object for the current channel revision. A supplied digest selects exactly that revision
+        with no fallback. Resolve before fetching metadata, bundles or artifacts with this session.
       tags:
-        - Policy distribution
+      - Policy distribution
       operationId: postResolve
   /metadata/{name}:
     get:
-      summary: Read signed metadata by name
+      summary: Get Signed Policy Metadata
       parameters:
-        - in: path
-          name: name
-          required: true
-          schema:
-            type: string
-            enum:
-              - root.json
-              - targets.json
-              - snapshot.json
-              - timestamp.json
-        - name: If-None-Match
-          in: header
-          schema:
-            type: string
-          description: Send the exact ETag from a previous successful response.
+      - in: path
+        name: name
+        required: true
+        schema:
+          type: string
+          enum:
+          - root.json
+          - targets.json
+          - snapshot.json
+          - timestamp.json
+        description: Signed metadata document filename from `metadata_paths` returned by `POST /resolve`.
+      - name: If-None-Match
+        in: header
+        schema:
+          type: string
+        description: Send the exact ETag from a previous successful response.
       responses:
         '200':
           description: Metadata document
@@ -244,8 +245,8 @@ paths:
                   _type: targets
                   version: 1
                 signatures:
-                  - keyid: example
-                    sig: example-only
+                - keyid: example
+                  sig: example-only
           headers:
             ETag:
               schema:
@@ -290,18 +291,18 @@ paths:
                 $ref: '#/components/schemas/RegistryError'
       description: Use metadata_paths from the resolved revision. Keep the signed bytes intact for client verification.
       tags:
-        - Policy distribution
+      - Policy distribution
       operationId: getMetadataName
   /bundles/{sha256}:
     get:
-      summary: Download a policy bundle by digest
+      summary: Download Policy Bundle
       parameters:
-        - $ref: '#/components/parameters/digest'
-        - name: If-None-Match
-          in: header
-          schema:
-            type: string
-          description: Send the exact ETag from a previous successful response.
+      - $ref: '#/components/parameters/digest'
+      - name: If-None-Match
+        in: header
+        schema:
+          type: string
+        description: Send the exact ETag from a previous successful response.
       responses:
         '200':
           description: Resolved manifest in JSON
@@ -348,10 +349,10 @@ paths:
                 sequence: 10
                 required_capabilities: []
                 payloads:
-                  - path: example.json
-                    media_type: application/json
-                    length: 42
-                    sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                - path: example.json
+                  media_type: application/json
+                  length: 42
+                  sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
           headers:
             ETag:
               schema:
@@ -394,21 +395,21 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RegistryError'
-      description: Use the bundle digest from resolve. Each payload has a byte length, media type, path and digest.
-        Fetch its contents separately.
+      description: Use the bundle digest from resolve. Each payload has a byte length, media type, path and digest. Fetch
+        its contents separately.
       tags:
-        - Policy distribution
+      - Policy distribution
       operationId: getBundlesSha256
   /artifacts/{sha256}:
     get:
-      summary: Download a policy artifact by digest
+      summary: Download Policy Artifact
       parameters:
-        - $ref: '#/components/parameters/digest'
-        - name: If-None-Match
-          in: header
-          schema:
-            type: string
-          description: Send the exact ETag from a previous successful response.
+      - $ref: '#/components/parameters/digest'
+      - name: If-None-Match
+        in: header
+        schema:
+          type: string
+        description: Send the exact ETag from a previous successful response.
       responses:
         '200':
           description: Artifact bytes
@@ -459,14 +460,14 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RegistryError'
-      description: Use a digest listed in payloads. The media type varies by payload. Verify both the digest and
-        byte length before consuming the file.
+      description: Use a digest listed in payloads. The media type varies by payload. Verify both the digest and byte length
+        before consuming the file.
       tags:
-        - Policy distribution
+      - Policy distribution
       operationId: getArtifactsSha256
   /clients/self:
     get:
-      summary: Inspect the authenticated build client
+      summary: Get Build Client Permissions
       responses:
         '200':
           description: Client metadata
@@ -500,9 +501,9 @@ paths:
                 status: active
                 environment: test
                 platforms:
-                  - switch
+                - switch
                 channels:
-                  - stable
+                - stable
         '429':
           description: Rate limited. Respect Retry-After.
           content:
@@ -526,10 +527,9 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RegistryError'
-      description: Inspect which platforms and channels this client can request. The result is limited to the caller’s
-        registration.
+      description: Inspect which platforms and channels this client can request. The result is limited to the caller’s registration.
       tags:
-        - Build sessions
+      - Build sessions
       operationId: getClientsSelf
 components:
   securitySchemes:

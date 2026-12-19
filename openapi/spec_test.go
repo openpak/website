@@ -51,7 +51,16 @@ func TestCollection(t *testing.T) {
 			entries[key] = req.Auth.Type
 		}
 	}
-	for k, v := range map[string]string{"GET https://openpak.org/api/v1/me": "bearer", "POST https://openpak.org/api/v1/token": "noauth", "GET https://splat.openpak.org/api/stages": "noauth", "GET https://openpak.org/api/v2/network/metadata/{{name}}": "noauth"} {
+	for k, v := range map[string]string{
+		"GET https://openpak.org/api/v1/me":                         "bearer",
+		"POST https://openpak.org/api/v1/token":                     "noauth",
+		"GET https://splat.openpak.org/api/stages":                  "noauth",
+		"GET https://splat.openpak.org/api/s2/schedules":            "noauth",
+		"GET https://splat.openpak.org/api/s3/schedule":             "noauth",
+		"GET https://verse.openpak.org/api/v1/communities":          "noauth",
+		"GET https://crossing.openpak.org/api/v1/items":             "noauth",
+		"GET https://openpak.org/api/v2/network/metadata/{{name}}":  "noauth",
+	} {
 		if entries[k] != v {
 			t.Errorf("%s auth %q want %q", k, entries[k], v)
 		}

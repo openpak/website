@@ -43,7 +43,7 @@ Scalar.createApiReference("#app", {
    const req = new Request(input, init)
    const url = new URL(req.url)
    if (url.origin === location.origin) return fetch(req, {credentials: "same-origin"})
-   if (!["https://openpak.org", "https://splat.openpak.org", "https://status.openpak.org"].includes(url.origin))
+   if (!["https://openpak.org", "https://splat.openpak.org", "https://verse.openpak.org", "https://crossing.openpak.org", "https://status.openpak.org"].includes(url.origin))
      throw new Error("This operation requires a separate authorized client")
    const headers = new Headers(req.headers)
    headers.set("X-OpenPak-Client", "workspace")

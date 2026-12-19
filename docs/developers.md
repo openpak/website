@@ -5,7 +5,7 @@
 The website serves a pinned copy of Scalar and three embedded OpenAPI 3.1 files.
 
 - [Core v1](../openapi/openapi.yaml) includes the mobile API, Community, mods and restricted operations.
-- [Open sites](../openapi/sites.yaml) includes title sites, status, feeds, themes and emulator delivery. Web pages are labelled as HTML. Game server read APIs stay private.
+- [Open sites](../openapi/sites.yaml) includes public site APIs (OpenSplat Wii U/Splatoon 2/Splatoon 3, OpenVerse, OpenCrossing), companion web pages and downloads (OpenMaker, OpenKart, OpenSmash), status, feeds, themes and emulator delivery. Web pages are labelled as `(HTML)`. Game server internal read APIs stay private.
 - [Network v2](../openapi/registry.yaml) covers build credentials and policy distribution.
 
 ## Run
@@ -58,8 +58,9 @@ collection never reads the browser session or fills in credentials. Configure
 `openpakToken` privately in the importing client. Optional parameters start disabled.
 
 When changing a handler, keep its method, route and media types in sync with the
-appropriate YAML file. Give each operation a stable operation ID, a tag, a description
-and an example for each JSON success response. Give JSON requests an example or a
-named default. Use synthetic values and document fields omitted for privacy or
-permissions. A response without a body should not have a JSON example.
-Run the contract tests and the example validation script before releasing.
+appropriate YAML file. Give each operation a clear Title Case Verb + Noun `summary`
+(keep sorting, limits, and caveats in `description`), a stable `operationId`, a tag,
+a non-empty `description`, parameter descriptions, and an example for each JSON success
+response. Give JSON requests an example or a named default. Use synthetic values and
+document fields omitted for privacy or permissions. A response without a body should not
+have a JSON example. Run the contract tests and OpenAPI validation before releasing.

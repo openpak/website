@@ -91,8 +91,23 @@ func registerDeveloperRequests(mux *http.ServeMux, transport http.RoundTripper) 
 			}
 		}
 	}
-	for _, p := range []string{"/api/stages", "/api/matches", "/api/splatfest"} {
+	for _, p := range []string{
+		"/api/stages", "/api/matches", "/api/splatfest",
+		"/api/s2/schedules", "/api/s2/league", "/api/s2/xpower", "/api/s2/splatfest", "/api/s2/shop",
+		"/api/s3/schedule", "/api/s3/fests", "/api/s3/leaderboards", "/api/s3/shop",
+	} {
 		register("GET", "splat.openpak.org", p)
+	}
+	for _, p := range []string{
+		"/api/v1/communities", "/api/v1/communities/{id}", "/api/v1/communities/{id}/posts",
+		"/api/v1/posts/{id}", "/api/v1/posts/{id}/replies",
+		"/api/v1/users/{id}", "/api/v1/users/{id}/posts",
+		"/posts/{id}/oembed.json",
+	} {
+		register("GET", "verse.openpak.org", p)
+	}
+	for _, p := range []string{"/api/v1/items", "/api/v1/items/{code}", "/api/v1/items/{code}/image", "/api/v1/counts"} {
+		register("GET", "crossing.openpak.org", p)
 	}
 	register("GET", "status.openpak.org", "/api/status")
 	for _, p := range []string{"/themes/{id}", "/status/live.json", "/status/map.json", "/ca.pem", "/api/emulator/v1/bcat/titles", "/api/emulator/v1/bcat/titles/{title}"} {
