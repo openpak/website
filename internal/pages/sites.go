@@ -30,6 +30,7 @@ var openSites = []openSite{
 // code, not data: a new game page needs a line here and nothing in the database.
 var titleSites = map[[2]string]string{
 	{"Splatoon", "Wii U"}:                         "opensplat",
+	{"Splatoon 2", "Switch"}:                      "opensplat",
 	{"Mario Kart 8", "Wii U"}:                     "openkart",
 	{"Mario Kart 8 Deluxe", "Switch"}:             "openkart",
 	{"Mario Kart 7", "3DS"}:                       "openkart",
