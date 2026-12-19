@@ -41,8 +41,8 @@ func TestSitesDirectory(t *testing.T) {
 		}
 	}
 	titles := get("/titles")
-	if got := strings.Count(titles, "Open OpenSplat"); got != 1 {
-		t.Errorf("Splatoon (Wii U) should have one OpenSplat button, got %d", got)
+	if got := strings.Count(titles, "Open OpenSplat"); got != 2 {
+		t.Errorf("Splatoon (Wii U) and Splatoon 3 (Switch) should have two OpenSplat buttons, got %d", got)
 	}
 	if got := strings.Count(titles, "Open OpenMaker"); got != 1 {
 		t.Errorf("Super Mario Maker 2 should have one OpenMaker button, got %d", got)
@@ -100,7 +100,7 @@ func TestSiteFor(t *testing.T) {
 	for _, c := range []struct{ name, console, want string }{
 		{"Splatoon", "Wii U", "opensplat"}, {"Mario Kart 8", "Wii U", "openkart"},
 		{"Super Mario Maker", "Wii U", "openmaker"}, {"Super Mario Maker", "3DS", "openmaker"},
-		{"Super Mario Maker 2", "Switch", "openmaker"}, {"Super Smash Bros. Ultimate", "Switch", "opensmash"}, {"Animal Crossing: New Horizons", "Switch", "opencrossing"}, {"Splatoon 2", "Switch", "opensplat"}, {"Mario Kart 8 Deluxe", "Switch", "openkart"},
+		{"Super Mario Maker 2", "Switch", "openmaker"}, {"Super Smash Bros. Ultimate", "Switch", "opensmash"}, {"Animal Crossing: New Horizons", "Switch", "opencrossing"}, {"Splatoon 2", "Switch", "opensplat"}, {"Splatoon 3", "Switch", "opensplat"}, {"Mario Kart 8 Deluxe", "Switch", "openkart"},
 		{"Mario Kart 7", "3DS", "openkart"}, {"Mario Kart Wii", "Wii", "openkart"}, {"Mario Kart DS", "DS", ""},
 	} {
 		got := ""

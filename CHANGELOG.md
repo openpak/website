@@ -13,6 +13,7 @@ release, taken from git history. `git log` stays the source of truth.
 
 ## Unreleased
 
+- OpenSplat Splatoon 3 link (`internal/pages/sites.go`, `internal/i18n/sites.go`, `openpak/prds#614`): map `Splatoon 3` (`Switch`) to OpenSplat (`https://splat.openpak.org`) on `/titles` and include Splatoon 3 in `/sites` six-language OpenSplat game lists.
 - OpenSplat Splatoon 2 link (`internal/pages/sites.go`, `internal/i18n/sites.go`, `openpak/prds#613`): map `Splatoon 2` (`Switch`) to OpenSplat (`https://splat.openpak.org`) on `/titles` and update `/sites` six-language copy to include Splatoon 2 rotations, Salmon Run, League rankings, and Splatfest.
 - Splatoon 2 regional parity and League webview host (`internal/pages/titles.go`, `internal/pages/gameservers.go`, `internal/netprofile/platforms.yml`, `openpak/prds#613`): register Japanese Splatoon 2 (`01003C700009C000`) alongside US/EU for title resolution, evidence canonicalization, and health mapping, and add `app.splatoon2.nintendo.net` to the Switch network profile exact host list.
 
