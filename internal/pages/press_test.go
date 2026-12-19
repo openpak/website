@@ -33,7 +33,7 @@ func TestPressPage(t *testing.T) {
 		"/static/press/openpak-light.svg", "/static/press/openpak-dark.svg", "Relay brand kit",
 		"/static/press/openpak-black.svg", "/static/press/openpak-white.svg",
 		"/static/press/openpak-black.png", "/static/press/openpak-white.png",
-		"Pretendo Network", "WiiLink", "Kinnay", "nex-go",
+		"Pretendo Network", "WiiLink", "Kinnay",
 		"not affiliated with, endorsed by or sponsored by Nintendo, Microsoft or Sony",
 		"<tr><td>Switch</td><td>2</td><td>1</td><td>0</td><td>0</td></tr>",
 		"<tr><td>Wii U</td><td>0</td><td>0</td><td>0</td><td>1</td></tr>",

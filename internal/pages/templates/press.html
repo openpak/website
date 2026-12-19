@@ -26,7 +26,7 @@
 <table>
   <tr><th scope="col">Platform</th><th scope="col">State</th></tr>
   <tr><td>Nintendo Switch</td><td>Working: accounts, console link, friends, Nintendo Switch Online membership check, avatars. Presence, invitations, matchmaking and cloud saves are partial.</td></tr>
-  <tr><td>Wii U and 3DS</td><td>Beta: accounts, friends, NAT check. Miiverse, SpotPass and eShop are alpha.</td></tr>
+  <tr><td>Wii U and 3DS</td><td>Beta: accounts, friends, connection checks. Miiverse, SpotPass and eShop are alpha.</td></tr>
   <tr><td>Wii and DS</td><td>Beta: Nintendo Wi-Fi Connection.</td></tr>
   <tr><td>Xbox, Xbox 360, PlayStation 3</td><td>In development.</td></tr>
   <tr><td>PSP, PS2, PS Vita</td><td>Planned.</td></tr>
@@ -44,15 +44,15 @@
 <h2 id="emulators">Emulators</h2>
 <p>OpenPak keeps its own emulator forks. They boot the console’s own firmware where they can and go online through OpenPak the way a real console would. Each is an independent project and not an official release of its upstream.</p>
 <table>
-  <tr><th scope="col">Emulator</th><th scope="col">Console</th><th scope="col">Based on</th></tr>
-  <tr><td>Harbor</td><td>Switch</td><td>Eden</td></tr>
-  <tr><td>Quay</td><td>Wii U</td><td>Cemu</td></tr>
-  <tr><td>Marina</td><td>Wii</td><td>Dolphin</td></tr>
-  <tr><td>Azahar for OpenPak</td><td>3DS</td><td>Azahar</td></tr>
-  <tr><td>melonDS for OpenPak</td><td>DS</td><td>melonDS</td></tr>
-  <tr><td>Wharf</td><td>Xbox 360</td><td>Xenia Edge</td></tr>
-  <tr><td>Berth</td><td>Xbox</td><td>xemu</td></tr>
-  <tr><td>Pier</td><td>PlayStation 3</td><td>RPCS3</td></tr>
+  <tr><th scope="col">Emulator</th><th scope="col">Console</th></tr>
+  <tr><td>Harbor</td><td>Switch</td></tr>
+  <tr><td>Quay</td><td>Wii U</td></tr>
+  <tr><td>Marina</td><td>Wii</td></tr>
+  <tr><td>Azahar for OpenPak</td><td>3DS</td></tr>
+  <tr><td>melonDS for OpenPak</td><td>DS</td></tr>
+  <tr><td>Wharf</td><td>Xbox 360</td></tr>
+  <tr><td>Berth</td><td>Xbox</td></tr>
+  <tr><td>Pier</td><td>PlayStation 3</td></tr>
 </table>
 <p>Harbor is the furthest along (alpha, test builds published); the others are early or experimental. See <a href="/downloads">downloads</a>.</p>
 
@@ -72,13 +72,13 @@
 <p>Screenshots are coming. Until then, write to <a href="mailto:{{contactEmail}}">{{contactEmail}}</a>.</p>
 
 <h2 id="credits">Standing on shoulders</h2>
-<p>OpenPak builds on the work of <a href="https://github.com/PretendoNetwork" rel="noopener">Pretendo Network</a> (including <a href="https://github.com/PretendoNetwork/nex-go" rel="noopener">nex-go</a>), <a href="https://github.com/WiiLink24" rel="noopener">WiiLink</a>, <a href="https://github.com/kinnay" rel="noopener">Kinnay</a> (NintendoClients and the Game Server List), and the upstream emulator projects listed above. Forked code keeps its original licence and credits.</p>
+<p>OpenPak builds on the work of <a href="https://github.com/PretendoNetwork" rel="noopener">Pretendo Network</a>, <a href="https://github.com/WiiLink24" rel="noopener">WiiLink</a>, <a href="https://github.com/kinnay" rel="noopener">Kinnay</a> (NintendoClients and the Game Server List), and the upstream open-source emulator projects behind our forks. Forked code keeps its original licence and credits.</p>
 
 <h2 id="rules">What OpenPak does not do</h2>
 <ul>
   <li>It never ships games, firmware, keys or console data, and never explains how to get them. Players use their own console and their own games.</li>
   <li>On Switch, Wii U and 3DS it changes where the console connects and leaves game code alone. Wii and DS games have no other way in, so their patchers redirect each game.</li>
-  <li>Implementations it may not legally copy are used only for facts (ports, wire formats), never for code.</li>
+  <li>Implementations it may not legally copy are used only for technical compatibility facts, never for code.</li>
 </ul>
 
 <h2 id="contact">Contact</h2>

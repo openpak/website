@@ -313,8 +313,11 @@ func TestInvitationsAreListed(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("account page: %d", rec.Code)
 	}
-	if !strings.Contains(rec.Body.String(), "0100E65002BB8000") || !strings.Contains(rec.Body.String(), "Host") {
+	if !strings.Contains(rec.Body.String(), "Stardew Valley") || !strings.Contains(rec.Body.String(), "Host") {
 		t.Error("the pending invitation is not on the page")
+	}
+	if strings.Contains(rec.Body.String(), "0100E65002BB8000") {
+		t.Error("the pending invitation must not render a raw hex title ID")
 	}
 }
 

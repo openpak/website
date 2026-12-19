@@ -98,7 +98,7 @@ func TestPakkaPrivacySectionInEveryLanguage(t *testing.T) {
 		w := httptest.NewRecorder()
 		s.Handler().ServeHTTP(w, req)
 		b := w.Body.String()
-		if w.Code != 200 || !strings.Contains(b, `id="pakka"`) || !strings.Contains(b, "Antigravity CLI") || !strings.Contains(b, "antigravity.google/terms/") || strings.Contains(b, "pakka.priv") || strings.Contains(b, "openpak.org and in the OpenPak app") {
+		if w.Code != 200 || !strings.Contains(b, `id="pakka"`) || !strings.Contains(b, "policies.google.com/terms") || !strings.Contains(b, "policies.google.com/privacy") || strings.Contains(strings.ToLower(b), "antigravity") || strings.Contains(b, "(agy)") || strings.Contains(b, "pakka.priv") || strings.Contains(b, "openpak.org and in the OpenPak app") {
 			t.Errorf("%s privacy: %d", lang, w.Code)
 		}
 	}

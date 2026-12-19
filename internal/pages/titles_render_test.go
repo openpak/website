@@ -309,7 +309,15 @@ func TestTitlesNoMultiplayerAndFeaturesRender(t *testing.T) {
 			t.Errorf("rendered page missing %q", want)
 		}
 	}
-	for _, forbidden := range []string{`action="/request/vote"`, `style="`, "Sign in to request"} {
+	for _, forbidden := range []string{
+		`action="/request/vote"`,
+		`style="`,
+		"Sign in to request",
+		`class="gt-tid"`,
+		`· NEX`,
+		`<span>NEX</span>`,
+		`<span>· NEX</span>`,
+	} {
 		if strings.Contains(out, forbidden) {
 			t.Errorf("rendered page must not contain %q", forbidden)
 		}

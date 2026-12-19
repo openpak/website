@@ -99,7 +99,12 @@ func TestPublicMapHasNoInternals(t *testing.T) {
 	pg := Public(Build(fixture(t)), nil)
 	b, _ := json.Marshal(pg)
 	s := string(b)
-	for _, bad := range []string{"145.241", "github.com", "postgres", "nx-baas", "openpak-", "127.0.0.1", "ghcr", "draughts", "quilted", "\"host"} {
+	for _, bad := range []string{
+		"145.241", "github.com", "postgres", "nx-baas", "openpak-", "127.0.0.1", "ghcr", "draughts", "quilted", "\"host",
+		"App and API",
+		`"Eos"`, `"Demonware"`, `"Photon"`, `"Playfab"`, `"Ugs"`, `"T17"`, `"Judd"`, `"Rotationator"`,
+		`"Nex"`, `"Npln"`, `"Battlenet"`, `"Klei"`, `"Shiro"`, `"Switch-nex"`, `"Honeypot"`,
+	} {
 		if contains2(s, bad) {
 			t.Errorf("public map leaks %q", bad)
 		}

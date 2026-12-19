@@ -91,7 +91,7 @@ var publicCore = map[string][2]string{
 	"mario-maker":     {"OpenMaker", "The Super Mario Maker course site."},
 	"open-smash":      {"OpenSmash", "The Super Smash Bros. Ultimate Shared Content site."},
 	"open-crossing":   {"OpenCrossing", "The Animal Crossing: New Horizons catalogue for designs, dreams, and Happy Home showcases."},
-	"app-api":         {"App and API", "What the OpenPak app and your console use to reach your account."},
+	"app-api":         {"App and account services", "What the OpenPak app and your console use to reach your account."},
 }
 
 // publicHidden core services say nothing to a player.
@@ -121,12 +121,42 @@ var adapterNames = map[string]string{
 	"xbl": "Online services",
 }
 
+// gameAndPartnerNames maps vendor and internal game-infra nodes to player-friendly labels
+// so raw vendor, protocol, or internal helper names never appear on the public status map.
+var gameAndPartnerNames = map[string]string{
+	"eos":              "Cross-platform game services",
+	"demonware":        "Multiplayer matchmaking services",
+	"photon":           "Multiplayer room services",
+	"playfab":          "Online profile and lobby services",
+	"ugs":              "Multiplayer relay services",
+	"t17":              "Co-op lobby services",
+	"klei":             "Co-op survival services",
+	"shiro":            "Co-op strategy services",
+	"battlenet":        "Game account and lobby services",
+	"judd":             "Splatoon match results",
+	"rotationator":     "Splatoon stage rotations",
+	"nex":              "Game multiplayer services",
+	"npln":             "Game multiplayer services",
+	"switch-nex":       "Game multiplayer services",
+	"switch-honeypot":  "Network protection",
+	"fall-guys-round":  "Fall Guys match servers",
+	"pikmin-3-histgrm": "Pikmin 3 rankings",
+	"stardew":          "Stardew Valley",
+	"wonder":           "Super Mario Bros. Wonder",
+	"spelunky2":        "Spelunky 2",
+}
+
 func plainService(n Node) string {
 	if l, ok := adapterNames[n.ID]; ok {
 		return l
 	}
+	if l, ok := gameAndPartnerNames[n.ID]; ok {
+		return l
+	}
 	switch n.Kind {
-	case "game", "vendor":
+	case "vendor":
+		return "Game multiplayer services"
+	case "game":
 		return titleCase(strings.TrimPrefix(n.ID, "switch-"))
 	}
 	return "Console service"

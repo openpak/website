@@ -104,13 +104,23 @@ func TestFriendsShowPresence(t *testing.T) {
 func TestDeclineInvitation(t *testing.T) {
 	s, fc, _ := newTestServer(t)
 	emailA, _ := seedTwoAccounts(fc)
-	fc.invitations = []core.PendingInvitation{{ID: "inv-1", FromName: "Leia", TitleID: "0100E65002BB8000", ExpiresAt: time.Now().Add(time.Minute)}}
+	fc.invitations = []core.PendingInvitation{
+		{ID: "inv-1", FromName: "Leia", TitleID: "0100E65002BB8000", ExpiresAt: time.Now().Add(time.Minute)},
+		{ID: "inv-2", FromName: "Luke", TitleID: "0100DEADBEEF0000", ExpiresAt: time.Now().Add(time.Minute)},
+	}
 	a := login(t, s, emailA, "password-A-1")
-	if body := authedRequest(s, a, http.MethodGet, "/account", nil).Body.String(); !strings.Contains(body, `name="invitation_id" value="inv-1"`) {
+	body := authedRequest(s, a, http.MethodGet, "/account", nil).Body.String()
+	if !strings.Contains(body, `name="invitation_id" value="inv-1"`) {
 		t.Fatal("the invitation has no Decline button")
 	}
+	if !strings.Contains(body, "Stardew Valley") || !strings.Contains(body, "A game") {
+		t.Fatal("invitations should show resolved game name or friendly fallback")
+	}
+	if strings.Contains(body, "0100E65002BB8000") || strings.Contains(body, "0100DEADBEEF0000") {
+		t.Fatal("invitations must not expose raw hex title IDs")
+	}
 	rec := authedRequest(s, a, http.MethodPost, "/account/invitations/decline", &url.Values{"invitation_id": {"inv-1"}})
-	if rec.Code != http.StatusSeeOther || len(fc.invitations) != 0 {
+	if rec.Code != http.StatusSeeOther || len(fc.invitations) != 1 {
 		t.Fatalf("decline: %d, %d left", rec.Code, len(fc.invitations))
 	}
 }

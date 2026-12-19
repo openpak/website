@@ -79,11 +79,14 @@ func TestCommunityDirectoryAndFeature(t *testing.T) {
 		body := page("/sites", lang)
 		for _, want := range []string{
 			`href="https://docs.openpak.org/players/account/#sign-in-to-openpak-community" rel="noopener" aria-label="OpenPak Community"`,
-			`/static/sites/community.svg`, "Fluxer", `href="https://discord.gg/`,
+			`/static/sites/community.svg`, `href="https://discord.gg/`,
 		} {
 			if !strings.Contains(body, want) {
 				t.Errorf("/sites (%s) missing %q", lang, want)
 			}
+		}
+		if strings.Contains(body, "Fluxer") {
+			t.Errorf("/sites (%s) must not mention retired Fluxer name", lang)
 		}
 		if strings.Contains(body, "sites.community.") {
 			t.Errorf("/sites (%s) has untranslated Community copy", lang)

@@ -646,7 +646,14 @@ type friendsData struct {
 	Friends            []friendCard
 	Incoming, Outgoing []core.Friend
 	Blocked            []core.Blocked
-	Invites            []core.PendingInvitation
+	Invites            []inviteRow
+}
+
+// inviteRow is one pending game invitation with its game name resolved so raw
+// hex title IDs are never shown to players.
+type inviteRow struct {
+	core.PendingInvitation
+	Game string
 }
 
 // friendCard is one row of the friends list and its expandable detail panel.
@@ -731,7 +738,11 @@ func (s *Server) loadFriends(ctx context.Context, accountID string) friendsData 
 	if err != nil {
 		s.log.Error("list invitations", "err", err)
 	}
-	d.Invites = inv
+	d.Invites = make([]inviteRow, len(inv))
+	for i, it := range inv {
+		game, _ := FriendGame(ctx, catalogue, it.Namespace, it.TitleID)
+		d.Invites[i] = inviteRow{PendingInvitation: it, Game: game}
+	}
 	return d
 }
 

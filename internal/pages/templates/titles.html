@@ -47,8 +47,7 @@
       <div class="gt-hero-title-row">
         <div>
           <h2>{{.Name}}</h2>
-          <p class="gt-meta-line">{{.FeaturesDone}} of {{.FeaturesTotal}} features · {{.Console}}{{with .Backend}} · {{.}}{{end}}</p>
-          {{with .TitleID}}<code class="gt-tid">{{.}}</code>{{end}}
+          <p class="gt-meta-line">{{.FeaturesDone}} of {{.FeaturesTotal}} features · {{.Console}}</p>
         </div>
         <svg class="gt-ring {{pctRingClass .Progress}}" viewBox="0 0 48 48" aria-label="{{.Progress}}% complete">
           <circle class="gt-ring-bg" cx="24" cy="24" r="19"/>
@@ -152,12 +151,10 @@
             {{end}}
           </div>
           <span class="sub" title="{{.Console}}">{{.Name}}</span>
-          {{with .TitleID}}<code class="gt-tid">{{.}}</code>{{end}}
           {{if gt .FeaturesTotal 0}}
           <div class="gt-prog-wrap">
             <div class="gt-prog-row">
               <span>{{.FeaturesDone}} of {{.FeaturesTotal}} features</span>
-              {{with .Backend}}<span>{{.}}</span>{{end}}
             </div>
             <progress class="gt-prog {{pctRingClass .Progress}}" value="{{.FeaturesDone}}" max="{{.FeaturesTotal}}"></progress>
           </div>
@@ -219,9 +216,7 @@
           <span>{{.Console}}</span>
           <span class="badge {{badgeClass .Status}}">{{statusText .Status}}</span>
           {{if gt .Online 0}}<span class="gt-online-pill"><span class="gt-live-dot" aria-hidden="true"></span>{{.Online}} online</span>{{end}}
-          {{with .Backend}}<span>· {{.}}</span>{{end}}
         </p>
-        {{with .TitleID}}<p class="mt-1"><code class="gt-tid">{{.}}</code></p>{{end}}
         <dl class="facts">
           {{if not .DateAdded.IsZero}}<dt>{{t $.Lang "titles.info.added"}}</dt><dd>{{date $.Lang .DateAdded}}</dd>{{end}}
           {{if not .LastUpdated.IsZero}}<dt>{{t $.Lang "titles.info.updated"}}</dt><dd>{{date $.Lang .LastUpdated}}</dd>{{end}}
