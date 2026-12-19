@@ -298,6 +298,7 @@ func TestRewardsGameCosmetics(t *testing.T) {
 		"among-us":            {"Among Us", "/titles/icon/0100B0C013912000"},
 		"crash-team-racing":   {"Crash Team Racing Nitro-Fueled", "/titles/icon/0100F9F00C696000"},
 		"super-animal-royale": {"Super Animal Royale", "/titles/icon/0100DB3011E8C000"},
+		"splatoon-2":          {"Splatoon 2", "/titles/icon/0100F8F0000A2000"},
 	} {
 		iv := s.itemOf("en", rewards.Me{}, rewards.Item{ID: "x", Kind: "game_cosmetic", Name: "T", Game: &rewards.GameInfo{GameID: gid}})
 		if iv.GameName != want.name {

@@ -305,6 +305,9 @@ var slotCategoryLabels = map[string]string{
 	"pack":        "Packs",
 	"bundle":      "Bundles",
 	"avatar":      "Avatars",
+	"head":        "Headgear",
+	"clothes":     "Clothing",
+	"shoes":       "Shoes",
 }
 
 func slotCategoryLabel(slot string) string {
