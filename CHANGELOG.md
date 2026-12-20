@@ -13,6 +13,8 @@ release, taken from git history. `git log` stays the source of truth.
 
 ## Unreleased
 
+- Minecraft Dungeons Rewards Shop support (`internal/pages/rewards.go`, `internal/pages/rewards_shop.go`, `openpak/prds#638`): register `minecraft-dungeons` (`Switch`, `01006C100EC08000`) in Rewards game names and artwork lookup and add the `flair` ("Flairs") cosmetic slot category label.
+
 ## v0.130.10 — 2026-12-20
 
 - **Rewards Shop custom subcategory banners (`internal/pages/rewards_shop.go`, `internal/pages/rewards_api.go`, `web/static/rewards/subcats/`, `openapi/openapi.yaml`):** added 57 bespoke 800×600 WebP 4:3 banners covering Profile Icon packs, Theme collections, Badges, and game cosmetic subcategories, auto-discovered from disk, exposed on `GET /api/v1/me/rewards` (`subcat_art`), with 2×2 per-item preview mosaics as fallback instead of repeating game box art.
