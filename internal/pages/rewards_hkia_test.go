@@ -36,7 +36,7 @@ func TestRewardsHKIAClaimCode(t *testing.T) {
 	st.Owned["hkia-furn-hellokitty-bed"] = true
 	s.Rewards = rewardstest.New(t, st)
 
-	var gotItemID int
+	var gotItemIDs []int
 	hkSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/internal/v1/rewards/claim-code" {
 			http.NotFound(w, r)
@@ -52,11 +52,14 @@ func TestRewardsHKIAClaimCode(t *testing.T) {
 				Quantity int `json:"quantity"`
 			} `json:"items"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || len(req.Items) != 1 {
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || len(req.Items) == 0 {
 			http.Error(w, "bad req", http.StatusBadRequest)
 			return
 		}
-		gotItemID = req.Items[0].ItemID
+		gotItemIDs = make([]int, 0, len(req.Items))
+		for _, it := range req.Items {
+			gotItemIDs = append(gotItemIDs, it.ItemID)
+		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"code":"S1HKIA99"}`))
 	}))
@@ -95,14 +98,34 @@ func TestRewardsHKIAClaimCode(t *testing.T) {
 	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != wantLoc {
 		t.Fatalf("owned claim-code: %d loc=%q, want %q", w.Code, w.Header().Get("Location"), wantLoc)
 	}
-	if gotItemID != 770131189 {
-		t.Fatalf("hellokittyd received item_id=%d, want 770131189", gotItemID)
+	if len(gotItemIDs) != 1 || gotItemIDs[0] != 770131189 {
+		t.Fatalf("hellokittyd received item_ids=%v, want [770131189]", gotItemIDs)
 	}
 
 	// Following the redirect renders the Support Code notice.
 	noticeW := authedRequest(s, rec, http.MethodGet, wantLoc, nil)
 	if noticeW.Code != http.StatusOK || !strings.Contains(noticeW.Body.String(), "S1HKIA99") || !strings.Contains(noticeW.Body.String(), "Hello Kitty Bed") {
 		t.Fatalf("claim-code notice missing code/item: %d", noticeW.Code)
+	}
+
+	// Owning a second HKIA item shows the batch "Get 1 code for all" button and mints a single batch code.
+	st.Owned["hkia-outfit-kawaii-wings-pink"] = true
+	col2W := authedRequest(s, rec, http.MethodGet, "/account/rewards?tab=collection", nil)
+	if col2W.Code != http.StatusOK || !strings.Contains(col2W.Body.String(), "Get 1 code for all") {
+		t.Fatalf("collection with 2 HKIA items missing batch button: %d", col2W.Code)
+	}
+	allForm := url.Values{"item": {"all"}}
+	w = authedRequest(s, rec, http.MethodPost, "/account/rewards/claim-code", &allForm)
+	wantAllLoc := "/account/rewards?code=S1HKIA99&i=all&m=hkiacode&n=2&tab=collection"
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != wantAllLoc {
+		t.Fatalf("batch claim-code: %d loc=%q, want %q", w.Code, w.Header().Get("Location"), wantAllLoc)
+	}
+	if len(gotItemIDs) != 2 || gotItemIDs[0] != 770131189 || gotItemIDs[1] != 1136544279 {
+		t.Fatalf("hellokittyd batch item_ids=%v, want [770131189 1136544279]", gotItemIDs)
+	}
+	allNoticeW := authedRequest(s, rec, http.MethodGet, wantAllLoc, nil)
+	if allNoticeW.Code != http.StatusOK || !strings.Contains(allNoticeW.Body.String(), "all 2 Hello Kitty Island Adventure items is S1HKIA99") {
+		t.Fatalf("batch claim-code notice missing expected copy: %d", allNoticeW.Code)
 	}
 
 	// Frozen account is rejected.

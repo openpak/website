@@ -66,8 +66,8 @@ type Server struct {
 	Invites    core.InvitationsView
 	// Rewards is the points, missions and shop service; nil renders the page as "not available".
 	Rewards *rewards.Client
-	// HKIAClaimCode mints one-time S1 Support Codes via hellokittyd for owned Hello Kitty Island Adventure items.
-	HKIAClaimCode func(ctx context.Context, itemID int) (string, error)
+	// HKIAClaimCode mints one-time S1 Support Codes via hellokittyd for 1..20 owned Hello Kitty Island Adventure items.
+	HKIAClaimCode func(ctx context.Context, itemIDs []int) (string, error)
 	// NetMap builds the network graph behind the map on /status; nil leaves the section out.
 	NetMap    *netmap.Service
 	profs     *profilecache.Cache

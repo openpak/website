@@ -24,6 +24,7 @@ import (
 //	GET  /api/v1/me/rewards            header, missions as tiles, points history, shop, My items
 //	GET  /api/v1/me/rewards/theme      the equipped theme's validated tokens, or {"theme":null}
 //	POST /api/v1/me/rewards/claim      {"mission","period"} -> {"points"}
+//	POST /api/v1/me/rewards/claim-code {"item"|"items"|"all"} -> {"code","items","count"}
 //	POST /api/v1/me/rewards/redeem     {"item"} (Idempotency-Key header optional) -> {"ok":true}
 //	POST /api/v1/me/rewards/equip      {"slot","item"}; item "" empties the slot
 //	POST /api/v1/me/rewards/settings   {"showcase","paused"}
@@ -36,6 +37,7 @@ func (s *Server) registerRewards(mux *http.ServeMux) {
 	g("/me/rewards", s.auth(s.handleRewards))
 	g("/me/rewards/theme", s.auth(s.handleRewardsTheme))
 	h("/me/rewards/claim", s.auth(s.handleRewardsClaim))
+	h("/me/rewards/claim-code", s.auth(s.handleRewardsClaimCode))
 	h("/me/rewards/redeem", s.auth(s.handleRewardsRedeem))
 	h("/me/rewards/equip", s.auth(s.handleRewardsEquip))
 	h("/me/rewards/settings", s.auth(s.handleRewardsSettings))
@@ -110,6 +112,42 @@ func (s *Server) handleRewardsClaim(w http.ResponseWriter, r *http.Request, tok 
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]int{"points": n})
+}
+
+func (s *Server) handleRewardsClaimCode(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
+	if s.rewardsOff(w) {
+		return
+	}
+	var in struct {
+		Item  string   `json:"item"`
+		Items []string `json:"items"`
+		All   bool     `json:"all"`
+	}
+	if !decodeSmall(w, r, &in) {
+		return
+	}
+	all := in.All || strings.TrimSpace(in.Item) == "all"
+	items := in.Items
+	if !all && strings.TrimSpace(in.Item) != "" {
+		items = append([]string{strings.TrimSpace(in.Item)}, items...)
+	}
+	if !all && len(items) == 0 {
+		writeError(w, http.StatusBadRequest, "item, items, or all is required")
+		return
+	}
+	res, err := s.Pages.MintHKIAClaimCode(r.Context(), tok.CoreSessionID, items, all)
+	if err != nil {
+		switch {
+		case errors.Is(err, pages.ErrHKIAUnavailable):
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "claim codes are not available on this deployment", "code": "claim_codes_unavailable"})
+		case errors.Is(err, pages.ErrHKIANotOwned):
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "no owned supported items found", "code": "not_owned"})
+		default:
+			s.rewardsFailed(w, "claim-code", err)
+		}
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
 }
 
 func (s *Server) handleRewardsRedeem(w http.ResponseWriter, r *http.Request, tok store.APIToken) {

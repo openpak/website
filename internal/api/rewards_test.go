@@ -93,6 +93,33 @@ func TestRewardsAPI(t *testing.T) {
 	if rec = do(t, s, http.MethodPost, "/api/v1/me/rewards/redeem", tok, map[string]string{"item": "no-such-item"}); rec.Code == 200 {
 		t.Fatalf("redeem of nothing: %d", rec.Code)
 	}
+	// HKIA claim-code API: 503 when unconfigured, 200 with batch/single support when wired.
+	if rec = do(t, s, http.MethodPost, "/api/v1/me/rewards/claim-code", tok, map[string]any{"all": true}); rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("claim-code unconfigured: %d %s", rec.Code, rec.Body.String())
+	}
+	p60 := 60
+	st.Extra = append(st.Extra,
+		rewardstest.Item{ID: "hkia-bed", Kind: "game_cosmetic", Name: "Bed", Price: &p60, Platforms: []string{"switch"}, GameID: "hello-kitty-island-adventure", GameRef: "770131189", GameSlot: "furniture", Rarity: "rare"},
+		rewardstest.Item{ID: "hkia-wings", Kind: "game_cosmetic", Name: "Wings", Price: &p60, Platforms: []string{"switch"}, GameID: "hello-kitty-island-adventure", GameRef: "1136544279", GameSlot: "outfit", Rarity: "rare"},
+	)
+	st.Owned["hkia-bed"] = true
+	st.Owned["hkia-wings"] = true
+	cli2 := rewardstest.New(t, st)
+	s.Rewards, s.Pages.Rewards = cli2, cli2
+	var gotIDs []int
+	s.Pages.HKIAClaimCode = func(_ context.Context, ids []int) (string, error) {
+		gotIDs = append([]int(nil), ids...)
+		return "S1BATCH1", nil
+	}
+	if rec = do(t, s, http.MethodPost, "/api/v1/me/rewards/claim-code", tok, map[string]any{}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("claim-code empty: %d", rec.Code)
+	}
+	if rec = do(t, s, http.MethodPost, "/api/v1/me/rewards/claim-code", tok, map[string]any{"all": true}); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"code":"S1BATCH1"`) || !strings.Contains(rec.Body.String(), `"count":2`) {
+		t.Fatalf("claim-code batch: %d %s", rec.Code, rec.Body.String())
+	}
+	if len(gotIDs) != 2 || gotIDs[0] != 770131189 || gotIDs[1] != 1136544279 {
+		t.Fatalf("claim-code ids=%v", gotIDs)
+	}
 }
 
 func TestDiscordAPI(t *testing.T) {

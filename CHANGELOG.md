@@ -13,6 +13,7 @@ release, taken from git history. `git log` stays the source of truth.
 
 ## Unreleased
 
+- **Hello Kitty Island Adventure batch Support Code & App API (`internal/pages/rewards.go`, `internal/pages/templates/rewards.html`, `internal/api/rewards.go`, `internal/i18n/rewards.go`, `openpak/prds#654`):** allow minting a single one-time `S1` Support Code covering all owned HKIA Rewards items (up to 20 per code) via **"Get 1 code for all"** on `/account/rewards?tab=collection`, and expose `POST /api/v1/me/rewards/claim-code` (`{"item"|"items"|"all"}`) for the OpenPak App.
 - **Dynamic server-driven community channels and platforms (`internal/chat/verse_rooms.go`, `internal/chat/community.go`, `internal/api/mentions.go`, `internal/api/mention_tags.go`, `openpak/prds#647`):** removed hardcoded public language/platform slug gates from `COMMUNITY_VERSE_ROOMS` (retaining explicit staff/internal channel blocking plus live `!private && history` checks) and wired broadcast `@channel`/`@platform` mentions to read live channels from `openpak-chat` (also adding `global`, `русский`, and `помощь` to offline/fallback slug maps).
 
 ## v0.130.12 — 2026-12-20

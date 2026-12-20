@@ -677,7 +677,15 @@ func rewardsNotice(lang string, q url.Values, names map[string]string) (string, 
 		return t("rewards.msg.unequipped"), false
 	case "hkiacode":
 		code := strings.ToUpper(strings.TrimSpace(q.Get("code")))
-		if name := names[q.Get("i")]; name != "" && isValidHKIACode(code) {
+		if !isValidHKIACode(code) {
+			return "", false
+		}
+		if q.Get("i") == "all" {
+			if n, err := strconv.Atoi(q.Get("n")); err == nil && n > 0 {
+				return fmt.Sprintf(t("rewards.msg.hkiacode.all"), n, code), false
+			}
+		}
+		if name := names[q.Get("i")]; name != "" {
 			return fmt.Sprintf(t("rewards.msg.hkiacode"), name, code), false
 		}
 	case "saved":
@@ -838,63 +846,146 @@ func isValidHKIACode(code string) bool {
 	return true
 }
 
-func (s *Server) handleRewardsClaimCode(w http.ResponseWriter, r *http.Request) {
-	s.rewardsAction(w, r, "collection", "collection", func(v *viewer) (url.Values, error) {
-		if s.HKIAClaimCode == nil {
-			return nil, errors.New("hkia claim codes unavailable")
+// HKIA claim code sentinel errors for callers (HTML and JSON API).
+var (
+	ErrHKIAUnavailable = errors.New("hkia claim codes unavailable")
+	ErrHKIANotOwned    = errors.New("item not owned or unsupported")
+)
+
+const hkiaMaxItemsPerCode = 20
+
+// HKIAClaimResult is the minted one-time Support Code and the Rewards item IDs it grants.
+type HKIAClaimResult struct {
+	Code  string   `json:"code"`
+	Items []string `json:"items"`
+	Count int      `json:"count"`
+}
+
+// MintHKIAClaimCode verifies ownership of one or more Hello Kitty Island Adventure Rewards
+// items (or all owned HKIA items when all is true, up to hellokittyd's 20-item limit) and
+// mints a single one-time S1 Support Code covering all of them.
+func (s *Server) MintHKIAClaimCode(ctx context.Context, coreSessionID string, itemIDs []string, all bool) (HKIAClaimResult, error) {
+	if s.HKIAClaimCode == nil {
+		return HKIAClaimResult{}, ErrHKIAUnavailable
+	}
+	me, err := s.Rewards.Me(ctx, coreSessionID)
+	if err != nil {
+		return HKIAClaimResult{}, err
+	}
+	if me.Account.Frozen {
+		return HKIAClaimResult{}, &rewards.Error{Status: http.StatusForbidden, Message: "frozen"}
+	}
+	inv, err := s.Rewards.Inventory(ctx, coreSessionID)
+	if err != nil {
+		return HKIAClaimResult{}, err
+	}
+	ownedByID := map[string]int{}
+	var allOwnedIDs []string
+	for _, it := range inv {
+		if it.Kind != "game_cosmetic" || it.Game == nil || it.Game.GameID != "hello-kitty-island-adventure" {
+			continue
 		}
-		itemID := strings.TrimSpace(r.PostFormValue("item"))
-		if itemID == "" {
-			return nil, errors.New("missing item")
+		n, convErr := strconv.Atoi(strings.TrimSpace(it.Game.GameRef))
+		if convErr != nil || n <= 0 {
+			continue
 		}
-		me, err := s.Rewards.Me(r.Context(), v.CoreSessionID)
-		if err != nil {
-			return nil, err
+		if _, dup := ownedByID[it.ID]; !dup {
+			ownedByID[it.ID] = n
+			allOwnedIDs = append(allOwnedIDs, it.ID)
 		}
-		if me.Account.Frozen {
-			return nil, &rewards.Error{Status: http.StatusForbidden, Message: "frozen"}
+	}
+	var chosenIDs []string
+	var gameItemIDs []int
+	if all {
+		sort.Strings(allOwnedIDs)
+		for _, id := range allOwnedIDs {
+			if len(gameItemIDs) >= hkiaMaxItemsPerCode {
+				break
+			}
+			chosenIDs = append(chosenIDs, id)
+			gameItemIDs = append(gameItemIDs, ownedByID[id])
 		}
-		inv, err := s.Rewards.Inventory(r.Context(), v.CoreSessionID)
-		if err != nil {
-			return nil, err
-		}
-		var gameItemID int
-		for _, it := range inv {
-			if it.ID == itemID && it.Kind == "game_cosmetic" && it.Game != nil && it.Game.GameID == "hello-kitty-island-adventure" {
-				n, convErr := strconv.Atoi(strings.TrimSpace(it.Game.GameRef))
-				if convErr == nil && n > 0 {
-					gameItemID = n
-				}
+	} else {
+		seen := map[string]bool{}
+		for _, raw := range itemIDs {
+			id := strings.TrimSpace(raw)
+			if id == "" || seen[id] {
+				continue
+			}
+			gid, ok := ownedByID[id]
+			if !ok {
+				return HKIAClaimResult{}, ErrHKIANotOwned
+			}
+			seen[id] = true
+			chosenIDs = append(chosenIDs, id)
+			gameItemIDs = append(gameItemIDs, gid)
+			if len(gameItemIDs) >= hkiaMaxItemsPerCode {
 				break
 			}
 		}
-		if gameItemID <= 0 {
-			return nil, errors.New("item not owned or unsupported")
+	}
+	if len(gameItemIDs) == 0 {
+		return HKIAClaimResult{}, ErrHKIANotOwned
+	}
+	code, err := s.HKIAClaimCode(ctx, gameItemIDs)
+	if err != nil {
+		return HKIAClaimResult{}, err
+	}
+	if !isValidHKIACode(code) {
+		return HKIAClaimResult{}, errors.New("invalid support code returned")
+	}
+	return HKIAClaimResult{Code: code, Items: chosenIDs, Count: len(chosenIDs)}, nil
+}
+
+func (s *Server) handleRewardsClaimCode(w http.ResponseWriter, r *http.Request) {
+	s.rewardsAction(w, r, "collection", "collection", func(v *viewer) (url.Values, error) {
+		itemParam := strings.TrimSpace(r.PostFormValue("item"))
+		if itemParam == "" {
+			return nil, errors.New("missing item")
 		}
-		code, err := s.HKIAClaimCode(r.Context(), gameItemID)
+		all := itemParam == "all"
+		var items []string
+		if !all {
+			items = []string{itemParam}
+		}
+		res, err := s.MintHKIAClaimCode(r.Context(), v.CoreSessionID, items, all)
 		if err != nil {
 			return nil, err
 		}
-		if !isValidHKIACode(code) {
-			return nil, errors.New("invalid support code returned")
+		if all {
+			return url.Values{"i": {"all"}, "n": {strconv.Itoa(res.Count)}, "code": {res.Code}}, nil
 		}
-		return url.Values{"i": {itemID}, "code": {code}}, nil
+		return url.Values{"i": {res.Items[0]}, "code": {res.Code}}, nil
 	}, "hkiacode")
 }
 
 // NewHKIAClaimCodeFunc returns a client function that calls hellokittyd's internal
 // /internal/v1/rewards/claim-code endpoint to mint a one-time S1 Support Code for
-// a verified in-game ItemId. Returns nil when baseURL or internalKey is empty.
-func NewHKIAClaimCodeFunc(baseURL, internalKey string) func(ctx context.Context, itemID int) (string, error) {
+// 1..20 verified in-game ItemIds. Returns nil when baseURL or internalKey is empty.
+func NewHKIAClaimCodeFunc(baseURL, internalKey string) func(ctx context.Context, itemIDs []int) (string, error) {
 	baseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
 	internalKey = strings.TrimSpace(internalKey)
 	if baseURL == "" || internalKey == "" {
 		return nil
 	}
 	cli := &http.Client{Timeout: 8 * time.Second}
-	return func(ctx context.Context, itemID int) (string, error) {
-		payload := fmt.Sprintf(`{"items":[{"item_id":%d,"quantity":1}]}`, itemID)
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/internal/v1/rewards/claim-code", strings.NewReader(payload))
+	return func(ctx context.Context, itemIDs []int) (string, error) {
+		if len(itemIDs) == 0 || len(itemIDs) > hkiaMaxItemsPerCode {
+			return "", fmt.Errorf("hellokittyd claim-code: invalid item count %d", len(itemIDs))
+		}
+		type grant struct {
+			ItemID   int `json:"item_id"`
+			Quantity int `json:"quantity"`
+		}
+		grants := make([]grant, 0, len(itemIDs))
+		for _, id := range itemIDs {
+			grants = append(grants, grant{ItemID: id, Quantity: 1})
+		}
+		body, err := json.Marshal(map[string]any{"items": grants})
+		if err != nil {
+			return "", err
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/internal/v1/rewards/claim-code", strings.NewReader(string(body)))
 		if err != nil {
 			return "", err
 		}

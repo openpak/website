@@ -6882,6 +6882,68 @@ paths:
           description: Rewards are not available.
       description: Use the mission and period from the rewards view. Refresh the balance and claim availability after success.
       operationId: postMeRewardsClaim
+  /me/rewards/claim-code:
+    post:
+      tags:
+      - Rewards
+      summary: Mint In-Game Claim Code
+      description: Mints a one-time 24-hour S1 Support Code for one or more owned Hello Kitty Island Adventure Rewards items (or all owned items up to 20 when `all` is true or `item` is `"all"`).
+      operationId: postMeRewardsClaimCode
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                item:
+                  type: string
+                  description: Single owned Rewards item ID, or `"all"` to bundle all owned items (up to 20).
+                items:
+                  type: array
+                  items:
+                    type: string
+                  description: Optional list of owned Rewards item IDs (up to 20).
+                all:
+                  type: boolean
+                  description: Bundle all owned supported items (up to 20) into one code.
+            example:
+              all: true
+      responses:
+        '200':
+          description: One-time Support Code minted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - items
+                - count
+                properties:
+                  code:
+                    type: string
+                  items:
+                    type: array
+                    items:
+                      type: string
+                  count:
+                    type: integer
+              example:
+                code: S1ABCD23
+                items:
+                - hkia-furn-hellokitty-bed
+                count: 1
+        '400':
+          description: Missing item selection or no owned supported items found.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The account is frozen (code rewards_frozen).
+        '429':
+          $ref: '#/components/responses/RewardsThrottle'
+        '503':
+          description: Rewards or claim code minting is not available on this deployment.
   /me/rewards/redeem:
     post:
       tags:

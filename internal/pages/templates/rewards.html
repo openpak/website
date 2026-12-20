@@ -340,7 +340,7 @@
 {{end}}
 {{range .Groups}}
 <section aria-labelledby="g-{{.Kind}}{{with .Game}}-{{.}}{{end}}" class="mb-9">
-  <div class="section-head"><h2 id="g-{{.Kind}}{{with .Game}}-{{.}}{{end}}">{{if .GameArt}}<img class="gicon" src="{{.GameArt}}" alt="" width="32" height="32">{{end}}{{.Label}} <span class="text-muted">{{add (len .Tiles) (len .Items)}}</span></h2></div>
+  <div class="section-head"><h2 id="g-{{.Kind}}{{with .Game}}-{{.}}{{end}}">{{if .GameArt}}<img class="gicon" src="{{.GameArt}}" alt="" width="32" height="32">{{end}}{{.Label}} <span class="text-muted">{{add (len .Tiles) (len .Items)}}</span></h2>{{if and $.HKIACodeAvailable (eq .Game "hello-kitty-island-adventure") (gt (len .Items) 1)}}<form method="post" action="/account/rewards/claim-code" data-once><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="item" value="all"><button type="submit" class="small primary"{{if $.Me.Account.Frozen}} disabled{{end}}>{{t $l "rewards.claim.code.all"}}</button></form>{{end}}</div>
   <ul class="gtiles under{{if .Wide}} wide{{end}}">
     {{range .Tiles}}{{template "rw-tile" (arr $l $.CSRF . "mine" $.Me.Account.Frozen)}}{{end}}
     {{range .Items}}
