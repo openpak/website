@@ -32,9 +32,11 @@ type Memory struct {
 	playability   map[int64]map[string]string // request id -> client -> playability
 	titleFeatures map[int64][]TitleFeature    // request id -> ordered checklist
 	nextReqID     int64
-	audit         []AuditEntry
-	auditSeq      int64
-	media         map[[2]string]MediaRecord
+	audit            []AuditEntry
+	auditSeq         int64
+	staffActivity    []StaffActivityEvent
+	staffActivitySeq int64
+	media            map[[2]string]MediaRecord
 	webSessions   map[string]WebSession
 	nextToken     int
 	pushTokens    map[string]PushToken // by token

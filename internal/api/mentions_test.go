@@ -44,6 +44,7 @@ func TestMentionHandles(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
 type multiHandleIdentity struct {
 	core.Identity
 	handles map[string]string // lower handle -> accountID

@@ -447,6 +447,36 @@ func (c *Client) SharedSwitchGames(ctx context.Context) map[string]bool {
 	return games
 }
 
+// AdminLedgerEntry is a cross-account points ledger entry returned by GET /internal/v1/admin/ledger.
+type AdminLedgerEntry struct {
+	ID        int64     `json:"id"`
+	AccountID string    `json:"account_id"`
+	Delta     int64     `json:"delta"`
+	Kind      string    `json:"kind"`
+	Source    string    `json:"source"`
+	Ref       string    `json:"ref"`
+	RefLabel  string    `json:"ref_label,omitempty"`
+	Actor     string    `json:"actor,omitempty"`
+	Balance   int64     `json:"balance"`
+	Frozen    bool      `json:"frozen,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// AdminLedger lists recent points transactions across all accounts (or one account if set).
+func (c *Client) AdminLedger(ctx context.Context, actor string, limit int) ([]AdminLedgerEntry, error) {
+	if c == nil || c.AdminKey == "" {
+		return nil, ErrUnavailable
+	}
+	if limit < 1 || limit > 500 {
+		limit = 100
+	}
+	var out struct {
+		Entries []AdminLedgerEntry `json:"entries"`
+	}
+	err := c.do(ctx, http.MethodGet, fmt.Sprintf("/internal/v1/admin/ledger?limit=%d", limit), c.admin(actor), nil, &out)
+	return out.Entries, err
+}
+
 // AdminAccountSummary is the compact rewards summary shown on staff player cards.
 type AdminAccountSummary struct {
 	Balance          int               `json:"balance"`

@@ -90,13 +90,26 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 		strings.TrimSpace(req.DisplayName), req.Handle, strings.TrimSpace(req.Country), strings.TrimSpace(req.Birthday)); err != nil {
 		if core.HandleErrorMessage(err) != "" {
 			code := http.StatusBadRequest
+			reason := "invalid_handle"
 			if errors.Is(err, core.ErrHandleTaken) {
 				code = http.StatusConflict
+				reason = "handle_taken"
 			}
+			s.recordActivity(r.Context(), "account", "account.register.rejected", "", "",
+				"App registration rejected ("+reason+")",
+				map[string]string{"reason": reason, "handle": strings.TrimSpace(req.Handle)})
 			writeError(w, code, err.Error())
 			return
 		}
 		s.log.Info("api register rejected", "err", err)
+	} else {
+		handle := strings.TrimPrefix(strings.TrimSpace(req.Handle), "@")
+		summary := "New account registered via app"
+		if handle != "" {
+			summary = "New account registered (@" + handle + ")"
+		}
+		s.recordActivity(r.Context(), "account", "account.register", "", "", summary,
+			map[string]string{"handle": handle, "country": strings.TrimSpace(req.Country)})
 	}
 	writeJSON(w, http.StatusAccepted, map[string]string{"message": "if the address can be registered, a verification mail is on its way"})
 }
@@ -141,9 +154,14 @@ func (s *Server) handleResetPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.Core.ResetPassword(r.Context(), req.Token, req.Password); err != nil {
+		s.recordActivity(r.Context(), "account", "account.password.reset.failed", "", "",
+			"Password reset failed (invalid or expired token)",
+			map[string]string{"reason": "invalid_or_expired_token"})
 		writeError(w, http.StatusBadRequest, "the reset link is invalid or has expired")
 		return
 	}
+	s.recordActivity(r.Context(), "account", "account.password.reset", "", "",
+		"Password reset completed via app", nil)
 	writeJSON(w, http.StatusOK, map[string]any{"reset": true})
 }
 
@@ -162,9 +180,14 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request, to
 		return
 	}
 	if err := s.Core.ChangePassword(r.Context(), tok.CoreSessionID, req.Current, req.New); err != nil {
+		s.recordActivity(r.Context(), "account", "account.password.change.failed", tok.AccountID, tok.AccountID,
+			"@user failed to change password",
+			map[string]string{"reason": "rejected"})
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	s.recordActivity(r.Context(), "account", "account.password.change", tok.AccountID, tok.AccountID,
+		"@user changed their password", nil)
 	writeJSON(w, http.StatusOK, map[string]any{"changed": true})
 }
 
@@ -192,15 +215,26 @@ func (s *Server) handleDeleteAccount(w http.ResponseWriter, r *http.Request, tok
 	err := accounts.Delete(r.Context(), s.Identity, s.DB, tok.AccountID, req.Password, second)
 	switch {
 	case err == nil:
+		s.recordActivity(r.Context(), "account", "account.delete", tok.AccountID, tok.AccountID,
+			"@user requested account deletion", nil)
 		writeJSON(w, http.StatusOK, map[string]any{"deleted": true})
 	case errors.Is(err, core.ErrInvalidCredentials):
+		s.recordActivity(r.Context(), "account", "account.delete.failed", tok.AccountID, tok.AccountID,
+			"@user account deletion failed (wrong password)",
+			map[string]string{"reason": "invalid_credentials"})
 		writeError(w, http.StatusForbidden, "wrong password")
 	case errors.Is(err, core.ErrSecondFactorRequired):
 		writeJSON(w, http.StatusForbidden, map[string]any{
 			"error": "this account has two-factor authentication: send a code", "code": "two_factor_required", "two_factor_required": true})
 	case errors.Is(err, core.ErrInvalidCode):
+		s.recordActivity(r.Context(), "account", "account.delete.failed", tok.AccountID, tok.AccountID,
+			"@user account deletion failed (wrong 2FA code)",
+			map[string]string{"reason": "invalid_2fa_code"})
 		writeError(w, http.StatusForbidden, "wrong code")
 	case errors.Is(err, core.ErrTwoFactorLocked):
+		s.recordActivity(r.Context(), "account", "account.delete.failed", tok.AccountID, tok.AccountID,
+			"@user account deletion blocked (2FA locked)",
+			map[string]string{"reason": "2fa_locked"})
 		w.Header().Set("Retry-After", "900")
 		writeError(w, http.StatusTooManyRequests, "too many wrong codes; try again in 15 minutes")
 	default:
@@ -230,21 +264,39 @@ func (s *Server) handleLinkWFC(w http.ResponseWriter, r *http.Request, tok store
 		req.Code = req.FriendCode
 	}
 	if !s.wfcPairAllowed(tok.AccountID) {
+		s.recordActivity(r.Context(), "account", "account.link.wfc.failed", tok.AccountID, tok.AccountID,
+			"@user hit Wii/DS linking rate limit",
+			map[string]string{"namespace": "wfc", "reason": "rate_limited"})
 		writeError(w, http.StatusTooManyRequests, "too many codes tried; wait a few minutes")
 		return
 	}
 	p, err := accounts.ApproveWFC(r.Context(), s.WFC, tok.AccountID, req.Code, clientKey(r), strings.TrimSpace(req.Name))
 	switch {
 	case err == nil:
+		s.recordActivity(r.Context(), "account", "account.link.wfc", tok.AccountID, tok.AccountID,
+			"@user linked a Wii/DS console",
+			map[string]string{"namespace": "wfc", "unit": p.Unit, "already_linked": fmt.Sprint(p.AlreadyLinked)})
 		writeJSON(w, http.StatusCreated, map[string]any{"namespace": "wfc", "linked": true, "unit": p.Unit, "already_linked": p.AlreadyLinked})
 	case errors.Is(err, wfc.ErrPairingCode):
+		s.recordActivity(r.Context(), "account", "account.link.wfc.failed", tok.AccountID, tok.AccountID,
+			"@user failed to link Wii/DS console (unknown or expired code)",
+			map[string]string{"namespace": "wfc", "reason": "unknown_or_expired_code"})
 		writeError(w, http.StatusNotFound, "that code is unknown or has expired; connect on the console again for a new one")
 	case errors.Is(err, wfc.ErrConflict):
+		s.recordActivity(r.Context(), "account", "account.link.wfc.failed", tok.AccountID, tok.AccountID,
+			"@user failed to link Wii/DS console (conflict or limit reached)",
+			map[string]string{"namespace": "wfc", "reason": "conflict_or_limit"})
 		writeError(w, http.StatusConflict, "that console is linked to another account, or this account has the most consoles it may link")
 	case errors.Is(err, wfc.ErrApprovalFailed):
+		s.recordActivity(r.Context(), "account", "account.link.wfc.failed", tok.AccountID, tok.AccountID,
+			"@user failed to link Wii/DS console (approval failed)",
+			map[string]string{"namespace": "wfc", "reason": "approval_failed"})
 		writeError(w, http.StatusConflict, "the link could not be made; connect on the console again for a new code")
 	default:
 		s.log.Error("api wfc approve", "err", err)
+		s.recordActivity(r.Context(), "error", "account.link.wfc.failed", tok.AccountID, tok.AccountID,
+			"@user Wii/DS link failed (WFC server unreachable)",
+			map[string]string{"namespace": "wfc", "reason": "upstream_unavailable"})
 		writeError(w, http.StatusBadGateway, "could not reach the Wii/DS server")
 	}
 }
@@ -285,9 +337,15 @@ func (s *Server) handleUnlink(w http.ResponseWriter, r *http.Request, tok store.
 	}
 	if err := s.Links.Unlink(r.Context(), link.LinkID, "unlink:"+tok.AccountID+":"+link.LinkID); err != nil {
 		s.log.Error("api unlink", "err", err)
+		s.recordActivity(r.Context(), "error", "account.unlink.failed", tok.AccountID, tok.AccountID,
+			"@user failed to unlink "+r.PathValue("namespace")+" console",
+			map[string]string{"namespace": r.PathValue("namespace")})
 		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
+	s.recordActivity(r.Context(), "account", "account.unlink", tok.AccountID, tok.AccountID,
+		"@user unlinked "+r.PathValue("namespace")+" console",
+		map[string]string{"namespace": r.PathValue("namespace")})
 	writeJSON(w, http.StatusOK, map[string]any{"unlinked": true})
 }
 
@@ -303,10 +361,16 @@ func (s *Server) uploadAvatar(w http.ResponseWriter, r *http.Request, tok store.
 	defer file.Close()
 	if err := s.Media.StoreAvatar(r.Context(), tok.AccountID, file); err != nil {
 		if errors.Is(err, media.ErrInvalid) {
+			s.recordActivity(r.Context(), "account", "account.avatar.failed", tok.AccountID, tok.AccountID,
+				"@user avatar upload rejected (invalid format or size)",
+				map[string]string{"reason": "invalid_image"})
 			writeError(w, http.StatusBadRequest, "upload a PNG or JPEG up to 4 MiB")
 			return
 		}
 		s.log.Error("api store avatar", "err", err)
+		s.recordActivity(r.Context(), "error", "account.avatar.failed", tok.AccountID, tok.AccountID,
+			"@user avatar upload failed (storage error)",
+			map[string]string{"reason": "storage_error"})
 		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
@@ -357,11 +421,17 @@ func (s *Server) unlinkWFC(w http.ResponseWriter, r *http.Request, tok store.API
 	}
 	switch err := s.WFC.Unlink(r.Context(), tok.AccountID, linkID, r.URL.Query().Get("erase") == "1"); {
 	case err == nil:
+		s.recordActivity(r.Context(), "account", "account.unlink", tok.AccountID, tok.AccountID,
+			"@user unlinked a Wii/DS console",
+			map[string]string{"namespace": "wfc", "erase": fmt.Sprint(r.URL.Query().Get("erase") == "1")})
 		writeJSON(w, http.StatusOK, map[string]any{"unlinked": true})
 	case errors.Is(err, wfc.ErrNotFound):
 		writeError(w, http.StatusNotFound, "no such console on this account")
 	default:
 		s.log.Error("api wfc unlink", "err", err)
+		s.recordActivity(r.Context(), "error", "account.unlink.failed", tok.AccountID, tok.AccountID,
+			"@user failed to unlink Wii/DS console (WFC server unreachable)",
+			map[string]string{"namespace": "wfc", "reason": "upstream_unavailable"})
 		writeError(w, http.StatusBadGateway, "could not reach the Wii/DS server")
 	}
 }

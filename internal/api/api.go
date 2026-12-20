@@ -415,13 +415,23 @@ func (s *Server) afterLogin(w http.ResponseWriter, r *http.Request, coreSession 
 	case errors.As(err, &pending):
 		out := map[string]any{"error": "this account is closed; restore it with POST /api/v1/token/restore",
 			"code": "account_deletion_pending", "deletion_pending": true}
+		detail := map[string]string{"reason": "deletion_pending"}
 		if !pending.EraseAfter.IsZero() {
 			out["erase_after"] = pending.EraseAfter.UTC().Format(time.RFC3339)
+			detail["erase_after"] = pending.EraseAfter.UTC().Format(time.RFC3339)
 		}
+		s.recordActivity(r.Context(), "account", "account.login.deletion_pending", "", "",
+			"App sign-in blocked: account pending deletion", detail)
 		writeJSON(w, http.StatusConflict, out)
 	case errors.Is(err, core.ErrErasureStarted):
+		s.recordActivity(r.Context(), "account", "account.login.failed", "", "",
+			"App sign-in blocked: account erasure started",
+			map[string]string{"reason": "erasure_started"})
 		writeJSON(w, http.StatusGone, map[string]any{"error": "the grace period is over; this account is being erased", "code": "account_erasure_started"})
 	case err != nil:
+		s.recordActivity(r.Context(), "account", "account.login.failed", "", "",
+			"Failed app sign-in attempt (invalid credentials)",
+			map[string]string{"reason": "invalid_credentials"})
 		writeError(w, http.StatusUnauthorized, "invalid credentials")
 	default:
 		s.mintBearer(w, r, coreSession)
@@ -452,12 +462,21 @@ func (s *Server) handleMintToken2FA(w http.ResponseWriter, r *http.Request) {
 	case err == nil:
 		s.mintBearer(w, r, coreSession)
 	case errors.Is(err, core.ErrInvalidCode):
+		s.recordActivity(r.Context(), "account", "account.login.failed", "", "",
+			"Failed app 2FA verification (invalid or expired code)",
+			map[string]string{"reason": "invalid_2fa_code"})
 		writeError(w, http.StatusUnauthorized, "invalid code, or the challenge has expired; sign in again")
 	case errors.Is(err, core.ErrTwoFactorLocked):
+		s.recordActivity(r.Context(), "account", "account.login.2fa_locked", "", "",
+			"App 2FA verification locked out after too many failed attempts",
+			map[string]string{"reason": "2fa_locked", "retry_after_seconds": "900"})
 		w.Header().Set("Retry-After", "900")
 		writeError(w, http.StatusTooManyRequests, "too many wrong codes; try again in 15 minutes")
 	default:
 		s.log.Error("mint token: 2fa", "err", err)
+		s.recordActivity(r.Context(), "error", "account.login.failed", "", "",
+			"App 2FA verification failed (account service unreachable)",
+			map[string]string{"reason": "upstream_unavailable"})
 		writeError(w, http.StatusBadGateway, "the account service did not answer")
 	}
 }
@@ -474,6 +493,9 @@ func (s *Server) mintBearer(w http.ResponseWriter, r *http.Request, coreSession 
 	}
 	if acct.Status == "banned" {
 		_ = s.Core.Logout(context.Background(), coreSession)
+		s.recordActivity(r.Context(), "account", "account.login.banned", acct.ID, acct.ID,
+			"@user sign-in blocked (account suspended)",
+			map[string]string{"status": acct.Status})
 		writeError(w, http.StatusForbidden, "this account is suspended")
 		return
 	}
@@ -1065,6 +1087,22 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request, tok
 		writeError(w, http.StatusBadRequest, "invalid body")
 		return
 	}
+	var changed []string
+	if req.DisplayName != "" {
+		changed = append(changed, "display_name")
+	}
+	if req.Bio != nil {
+		changed = append(changed, "bio")
+	}
+	if req.Motto != nil {
+		changed = append(changed, "motto")
+	}
+	if req.Country != "" {
+		changed = append(changed, "country")
+	}
+	if req.Birthday != "" {
+		changed = append(changed, "birthday")
+	}
 	// The core keeps a blank display name but stores country and birthday as sent, so a
 	// field the app left out is filled from the account before it can be erased.
 	if req.Country == "" || req.Birthday == "" {
@@ -1084,8 +1122,16 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request, tok
 	if err != nil {
 		// The core validates: a two-letter country, an ISO date, a name of a
 		// sane length. Its complaint is the useful one to pass on.
+		s.recordActivity(r.Context(), "account", "account.profile.update.failed", tok.AccountID, tok.AccountID,
+			"@user profile update rejected",
+			map[string]string{"fields": strings.Join(changed, ", ")})
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
+	}
+	if len(changed) > 0 {
+		s.recordActivity(r.Context(), "account", "account.profile.update", tok.AccountID, tok.AccountID,
+			"@user updated their profile ("+strings.Join(changed, ", ")+")",
+			map[string]string{"fields": strings.Join(changed, ", ")})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"saved": true})
 }

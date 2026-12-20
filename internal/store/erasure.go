@@ -68,6 +68,7 @@ func (s *PG) EraseAccount(ctx context.Context, accountID string) error {
 		`DELETE FROM account_bans WHERE account_id=$1`,
 		`DELETE FROM operator_applications WHERE account_id=$1`,
 		`DELETE FROM discord_links WHERE account_id=$1`,
+		`DELETE FROM staff_activity WHERE account_id=$1 OR actor_id=$1`,
 	} {
 		if _, err := tx.Exec(ctx, q, accountID); err != nil {
 			return err
@@ -191,6 +192,7 @@ func (m *Memory) EraseAccount(_ context.Context, accountID string) error {
 		}
 	}
 	m.support.crashes = crashes
+	m.staffActivity = slices.DeleteFunc(m.staffActivity, func(ev StaffActivityEvent) bool { return ev.AccountID == accountID || ev.ActorID == accountID })
 	return nil
 }
 

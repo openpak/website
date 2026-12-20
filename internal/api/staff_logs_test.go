@@ -11,6 +11,7 @@ import (
 
 	"github.com/openpak/website/internal/chat"
 	"github.com/openpak/website/internal/logstore"
+	"github.com/openpak/website/internal/rewards"
 	"github.com/openpak/website/internal/store"
 )
 
@@ -232,4 +233,211 @@ func TestStaffLogsAnomalies(t *testing.T) {
 	s.Chat.CommunityEligible = func(context.Context, string) bool { return false }
 	fetch(403)
 	_ = store.APIToken{}
+}
+
+func TestStaffLogsRewardsActivitiesAndDetails(t *testing.T) {
+	s, fc, db := newTestAPI(t)
+	fc.accounts["b@x.test"] = "password-B-1"
+	fc.verified["b@x.test"] = true
+	tok := mintFor(t, s, "a@x.test", "password-A-1")
+	_ = mintFor(t, s, "b@x.test", "password-B-1")
+	now := time.Now().UTC().Truncate(time.Second)
+
+	// Fake rewards admin server serving global ledger & flags.
+	rewardsDown := false
+	rewardsSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if rewardsDown {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		if r.Header.Get("X-Admin-Key") != "adm-key" || r.Header.Get("X-Admin-Actor") == "" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		switch r.URL.Path {
+		case "/internal/v1/admin/ledger":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"entries": []map[string]any{
+					{
+						"id": 91, "account_id": "acct-b@x.test", "delta": -150,
+						"kind": "spend", "source": "redeem", "ref": "icon-tabby",
+						"ref_label": "Tabby Icon", "balance": 350, "frozen": false,
+						"created_at": now.Add(-1 * time.Minute),
+					},
+					{
+						"id": 90, "account_id": "acct-b@x.test", "delta": 25,
+						"kind": "earn", "source": "mission", "ref": "first-online:once",
+						"ref_label": "First Online Match", "balance": 500, "frozen": false,
+						"created_at": now.Add(-2 * time.Minute),
+					},
+					{
+						"id": 89, "account_id": "acct-b@x.test", "delta": 50,
+						"kind": "adjust", "source": "admin", "ref": "weekend prize",
+						"actor": "acct-a@x.test", "balance": 475, "frozen": false,
+						"created_at": now.Add(-3 * time.Minute),
+					},
+				},
+			})
+		case "/internal/v1/admin/flags":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"flags": []map[string]any{
+					{
+						"id": 7, "account_id": "acct-b@x.test", "reason": "play-cap-streak",
+						"detail": `{"days":5}`, "raised_at": now.Add(-4 * time.Minute),
+					},
+				},
+			})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer rewardsSrv.Close()
+	s.Rewards = &rewards.Client{BaseURL: rewardsSrv.URL, AdminKey: "adm-key", HTTP: rewardsSrv.Client()}
+
+	// Seed small diagnostic activity, crash report, ticket, and moderation audit.
+	_ = db.RecordStaffActivity(t.Context(), store.StaffActivityEvent{
+		Kind:      "rewards",
+		Action:    "rewards.redeem.failed",
+		AccountID: "acct-b@x.test",
+		ActorID:   "acct-b@x.test",
+		Summary:   "@user failed to redeem theme-harbor (not_enough_points)",
+		Detail:    map[string]string{"item": "theme-harbor", "code": "not_enough_points", "http_status": "402"},
+		CreatedAt: now.Add(-30 * time.Second),
+	})
+	_ = db.RecordStaffActivity(t.Context(), store.StaffActivityEvent{
+		Kind:      "account",
+		Action:    "account.link.wfc.failed",
+		AccountID: "acct-b@x.test",
+		ActorID:   "acct-b@x.test",
+		Summary:   "@user failed to link Wii/DS console (unknown_or_expired_code)",
+		Detail:    map[string]string{"namespace": "wfc", "reason": "unknown_or_expired_code"},
+		CreatedAt: now.Add(-45 * time.Second),
+	})
+	_, _ = db.CreateCrash(t.Context(), store.CrashReport{
+		Source:    "harbor",
+		Version:   "0.9.1",
+		OS:        "linux",
+		TitleID:   "0100152000022000",
+		ErrorCode: "E-404",
+		Message:   "Vulkan device lost",
+		AccountID: "acct-b@x.test",
+		Signature: "sig-harbor-404",
+	})
+	_, _ = db.CreateTicket(t.Context(), store.Ticket{
+		AccountID: "acct-b@x.test",
+		Subject:   "Points missing after match",
+		Category:  "switch",
+		Status:    store.TicketOpen,
+	}, store.TicketMessage{AuthorID: "acct-b@x.test", Body: "help"})
+	_ = db.AddAudit(t.Context(), "acct-a@x.test", "community.warn", `account=acct-b@x.test reason="off topic"`)
+
+	scopes := `"admin","moderation","services"`
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"activity_scopes":[` + scopes + `],"activity":[{"action":"remove","channel":"help","actor":"acct-a@x.test","subject":"acct-b@x.test","post":42,"at":"` + now.Add(-5*time.Minute).Format(time.RFC3339) + `"}]}`))
+	}))
+	defer upstream.Close()
+	s.Chat = &chat.Client{BaseURL: upstream.URL, HTTP: upstream.Client(), CommunityEligible: func(context.Context, string) bool { return true }}
+	s.StaffLogs = &testStaffLogs{}
+
+	fetch := func() (events []activityRow, unavailable []string) {
+		t.Helper()
+		rec := do(t, s, "POST", "/api/v1/me/community/staff/logs", tok, map[string]any{})
+		if rec.Code != 200 {
+			t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+		}
+		var out struct {
+			Events      []activityRow `json:"events"`
+			Unavailable []string      `json:"unavailable"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		return out.Events, out.Unavailable
+	}
+
+	// 1. Verified admin sees rewards earned/spent/adjusted/flags, small activities, crash with account, ticket, and moderation details.
+	s.AdminIDs = []string{"acct-a@x.test"}
+	events, unavail := fetch()
+	if len(unavail) != 0 {
+		t.Fatalf("unexpected unavailable: %v", unavail)
+	}
+	var sawSpend, sawEarn, sawAdjust, sawFlag, sawRedeemFail, sawWfcFail, sawCrash, sawTicket, sawMod bool
+	for _, ev := range events {
+		if ev.Details == nil {
+			t.Fatalf("every event must include structured details: %+v", ev)
+		}
+		switch ev.Details.Action {
+		case "rewards.spend.redeem":
+			sawSpend = true
+			if ev.Kind != "rewards" || ev.Details.Delta == nil || *ev.Details.Delta != -150 || ev.Details.AccountID != "acct-b@x.test" || !strings.Contains(ev.Message, "Tabby Icon") {
+				t.Fatalf("unexpected spend event: %+v details=%+v", ev, ev.Details)
+			}
+		case "rewards.earn.mission":
+			sawEarn = true
+			if ev.Kind != "rewards" || ev.Details.Delta == nil || *ev.Details.Delta != 25 || !strings.Contains(ev.Message, "First Online Match") {
+				t.Fatalf("unexpected earn event: %+v details=%+v", ev, ev.Details)
+			}
+		case "rewards.adjust.admin":
+			sawAdjust = true
+			if ev.Kind != "rewards" || ev.Details.Delta == nil || *ev.Details.Delta != 50 {
+				t.Fatalf("unexpected adjust event: %+v details=%+v", ev, ev.Details)
+			}
+		case "rewards.flag.play-cap-streak":
+			sawFlag = true
+			if ev.Kind != "rewards" || ev.Details.AccountID != "acct-b@x.test" {
+				t.Fatalf("unexpected flag event: %+v details=%+v", ev, ev.Details)
+			}
+		case "rewards.redeem.failed":
+			sawRedeemFail = true
+			if ev.Kind != "rewards" || ev.Details.Hint == "" || len(ev.Details.Fields) == 0 {
+				t.Fatalf("unexpected redeem fail event: %+v details=%+v", ev, ev.Details)
+			}
+		case "account.link.wfc.failed":
+			sawWfcFail = true
+			if ev.Kind != "account" || ev.Details.AccountID != "acct-b@x.test" {
+				t.Fatalf("unexpected wfc fail event: %+v details=%+v", ev, ev.Details)
+			}
+		case "crash.reported":
+			sawCrash = true
+			if ev.Kind != "error" || ev.Details.AccountID != "acct-b@x.test" {
+				t.Fatalf("unexpected admin crash event: %+v details=%+v", ev, ev.Details)
+			}
+		case "ticket.open":
+			sawTicket = true
+			if ev.Kind != "account" || !strings.Contains(ev.Message, "Points missing after match") {
+				t.Fatalf("unexpected ticket event: %+v details=%+v", ev, ev.Details)
+			}
+		case "moderation.remove":
+			sawMod = true
+			if ev.Details.AccountID != "acct-b@x.test" {
+				t.Fatalf("unexpected moderation event details: %+v", ev.Details)
+			}
+		}
+	}
+	if !sawSpend || !sawEarn || !sawAdjust || !sawFlag || !sawRedeemFail || !sawWfcFail || !sawCrash || !sawTicket || !sawMod {
+		t.Fatalf("missing expected events: spend=%v earn=%v adjust=%v flag=%v redeemFail=%v wfcFail=%v crash=%v ticket=%v mod=%v",
+			sawSpend, sawEarn, sawAdjust, sawFlag, sawRedeemFail, sawWfcFail, sawCrash, sawTicket, sawMod)
+	}
+
+	// 2. Services-only developer sees anonymized crash (NO account_id!) and NEVER sees rewards or account activities.
+	scopes = `"services"`
+	s.AdminIDs = nil
+	events, _ = fetch()
+	for _, ev := range events {
+		if ev.Kind == "rewards" || ev.Kind == "account" {
+			t.Fatalf("developer saw restricted event: %+v", ev)
+		}
+		if ev.Details != nil && ev.Details.AccountID != "" {
+			t.Fatalf("developer saw account_id leak on event: %+v details=%+v", ev, ev.Details)
+		}
+	}
+
+	// 3. When rewards upstream fails for admin, "Rewards activity" is reported in unavailable and other events still load.
+	scopes = `"admin","services"`
+	s.AdminIDs = []string{"acct-a@x.test"}
+	rewardsDown = true
+	events, unavail = fetch()
+	if len(events) == 0 || !strings.Contains(strings.Join(unavail, ","), "Rewards activity") {
+		t.Fatalf("expected Rewards activity in unavailable while keeping other events: events=%d unavail=%v", len(events), unavail)
+	}
 }

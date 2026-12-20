@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -97,6 +98,14 @@ func (s *Server) handleRewardsClaim(w http.ResponseWriter, r *http.Request, tok 
 	}
 	n, err := s.Rewards.Claim(r.Context(), tok.CoreSessionID, in.Mission, in.Period)
 	if err != nil {
+		status, code := pages.RewardsFailure(err)
+		kind := "rewards"
+		if status >= 500 {
+			kind = "error"
+		}
+		s.recordActivity(r.Context(), kind, "rewards.claim.failed", tok.AccountID, tok.AccountID,
+			"@user failed to claim mission "+in.Mission+" ("+code+")",
+			map[string]string{"mission": in.Mission, "period": in.Period, "code": code, "http_status": strconv.Itoa(status)})
 		s.rewardsFailed(w, "claim", err)
 		return
 	}
@@ -118,6 +127,14 @@ func (s *Server) handleRewardsRedeem(w http.ResponseWriter, r *http.Request, tok
 		key = hex.EncodeToString(b)
 	}
 	if err := s.Rewards.Redeem(r.Context(), tok.CoreSessionID, in.Item, key); err != nil {
+		status, code := pages.RewardsFailure(err)
+		kind := "rewards"
+		if status >= 500 {
+			kind = "error"
+		}
+		s.recordActivity(r.Context(), kind, "rewards.redeem.failed", tok.AccountID, tok.AccountID,
+			"@user failed to redeem "+in.Item+" ("+code+")",
+			map[string]string{"item": in.Item, "code": code, "http_status": strconv.Itoa(status)})
 		s.rewardsFailed(w, "purchase", err)
 		return
 	}
@@ -138,9 +155,23 @@ func (s *Server) handleRewardsEquip(w http.ResponseWriter, r *http.Request, tok 
 		return
 	}
 	if err := s.Rewards.Equip(r.Context(), tok.CoreSessionID, in.Slot, in.Item); err != nil {
+		status, code := pages.RewardsFailure(err)
+		kind := "rewards"
+		if status >= 500 {
+			kind = "error"
+		}
+		s.recordActivity(r.Context(), kind, "rewards.equip.failed", tok.AccountID, tok.AccountID,
+			"@user failed to update rewards slot "+in.Slot+" ("+code+")",
+			map[string]string{"slot": in.Slot, "item": in.Item, "code": code, "http_status": strconv.Itoa(status)})
 		s.rewardsFailed(w, "equip", err)
 		return
 	}
+	summary := "@user equipped " + in.Item + " (" + in.Slot + ")"
+	if in.Item == "" {
+		summary = "@user cleared rewards slot " + in.Slot
+	}
+	s.recordActivity(r.Context(), "rewards", "rewards.equip", tok.AccountID, tok.AccountID, summary,
+		map[string]string{"slot": in.Slot, "item": in.Item})
 	s.Pages.ForgetTheme(tok.AccountID)
 	if in.Slot == "profile_icon" && in.Item != "" && s.Media != nil {
 		s.applyRewardsAvatar(r.Context(), tok.AccountID, in.Item)
@@ -152,10 +183,16 @@ func (s *Server) applyRewardsAvatar(ctx context.Context, accountID, itemID strin
 	imgBytes, err := s.Rewards.AvatarImage(ctx, itemID)
 	if err != nil {
 		s.log.Warn("api: fetch rewards avatar", "item", itemID, "err", err)
+		s.recordActivity(ctx, "rewards", "rewards.avatar.failed", accountID, accountID,
+			"@user rewards profile icon sync failed ("+itemID+")",
+			map[string]string{"item": itemID, "stage": "fetch"})
 		return
 	}
 	if err := s.Media.StoreAvatar(ctx, accountID, bytes.NewReader(imgBytes)); err != nil {
 		s.log.Warn("api: store rewards avatar", "item", itemID, "err", err)
+		s.recordActivity(ctx, "rewards", "rewards.avatar.failed", accountID, accountID,
+			"@user rewards profile icon sync failed ("+itemID+")",
+			map[string]string{"item": itemID, "stage": "store"})
 		return
 	}
 	if s.DB != nil {
@@ -176,8 +213,23 @@ func (s *Server) handleRewardsSettings(w http.ResponseWriter, r *http.Request, t
 		return
 	}
 	if err := s.Rewards.Settings(r.Context(), tok.CoreSessionID, in.Showcase, in.Paused); err != nil {
+		status, code := pages.RewardsFailure(err)
+		kind := "rewards"
+		if status >= 500 {
+			kind = "error"
+		}
+		s.recordActivity(r.Context(), kind, "rewards.settings.failed", tok.AccountID, tok.AccountID,
+			"@user failed to update rewards settings ("+code+")",
+			map[string]string{"code": code, "http_status": strconv.Itoa(status)})
 		s.rewardsFailed(w, "settings", err)
 		return
 	}
+	state := "active"
+	if in.Paused {
+		state = "paused"
+	}
+	s.recordActivity(r.Context(), "rewards", "rewards.settings", tok.AccountID, tok.AccountID,
+		"@user updated rewards settings (earning "+state+")",
+		map[string]string{"paused": strconv.FormatBool(in.Paused), "showcase_public": strconv.FormatBool(in.Showcase)})
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }

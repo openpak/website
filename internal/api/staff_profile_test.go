@@ -89,7 +89,9 @@ func setupStaffProfileHarness(t *testing.T) (*Server, *fakeCore, *store.Memory, 
 
 	c := companion.New(db)
 	c.History = apiHistory{}
-	c.Catalogue = func(context.Context) map[string]string { return map[string]string{"0100E65002BB8000": "Mario Kart 8 Deluxe"} }
+	c.Catalogue = func(context.Context) map[string]string {
+		return map[string]string{"0100E65002BB8000": "Mario Kart 8 Deluxe"}
+	}
 	s.Companion = c
 
 	fm := &fakeStaffMod{

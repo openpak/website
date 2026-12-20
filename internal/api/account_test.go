@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/openpak/website/internal/wfc/wfctest"
 	"github.com/openpak/website/internal/media"
 	"github.com/openpak/website/internal/ratelimit"
 	"github.com/openpak/website/internal/store"
+	"github.com/openpak/website/internal/wfc/wfctest"
 )
 
 func signIn(t *testing.T, s *Server) string {

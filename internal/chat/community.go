@@ -103,8 +103,13 @@ type channelAccess struct {
 type Activity struct {
 	Scopes []string `json:"activity_scopes"`
 	Events []struct {
-		Action, Channel string
-		At              time.Time
+		Action  string    `json:"action"`
+		Channel string    `json:"channel"`
+		At      time.Time `json:"at"`
+		Actor   string    `json:"actor,omitempty"`
+		Subject string    `json:"subject,omitempty"`
+		Post    int64     `json:"post,omitempty"`
+		Detail  string    `json:"detail,omitempty"`
 	} `json:"activity"`
 }
 

@@ -185,11 +185,11 @@ func (s *Server) filterEligibleRecipients(ctx context.Context, ids []string, r s
 }
 
 type broadcastTarget struct {
-	kind       string // "everyone", "game", "platform", "channel"
-	label      string // "@everyone", "@mk8d", "@switch", "@staff"
-	gameIDs    []int64
-	slug       string
-	community  string // mapped OpenVerse community ID for OpenVerse-backed channels
+	kind      string // "everyone", "game", "platform", "channel"
+	label     string // "@everyone", "@mk8d", "@switch", "@staff"
+	gameIDs   []int64
+	slug      string
+	community string // mapped OpenVerse community ID for OpenVerse-backed channels
 }
 
 func (s *Server) resolveBroadcastTargets(ctx context.Context, text string) ([]broadcastTarget, map[string]bool) {

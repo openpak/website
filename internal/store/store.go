@@ -139,6 +139,7 @@ type Store interface {
 	PlayabilityStore
 	TitleFeatureStore
 	DiscordStore
+	StaffActivityStore
 }
 
 // PushToken is one app install that can be notified.
