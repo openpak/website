@@ -41,7 +41,7 @@ type Item struct {
 	Price                       *int
 	Platforms                   []string
 	Limited                     bool
-	GameID, GameSlot, Rarity    string // game cosmetics only
+	GameID, GameRef, GameSlot, Rarity string // game cosmetics only
 }
 
 type Mission struct {
@@ -86,7 +86,7 @@ func (st *State) items(t testing.TB) []Item {
 	}
 	out := make([]Item, len(raw))
 	for i, r := range raw {
-		out[i] = Item{r.ID, r.Kind, r.Name, r.Description, r.Price, r.Platforms, r.Limited, r.Game.GameID, r.Game.Slot, r.Game.Rarity}
+		out[i] = Item{r.ID, r.Kind, r.Name, r.Description, r.Price, r.Platforms, r.Limited, r.Game.GameID, "", r.Game.Slot, r.Game.Rarity}
 	}
 	return append(out, st.Extra...)
 }
@@ -135,7 +135,11 @@ func New(t testing.TB, st *State) *rewards.Client {
 		m := map[string]any{"id": it.ID, "kind": it.Kind, "name": it.Name, "description": it.Description, "price": it.Price,
 			"platforms": it.Platforms, "limited": it.Limited, "has_preview": it.Kind != "title"}
 		if it.GameID != "" {
-			m["game"] = map[string]string{"game_id": it.GameID, "game_ref": it.ID, "slot": it.GameSlot, "rarity": it.Rarity}
+			ref := it.GameRef
+			if ref == "" {
+				ref = it.ID
+			}
+			m["game"] = map[string]string{"game_id": it.GameID, "game_ref": ref, "slot": it.GameSlot, "rarity": it.Rarity}
 		}
 		if withOwn {
 			m["owned"] = st.Owned[it.ID]

@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"golang.org/x/text/language"
@@ -38,16 +39,18 @@ var itemKinds = []string{"badge", "profile_icon", "theme", "title", "switch_icon
 // gameNames are the proper names a hosted game is shown under; none of them is translated. A game this site
 // has no name for is shown by its id, spaced.
 var gameNames = map[string]string{
-	"dst":                 "Don't Starve Together",
-	"stumble-guys":        "Stumble Guys",
-	"fall-guys":           "Fall Guys",
-	"among-us":            "Among Us",
-	"crash-team-racing":   "Crash Team Racing Nitro-Fueled",
-	"super-animal-royale": "Super Animal Royale",
-	"splatoon-2":          "Splatoon 2",
-	"splatoon-3":          "Splatoon 3",
-	"astroneer":           "ASTRONEER",
-	"xbox360-avatar":      "Xbox 360 avatar items",
+	"dst":                          "Don't Starve Together",
+	"stumble-guys":                 "Stumble Guys",
+	"fall-guys":                    "Fall Guys",
+	"among-us":                     "Among Us",
+	"crash-team-racing":            "Crash Team Racing Nitro-Fueled",
+	"super-animal-royale":          "Super Animal Royale",
+	"splatoon-2":                   "Splatoon 2",
+	"splatoon-3":                   "Splatoon 3",
+	"astroneer":                    "ASTRONEER",
+	"minecraft":                    "Minecraft",
+	"hello-kitty-island-adventure": "Hello Kitty Island Adventure",
+	"xbox360-avatar":               "Xbox 360 avatar items",
 }
 
 // gameShort is a shorter name for a tile's game chip; none today: a chip carries the game's full name and wraps.
@@ -56,16 +59,18 @@ var gameShort = map[string]string{}
 // gameArtOf is where the site hosts a hosted game's own title art: a Switch game's icon route, any other game's
 // cover tile under /static/art/titles. "" when it has none, and the tile then draws the game's name.
 var gameArtOf = map[string]struct{ Console, Name, SwitchID string }{
-	"dst":                 {"Switch", "Don't Starve Together", "010090100E334000"},
-	"stumble-guys":        {"Switch", "Stumble Guys", "0100A9E01AE9A000"},
-	"fall-guys":           {"Switch", "Fall Guys", "0100C3C015738000"},
-	"among-us":            {"Switch", "Among Us", "0100B0C013912000"},
-	"crash-team-racing":   {"Switch", "Crash Team Racing Nitro-Fueled", "0100F9F00C696000"},
-	"super-animal-royale": {"Switch", "Super Animal Royale", "0100DB3011E8C000"},
-	"splatoon-2":          {"Switch", "Splatoon 2", "0100F8F0000A2000"},
-	"splatoon-3":          {"Switch", "Splatoon 3", "0100C2500FC20000"},
-	"astroneer":           {"Switch", "ASTRONEER", "0100E63013E60000"},
-	"xbox360-avatar":      {"Xbox 360", "Xbox 360 avatar items", ""},
+	"dst":                          {"Switch", "Don't Starve Together", "010090100E334000"},
+	"stumble-guys":                 {"Switch", "Stumble Guys", "0100A9E01AE9A000"},
+	"fall-guys":                    {"Switch", "Fall Guys", "0100C3C015738000"},
+	"among-us":                     {"Switch", "Among Us", "0100B0C013912000"},
+	"crash-team-racing":            {"Switch", "Crash Team Racing Nitro-Fueled", "0100F9F00C696000"},
+	"super-animal-royale":          {"Switch", "Super Animal Royale", "0100DB3011E8C000"},
+	"splatoon-2":                   {"Switch", "Splatoon 2", "0100F8F0000A2000"},
+	"splatoon-3":                   {"Switch", "Splatoon 3", "0100C2500FC20000"},
+	"astroneer":                    {"Switch", "ASTRONEER", "0100E63013E60000"},
+	"minecraft":                    {"Switch", "Minecraft", "0100D71004694000"},
+	"hello-kitty-island-adventure": {"Switch", "Hello Kitty Island Adventure", "010027901C89C000"},
+	"xbox360-avatar":               {"Xbox 360", "Xbox 360 avatar items", ""},
 }
 
 // platformNames are the proper names a catalogue platform is shown under; none of them is translated.
@@ -85,6 +90,7 @@ type itemView struct {
 	Key       string
 	Wide      bool   // themes show a wide preview, everything else a square one
 	Where     string // "Web, App, Switch"; for a game item "Don't Starve Together, Switch"
+	GameID    string // game items: the hosted game's id
 	GameName  string // game items: the game's name
 	GameChip  string // game items: the name on a tile's chip (the full name, wrapped)
 	Consoles  string // game items: where it works, "Switch"
@@ -210,8 +216,9 @@ type rewardsPage struct {
 
 	// My items: what is equipped in each slot, then everything owned by kind (earned ladder badges are one tile
 	// per family, in the Badges group).
-	Slots  []slotView
-	Groups []kindGroup
+	Slots             []slotView
+	Groups            []kindGroup
+	HKIACodeAvailable bool
 
 	names map[string]string // item and mission names by id
 }
@@ -236,7 +243,7 @@ func (s *Server) handleRewards(w http.ResponseWriter, r *http.Request) {
 	if !slices.Contains(rewardsTabs, tab) {
 		tab = rewardsTabs[0]
 	}
-	page := rewardsPage{baseData: d, Available: s.Rewards != nil, Tab: tab, Tabs: rewardsTabs}
+	page := rewardsPage{baseData: d, Available: s.Rewards != nil, Tab: tab, Tabs: rewardsTabs, HKIACodeAvailable: s.HKIAClaimCode != nil}
 	if s.Rewards == nil {
 		s.render(w, http.StatusOK, "rewards.html", page)
 		return
@@ -457,7 +464,7 @@ func (s *Server) itemOf(lang string, me rewards.Me, it rewards.Item) itemView {
 	}
 	iv.PackSlug, iv.Pack = packForItem(lang, it)
 	if g := it.Game; g != nil {
-		iv.Slot, iv.Rarity = g.Slot, g.Rarity
+		iv.GameID, iv.Slot, iv.Rarity = g.GameID, g.Slot, g.Rarity
 		n, ok := gameNames[g.GameID]
 		if !ok {
 			n = strings.ReplaceAll(g.GameID, "-", " ")
@@ -664,6 +671,11 @@ func rewardsNotice(lang string, q url.Values, names map[string]string) (string, 
 		}
 	case "unequipped":
 		return t("rewards.msg.unequipped"), false
+	case "hkiacode":
+		code := strings.ToUpper(strings.TrimSpace(q.Get("code")))
+		if name := names[q.Get("i")]; name != "" && isValidHKIACode(code) {
+			return fmt.Sprintf(t("rewards.msg.hkiacode"), name, code), false
+		}
 	case "saved":
 		return t("rewards.msg.saved"), false
 	case "nopoints":
@@ -807,6 +819,99 @@ func (s *Server) handleRewardsSettings(w http.ResponseWriter, r *http.Request) {
 	s.rewardsAction(w, r, "settings", "settings", func(v *viewer) (url.Values, error) {
 		return nil, s.Rewards.Settings(r.Context(), v.CoreSessionID, r.PostFormValue("showcase") == "1", r.PostFormValue("paused") == "1")
 	}, "saved")
+}
+
+func isValidHKIACode(code string) bool {
+	if len(code) != 8 || !strings.HasPrefix(code, "S1") {
+		return false
+	}
+	for i := 2; i < len(code); i++ {
+		c := code[i]
+		if !((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *Server) handleRewardsClaimCode(w http.ResponseWriter, r *http.Request) {
+	s.rewardsAction(w, r, "collection", "collection", func(v *viewer) (url.Values, error) {
+		if s.HKIAClaimCode == nil {
+			return nil, errors.New("hkia claim codes unavailable")
+		}
+		itemID := strings.TrimSpace(r.PostFormValue("item"))
+		if itemID == "" {
+			return nil, errors.New("missing item")
+		}
+		me, err := s.Rewards.Me(r.Context(), v.CoreSessionID)
+		if err != nil {
+			return nil, err
+		}
+		if me.Account.Frozen {
+			return nil, &rewards.Error{Status: http.StatusForbidden, Message: "frozen"}
+		}
+		inv, err := s.Rewards.Inventory(r.Context(), v.CoreSessionID)
+		if err != nil {
+			return nil, err
+		}
+		var gameItemID int
+		for _, it := range inv {
+			if it.ID == itemID && it.Kind == "game_cosmetic" && it.Game != nil && it.Game.GameID == "hello-kitty-island-adventure" {
+				n, convErr := strconv.Atoi(strings.TrimSpace(it.Game.GameRef))
+				if convErr == nil && n > 0 {
+					gameItemID = n
+				}
+				break
+			}
+		}
+		if gameItemID <= 0 {
+			return nil, errors.New("item not owned or unsupported")
+		}
+		code, err := s.HKIAClaimCode(r.Context(), gameItemID)
+		if err != nil {
+			return nil, err
+		}
+		if !isValidHKIACode(code) {
+			return nil, errors.New("invalid support code returned")
+		}
+		return url.Values{"i": {itemID}, "code": {code}}, nil
+	}, "hkiacode")
+}
+
+// NewHKIAClaimCodeFunc returns a client function that calls hellokittyd's internal
+// /internal/v1/rewards/claim-code endpoint to mint a one-time S1 Support Code for
+// a verified in-game ItemId. Returns nil when baseURL or internalKey is empty.
+func NewHKIAClaimCodeFunc(baseURL, internalKey string) func(ctx context.Context, itemID int) (string, error) {
+	baseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	internalKey = strings.TrimSpace(internalKey)
+	if baseURL == "" || internalKey == "" {
+		return nil
+	}
+	cli := &http.Client{Timeout: 8 * time.Second}
+	return func(ctx context.Context, itemID int) (string, error) {
+		payload := fmt.Sprintf(`{"items":[{"item_id":%d,"quantity":1}]}`, itemID)
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/internal/v1/rewards/claim-code", strings.NewReader(payload))
+		if err != nil {
+			return "", err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Internal-Key", internalKey)
+		resp, err := cli.Do(req)
+		if err != nil {
+			return "", err
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return "", fmt.Errorf("hellokittyd claim-code: HTTP %d", resp.StatusCode)
+		}
+		var out struct {
+			Code string `json:"code"`
+		}
+		if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+			return "", err
+		}
+		return strings.ToUpper(strings.TrimSpace(out.Code)), nil
+	}
 }
 
 // handleRewardsPreview proxies an item's preview image: the CSP only lets pages load images from here.

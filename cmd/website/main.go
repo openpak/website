@@ -248,6 +248,7 @@ func run(log *slog.Logger) error {
 	registerCompanionTitles(comp, coreGRPC, coreGRPC, log)
 	// Rewards: points, missions, shop. REWARDS_URL is the private address (http://openpak-rewards:20180).
 	pageSrv.Rewards = rewards.New(os.Getenv("REWARDS_URL"), os.Getenv("REWARDS_INTERNAL_KEY"), os.Getenv("REWARDS_ADMIN_KEY"))
+	pageSrv.HKIAClaimCode = pages.NewHKIAClaimCodeFunc(os.Getenv("HELLOKITTY_URL"), os.Getenv("HELLOKITTY_INTERNAL_KEY"))
 	apiSrv.Pages, apiSrv.Rewards, apiSrv.Operators = pageSrv, pageSrv.Rewards, db
 	if pageSrv.Rewards == nil {
 		log.Info("rewards: REWARDS_URL not set; /account/rewards says it is not available")

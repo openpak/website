@@ -348,7 +348,7 @@
       <span class="art">{{template "rw-art" .}}</span>
       <span class="cap"><span class="sub">{{.Name}}</span></span>
       <div class="foot">
-        {{if eq .Kind "game_cosmetic"}}<span class="badge">{{.GameChip}}</span> <span class="hint">{{.Consoles}}</span>{{else}}
+        {{if eq .Kind "game_cosmetic"}}<span class="badge">{{.GameChip}}</span> <span class="hint">{{.Consoles}}</span>{{if and $.HKIACodeAvailable (eq .GameID "hello-kitty-island-adventure")}}<form method="post" action="/account/rewards/claim-code" class="mt-2" data-once><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="item" value="{{.ID}}"><button type="submit" class="small primary"{{if $.Me.Account.Frozen}} disabled{{end}}>{{t $l "rewards.claim.code"}}</button></form>{{end}}{{else}}
         <form method="post" action="/account/rewards/equip" data-once><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="slot" value="{{.Kind}}">
           {{if .Equipped}}<input type="hidden" name="item" value=""><button type="submit" class="small" aria-pressed="true" title="{{t $l "rewards.unequip"}}">{{t $l "rewards.equipped"}}</button>
           {{else}}<input type="hidden" name="item" value="{{.ID}}"><button type="submit" class="small primary" aria-label="{{t $l "rewards.equip"}}: {{.Name}}"{{if $.Me.Account.Frozen}} disabled{{end}}>{{t $l "rewards.equip"}}</button>{{end}}

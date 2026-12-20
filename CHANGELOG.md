@@ -13,6 +13,8 @@ release, taken from git history. `git log` stays the source of truth.
 
 ## Unreleased
 
+- Hello Kitty Island Adventure Rewards Shop & Support Code delivery: added `hello-kitty-island-adventure` (Switch `010027901C89C000`) to Rewards game names/icons, added `furniture`/`decor`/`outfit` slot labels, and added `POST /account/rewards/claim-code` (`HELLOKITTY_URL` + `HELLOKITTY_INTERNAL_KEY`) so players can mint one-time `S1` Support Codes for owned HKIA cosmetics directly from `/account/rewards?tab=collection`.
+
 - Minecraft Bedrock support (`internal/pages/gameservers.go`, `internal/pages/link.go`, `internal/netmap/classify.go`, `openpak/prds#625`): separate legacy `Minecraft: Nintendo Switch Edition` (`01006BD001E06000` → NEX `22312`) from `Minecraft` Bedrock (`0100D71004694000` → `MINECRAFT_BEDROCK_HEALTH_URL` `openpak-minecraft-bedrock:23591/healthz`), register Bedrock MSA client ID `00000000441CC96B` as `"Minecraft"` on `/link`, and map `minecraft-bedrock` in `netmap`.
 - OpenSplat Splatoon 3 link (`internal/pages/sites.go`, `internal/i18n/sites.go`, `openpak/prds#614`): map `Splatoon 3` (`Switch`) to OpenSplat (`https://splat.openpak.org`) on `/titles` and include Splatoon 3 in `/sites` six-language OpenSplat game lists.
 - OpenSplat Splatoon 2 link (`internal/pages/sites.go`, `internal/i18n/sites.go`, `openpak/prds#613`): map `Splatoon 2` (`Switch`) to OpenSplat (`https://splat.openpak.org`) on `/titles` and update `/sites` six-language copy to include Splatoon 2 rotations, Salmon Run, League rankings, and Splatfest.

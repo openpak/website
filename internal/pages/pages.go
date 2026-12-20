@@ -66,6 +66,8 @@ type Server struct {
 	Invites    core.InvitationsView
 	// Rewards is the points, missions and shop service; nil renders the page as "not available".
 	Rewards *rewards.Client
+	// HKIAClaimCode mints one-time S1 Support Codes via hellokittyd for owned Hello Kitty Island Adventure items.
+	HKIAClaimCode func(ctx context.Context, itemID int) (string, error)
 	// NetMap builds the network graph behind the map on /status; nil leaves the section out.
 	NetMap    *netmap.Service
 	profs     *profilecache.Cache
@@ -502,6 +504,7 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /account/rewards/claim", s.handleRewardsClaim)
 	mux.HandleFunc("POST /account/rewards/redeem", s.handleRewardsRedeem)
 	mux.HandleFunc("POST /account/rewards/equip", s.handleRewardsEquip)
+	mux.HandleFunc("POST /account/rewards/claim-code", s.handleRewardsClaimCode)
 	mux.HandleFunc("POST /account/rewards/settings", s.handleRewardsSettings)
 	mux.HandleFunc("GET /account/rewards/preview/{id}", s.handleRewardsPreview)
 	mux.HandleFunc("GET /themes/{id}", s.handleTheme)
