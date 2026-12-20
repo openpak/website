@@ -23,6 +23,7 @@ var openSites = []openSite{
 	{"openmaker", "OpenMaker", "https://maker.openpak.org"},
 	{"opensmash", "OpenSmash", "https://smash.openpak.org"},
 	{"opencrossing", "OpenCrossing", "https://crossing.openpak.org"},
+	{"opendoom", "OpenDoom", "https://doom.openpak.org"},
 	{"openverse", "OpenVerse", "https://verse.openpak.org"},
 }
 
@@ -40,8 +41,9 @@ var titleSites = map[[2]string]string{
 	{"Super Mario Maker for Nintendo 3DS", "3DS"}: "openmaker",
 	{"Super Mario Maker", "3DS"}:                  "openmaker",
 	{"Super Mario Maker 2", "Switch"}:             "openmaker",
-	{"Super Smash Bros. Ultimate", "Switch"}:      "opensmash",
-	{"Animal Crossing: New Horizons", "Switch"}:   "opencrossing",
+	{"Super Smash Bros. Ultimate", "Switch"}:    "opensmash",
+	{"Animal Crossing: New Horizons", "Switch"}: "opencrossing",
+	{"DOOM + DOOM II", "Switch"}:                "opendoom",
 }
 
 // siteFor is the Open site for a title, nil when it has none.

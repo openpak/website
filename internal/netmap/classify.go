@@ -53,7 +53,7 @@ var (
 		"nn-sssl-dns", "x360-dns", "xb-dns")
 	coreIDs = set("account", "chat", "saves", "mods", "leaderboards", "rewards", "achievements", "title-storage", "matchmaking",
 		"parental", "pokemon-legality", "news-experiment", "bcat", "voice", "turn", "pakka", "registry", "connectivity")
-	siteIDs   = set("website", "openverse", "mktv", "splatnet", "mario-maker", "open-smash", "open-crossing")
+	siteIDs   = set("website", "openverse", "mktv", "splatnet", "mario-maker", "open-smash", "open-crossing", "open-doom")
 	vendorIDs = set("eos", "demonware", "photon", "playfab", "klei", "shiro", "t17", "ugs", "battlenet")
 )
 

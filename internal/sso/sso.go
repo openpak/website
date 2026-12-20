@@ -37,6 +37,7 @@ var builtin = []struct{ ID, Env, Host string }{
 	{"openmaker", "OPENMAKER", "maker.openpak.org"},
 	{"opensmash", "OPENSMASH", "smash.openpak.org"},
 	{"opencrossing", "OPENCROSSING", "crossing.openpak.org"},
+	{"opendoom", "OPENDOOM", "doom.openpak.org"},
 	{"openverse", "OPENVERSE", "verse.openpak.org"},
 	{"rewards", "REWARDS", "rewards.openpak.org"},
 }
