@@ -13,6 +13,10 @@ release, taken from git history. `git log` stays the source of truth.
 
 ## Unreleased
 
+## v0.130.10 — 2026-12-20
+
+- **Rewards Shop custom subcategory banners (`internal/pages/rewards_shop.go`, `internal/pages/rewards_api.go`, `web/static/rewards/subcats/`, `openapi/openapi.yaml`):** added 57 bespoke 800×600 WebP 4:3 banners covering Profile Icon packs, Theme collections, Badges, and game cosmetic subcategories, auto-discovered from disk, exposed on `GET /api/v1/me/rewards` (`subcat_art`), with 2×2 per-item preview mosaics as fallback instead of repeating game box art.
+- **Staff activity event logging & diagnostics (`internal/store/staff_activity.go`, `internal/api/staff_logs.go`, `internal/api/mention_tags.go`, `internal/api/staff_profile.go`):** persisted structured staff activity events for account, rewards, and moderation diagnostics, added detail fields to staff log responses, and refined mention tag handling and staff profile metadata.
 - Minecraft Dungeons II support (`internal/pages/link.go`, `internal/pages/gameservers.go`, `internal/pages/rewards.go`, `internal/pages/rewards_shop.go`, `internal/pages/ladders.go`, `internal/store/title_ids.go`, `internal/netprofile/platforms.yml`, `openpak/prds#632`): register MSA client `00000000497C1B94` as `"Minecraft Dungeons II"` on `/link`, add `.minecraftservices.com` to Switch netprofile families, map `0100A7C01B792000` (and `01006C100EC08000`) to `openpak-minecraft-dungeons:23522/health`, register `minecraft-dungeons-2` in Rewards game names/icons and `cape`/`pet` slot labels, and add `first-session-minecraft-dungeons-2` badge metadata.
 - Hello Kitty Island Adventure Rewards Shop & Support Code delivery: added `hello-kitty-island-adventure` (Switch `010027901C89C000`) to Rewards game names/icons, added `furniture`/`decor`/`outfit` slot labels, and added `POST /account/rewards/claim-code` (`HELLOKITTY_URL` + `HELLOKITTY_INTERNAL_KEY`) so players can mint one-time `S1` Support Codes for owned HKIA cosmetics directly from `/account/rewards?tab=collection`.
 
