@@ -27,6 +27,7 @@ import (
 // linkTitles names the games behind an MSA client id; unknown ids read as "a game".
 var linkTitles = map[string]string{
 	"000000004426B87D": "Minecraft Dungeons",
+	"00000000497C1B94": "Minecraft Dungeons II",
 	"00000000441CC96B": "Minecraft",
 }
 

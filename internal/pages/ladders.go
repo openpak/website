@@ -195,6 +195,7 @@ var ladderOf = map[string]ladderRef{
 	"first-session-animal-crossing-new-horizons":               {"first-session", 0, "", "badge-first-acnh", "Island Neighbor"},
 	"first-session-minecraft":                                  {"first-session", 0, "", "badge-first-minecraft", "Overworld Crafter"},
 	"first-session-minecraft-dungeons":                         {"first-session", 0, "", "badge-first-mc-dungeons", "Dungeon Delver"},
+	"first-session-minecraft-dungeons-2":                       {"first-session", 0, "", "badge-first-mc-dungeons-2", "Dungeon Pioneer"},
 	"first-session-stardew-valley":                             {"first-session", 0, "", "badge-first-stardew", "Valley Farmer"},
 	"first-session-luigis-mansion-3":                           {"first-session", 0, "", "badge-first-lm3", "Hotel Ghostbuster"},
 	"first-session-among-us":                                   {"first-session", 0, "", "badge-first-among-us", "Crewmate Watch"},

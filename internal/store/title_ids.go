@@ -412,6 +412,9 @@ var catalogTitleIDs = []catalogTitle{
 	{"Switch", "Minecraft Dungeons", []string{
 		"01006C100EC08000", // Minecraft Dungeons
 	}},
+	{"Switch", "Minecraft Dungeons II", []string{
+		"0100A7C01B792000", // Minecraft Dungeons II
+	}},
 	{"Switch", "Pokemon Sword / Shield", []string{
 		"0100ABF008968000", // Pokémon™ Sword
 		"01008DB008C2C000", // Pokémon™ Shield

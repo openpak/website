@@ -311,6 +311,7 @@ var slotCategoryLabels = map[string]string{
 	"furniture":   "Furniture",
 	"decor":       "Cabin Decor",
 	"outfit":      "Outfits",
+	"cape":        "Capes",
 }
 
 func slotCategoryLabel(slot string) string {
