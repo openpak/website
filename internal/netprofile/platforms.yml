@@ -84,6 +84,8 @@ platforms:
       - "news-lp1.pokemon-home.com"
       - "web-lp1.share.srv.nintendo.net"
       - "app.splatoon2.nintendo.net"
+      # DOOM + DOOM II (Switch) NSO membership bridge, answered by nx-baas.
+      - "nso-bridge.game.idtech.services"
     overrides:
       # The NAT check probes two addresses from one socket and decides the
       # console's NAT type from what each of them saw. Both probes collapsing
