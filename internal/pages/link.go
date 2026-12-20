@@ -29,6 +29,7 @@ var linkTitles = map[string]string{
 	"000000004426B87D": "Minecraft Dungeons",
 	"00000000497C1B94": "Minecraft Dungeons II",
 	"00000000441CC96B": "Minecraft",
+	"000000004027A245": "Grounded",
 }
 
 type linkView struct {
@@ -108,7 +109,7 @@ func linkNext(raw string) string {
 }
 
 func (s *Server) linkTitle(lang, clientID string) string {
-	if n, ok := linkTitles[clientID]; ok {
+	if n, ok := linkTitles[strings.ToUpper(strings.TrimSpace(clientID))]; ok {
 		return n
 	}
 	return i18n.T(lang, "link.title.unknown")

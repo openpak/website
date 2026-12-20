@@ -13,6 +13,7 @@ release, taken from git history. `git log` stays the source of truth.
 
 ## Unreleased
 
+- `/link` device-code title matching (`internal/pages/link.go`): register Grounded (`000000004027A245`) in `linkTitles` and normalize `client_id` case-insensitively so Switch titles sending lowercase hex display their game name on confirmation and completion screens.
 - Minecraft Dungeons & Minecraft Dungeons II Rewards Shop banners (`web/static/rewards/subcats/`, `openpak/prds#639`): added 8 bespoke 800×600 WebP subcategory banners covering Capes, Pets, Skins, Emotes, and Flairs for Minecraft Dungeons and Capes, Pets, and Skins for Minecraft Dungeons II.
 - Minecraft Dungeons Rewards Shop support (`internal/pages/rewards.go`, `internal/pages/rewards_shop.go`, `openpak/prds#638`): register `minecraft-dungeons` (`Switch`, `01006C100EC08000`) in Rewards game names and artwork lookup and add the `flair` ("Flairs") cosmetic slot category label.
 

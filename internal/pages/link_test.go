@@ -204,6 +204,26 @@ func TestLinkUnavailableAndRateLimited(t *testing.T) {
 	}
 }
 
+func TestLinkTitleCaseInsensitiveAndGrounded(t *testing.T) {
+	s, _, _ := newTestServer(t)
+	cases := []struct {
+		clientID string
+		want     string
+	}{
+		{"000000004027A245", "Grounded"},
+		{"000000004027a245", "Grounded"},
+		{" 000000004426b87d ", "Minecraft Dungeons"},
+		{"00000000497c1b94", "Minecraft Dungeons II"},
+		{"00000000441cc96b", "Minecraft"},
+		{"0000000000000000", "this game"},
+	}
+	for _, tc := range cases {
+		if got := s.linkTitle("en", tc.clientID); got != tc.want {
+			t.Errorf("linkTitle(%q) = %q, want %q", tc.clientID, got, tc.want)
+		}
+	}
+}
+
 func authedRequestLang(s *Server, lr *httptest.ResponseRecorder, target, lang string) string {
 	req := httptest.NewRequest(http.MethodGet, target, nil)
 	req.Header.Set("Accept-Language", lang)
