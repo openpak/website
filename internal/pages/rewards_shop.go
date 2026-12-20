@@ -2,16 +2,93 @@ package pages
 
 import (
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/openpak/website/internal/i18n"
 	"github.com/openpak/website/internal/rewards"
 )
+
+const shopSubcatArtDir = "web/static/rewards/subcats"
+
+// shopSubcatArt maps file stems (e.g. "game-among-us-hat", "profile-icon-classics",
+// "theme-palettes") to "/static/rewards/subcats/<stem>.webp" for every custom 4:3
+// subcategory banner present on disk.
+var shopSubcatArt = sync.OnceValue(func() map[string]string {
+	dirs := []string{
+		shopSubcatArtDir,
+		filepath.Join("..", "..", shopSubcatArtDir),
+	}
+	out := map[string]string{}
+	for _, dir := range dirs {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			if e.IsDir() {
+				continue
+			}
+			name := e.Name()
+			if !strings.HasSuffix(name, ".webp") {
+				continue
+			}
+			stem := strings.TrimSuffix(name, ".webp")
+			out[stem] = "/static/rewards/subcats/" + name
+		}
+		if len(out) > 0 {
+			break
+		}
+	}
+	return out
+})
+
+func shopSubcatArtSlug(kind, gameID, subKey string) string {
+	sub := slugifyPack(subKey)
+	if sub == "" {
+		return ""
+	}
+	if kind == "game_cosmetic" {
+		g := slugifyPack(gameID)
+		if g == "" {
+			return ""
+		}
+		return "game-" + g + "-" + sub
+	}
+	k := slugifyPack(kind)
+	if k == "" {
+		return ""
+	}
+	return k + "-" + sub
+}
+
+// shopSubcatArtURL returns the bespoke 4:3 banner path for a shop subcategory
+// when present under web/static/rewards/subcats/, or "" to fall back to item previews.
+func shopSubcatArtURL(kind, gameID, subKey string) string {
+	slug := shopSubcatArtSlug(kind, gameID, subKey)
+	if slug == "" {
+		return ""
+	}
+	return shopSubcatArt()[slug]
+}
+
+// shopSubcatArtMap returns a copy of all available custom subcategory banner paths
+// keyed by file stem, for clients such as the OpenPak App.
+func shopSubcatArtMap() map[string]string {
+	m := shopSubcatArt()
+	if len(m) == 0 {
+		return nil
+	}
+	return maps.Clone(m)
+}
 
 const shopPageSize = 24
 
@@ -465,7 +542,7 @@ func formatItemCount(lang string, n int) string {
 	return fmt.Sprintf(i18n.T(lang, "rewards.shop.items"), n)
 }
 
-func buildShopCard(lang, key, label, subLabel, href string, items []itemView, wide, isGame bool) shopCard {
+func buildShopCard(lang, key, label, subLabel, href string, items []itemView, wide, useGameCover bool, bannerURL string) shopCard {
 	minP, maxP := -1, -1
 	afford := 0
 	var previews []string
@@ -473,6 +550,9 @@ func buildShopCard(lang, key, label, subLabel, href string, items []itemView, wi
 	maxPreviews := 4
 	if wide {
 		maxPreviews = 2
+	}
+	if bannerURL != "" {
+		previews = []string{bannerURL}
 	}
 	for _, it := range items {
 		if it.HasCost {
@@ -486,12 +566,22 @@ func buildShopCard(lang, key, label, subLabel, href string, items []itemView, wi
 		if it.Affordable {
 			afford++
 		}
-		if len(previews) >= maxPreviews {
+		if bannerURL != "" || len(previews) >= maxPreviews {
 			continue
 		}
-		u := previewURL(it.ID)
-		if isGame && it.Art != "" {
-			u = it.Art
+		var u string
+		if useGameCover {
+			if it.Art != "" {
+				u = it.Art
+			} else if it.HasPreview {
+				u = previewURL(it.ID)
+			}
+		} else {
+			if it.HasPreview {
+				u = previewURL(it.ID)
+			} else if it.Art != "" {
+				u = it.Art
+			}
 		}
 		if u == "" || seenPreview[u] {
 			continue
@@ -521,8 +611,8 @@ func buildShopCard(lang, key, label, subLabel, href string, items []itemView, wi
 		CountText:  formatItemCount(lang, len(items)),
 		Count:      len(items),
 		Affordable: afford,
-		Wide:       wide,
-		IsGame:     isGame,
+		Wide:       wide && bannerURL == "",
+		IsGame:     useGameCover && bannerURL == "",
 		Previews:   previews,
 	}
 }
@@ -691,7 +781,7 @@ func populateShopDrilldown(lang string, page *rewardsPage, forSale, upcomingAll 
 					gameCards = append(gameCards, buildShopCard(
 						lang, gid, gLabels[gid], subLabel,
 						rewardsShopURL(shopQuery{Kind: "game_cosmetic", Game: gid}),
-						gItems, false, true,
+						gItems, false, true, "",
 					))
 				}
 				continue
@@ -700,7 +790,7 @@ func populateShopDrilldown(lang string, page *rewardsPage, forSale, upcomingAll 
 			coreCards = append(coreCards, buildShopCard(
 				lang, k, kindName(lang, "rewards.k.", k), subSummaryFor(k, subMode, len(subs)),
 				rewardsShopURL(shopQuery{Kind: k}),
-				kItems, k == "theme", false,
+				kItems, k == "theme", false, "",
 			))
 		}
 		if len(coreCards) > 0 && len(gameCards) > 0 {
@@ -750,7 +840,7 @@ func populateShopDrilldown(lang string, page *rewardsPage, forSale, upcomingAll 
 				page.ShopCards = append(page.ShopCards, buildShopCard(
 					lang, gid, gLabels[gid], subLabel,
 					rewardsShopURL(shopQuery{Kind: "game_cosmetic", Game: gid}),
-					gItems, false, true,
+					gItems, false, true, "",
 				))
 			}
 			page.ShopSections = []shopCardSection{{Cards: page.ShopCards}}
@@ -815,10 +905,11 @@ func populateShopDrilldown(lang string, page *rewardsPage, forSale, upcomingAll 
 			{Label: page.ShopTitle, Current: true},
 		}
 		for _, s := range subs {
+			banner := shopSubcatArtURL(sq.Kind, sq.Game, s.Key)
 			page.ShopCards = append(page.ShopCards, buildShopCard(
 				lang, s.Key, s.Label, "",
 				rewardsShopURL(shopQuery{Kind: sq.Kind, Game: sq.Game, Sub: s.Key}),
-				s.Items, sq.Kind == "theme", sq.Kind == "game_cosmetic",
+				s.Items, sq.Kind == "theme", false, banner,
 			))
 		}
 		page.ShopSections = []shopCardSection{{Cards: page.ShopCards}}

@@ -441,7 +441,7 @@ func TestRewardsShopDrilldown(t *testing.T) {
 	if strings.Contains(iconPacks, "<dialog ") {
 		t.Fatal("profile_icon packs screen unexpectedly emitted item dialogs")
 	}
-	for _, want := range []string{`class="rwcats"`, "Classics", "Snacks Pack", "Switch Era: Party Pack", `sub=all`, "View all"} {
+	for _, want := range []string{`class="rwcats"`, "Classics", "Snacks Pack", "Switch Era: Party Pack", `sub=all`, "View all", "/static/rewards/subcats/profile-icon-classics.webp", "/static/rewards/subcats/profile-icon-snacks-pack.webp", "/static/rewards/subcats/profile-icon-switch-era-party-pack.webp"} {
 		if !strings.Contains(iconPacks, want) {
 			t.Errorf("profile_icon packs lacks %q", want)
 		}
@@ -458,7 +458,7 @@ func TestRewardsShopDrilldown(t *testing.T) {
 	}
 
 	themeSubs := get("/account/rewards?tab=shop&kind=theme")
-	for _, want := range []string{`class="rwcats"`, "OpenPak Palettes", "Game Palettes", "Console Eras", "Mood &amp; Atmosphere", `sub=all`, "View all"} {
+	for _, want := range []string{`class="rwcats"`, "OpenPak Palettes", "Game Palettes", "Console Eras", "Mood &amp; Atmosphere", `sub=all`, "View all", "/static/rewards/subcats/theme-palettes.webp", "/static/rewards/subcats/theme-game-palettes.webp", "/static/rewards/subcats/theme-console-eras.webp", "/static/rewards/subcats/theme-moods.webp"} {
 		if !strings.Contains(themeSubs, want) {
 			t.Errorf("theme subcategories lacks %q", want)
 		}
@@ -504,7 +504,7 @@ func TestRewardsShopDrilldown(t *testing.T) {
 	}
 
 	sgSubs := get("/account/rewards?tab=shop&kind=game_cosmetic&game=stumble-guys")
-	for _, want := range []string{`class="rwcats"`, "Emotes", "Skins", `sub=all`, "View all"} {
+	for _, want := range []string{`class="rwcats"`, "Emotes", "Skins", `sub=all`, "View all", "/static/rewards/subcats/game-stumble-guys-emote.webp", "/static/rewards/subcats/game-stumble-guys-skin.webp"} {
 		if !strings.Contains(sgSubs, want) {
 			t.Errorf("stumble guys subcategories lacks %q", want)
 		}
@@ -535,5 +535,39 @@ func TestRewardsShopDrilldown(t *testing.T) {
 	empty := get("/account/rewards?tab=shop&q=no-match-xyz-999")
 	if !strings.Contains(empty, "No items match your filter.") {
 		t.Errorf("empty filter notice missing")
+	}
+}
+
+func TestShopSubcatArt(t *testing.T) {
+	cases := []struct {
+		kind, game, sub, wantSlug string
+	}{
+		{"profile_icon", "", "classics", "profile-icon-classics"},
+		{"profile_icon", "", "3ds-era-illusion-pack", "profile-icon-3ds-era-illusion-pack"},
+		{"theme", "", "game-palettes", "theme-game-palettes"},
+		{"badge", "", "limited", "badge-limited"},
+		{"game_cosmetic", "among-us", "hat", "game-among-us-hat"},
+		{"game_cosmetic", "astroneer", "photo_filter", "game-astroneer-photo-filter"},
+		{"game_cosmetic", "super-animal-royale", "death_explosion", "game-super-animal-royale-death-explosion"},
+		{"game_cosmetic", "hello-kitty-island-adventure", "furniture", "game-hello-kitty-island-adventure-furniture"},
+	}
+	for _, tc := range cases {
+		if got := shopSubcatArtSlug(tc.kind, tc.game, tc.sub); got != tc.wantSlug {
+			t.Errorf("shopSubcatArtSlug(%q,%q,%q) = %q, want %q", tc.kind, tc.game, tc.sub, got, tc.wantSlug)
+		}
+		if got := shopSubcatArtURL(tc.kind, tc.game, tc.sub); got != "/static/rewards/subcats/"+tc.wantSlug+".webp" {
+			t.Errorf("shopSubcatArtURL(%q,%q,%q) = %q, want /static/rewards/subcats/%s.webp", tc.kind, tc.game, tc.sub, got, tc.wantSlug)
+		}
+	}
+	if m := shopSubcatArtMap(); len(m) < 50 {
+		t.Fatalf("expected >=50 bundled subcategory banners, got %d", len(m))
+	}
+	// Subcategory without a custom banner falls back to item preview mosaics rather than repeating game cover art.
+	card := buildShopCard("en", "starter-packs", "Starter Packs", "", "/account/rewards?tab=shop", []itemView{
+		{Item: rewards.Item{ID: "dst-starter-1", HasPreview: true}, Art: "/titles/010090100E334000/icon.jpg"},
+		{Item: rewards.Item{ID: "dst-starter-2", HasPreview: true}, Art: "/titles/010090100E334000/icon.jpg"},
+	}, false, false, "")
+	if len(card.Previews) != 2 || card.Previews[0] != "/account/rewards/preview/dst-starter-1" || card.Previews[1] != "/account/rewards/preview/dst-starter-2" {
+		t.Fatalf("fallback subcategory previews = %v, want per-item previews", card.Previews)
 	}
 }

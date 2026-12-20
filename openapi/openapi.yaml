@@ -6766,7 +6766,7 @@ paths:
         showing the tier being worked on), the recent points history, the shop (only what the account does
         not own, plus `upcoming` seasonal items) and My items. Texts are worded in the caller's language
         (`Accept-Language`, or `?lang=`); pictures are site paths (`/account/rewards/preview/{id}`,
-        `/static/rewards/{art}.png`) that need no credential.
+        `/static/rewards/{art}.png`, `/static/rewards/subcats/{slug}.webp`) that need no credential.
       parameters:
       - name: lang
         in: query
@@ -8602,6 +8602,11 @@ components:
             type: object
             additionalProperties: true
           description: Shelves by kind; unowned items only.
+        subcat_art:
+          type: object
+          additionalProperties:
+            type: string
+          description: Map of shop subcategory art stems (e.g. game-among-us-hat, profile-icon-classics, theme-palettes) to site-path 4:3 WebP banner URLs under /static/rewards/subcats/.
         upcoming:
           type: array
           items:

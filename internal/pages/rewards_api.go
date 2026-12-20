@@ -128,9 +128,10 @@ type RewardsView struct {
 	Tiles          []RewardsTile  `json:"tiles"`
 	Done           []RewardsTile  `json:"done"`
 	Ledger         []RewardsEntry `json:"ledger"`
-	Shop           []RewardsGroup `json:"shop"`
-	Upcoming       []RewardsItem  `json:"upcoming"`
-	Mine           []RewardsGroup `json:"mine"`
+	Shop           []RewardsGroup    `json:"shop"`
+	SubcatArt      map[string]string `json:"subcat_art,omitempty"`
+	Upcoming       []RewardsItem     `json:"upcoming"`
+	Mine           []RewardsGroup    `json:"mine"`
 }
 
 func tileJSON(t tileView) RewardsTile {
@@ -199,7 +200,7 @@ func (s *Server) RewardsFor(ctx context.Context, lang, session string) (RewardsV
 		TodayPercent: page.TodayPercent, CapReached: page.CapReached, More: page.More, PlayTime: page.PlayTime,
 		Owned: page.Owned, Ready: page.Ready, Affordable: page.Affordable, NextKind: page.NextKind, NextText: page.NextText,
 		ReadyTiles: tilesJSON(page.ReadyTiles), Tiles: tilesJSON(page.Tiles), Done: tilesJSON(page.Done),
-		Shop: groupsJSON(page.ShopGroups), Mine: groupsJSON(page.Groups), Slots: []RewardsSlot{}, Ledger: []RewardsEntry{},
+		Shop: groupsJSON(page.ShopGroups), SubcatArt: shopSubcatArtMap(), Mine: groupsJSON(page.Groups), Slots: []RewardsSlot{}, Ledger: []RewardsEntry{},
 		Upcoming: []RewardsItem{}}
 	for _, sl := range page.Slots {
 		rs := RewardsSlot{Kind: sl.Kind, Label: sl.Label, ID: sl.ID, Name: sl.Name}
