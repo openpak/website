@@ -31,7 +31,7 @@ func TestSitesDirectory(t *testing.T) {
 	}
 	page := get("/sites")
 	for _, want := range []string{"https://splat.openpak.org", "https://kart.openpak.org", "https://maker.openpak.org", "https://smash.openpak.org", "https://crossing.openpak.org", "https://doom.openpak.org", "https://verse.openpak.org",
-		"/static/sites/opensplat.svg", "/static/sites/opensmash.svg", "/static/sites/opencrossing.svg", "/static/sites/opendoom.svg", `href="/sites"`} {
+		"/static/sites/opensplat.webp", "/static/sites/opensmash.webp", "/static/sites/opencrossing.webp", "/static/sites/opendoom.webp", `href="/sites"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("/sites lacks %q", want)
 		}
@@ -83,7 +83,7 @@ func TestCommunityDirectoryAndFeature(t *testing.T) {
 		body := page("/sites", lang)
 		for _, want := range []string{
 			`href="https://docs.openpak.org/players/account/#sign-in-to-openpak-community" rel="noopener" aria-label="OpenPak Community"`,
-			`/static/sites/community.svg`, `href="https://discord.gg/`,
+			`/static/sites/community.webp`, `href="https://discord.gg/`,
 		} {
 			if !strings.Contains(body, want) {
 				t.Errorf("/sites (%s) missing %q", lang, want)

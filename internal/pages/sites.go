@@ -12,8 +12,8 @@ type openSite struct {
 	Key, Name, URL string
 }
 
-// Mark is the site's mark, copied from internal design notes
-func (o openSite) Mark() string { return "/static/sites/" + o.Key + ".svg" }
+// Mark is the site's squircle app icon under /static/sites.
+func (o openSite) Mark() string { return "/static/sites/" + o.Key + ".webp" }
 
 // openSites is the directory in the order /sites shows it.
 var openSites = []openSite{
