@@ -66,7 +66,10 @@ titles run in `switch-nexd` on the host network, so their defaults are
 not answering turns the banner red.
 `GET /api/v1/status`
 is the same counts as JSON, with no bearer, because the people most likely to
-check status are the ones who cannot sign in.
+check status are the ones who cannot sign in. The server caches the serialized
+snapshot in memory for 30 seconds (with serialized refreshes on expiry) and
+emits `Cache-Control: public, max-age=30` so periodic polling from consoles and
+frontends does not fan out to the account core and database on every request.
 
 ## Push notifications
 

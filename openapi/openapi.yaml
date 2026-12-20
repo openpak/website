@@ -259,6 +259,9 @@ paths:
 
         Only titles in the website's database appear in `titles`. Unknown apps
         still count toward `players_online` and their network's online count.
+
+        Responses are cached in memory for up to 30 seconds and carry
+        `Cache-Control: public, max-age=30`.
       responses:
         '200':
           description: OK

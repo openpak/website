@@ -143,6 +143,12 @@ type Server struct {
 	rosterMu       sync.Mutex
 	rosterAt       time.Time
 	rosterEntries  []rosterEntry
+	// StatusCacheTTL caches the serialized JSON response of GET /api/v1/status. Zero disables caching.
+	StatusCacheTTL  time.Duration
+	statusMu        sync.Mutex
+	statusRefreshMu sync.Mutex
+	statusAt        time.Time
+	statusBody      []byte
 }
 
 // New builds the API server.
@@ -1378,10 +1384,45 @@ func (s *Server) optionalAccount(r *http.Request) string {
 	return tok.AccountID
 }
 
+func writeStatusBytes(w http.ResponseWriter, body []byte) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "public, max-age=30")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(body)
+}
+
 // handleStatus is the machine-readable half of the status page: who is online,
 // per title and per console network. Public on purpose — the people most likely
-// to check it are the ones who cannot sign in.
+// to check it are the ones who cannot sign in. Cached briefly so periodic
+// polling from consoles, emulators, and dashboards does not fan out to the
+// account core and database on every request.
 func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
+	if s.StatusCacheTTL > 0 {
+		s.statusMu.Lock()
+		if len(s.statusBody) > 0 && time.Since(s.statusAt) < s.StatusCacheTTL {
+			cached := s.statusBody
+			s.statusMu.Unlock()
+			writeStatusBytes(w, cached)
+			return
+		}
+		s.statusMu.Unlock()
+
+		// Serialize refreshes so a burst of concurrent clients on cache expiry
+		// triggers only one account-core RPC and one catalogue query.
+		s.statusRefreshMu.Lock()
+		defer s.statusRefreshMu.Unlock()
+
+		s.statusMu.Lock()
+		if len(s.statusBody) > 0 && time.Since(s.statusAt) < s.StatusCacheTTL {
+			cached := s.statusBody
+			s.statusMu.Unlock()
+			writeStatusBytes(w, cached)
+			return
+		}
+		s.statusMu.Unlock()
+	}
+
 	titles, networks, total, err := s.Invites.PlayerCounts(r.Context())
 	if err != nil {
 		s.log.Error("status: player counts", "err", err)
@@ -1405,11 +1446,20 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	sort.Slice(nets, func(i, j int) bool {
 		return nets[i]["namespace"].(string) < nets[j]["namespace"].(string)
 	})
-	writeJSON(w, http.StatusOK, map[string]any{
+	var buf bytes.Buffer
+	_ = json.NewEncoder(&buf).Encode(map[string]any{
 		"players_online": total,
 		"titles":         rows,
 		"networks":       nets,
 	})
+	body := buf.Bytes()
+	if s.StatusCacheTTL > 0 {
+		s.statusMu.Lock()
+		s.statusBody = body
+		s.statusAt = time.Now()
+		s.statusMu.Unlock()
+	}
+	writeStatusBytes(w, body)
 }
 
 func nodeJSON(n core.Node) map[string]any {

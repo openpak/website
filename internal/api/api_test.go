@@ -44,6 +44,8 @@ type fakeCore struct {
 	players            []core.TitlePlayers
 	networkPlayers     map[string]int
 	totalPlayers       int
+	playerCountCalls   int
+	playerCountsErr    error
 	profile            [3]string         // country, birthday, display name as last saved
 	down               error             // when set, the core answers nothing at all
 	twoFactor          map[string]bool   // email -> 2FA on
@@ -120,6 +122,10 @@ func (f *fakeCore) Decline(_ context.Context, _, id string) (bool, error) {
 	return false, nil
 }
 func (f *fakeCore) PlayerCounts(_ context.Context) ([]core.TitlePlayers, map[string]int, int, error) {
+	f.playerCountCalls++
+	if f.playerCountsErr != nil {
+		return nil, nil, 0, f.playerCountsErr
+	}
 	return f.players, f.networkPlayers, f.totalPlayers, nil
 }
 func (f *fakeCore) Presence(_ context.Context, ids []string) (map[string]core.Presence, error) {
@@ -750,6 +756,61 @@ func TestStatusNeedsNoToken(t *testing.T) {
 	}
 	if strings.Contains(strings.ToUpper(body), "010025901A268000") {
 		t.Error("unknown titles must not appear in the status API")
+	}
+	if got := rec.Header().Get("Cache-Control"); got != "public, max-age=30" {
+		t.Errorf("Cache-Control = %q, want %q", got, "public, max-age=30")
+	}
+}
+
+func TestStatusCachesSnapshot(t *testing.T) {
+	s, fc, db := newTestAPI(t)
+	s.StatusCacheTTL = 50 * time.Millisecond
+	if err := db.SeedRequests(context.Background(), []store.Request{
+		{Kind: "title", Name: "Outbound", TitleID: "0100ED9024EB8000"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	fc.players = []core.TitlePlayers{
+		{TitleID: "0100ED9024EB8000", Namespace: "switch", Players: 2},
+	}
+	fc.networkPlayers = map[string]int{"switch": 5}
+	fc.totalPlayers = 5
+
+	// First request populates cache; second within TTL serves cached bytes without hitting core.
+	r1 := do(t, s, http.MethodGet, "/api/v1/status", "", nil)
+	if r1.Code != http.StatusOK {
+		t.Fatalf("first status: %d %s", r1.Code, r1.Body.String())
+	}
+	fc.totalPlayers = 9
+	fc.networkPlayers = map[string]int{"switch": 9}
+	r2 := do(t, s, http.MethodGet, "/api/v1/status", "", nil)
+	if r2.Code != http.StatusOK {
+		t.Fatalf("second status: %d %s", r2.Code, r2.Body.String())
+	}
+	if fc.playerCountCalls != 1 {
+		t.Fatalf("playerCountCalls = %d, want 1 while cached", fc.playerCountCalls)
+	}
+	if r2.Body.String() != r1.Body.String() {
+		t.Errorf("cached body mismatch:\n got %s\nwant %s", r2.Body.String(), r1.Body.String())
+	}
+
+	// After TTL expires, an upstream error answers 502 and does not poison the cache.
+	time.Sleep(60 * time.Millisecond)
+	fc.playerCountsErr = errors.New("core down")
+	rErr := do(t, s, http.MethodGet, "/api/v1/status", "", nil)
+	if rErr.Code != http.StatusBadGateway {
+		t.Fatalf("error status = %d, want 502", rErr.Code)
+	}
+	fc.playerCountsErr = nil
+	r3 := do(t, s, http.MethodGet, "/api/v1/status", "", nil)
+	if r3.Code != http.StatusOK {
+		t.Fatalf("recovered status: %d %s", r3.Code, r3.Body.String())
+	}
+	if !strings.Contains(r3.Body.String(), `"players_online":9`) {
+		t.Errorf("expected refreshed total 9, got %s", r3.Body.String())
+	}
+	if fc.playerCountCalls != 3 {
+		t.Errorf("playerCountCalls = %d, want 3", fc.playerCountCalls)
 	}
 }
 

@@ -297,6 +297,7 @@ func run(log *slog.Logger) error {
 	}
 	apiSrv.ActiveSessionsCacheTTL = 5 * time.Second
 	apiSrv.RosterCacheTTL = 30 * time.Second
+	apiSrv.StatusCacheTTL = 30 * time.Second
 	apiSrv.MailLimit = pageSrv.MailLimit // one mail budget per address across site and app
 	apiSrv.MinAge = cfg.MinAge
 	apiSrv.Turnstile = pageSrv.Turnstile // one key pair for the forms, the app and the widget page
