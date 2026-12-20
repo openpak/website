@@ -548,7 +548,15 @@ func TestShopSubcatArt(t *testing.T) {
 		{"badge", "", "limited", "badge-limited"},
 		{"game_cosmetic", "among-us", "hat", "game-among-us-hat"},
 		{"game_cosmetic", "astroneer", "photo_filter", "game-astroneer-photo-filter"},
+		{"game_cosmetic", "dst", "victorian", "game-dst-victorian"},
+		{"game_cosmetic", "dst", "hallowed-nights", "game-dst-hallowed-nights"},
+		{"game_cosmetic", "fall-guys", "upper", "game-fall-guys-upper"},
+		{"game_cosmetic", "minecraft", "persona_capes", "game-minecraft-persona-capes"},
+		{"game_cosmetic", "minecraft", "world_template", "game-minecraft-world-template"},
 		{"game_cosmetic", "super-animal-royale", "death_explosion", "game-super-animal-royale-death-explosion"},
+		{"game_cosmetic", "super-animal-royale", "glasses", "game-super-animal-royale-glasses"},
+		{"game_cosmetic", "super-animal-royale", "gravestone", "game-super-animal-royale-gravestone"},
+		{"game_cosmetic", "super-animal-royale", "pet", "game-super-animal-royale-pet"},
 		{"game_cosmetic", "hello-kitty-island-adventure", "furniture", "game-hello-kitty-island-adventure-furniture"},
 	}
 	for _, tc := range cases {
@@ -559,8 +567,18 @@ func TestShopSubcatArt(t *testing.T) {
 			t.Errorf("shopSubcatArtURL(%q,%q,%q) = %q, want /static/rewards/subcats/%s.webp", tc.kind, tc.game, tc.sub, got, tc.wantSlug)
 		}
 	}
-	if m := shopSubcatArtMap(); len(m) < 50 {
-		t.Fatalf("expected >=50 bundled subcategory banners, got %d", len(m))
+	if m := shopSubcatArtMap(); len(m) < 112 {
+		t.Fatalf("expected >=112 bundled shop banners (100 subcats + 12 games), got %d", len(m))
+	}
+	for _, gid := range []string{
+		"among-us", "astroneer", "dst", "fall-guys", "hello-kitty-island-adventure",
+		"minecraft", "minecraft-dungeons", "minecraft-dungeons-2",
+		"splatoon-2", "splatoon-3", "stumble-guys", "super-animal-royale",
+	} {
+		want := "/static/rewards/subcats/game-" + gid + ".webp"
+		if got := shopGameBannerURL(gid); got != want {
+			t.Errorf("shopGameBannerURL(%q) = %q, want %q", gid, got, want)
+		}
 	}
 	// Subcategory without a custom banner falls back to item preview mosaics rather than repeating game cover art.
 	card := buildShopCard("en", "starter-packs", "Starter Packs", "", "/account/rewards?tab=shop", []itemView{

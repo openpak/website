@@ -13,6 +13,13 @@ release, taken from git history. `git log` stays the source of truth.
 
 ## Unreleased
 
+## v0.130.11 — 2026-12-20
+
+- **Complete Rewards Shop artwork coverage (`web/static/rewards/subcats/`, `web/static/art/switch/`, `internal/pages/rewards_shop.go`, `internal/pages/rewards_api.go`):**
+  - Added the remaining 35 bespoke 800×600 WebP subcategory banners covering all 16 Don't Starve Together collections (including seasonal Hallowed Nights), all 15 Minecraft Bedrock Dressing Room & Marketplace slots, Fall Guys `upper`, and Super Animal Royale `glasses`, `gravestone`, and `pet` (reaching 100/100 subcategory coverage).
+  - Added 12 bespoke 800×600 WebP top-level game category cover banners for every game in the Rewards Shop (`game-<game_id>.webp`), wired into both the Website Shop root and `GET /api/v1/me/rewards` (`shop[].game_img`) so the OpenPak App displays them automatically.
+  - Added local Switch title icon fallback `web/static/art/switch/0100A7C01B792000.jpg` (+ `SOURCES.tsv`) so `/titles/icon/0100A7C01B792000` serves Minecraft Dungeons II artwork instead of 404.
+  - Added friendly `slotCategoryLabels` for all 15 Minecraft Bedrock slots (`Add-Ons`, `Back Items`, `Bottoms`, `Capes`, `Emotes`, `Face Accessories`, `Footwear`, `Hand Items`, `Headwear`, `Hoods`, `Outerwear`, `Tops`, `Resource Packs`, `Skin Packs`, `Worlds`).
 - `/link` device-code title matching (`internal/pages/link.go`): register Grounded (`000000004027A245`) in `linkTitles` and normalize `client_id` case-insensitively so Switch titles sending lowercase hex display their game name on confirmation and completion screens.
 - Minecraft Dungeons & Minecraft Dungeons II Rewards Shop banners (`web/static/rewards/subcats/`, `openpak/prds#639`): added 8 bespoke 800×600 WebP subcategory banners covering Capes, Pets, Skins, Emotes, and Flairs for Minecraft Dungeons and Capes, Pets, and Skins for Minecraft Dungeons II.
 - Minecraft Dungeons Rewards Shop support (`internal/pages/rewards.go`, `internal/pages/rewards_shop.go`, `openpak/prds#638`): register `minecraft-dungeons` (`Switch`, `01006C100EC08000`) in Rewards game names and artwork lookup and add the `flair` ("Flairs") cosmetic slot category label.

@@ -170,10 +170,16 @@ func itemJSON(it itemView) RewardsItem {
 	return out
 }
 
-func groupsJSON(in []kindGroup) []RewardsGroup {
+func groupsJSON(in []kindGroup, useShopBanners bool) []RewardsGroup {
 	out := make([]RewardsGroup, 0, len(in))
 	for _, g := range in {
-		rg := RewardsGroup{Kind: g.Kind, Label: g.Label, Wide: g.Wide, Game: g.Game, Img: g.GameArt, Tiles: tilesJSON(g.Tiles), Items: []RewardsItem{}}
+		img := g.GameArt
+		if useShopBanners && g.Game != "" {
+			if banner := shopGameBannerURL(g.Game); banner != "" {
+				img = banner
+			}
+		}
+		rg := RewardsGroup{Kind: g.Kind, Label: g.Label, Wide: g.Wide, Game: g.Game, Img: img, Tiles: tilesJSON(g.Tiles), Items: []RewardsItem{}}
 		for _, it := range g.Items {
 			rg.Items = append(rg.Items, itemJSON(it))
 		}
@@ -200,7 +206,7 @@ func (s *Server) RewardsFor(ctx context.Context, lang, session string) (RewardsV
 		TodayPercent: page.TodayPercent, CapReached: page.CapReached, More: page.More, PlayTime: page.PlayTime,
 		Owned: page.Owned, Ready: page.Ready, Affordable: page.Affordable, NextKind: page.NextKind, NextText: page.NextText,
 		ReadyTiles: tilesJSON(page.ReadyTiles), Tiles: tilesJSON(page.Tiles), Done: tilesJSON(page.Done),
-		Shop: groupsJSON(page.ShopGroups), SubcatArt: shopSubcatArtMap(), Mine: groupsJSON(page.Groups), Slots: []RewardsSlot{}, Ledger: []RewardsEntry{},
+		Shop: groupsJSON(page.ShopGroups, true), SubcatArt: shopSubcatArtMap(), Mine: groupsJSON(page.Groups, false), Slots: []RewardsSlot{}, Ledger: []RewardsEntry{},
 		Upcoming: []RewardsItem{}}
 	for _, sl := range page.Slots {
 		rs := RewardsSlot{Kind: sl.Kind, Label: sl.Label, ID: sl.ID, Name: sl.Name}

@@ -80,6 +80,17 @@ func shopSubcatArtURL(kind, gameID, subKey string) string {
 	return shopSubcatArt()[slug]
 }
 
+// shopGameBannerURL returns the bespoke 4:3 cover banner for a top-level game
+// category card (e.g. "game-minecraft-dungeons-2" -> "/static/rewards/subcats/game-minecraft-dungeons-2.webp")
+// when present on disk, or "" to fall back to the game's Switch/title icon.
+func shopGameBannerURL(gameID string) string {
+	g := slugifyPack(gameID)
+	if g == "" {
+		return ""
+	}
+	return shopSubcatArt()["game-"+g]
+}
+
 // shopSubcatArtMap returns a copy of all available custom subcategory banner paths
 // keyed by file stem, for clients such as the OpenPak App.
 func shopSubcatArtMap() map[string]string {
@@ -388,8 +399,23 @@ var slotCategoryLabels = map[string]string{
 	"furniture":   "Furniture",
 	"decor":       "Cabin Decor",
 	"outfit":      "Outfits",
-	"cape":        "Capes",
-	"flair":       "Flairs",
+	"cape":                   "Capes",
+	"flair":                  "Flairs",
+	"addon":                  "Add-Ons",
+	"persona_back":           "Back Items",
+	"persona_bottom":         "Bottoms",
+	"persona_capes":          "Capes",
+	"persona_emote":          "Emotes",
+	"persona_face_accessory": "Face Accessories",
+	"persona_feet":           "Footwear",
+	"persona_hand":           "Hand Items",
+	"persona_head":           "Headwear",
+	"persona_hood":           "Hoods",
+	"persona_outerwear":      "Outerwear",
+	"persona_top":            "Tops",
+	"resource_pack":          "Resource Packs",
+	"skin_pack":              "Skin Packs",
+	"world_template":         "Worlds",
 }
 
 func slotCategoryLabel(slot string) string {
@@ -782,7 +808,7 @@ func populateShopDrilldown(lang string, page *rewardsPage, forSale, upcomingAll 
 					gameCards = append(gameCards, buildShopCard(
 						lang, gid, gLabels[gid], subLabel,
 						rewardsShopURL(shopQuery{Kind: "game_cosmetic", Game: gid}),
-						gItems, false, true, "",
+						gItems, false, true, shopGameBannerURL(gid),
 					))
 				}
 				continue
@@ -841,7 +867,7 @@ func populateShopDrilldown(lang string, page *rewardsPage, forSale, upcomingAll 
 				page.ShopCards = append(page.ShopCards, buildShopCard(
 					lang, gid, gLabels[gid], subLabel,
 					rewardsShopURL(shopQuery{Kind: "game_cosmetic", Game: gid}),
-					gItems, false, true, "",
+					gItems, false, true, shopGameBannerURL(gid),
 				))
 			}
 			page.ShopSections = []shopCardSection{{Cards: page.ShopCards}}
