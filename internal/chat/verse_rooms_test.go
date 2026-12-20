@@ -41,10 +41,11 @@ func TestRoomProjection(t *testing.T) {
 
 func TestRoomBindingsLanguageHelpSlugs(t *testing.T) {
 	newSlugs := []string{
-		"nederlands", "polski", "日本語", "한국어",
-		"aide", "hilfe", "aiuto", "hulp", "pomoc", "ヘルプ", "도움말",
+		"global", "nederlands", "polski", "русский", "日本語", "한국어",
+		"aide", "hilfe", "aiuto", "hulp", "pomoc", "помощь", "ヘルプ", "도움말",
+		"switch-2",
 	}
-	raw := map[string]string{"staff": "9999"}
+	raw := map[string]string{"staff": "9999", "tickets": "9998", "development": "9997"}
 	var chs []map[string]any
 	for i, slug := range newSlugs {
 		raw[slug] = "100000000000000000" + string(rune('0'+i/10)) + string(rune('0'+i%10))
@@ -57,8 +58,10 @@ func TestRoomBindingsLanguageHelpSlugs(t *testing.T) {
 	t.Setenv("COMMUNITY_VERSE_ROOMS", string(envBytes))
 
 	got := roomBindings()
-	if got["staff"] != "" {
-		t.Fatalf("unexpected non-public slug allowed: %q", got["staff"])
+	for _, blocked := range []string{"staff", "tickets", "development"} {
+		if got[blocked] != "" {
+			t.Fatalf("unexpected non-public slug allowed: %q", blocked)
+		}
 	}
 	chBytes, err := json.Marshal(map[string]any{"channels": chs})
 	if err != nil {

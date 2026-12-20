@@ -13,6 +13,8 @@ release, taken from git history. `git log` stays the source of truth.
 
 ## Unreleased
 
+- **Dynamic server-driven community channels and platforms (`internal/chat/verse_rooms.go`, `internal/chat/community.go`, `internal/api/mentions.go`, `internal/api/mention_tags.go`, `openpak/prds#647`):** removed hardcoded public language/platform slug gates from `COMMUNITY_VERSE_ROOMS` (retaining explicit staff/internal channel blocking plus live `!private && history` checks) and wired broadcast `@channel`/`@platform` mentions to read live channels from `openpak-chat` (also adding `global`, `русский`, and `помощь` to offline/fallback slug maps).
+
 ## v0.130.12 — 2026-12-20
 
 - **Full localized country list (`internal/pages/countries.go`, `internal/pages/account.go`, `internal/pages/pages.go`, `internal/pages/templates/register.html`, `openpak/prds#645`):** expanded the account profile settings and registration country selectors from 22 countries to all 250 ISO 3166-1 alpha-2 countries and territories (plus Kosovo `XK`), including Chile and every LATAM country, localized and alphabetically sorted across all six supported site languages (`en`, `de`, `es`, `fr`, `it`, `pt-BR`), with an explicit empty prompt option on `/register`.

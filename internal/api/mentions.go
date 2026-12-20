@@ -192,7 +192,7 @@ type broadcastTarget struct {
 	community string // mapped OpenVerse community ID for OpenVerse-backed channels
 }
 
-func (s *Server) resolveBroadcastTargets(ctx context.Context, text string) ([]broadcastTarget, map[string]bool) {
+func (s *Server) resolveBroadcastTargets(ctx context.Context, author, text string) ([]broadcastTarget, map[string]bool) {
 	tokens := mentionBroadcastTags(text)
 	if len(tokens) == 0 {
 		return nil, nil
@@ -223,6 +223,24 @@ func (s *Server) resolveBroadcastTargets(ctx context.Context, text string) ([]br
 			entry := titleEntry{id: q.ID, primary: primary}
 			for _, alias := range aliases {
 				titleIndex[alias] = append(titleIndex[alias], entry)
+			}
+		}
+	}
+
+	var liveChannelsLoaded bool
+	liveChannels := map[string]chat.CommunityChannelInfo{}
+	ensureLiveChannels := func() {
+		if liveChannelsLoaded {
+			return
+		}
+		liveChannelsLoaded = true
+		if s.Chat == nil || author == "" {
+			return
+		}
+		for _, ch := range s.Chat.CommunityChannels(ctx, author) {
+			name := strings.ToLower(strings.TrimSpace(ch.Name))
+			if name != "" {
+				liveChannels[name] = ch
 			}
 		}
 	}
@@ -270,6 +288,26 @@ func (s *Server) resolveBroadcastTargets(ctx context.Context, text string) ([]br
 			continue
 		}
 
+		ensureLiveChannels()
+		if live, ok := liveChannels[tok]; ok {
+			claimed[tok] = true
+			if live.Category == "platforms" {
+				label := "@" + live.Name
+				if !seenLabels[label] {
+					seenLabels[label] = true
+					targets = append(targets, broadcastTarget{kind: "platform", label: label, slug: live.Name})
+				}
+				continue
+			}
+			cid := chat.RoomCommunityBySlug(live.Name)
+			label := "@" + live.Name
+			if !seenLabels[label] {
+				seenLabels[label] = true
+				targets = append(targets, broadcastTarget{kind: "channel", label: label, slug: live.Name, community: cid})
+			}
+			continue
+		}
+
 		if cid := chat.RoomCommunityBySlug(tok); cid != "" {
 			claimed[tok] = true
 			label := "@" + tok
@@ -305,7 +343,7 @@ func (s *Server) recordMentions(parent context.Context, r store.Mention, text st
 		claimed map[string]bool
 	)
 	if allowBroadcast {
-		targets, claimed = s.resolveBroadcastTargets(ctx, text)
+		targets, claimed = s.resolveBroadcastTargets(ctx, r.Author, text)
 	}
 
 	// Higher-specificity direct @openpakid mentions win over @game/@platform/@channel,

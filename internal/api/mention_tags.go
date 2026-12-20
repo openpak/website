@@ -115,10 +115,10 @@ var curatedTitleAliases = map[string][]string{
 
 var knownChatChannelSlugs = map[string]bool{
 	"welcome": true, "rules": true, "updates": true, "status": true,
-	"english": true, "español": true, "deutsch": true, "français": true, "português": true,
-	"italiano": true, "nederlands": true, "polski": true, "日本語": true, "한국어": true,
+	"global": true, "english": true, "español": true, "deutsch": true, "français": true, "português": true,
+	"italiano": true, "nederlands": true, "polski": true, "русский": true, "日本語": true, "한국어": true,
 	"help": true, "ayuda": true, "ajuda": true, "aide": true, "hilfe": true,
-	"aiuto": true, "hulp": true, "pomoc": true, "ヘルプ": true, "도움말": true,
+	"aiuto": true, "hulp": true, "pomoc": true, "помощь": true, "ヘルプ": true, "도움말": true,
 	"bugs": true, "suggestions": true,
 	"development": true, "staff": true, "tickets": true, "alerts": true, "logs": true, "moderation": true,
 }

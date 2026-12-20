@@ -5,28 +5,51 @@ import (
 	"encoding/json"
 	"os"
 	"regexp"
+	"strings"
+	"unicode"
 )
 
 var roomID = regexp.MustCompile("^[1-9][0-9]{0,19}$")
 
-// Only known public destinations are configurable. Unrelated chat and staff
-// channels must never become public because of a configuration typo.
+// Staff and internal channels must never become public OpenVerse rooms due to
+// a configuration typo; all other channels are still verified against chat's
+// live !private && history check before projecting or authorizing access.
+var blockedVerseRoomSlugs = map[string]bool{
+	"staff":       true,
+	"tickets":     true,
+	"alerts":      true,
+	"logs":        true,
+	"moderation":  true,
+	"development": true,
+}
+
+func isValidPublicRoomSlug(slug string) bool {
+	s := strings.TrimSpace(slug)
+	if s == "" || s != slug || blockedVerseRoomSlugs[strings.ToLower(s)] {
+		return false
+	}
+	n := 0
+	for _, r := range s {
+		n++
+		if n > 64 {
+			return false
+		}
+		if unicode.IsLetter(r) || unicode.IsDigit(r) || r == '-' || r == '_' {
+			continue
+		}
+		return false
+	}
+	return n > 0
+}
+
 func roomBindings() map[string]string {
 	var bindings map[string]string
 	if json.Unmarshal([]byte(os.Getenv("COMMUNITY_VERSE_ROOMS")), &bindings) != nil {
 		return nil
 	}
 	for slug, id := range bindings {
-		switch slug {
-		case "welcome", "rules", "updates",
-			"english", "español", "deutsch", "français", "português", "italiano",
-			"nederlands", "polski", "日本語", "한국어",
-			"help", "ayuda", "ajuda", "aide", "hilfe", "aiuto", "hulp", "pomoc", "ヘルプ", "도움말",
-			"bugs", "suggestions",
-			"switch", "wii-u", "3ds", "ds", "wii", "ps3", "ps4", "xbox", "xbox-360":
-			if roomID.MatchString(id) {
-				continue
-			}
+		if isValidPublicRoomSlug(slug) && roomID.MatchString(id) {
+			continue
 		}
 		delete(bindings, slug)
 	}

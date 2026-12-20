@@ -97,7 +97,30 @@ func (c *Client) CanManageTickets(ctx context.Context, account string) bool {
 
 type channelAccess struct {
 	Name                            string
+	Category                        string
 	Private, History, Manage, Write bool
+}
+
+// CommunityChannelInfo is the lightweight metadata returned from chat's live
+// channel list so broadcast mentions and platform lookups stay server-driven.
+type CommunityChannelInfo struct {
+	Name     string `json:"name"`
+	Category string `json:"category"`
+	Private  bool   `json:"private"`
+}
+
+// CommunityChannels returns the live community channels visible to account.
+func (c *Client) CommunityChannels(ctx context.Context, account string) []CommunityChannelInfo {
+	if c == nil || account == "" {
+		return nil
+	}
+	var snap struct {
+		Channels []CommunityChannelInfo `json:"channels"`
+	}
+	if !c.readSnapshot(ctx, account, "list", "updates", &snap) {
+		return nil
+	}
+	return snap.Channels
 }
 
 type Activity struct {
