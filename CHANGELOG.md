@@ -13,6 +13,10 @@ release, taken from git history. `git log` stays the source of truth.
 
 ## Unreleased
 
+## v0.130.12 — 2026-12-20
+
+- **Full localized country list (`internal/pages/countries.go`, `internal/pages/account.go`, `internal/pages/pages.go`, `internal/pages/templates/register.html`, `openpak/prds#645`):** expanded the account profile settings and registration country selectors from 22 countries to all 250 ISO 3166-1 alpha-2 countries and territories (plus Kosovo `XK`), including Chile and every LATAM country, localized and alphabetically sorted across all six supported site languages (`en`, `de`, `es`, `fr`, `it`, `pt-BR`), with an explicit empty prompt option on `/register`.
+
 ## v0.130.11 — 2026-12-20
 
 - **Complete Rewards Shop artwork coverage (`web/static/rewards/subcats/`, `web/static/art/switch/`, `internal/pages/rewards_shop.go`, `internal/pages/rewards_api.go`):**

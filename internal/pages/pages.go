@@ -815,7 +815,7 @@ func (s *Server) handleRegisterForm(w http.ResponseWriter, r *http.Request) {
 		MinAge      int
 	}
 	// No date in the future, and no JavaScript to enforce it.
-	s.render(w, http.StatusOK, "register.html", reg{d, !d.RegOpen, countries, time.Now().Format("2006-01-02"), s.Turnstile.Key(), s.MinAge})
+	s.render(w, http.StatusOK, "register.html", reg{d, !d.RegOpen, countriesForLang(d.Lang), time.Now().Format("2006-01-02"), s.Turnstile.Key(), s.MinAge})
 }
 
 func (s *Server) handleRegisterSubmit(w http.ResponseWriter, r *http.Request) {
@@ -1256,24 +1256,6 @@ func adapterProxy(target string) http.Handler {
 		http.Error(w, "the link service is unavailable", http.StatusBadGateway)
 	}
 	return proxy
-}
-
-// country is one option in the registration list. The console sends a two-letter code with
-// every account it links, so the list is codes first and names second.
-type country struct {
-	Code string
-	Name string
-}
-
-// A short list rather than all 249: these are the places this network is actually used, and a
-// wrong pick is editable later. ponytail: extend when someone asks.
-var countries = []country{
-	{"GB", "United Kingdom"}, {"IE", "Ireland"}, {"US", "United States"}, {"CA", "Canada"},
-	{"AU", "Australia"}, {"NZ", "New Zealand"}, {"FR", "France"}, {"DE", "Germany"},
-	{"ES", "Spain"}, {"IT", "Italy"}, {"PT", "Portugal"}, {"NL", "Netherlands"},
-	{"BE", "Belgium"}, {"SE", "Sweden"}, {"NO", "Norway"}, {"DK", "Denmark"},
-	{"FI", "Finland"}, {"PL", "Poland"}, {"BR", "Brazil"}, {"MX", "Mexico"},
-	{"JP", "Japan"}, {"KR", "South Korea"},
 }
 
 // handleLang stores the footer's language choice and returns to the page it

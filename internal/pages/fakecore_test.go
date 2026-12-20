@@ -331,7 +331,7 @@ func (f *fakeCore) GetAccount(_ context.Context, accountID string) (core.Account
 	if f.banned[email] {
 		status = "banned"
 	}
-	return core.Account{Bio: bio, Motto: motto, ID: accountID, DisplayName: f.names[accountID], Status: status, Birthday: f.birthdays[accountID],
+	return core.Account{Bio: bio, Motto: motto, ID: accountID, DisplayName: f.names[accountID], Status: status, Country: f.profile[0], Birthday: f.birthdays[accountID],
 		EmailVerified: f.verified[email], TwoFactorEnabled: f.twoFactor[email]}, nil
 }
 

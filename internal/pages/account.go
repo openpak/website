@@ -213,7 +213,7 @@ func (s *Server) handleAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	// The console's user object carries both, and accounts made before registration asked for
 	// them hold neither; the form below is the only way to fill them in.
-	view.Countries, view.MaxBirthday = countries, time.Now().Format("2006-01-02")
+	view.Countries, view.MaxBirthday = countriesForLang(view.Lang), time.Now().Format("2006-01-02")
 	if acct, err := s.Identity.GetAccount(ctx, v.AccountID); err == nil {
 		view.DisplayName, view.Country, view.Birthday = acct.DisplayName, acct.Country, acct.Birthday
 		view.Bio, view.Motto = acct.Bio, acct.Motto

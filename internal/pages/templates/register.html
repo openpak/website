@@ -19,6 +19,7 @@
     <input id="password" name="password" type="password" required minlength="8" autocomplete="new-password">
     <label for="country">{{t .Lang "auth.country"}}</label>
     <select id="country" name="country" required autocomplete="country">
+      <option value="">{{t .Lang "account.profile.unset"}}</option>
       {{range .Countries}}<option value="{{.Code}}">{{.Name}}</option>{{end}}
     </select>
     <label for="birthday">{{t .Lang "auth.birthday"}}</label>
