@@ -79,6 +79,11 @@ The website displays its existing loading failure message. Items without a
 preview use game art when available. An empty `img` signals that the app should
 skip the thumbnail in category artwork and display its fallback on the item card.
 
+For game categories the website and companion API use 4:3 covers from
+`web/static/rewards/subcats/game-<game-id>.webp`. The shop uses the dedicated
+`game-crash-team-racing.webp` cover for Crash Team Racing Nitro-Fueled.
+The collection keeps the original title icon.
+
 ## Community pilot
 
 The signed-in /account/community page and POST /api/v1/me/community use

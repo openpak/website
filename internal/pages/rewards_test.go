@@ -567,11 +567,11 @@ func TestShopSubcatArt(t *testing.T) {
 			t.Errorf("shopSubcatArtURL(%q,%q,%q) = %q, want /static/rewards/subcats/%s.webp", tc.kind, tc.game, tc.sub, got, tc.wantSlug)
 		}
 	}
-	if m := shopSubcatArtMap(); len(m) < 112 {
-		t.Fatalf("expected >=112 bundled shop banners (100 subcats + 12 games), got %d", len(m))
+	if m := shopSubcatArtMap(); len(m) < 113 {
+		t.Fatalf("expected >=113 bundled shop banners (100 subcats + 13 games), got %d", len(m))
 	}
 	for _, gid := range []string{
-		"among-us", "astroneer", "dst", "fall-guys", "hello-kitty-island-adventure",
+		"among-us", "astroneer", "crash-team-racing", "dst", "fall-guys", "hello-kitty-island-adventure",
 		"minecraft", "minecraft-dungeons", "minecraft-dungeons-2",
 		"splatoon-2", "splatoon-3", "stumble-guys", "super-animal-royale",
 	} {
@@ -598,5 +598,16 @@ func TestShopTitleArtwork(t *testing.T) {
 	title.HasPreview = true
 	if got := itemJSON(title).Img; got != "/account/rewards/preview/title-early" {
 		t.Errorf("title preview = %q", got)
+	}
+}
+
+func TestCTRShopCover(t *testing.T) {
+	const icon = "/titles/icon/0100F9F00C696000"
+	group := []kindGroup{{Kind: "game_cosmetic", Game: "crash-team-racing", GameArt: icon}}
+	if got := groupsJSON(group, true)[0].Img; got != "/static/rewards/subcats/game-crash-team-racing.webp" {
+		t.Errorf("CTR shop cover = %q", got)
+	}
+	if got := groupsJSON(group, false)[0].Img; got != icon {
+		t.Errorf("CTR collection icon = %q", got)
 	}
 }

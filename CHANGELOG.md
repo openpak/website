@@ -13,6 +13,10 @@ release, taken from git history. `git log` stays the source of truth.
 
 ## Unreleased
 
+## v0.130.15 — 2026-12-21
+
+- Add a dedicated 4:3 Crash Team Racing Nitro-Fueled shop cover for the website and Community app.
+
 ## v0.130.14 — 2026-12-21
 
 - Skip missing item previews in Community shop categories while retaining game artwork and all purchasable items.
