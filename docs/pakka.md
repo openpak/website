@@ -72,6 +72,8 @@ Pakka's unified live-events surface behind admin session and CSRF checks:
 
 ## Automatic first replies
 
+The Community app and website share the same thread. New requests from either surface give the bridge up to 500 ms to finish before the first thread read. Slower processing continues asynchronously. Discord-origin tickets are excluded.
+
 Pakka calls authenticated `POST /internal/tickets/{id}/resolve-opening` with
 `opening_id` and a public `message`. The website locks the ticket and checks
 that it is open, unclaimed, unbound to a staff thread and still contains only

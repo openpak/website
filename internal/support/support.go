@@ -234,6 +234,18 @@ func (s *Service) emit(ctx context.Context, ev TicketEvent) {
 		send()
 		return
 	}
+	if ev.Type == "opened" && (ev.Source == "web" || ev.Source == "app") && ev.Message != nil && ev.Message.AttachmentName == "" {
+		// Give a fast answer time to appear in the initial thread on either
+		// surface, without waiting for the staff bridge during a slow request.
+		done := make(chan struct{})
+		go func() { defer close(done); send() }()
+		select {
+		case <-done:
+		case <-time.After(500 * time.Millisecond):
+		case <-ctx.Done():
+		}
+		return
+	}
 	go send()
 }
 

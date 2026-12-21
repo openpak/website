@@ -104,6 +104,16 @@ func TestHelpTickets(t *testing.T) {
 		t.Fatalf("note download: %d", rec.Code)
 	}
 
+	const guide = "https://openpak.org/media/guides/videos/en/15-updating-games-eshop.mp4"
+	_, err := db.AddTicketMessage(context.Background(), store.TicketMessage{TicketID: 1, AuthorID: "pakka:auto", Staff: true, Body: "Watch this video\n" + guide + "\n<unsafe>"}, store.TicketClosed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := authedRequest(s, la, http.MethodGet, "/help/1", nil).Body.String()
+	if !strings.Contains(page, `href="`+guide+`"`) || strings.Contains(page, "<unsafe>") {
+		t.Fatal("expected clickable guide and escaped body")
+	}
+
 	// Someone else: no thread, no file, no reply.
 	lb := login(t, s, b, "password-B-1")
 	if rec := authedRequest(s, lb, http.MethodGet, "/help/1", nil); rec.Code != http.StatusNotFound {
@@ -121,7 +131,7 @@ func TestHelpTickets(t *testing.T) {
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("reply: %d %s", rec.Code, rec.Body.String())
 	}
-	if tk, _ := db.GetTicket(context.Background(), 1); tk.Status != store.TicketOpen || tk.Messages != 3 {
+	if tk, _ := db.GetTicket(context.Background(), 1); tk.Status != store.TicketOpen || tk.Messages != 4 {
 		t.Fatalf("after reply: %+v", tk)
 	}
 	// Without the CSRF token nothing happens.

@@ -336,7 +336,7 @@ func (s *PG) AddTicketMessage(ctx context.Context, m TicketMessage, status strin
 		// Serialize with replies, claims and thread binding. Read messages in a
 		// separate statement after acquiring the lock for a fresh snapshot.
 		var eligible bool
-		err = tx.QueryRow(ctx, `SELECT status='open' AND assignee='' AND discord_thread_id=''
+		err = tx.QueryRow(ctx, `SELECT status='open' AND assignee='' AND discord_thread_id='' AND discord_user_id=''
  AND category IN ('switch','other','network','emulator','app') FROM tickets WHERE id=$1 FOR UPDATE`, m.TicketID).Scan(&eligible)
 		if err != nil {
 			return m, err
@@ -558,7 +558,7 @@ func (m *Memory) AddTicketMessage(_ context.Context, msg TicketMessage, status s
 	}
 	if msg.OpeningID != 0 {
 		t := m.support.tickets[i]
-		if t.Status != TicketOpen || t.Assignee != "" || t.DiscordThreadID != "" || !slices.Contains([]string{"switch", "other", "network", "emulator", "app"}, t.Category) {
+		if t.Status != TicketOpen || t.Assignee != "" || t.DiscordThreadID != "" || t.DiscordUserID != "" || !slices.Contains([]string{"switch", "other", "network", "emulator", "app"}, t.Category) {
 			return msg, ErrInvalid
 		}
 		found := false

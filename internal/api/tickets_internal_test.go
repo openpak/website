@@ -274,7 +274,7 @@ func TestInternalTicketsUnlinkedAndLinked(t *testing.T) {
 
 func TestResolveOpening(t *testing.T) {
 	t.Setenv("WEBSITE_INTERNAL_KEY", "test-key")
-	for _, scenario := range []string{"resolve", "followup", "claimed", "note", "attachment", "account"} {
+	for _, scenario := range []string{"resolve", "followup", "claimed", "note", "attachment", "account", "discord"} {
 		t.Run(scenario, func(t *testing.T) {
 			ctx := context.Background()
 			db := store.NewMemory()
@@ -290,7 +290,11 @@ func TestResolveOpening(t *testing.T) {
 			if scenario == "attachment" {
 				first.Attachment.Key = "file"
 			}
-			ticket, err := db.CreateTicket(ctx, store.Ticket{Subject: "Update", Category: cat, AccountID: "player"}, first)
+			input := store.Ticket{Subject: "Update", Category: cat, AccountID: "player"}
+			if scenario == "discord" {
+				input.DiscordUserID = "123456789012345678"
+			}
+			ticket, err := db.CreateTicket(ctx, input, first)
 			if err != nil {
 				t.Fatal(err)
 			}
