@@ -13,6 +13,10 @@ release, taken from git history. `git log` stays the source of truth.
 
 ## Unreleased
 
+## v0.130.14 — 2026-12-21
+
+- Skip missing item previews in Community shop categories while retaining game artwork and all purchasable items.
+
 ## v0.130.13 — 2026-12-21
 
 - Restore active Rewards shop categories on the website and Community app when the catalogue exceeds 4 MiB. Allow 16 MiB for catalogue JSON and report incomplete responses as failures.

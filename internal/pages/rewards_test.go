@@ -589,3 +589,14 @@ func TestShopSubcatArt(t *testing.T) {
 		t.Fatalf("fallback subcategory previews = %v, want per-item previews", card.Previews)
 	}
 }
+
+func TestShopTitleArtwork(t *testing.T) {
+	title := itemView{Item: rewards.Item{ID: "title-early", Kind: "title"}}
+	if got := itemJSON(title).Img; got != "" {
+		t.Errorf("title without a preview advertised %q", got)
+	}
+	title.HasPreview = true
+	if got := itemJSON(title).Img; got != "/account/rewards/preview/title-early" {
+		t.Errorf("title preview = %q", got)
+	}
+}

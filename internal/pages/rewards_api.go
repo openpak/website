@@ -164,8 +164,10 @@ func itemJSON(it itemView) RewardsItem {
 		Owned: it.Owned, Equipped: it.Equipped, Limited: it.Limited, Where: it.Where,
 		PackSlug: it.PackSlug, Pack: it.Pack, Slot: it.Slot, Rarity: it.Rarity,
 		Soon: it.Soon, When: it.When}
-	if !it.HasPreview && it.Art != "" {
-		out.Img = it.Art // a game item has no art of ours: the app draws the game's own title art
+	if !it.HasPreview {
+		// Use game art when available. An empty URL lets the app skip this
+		// item in category mosaics and show a placeholder on its own card.
+		out.Img = it.Art
 	}
 	return out
 }

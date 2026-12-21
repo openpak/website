@@ -75,7 +75,9 @@ The Rewards client accepts up to 16 MiB of decoded JSON from `/v1/catalog`
 and `/v1/me/catalog`, including upcoming items. Other JSON responses retain
 the 4 MiB limit. A malformed or oversized active catalogue makes the companion
 API return HTTP 502 (`rewards_unavailable`) so it cannot appear as an empty shop.
-The website displays its existing loading failure message.
+The website displays its existing loading failure message. Items without a
+preview use game art when available. An empty `img` signals that the app should
+skip the thumbnail in category artwork and display its fallback on the item card.
 
 ## Community pilot
 
