@@ -322,3 +322,9 @@ Update groups use catalog names and consoles, preferring the longest match
 and omitting ambiguous console matches. For a public staff reply, mark the
 repeat-check box only when requesting a check already attempted. The queue
 counts those marked requests over 30 days. Internal notes are excluded.
+
+### Support review and model usage
+
+Administrators can inspect per-feature model calls, average latency, failures, budget refusals, escalations and token counts on /admin/pakka. Totals reset on service restart. Reported tokens cover only calls with usage metadata and overlap estimates. The private drafting form requires an administrator session, CSRF token and explicit confirmation. Its response is escaped, marked no-store and never submitted for publication. Review drafts through the existing approval workflow.
+
+In the shared website and Community support queue, mark a public staff reply when it corrects an automated answer. The queue counts these audit events over 30 days alongside repeat checks. These are staff reports and may include multiple replies per ticket. Reopens and moderation reversals remain separate indicators.

@@ -43,6 +43,7 @@
   <textarea id="message" name="message" rows="7" required maxlength="20000"></textarea>
   {{if .Files}}<label for="attachment">{{t .Lang "admin.tickets.file"}}</label>
   <input id="attachment" name="attachment" type="file">{{end}}
+  <label class="flex items-center gap-2"><input type="checkbox" name="wrong_answer" value="1" class="w-auto">This reply corrects an incorrect automated answer</label>
   <label class="flex items-center gap-2"><input type="checkbox" name="repeat_check" value="1" class="w-auto">This reply asks the player to repeat a check they already tried</label>
   <label class="flex items-center gap-2"><input type="checkbox" name="internal" value="1" class="w-auto"> {{t .Lang "admin.tickets.internal"}}</label>
   <label class="flex items-center gap-2"><input type="checkbox" name="close" value="1" class="w-auto"> {{t .Lang "admin.tickets.replyclose"}}</label>

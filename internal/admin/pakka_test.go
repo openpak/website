@@ -58,8 +58,10 @@ func (f *fakePakka) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.calls = append(f.calls, r.Method+" "+r.URL.Path)
 	enc := json.NewEncoder(w)
 	switch {
+	case r.URL.Path == "/v1/publisher/advice" && r.Method == "POST":
+		_ = enc.Encode(map[string]string{"text": "<script>draft</script>"})
 	case r.URL.Path == "/v1/publisher/status":
-		_ = enc.Encode(pakkaStatus{Killed: f.killed, Configured: true, CategoriesOn: []string{"highlights", "news", "splatfest"},
+		_ = enc.Encode(pakkaStatus{StaffAdvice: true, Usage: map[string]modelUsage{"Chat": {Calls: 2, Escalations: 1}}, Killed: f.killed, Configured: true, CategoriesOn: []string{"highlights", "news", "splatfest"},
 			AutoCategory: []string{"news_mirror", "splatfest"}, Queue: map[string]int{"pending": 3}})
 	case r.URL.Path == "/v1/publisher/drafts" && r.Method == http.MethodGet:
 		var out []*pakkaDraft
@@ -566,5 +568,21 @@ func TestCommunityDraft(t *testing.T) {
 	f.Set("csrf", "tok-sess-admin")
 	if w := pakkaPost(mux, "/admin/pakka/community", f); w.Code != 303 || w.Header().Get("Location") != "/admin/pakka/draft-id" || calls != 1 {
 		t.Fatal(w.Code, w.Body.String())
+	}
+}
+
+func TestPrivateAdvice(t *testing.T) {
+	s, mux, fp, _ := pakkaAdmin(t)
+	srv := httptest.NewServer(fp)
+	defer srv.Close()
+	s.Pakka = NewPakkaAPI(srv.URL, "pk-admin")
+	v := url.Values{"csrf": {"tok-sess-admin"}, "text": {"facts"}, "kind": {"investigation"}}
+	if rec := pakkaPost(mux, "/admin/pakka/advice", v); rec.Code != 400 {
+		t.Fatal(rec.Code)
+	}
+	v.Set("confirm", "1")
+	rec := pakkaPost(mux, "/admin/pakka/advice", v)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "&lt;script&gt;draft") || !strings.Contains(rec.Body.String(), "50.0% of calls") {
+		t.Fatalf("private response %d", rec.Code)
 	}
 }

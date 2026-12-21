@@ -310,6 +310,7 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /admin/news/{id}/publish", s.handleNewsPublish)
 	mux.HandleFunc("POST /admin/news/{id}/unpublish", s.handleNewsPublish)
 	mux.HandleFunc("GET /admin/pakka", s.handlePakka)
+	mux.HandleFunc("POST /admin/pakka/advice", s.handlePakka)
 	mux.HandleFunc("POST /admin/pakka/community", s.handleCommunityDraft)
 	mux.HandleFunc("POST /admin/pakka/kill", s.handlePakkaKill)
 	mux.HandleFunc("GET /admin/pakka/splatfest", s.handlePakkaSplatfest)

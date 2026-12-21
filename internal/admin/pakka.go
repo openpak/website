@@ -235,9 +235,20 @@ type pakkaAudit struct {
 	Detail   string    `json:"detail"`
 }
 
+type modelUsage struct {
+	Calls, Failures, Escalations, EstimatedTokens, ReportedTokens, ReportedCalls, TotalMS, Refused, Hits int64
+}
+
+func (u modelUsage) MeanMS() int64 { return u.TotalMS / max(1, u.Calls) }
+func (u modelUsage) EscalationRate() float64 {
+	return 100 * float64(u.Escalations) / float64(max(1, u.Calls))
+}
+
 type pakkaStatus struct {
-	Rules   map[string]map[string]int `json:"review_by_rule"`
-	Streams map[string]struct {
+	Usage       map[string]modelUsage     `json:"usage"`
+	StaffAdvice bool                      `json:"staff_advice"`
+	Rules       map[string]map[string]int `json:"review_by_rule"`
+	Streams     map[string]struct {
 		State    string
 		LastSeen *time.Time `json:"last_seen"`
 	} `json:"streams"`
@@ -370,6 +381,7 @@ type pakkaRow struct {
 }
 
 type pakkaView struct {
+	Advice string
 	base
 	Failed   bool
 	Status   pakkaStatus
@@ -527,7 +539,11 @@ func pakkaFlash(code string) string {
 }
 
 func (s *Server) handlePakka(w http.ResponseWriter, r *http.Request) {
-	ws, ok := s.authorize(w, r)
+	authorize := s.authorize
+	if r.Method == http.MethodPost {
+		authorize = s.authorizePost
+	}
+	ws, ok := authorize(w, r)
 	if !ok {
 		return
 	}
@@ -537,6 +553,20 @@ func (s *Server) handlePakka(w http.ResponseWriter, r *http.Request) {
 	}
 	by := approverName(s.adminUser(r, ws).DisplayName, ws.AccountID)
 	v := pakkaView{base: s.page(r, ws, i18n.T("en", "admin.pakka")), All: r.URL.Query().Get("all") == "1"}
+	if r.Method == http.MethodPost {
+		w.Header().Set("Cache-Control", "no-store")
+		kind, text := r.PostFormValue("kind"), strings.TrimSpace(r.PostFormValue("text"))
+		if r.PostFormValue("confirm") != "1" || (kind != "announcement" && kind != "investigation") || text == "" || len(text) > 4000 {
+			http.Error(w, "Choose a purpose, provide up to 4000 bytes and confirm the request.", 400)
+			return
+		}
+		var out struct{ Text string }
+		if err := s.Pakka.call(r.Context(), "web:"+ws.AccountID, http.MethodPost, "/v1/publisher/advice", map[string]any{"kind": kind, "text": text, "confirm": true}, &out); err != nil {
+			http.Error(w, "Staff review unavailable", 502)
+			return
+		}
+		v.Advice = out.Text
+	}
 	v.Flash = pakkaFlash(r.URL.Query().Get("m"))
 	st, err := s.Pakka.Status(r.Context(), by)
 	if err != nil {

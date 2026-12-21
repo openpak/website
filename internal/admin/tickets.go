@@ -52,22 +52,26 @@ func (s *Server) handleTickets(w http.ResponseWriter, r *http.Request) {
 	ts, err := s.DB.ListTickets(r.Context(), f, 200)
 	v := struct {
 		base
-		Status       string
-		Filters      []string
-		Mine         bool
-		Tickets      []store.Ticket
-		Outcomes     []store.GuideOutcome
-		RepeatChecks *int
-		Groups       map[string][]int64
-		Error        string
+		Status                     string
+		Filters                    []string
+		Mine                       bool
+		Tickets                    []store.Ticket
+		Outcomes                   []store.GuideOutcome
+		RepeatChecks, WrongAnswers *int
+		Groups                     map[string][]int64
+		Error                      string
 	}{base: s.page(r, ws, i18n.T("en", "admin.tickets")), Status: status, Filters: ticketFilters, Mine: mine, Tickets: ts}
 	if db, ok := s.DB.(interface {
 		GuideOutcomes(context.Context) ([]store.GuideOutcome, error)
 		RepeatChecks(context.Context) (int, error)
+		WrongAnswers(context.Context) (int, error)
 	}); ok {
 		ctx, cancel := context.WithTimeout(r.Context(), time.Second)
 		defer cancel()
 		v.Outcomes, _ = db.GuideOutcomes(ctx)
+		if count, e := db.WrongAnswers(ctx); e == nil {
+			v.WrongAnswers = &count
+		}
 		if count, e := db.RepeatChecks(ctx); e == nil {
 			v.RepeatChecks = &count
 		}
@@ -186,6 +190,9 @@ func (s *Server) handleTicketReply(w http.ResponseWriter, r *http.Request) {
 		action, flash = "ticket.note", "noted"
 	}
 	_ = s.DB.AddAudit(r.Context(), ws.AccountID, action, fmt.Sprintf("ticket=%d", id))
+	if !internal && r.PostFormValue("wrong_answer") == "1" {
+		_ = s.DB.AddAudit(r.Context(), ws.AccountID, "ticket.wrong-answer", fmt.Sprintf("ticket=%d", id))
+	}
 	if !internal && r.PostFormValue("repeat_check") == "1" {
 		_ = s.DB.AddAudit(r.Context(), ws.AccountID, "ticket.repeat-check", fmt.Sprintf("ticket=%d", id))
 	}

@@ -69,7 +69,7 @@ func TestTicketsAdmin(t *testing.T) {
 		t.Fatalf("reply without csrf: %d", rec.Code)
 	}
 	// A public reply waits on the person; reply-and-close closes.
-	post(mux, "/admin/tickets/1", url.Values{"csrf": {"tok-sess-admin"}, "message": {"Please check again"}, "repeat_check": {"1"}})
+	post(mux, "/admin/tickets/1", url.Values{"csrf": {"tok-sess-admin"}, "message": {"Please check again"}, "repeat_check": {"1"}, "wrong_answer": {"1"}})
 	if got, _ := db.GetTicket(ctx, tk.ID); got.Status != store.TicketWaiting || got.Messages != 2 {
 		t.Fatalf("after reply: %+v", got)
 	}
@@ -103,7 +103,7 @@ func TestTicketsAdmin(t *testing.T) {
 	for _, a := range audit {
 		actions = append(actions, a.Action)
 	}
-	if strings.Join(actions, ",") != "ticket.assign,ticket.reopen,ticket.close,ticket.reply,ticket.repeat-check,ticket.reply,ticket.note" {
+	if strings.Join(actions, ",") != "ticket.assign,ticket.reopen,ticket.close,ticket.reply,ticket.repeat-check,ticket.wrong-answer,ticket.reply,ticket.note" {
 		t.Fatalf("audit: %v", actions)
 	}
 	pngBytes := []byte{0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52}

@@ -34,3 +34,9 @@ func (s *PG) RepeatChecks(ctx context.Context) (int, error) {
 	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM admin_audit WHERE action='ticket.repeat-check' AND created_at>=now()-interval '30 days'`).Scan(&n)
 	return n, err
 }
+
+func (s *PG) WrongAnswers(ctx context.Context) (int, error) {
+	var n int
+	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM admin_audit WHERE action='ticket.wrong-answer' AND created_at>=now()-interval '30 days'`).Scan(&n)
+	return n, err
+}
