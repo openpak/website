@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/openpak/website/internal/support"
 	"io"
 	"maps"
 	"net/http"
@@ -61,10 +62,33 @@ func (s *Server) registerChat(mux *http.ServeMux) {
 			http.Error(w, "Invalid command", 400)
 			return
 		}
-		var cmd struct{ Action, Channel, Body string }
+		var cmd struct {
+			Action, Channel, Body string
+			Post                  int64
+		}
 		_ = json.Unmarshal(data, &cmd)
 		if cmd.Channel == "" {
 			cmd.Channel = "updates"
+		}
+		if cmd.Action == "draft_reply" {
+			w.Header().Set("Cache-Control", "private, no-store")
+			target, previous, allowed := s.Chat.ChannelDraftContext(r.Context(), tok.AccountID, cmd.Channel, cmd.Post)
+			if !allowed {
+				writeError(w, 403, "channel unavailable")
+				return
+			}
+			if s.Support == nil {
+				writeError(w, 503, "draft unavailable")
+				return
+			}
+			bridge, _ := s.Support.Bridge.(*support.PakkaBridge)
+			text, e := bridge.ChannelDraft(r.Context(), target, previous)
+			if e != nil {
+				writeError(w, 502, "draft unavailable")
+				return
+			}
+			writeJSON(w, 200, map[string]string{"result": text})
+			return
 		}
 		if cmd.Action == "download" {
 			_ = s.Chat.ForwardCommunity(w, r.Context(), tok.AccountID, string(data))

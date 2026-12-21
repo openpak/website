@@ -25,7 +25,7 @@
 <ol class="card list-none divide-y divide-line p-0 mb-9">
   {{range .Messages}}
   <li class="p-4 {{if .Internal}}bg-paper-2{{end}}">
-    <span class="block text-sm text-muted">{{if .Internal}}<span class="badge warn">{{t $.Lang "admin.tickets.note"}}</span> {{end}}{{if .Staff}}{{if .Internal}}<strong>{{t $.Lang "admin.tickets.staff"}}</strong>{{else}}<img src="/static/pakka.png" alt="" width="28" height="28" class="inline rounded-full"> <strong>Pakka</strong>{{end}} <code>{{.AuthorID}}</code>{{else if $.Creator}}<img class="inline rounded-full" alt="" src="/media/avatars/{{$.Ticket.AccountID}}/256" width="28" height="28"> <strong>@{{$.Creator}}</strong>{{else}}{{t $.Lang "admin.tickets.person"}}{{end}} · {{.CreatedAt.Format "2 Jan 2006 15:04"}}</span>
+    <span class="block text-sm text-muted">{{if .Internal}}<span class="badge warn">{{t $.Lang "admin.tickets.note"}}</span> {{end}}{{if .Staff}}{{if .Internal}}<strong>{{t $.Lang "admin.tickets.staff"}}</strong>{{else}}{{if .Sender}}<strong>{{.Sender}}</strong>{{else}}<img src="/static/pakka.png" alt="" width="28" height="28" class="inline rounded-full"> <strong>Pakka</strong>{{end}}{{end}} <code>{{.AuthorID}}</code>{{else if $.Creator}}<img class="inline rounded-full" alt="" src="/media/avatars/{{$.Ticket.AccountID}}/256" width="28" height="28"> <strong>@{{$.Creator}}</strong>{{else}}{{t $.Lang "admin.tickets.person"}}{{end}} · {{.CreatedAt.Format "2 Jan 2006 15:04"}}</span>
     <p class="mb-0 whitespace-pre-wrap break-anywhere">{{.Body}}</p>
     {{if .Attachment.Key}}
     {{if or (eq .Attachment.ContentType "image/png") (eq .Attachment.ContentType "image/jpeg") (eq .Attachment.ContentType "image/gif") (eq .Attachment.ContentType "image/webp")}}

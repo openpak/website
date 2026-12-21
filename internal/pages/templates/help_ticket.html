@@ -6,7 +6,7 @@
 <ol class="card list-none divide-y divide-line p-0 mb-9">
   {{range .Messages}}
   <li class="p-4">
-    <span class="block text-sm text-muted">{{if .Staff}}<img src="/static/pakka.png" alt="" width="28" height="28" class="inline rounded-full"> <strong>Pakka</strong>{{else}}{{t $.Lang "help.you"}}{{end}} · {{date $.Lang .CreatedAt}} {{.CreatedAt.Format "15:04"}}</span>
+    <span class="block text-sm text-muted">{{if .Staff}}{{if .Sender}}<strong>{{.Sender}}</strong>{{else}}<img src="/static/pakka.png" alt="" width="28" height="28" class="inline rounded-full"> <strong>Pakka</strong>{{end}}{{else}}{{t $.Lang "help.you"}}{{end}} · {{date $.Lang .CreatedAt}} {{.CreatedAt.Format "15:04"}}</span>
     <p class="mb-0 whitespace-pre-wrap break-anywhere">{{if and .Staff (eq .AuthorID "pakka:auto")}}{{range $i, $line := ticketLines .Body}}{{if $i}}<br>{{end}}{{if or (hasPrefix $line "https://openpak.org/media/guides/videos/") (hasPrefix $line "https://docs.openpak.org/") (hasPrefix $line "https://openpak.org/titles")}}<a href="{{$line}}">{{$line}}</a>{{else}}{{$line}}{{end}}{{end}}{{else}}{{.Body}}{{end}}</p>
     {{if .Attachment.Key}}<p class="mb-0 mt-2 text-sm"><a href="/help/attachments/{{.ID}}">{{.Attachment.Name}}</a> ({{.Attachment.Size}} B)</p>{{end}}
   </li>

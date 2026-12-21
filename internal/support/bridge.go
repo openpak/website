@@ -232,3 +232,28 @@ func (s *Service) Suggest(ctx context.Context, subject, category, message string
 	}
 	return out
 }
+
+func (p *PakkaBridge) ChannelDraft(ctx context.Context, target string, previous []string) (string, error) {
+	unavailable := fmt.Errorf("channel draft unavailable")
+	if p == nil || p.Key == "" {
+		return "", unavailable
+	}
+	data, _ := json.Marshal(map[string]any{"target": target, "context": previous})
+	req, err := http.NewRequestWithContext(ctx, "POST", p.BaseURL+"/v1/community/draft", bytes.NewReader(data))
+	if err != nil {
+		return "", unavailable
+	}
+	req.Header.Set("Authorization", "Bearer "+p.Key)
+	req.Header.Set("Content-Type", "application/json")
+	client := http.Client{Timeout: 65 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	res, err := client.Do(req)
+	if err != nil {
+		return "", unavailable
+	}
+	defer res.Body.Close()
+	var out struct{ Result string }
+	if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 32<<10)).Decode(&out) != nil || strings.TrimSpace(out.Result) == "" {
+		return "", unavailable
+	}
+	return out.Result, nil
+}

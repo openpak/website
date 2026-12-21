@@ -2545,6 +2545,7 @@ paths:
                   - reverse
                   - uphold
                   - send
+                  - draft_reply
                   - download
                   - read
                   - read_all
@@ -2573,6 +2574,9 @@ paths:
                   - audit
                   - remind
                   - forget
+                as_pakka:
+                  type: boolean
+                  description: For channel sends only. Requires a current admin, moderator or developer with write access.
                 channel:
                   type: string
                   default: updates
@@ -7494,6 +7498,7 @@ paths:
                   - list
                   - view
                   - reply
+                  - personal_reply
                   - note
                   - close
                   - reopen
@@ -9539,6 +9544,9 @@ components:
         id:
           type: integer
           format: int64
+        sender:
+          type: string
+          description: Public staff handle or Pakka for staff replies.
         from:
           type: string
           enum:

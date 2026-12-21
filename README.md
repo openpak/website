@@ -336,3 +336,7 @@ The Staff → Logs endpoint reads Pakka activity with the server-side ticket bri
 ### Tickets waiting for a player
 
 Once per minute and on startup the shared website and app service closes up to 50 waiting tickets whose latest public message was a staff reply at least 48 hours ago. Internal notes and assignment changes do not reset the clock. Open tickets, Discord-origin tickets and takedown notices are excluded. The transaction locks each ticket, checks the latest visible message again and stores a single signed Pakka reply with the closure. A player reply reopens the same thread. Normal app push notifications apply. No Discord event is emitted.
+
+### Staff reply identities and drafts
+
+Authorized ticket staff use `personal_reply` to send with a verified public handle. The existing `reply` action sends as Pakka. Private notes never carry a public identity. Channel sends accept `as_pakka` only from current admins, developers or moderators who can write there. The channel `draft_reply` action reads the selected post and up to eight earlier visible messages using the caller's live permissions. Only sanitized text goes to the model. The response is private and sending requires a separate action.

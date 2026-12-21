@@ -45,6 +45,9 @@ func ticketMessageJSON(m store.TicketMessage) map[string]any {
 		"created_at": m.CreatedAt.UTC().Format(time.RFC3339), "attachment": nil}
 	if m.Staff && !m.Internal {
 		out["sender"] = "Pakka"
+		if m.Sender != "" {
+			out["sender"] = m.Sender
+		}
 	}
 	if m.Attachment.Key != "" {
 		out["attachment"] = map[string]any{"name": m.Attachment.Name, "size": m.Attachment.Size,
@@ -313,10 +316,23 @@ func (s *Server) handleStaffTickets(w http.ResponseWriter, r *http.Request, tok 
 		}
 		writeJSON(w, 200, map[string]any{"ticket": ticket, "messages": rows})
 		return
-	case "reply", "note":
+	case "reply", "note", "personal_reply":
 		if t.Status == store.TicketClosed || strings.TrimSpace(cmd.Message) == "" {
 			writeError(w, 400, "open ticket and message required")
 			return
+		}
+		if cmd.Action == "personal_reply" {
+			if s.Identity == nil || t.DiscordUserID != "" {
+				writeError(w, 403, "personal reply unavailable")
+				return
+			}
+			acct, err := s.Identity.GetAccount(ctx, tok.AccountID)
+			if err != nil || acct.ID != tok.AccountID || acct.Status != "active" || strings.TrimSpace(acct.Handle) == "" {
+				writeError(w, 403, "staff handle required")
+				return
+			}
+			_, e = s.Support.PersonalReply(ctx, t.ID, tok.AccountID, acct.Handle, cmd.Message)
+			break
 		}
 		_, e = s.Support.StaffReply(ctx, t.ID, tok.AccountID, cmd.Message, cmd.Action == "note", nil, "")
 	case "close", "reopen":

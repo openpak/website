@@ -68,6 +68,7 @@ type Attachment struct {
 
 // TicketMessage is one entry in a thread.
 type TicketMessage struct {
+	Sender string // Public staff handle, empty for Pakka or private notes.
 	// OpeningID is a write precondition for an automatic first reply only.
 	OpeningID int64 `json:"-"`
 	ID        int64
@@ -160,6 +161,7 @@ func init() {
 	);
 	CREATE INDEX IF NOT EXISTS ticket_messages_ticket_idx ON ticket_messages(ticket_id, id);`
 
+	migrations["ticket_public_sender"] = `ALTER TABLE ticket_messages ADD COLUMN IF NOT EXISTS public_sender text NOT NULL DEFAULT ''`
 	migrations["0028_ticket_discord"] = `ALTER TABLE tickets
 		ADD COLUMN IF NOT EXISTS discord_user_id text NOT NULL DEFAULT '',
 		ADD COLUMN IF NOT EXISTS discord_thread_id text NOT NULL DEFAULT '',
@@ -184,12 +186,12 @@ func scanTicket(row pgx.Row) (Ticket, error) {
 }
 
 const messageCols = `id, ticket_id, author_id, staff, internal, body, attachment_key, attachment_name,
-	attachment_type, attachment_size, created_at`
+	attachment_type, attachment_size, created_at, public_sender`
 
 func scanMessage(row pgx.Row) (TicketMessage, error) {
 	var m TicketMessage
 	err := row.Scan(&m.ID, &m.TicketID, &m.AuthorID, &m.Staff, &m.Internal, &m.Body, &m.Attachment.Key,
-		&m.Attachment.Name, &m.Attachment.ContentType, &m.Attachment.Size, &m.CreatedAt)
+		&m.Attachment.Name, &m.Attachment.ContentType, &m.Attachment.Size, &m.CreatedAt, &m.Sender)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return m, ErrNotFound
 	}
@@ -198,9 +200,9 @@ func scanMessage(row pgx.Row) (TicketMessage, error) {
 
 func insertMessage(ctx context.Context, tx pgx.Tx, m TicketMessage) (TicketMessage, error) {
 	return scanMessage(tx.QueryRow(ctx, `INSERT INTO ticket_messages(ticket_id, author_id, staff, internal, body,
-		attachment_key, attachment_name, attachment_type, attachment_size) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
+		attachment_key, attachment_name, attachment_type, attachment_size,public_sender) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
 		RETURNING `+messageCols, m.TicketID, m.AuthorID, m.Staff, m.Internal, m.Body, m.Attachment.Key,
-		m.Attachment.Name, m.Attachment.ContentType, m.Attachment.Size))
+		m.Attachment.Name, m.Attachment.ContentType, m.Attachment.Size, m.Sender))
 }
 
 func (s *PG) CreateTicket(ctx context.Context, t Ticket, first TicketMessage) (Ticket, error) {

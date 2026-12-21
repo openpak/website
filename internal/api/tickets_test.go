@@ -170,6 +170,10 @@ func TestStaffQueue(t *testing.T) {
 	if !strings.Contains(call("view", 200), "test note") || strings.Contains(do(t, s, "GET", "/api/v1/me/tickets/1", tok, nil).Body.String(), "test note") {
 		t.Fatal("note visibility")
 	}
+	call("personal_reply", 200)
+	if body := do(t, s, "GET", "/api/v1/me/tickets/1", tok, nil).Body.String(); !strings.Contains(body, `"sender":"@author1"`) || strings.Contains(body, "acct-a@x.test") {
+		t.Fatal(body)
+	}
 	call("close", 200)
 	call("reply", 400)
 	call("reopen", 200)
@@ -277,5 +281,43 @@ func TestGuidePreview(t *testing.T) {
 	}
 	if rows, err := db.ListTickets(context.Background(), store.TicketFilter{}, 10); err != nil || len(rows) != 0 {
 		t.Fatal("preview created ticket")
+	}
+}
+
+func TestChannelDraftUsesVisibleHistory(t *testing.T) {
+	s, _, db := newTestAPI(t)
+	tok := mintFor(t, s, "a@x.test", "password-A-1")
+	role := "member"
+	calls := 0
+	peer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/community/draft" {
+			calls++
+			var in struct {
+				Target  string
+				Context []string
+			}
+			if json.NewDecoder(r.Body).Decode(&in) != nil || r.Header.Get("Authorization") != "Bearer key" || in.Target != "Hola" || len(in.Context) != 1 || in.Context[0] != "Earlier" {
+				t.Error("wrong context")
+			}
+			w.Write([]byte(`{"result":"¡Hola!"}`))
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]any{"roles": []string{role}, "channels": []map[string]any{{"name": "english", "history": true, "write": true}}, "posts": []map[string]any{{"id": 1, "body": "Earlier"}, {"id": 2, "body": "Hola"}}})
+	}))
+	defer peer.Close()
+	s.Chat = &chat.Client{BaseURL: peer.URL, HTTP: peer.Client(), CommunityEligible: func(context.Context, string) bool { return true }}
+	s.Support = &support.Service{DB: db, Bridge: support.NewPakkaBridge(peer.URL, "key", nil)}
+	call := func(post int, code int) {
+		rec := do(t, s, "POST", "/api/v1/me/community", tok, map[string]any{"action": "draft_reply", "channel": "english", "post": post, "body": "Forged"})
+		if rec.Code != code || code == 200 && !strings.Contains(rec.Body.String(), "¡Hola!") {
+			t.Fatal(rec.Code, rec.Body.String())
+		}
+	}
+	call(2, 403)
+	role = "developer"
+	call(3, 403)
+	call(2, 200)
+	if calls != 1 {
+		t.Fatal(calls)
 	}
 }

@@ -476,3 +476,47 @@ func (c *Client) ManagedStaffStreams(ctx context.Context, account string) map[st
 	}
 	return allowed
 }
+
+func staffSender(roles []string) bool {
+	for _, r := range roles {
+		if r == "admin" || r == "developer" || r == "moderator" {
+			return true
+		}
+	}
+	return false
+}
+
+// ChannelDraftContext reads the original post and preceding visible messages
+// as the requester, never accepting message text from a client.
+func (c *Client) ChannelDraftContext(ctx context.Context, account, channel string, id int64) (string, []string, bool) {
+	if c == nil || c.CommunityEligible == nil || !c.CommunityEligible(ctx, account) || id <= 0 || id+1 < 0 || channel == "" {
+		return "", nil, false
+	}
+	var snap struct {
+		Roles    []string
+		Channels []channelAccess
+		Posts    []struct {
+			ID   int64
+			Body string
+		}
+	}
+	if !c.readSnapshotCmd(ctx, account, map[string]any{"action": "list", "channel": channel, "before": id + 1}, &snap) || !staffSender(snap.Roles) {
+		return "", nil, false
+	}
+	for _, ch := range snap.Channels {
+		if ch.Name != channel || !ch.History || !ch.Write {
+			continue
+		}
+		var previous []string
+		for _, p := range snap.Posts {
+			if p.ID == id && strings.TrimSpace(p.Body) != "" {
+				return p.Body, previous[max(0, len(previous)-8):], true
+			}
+			if p.ID < id {
+				v := []rune(p.Body)
+				previous = append(previous, string(v[:min(len(v), 400)]))
+			}
+		}
+	}
+	return "", nil, false
+}

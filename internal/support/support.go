@@ -147,6 +147,15 @@ func (s *Service) ResolveOpening(ctx context.Context, id, opening int64, body st
 	return m, err
 }
 
+// PersonalReply uses a server-resolved public handle. Keep the account ID private.
+func (s *Service) PersonalReply(ctx context.Context, id int64, actor, handle, body string) (store.TicketMessage, error) {
+	m, err := s.add(ctx, store.TicketMessage{TicketID: id, AuthorID: actor, Sender: "@" + strings.TrimPrefix(handle, "@"), Staff: true, Body: body}, nil, store.TicketWaiting)
+	if err == nil {
+		s.notifyFrom(ctx, id, m.Sender)
+	}
+	return m, err
+}
+
 // StaffReply is an operator's message (origin "admin"). internal notes change
 // nothing the person can see; a public reply waits on the person unless status
 // says otherwise (closed, to reply and close at once).
@@ -267,7 +276,8 @@ func (s *Service) add(ctx context.Context, m store.TicketMessage, up *Upload, st
 
 // notify tells the person's phones that staff answered. Best effort: the
 // reply is saved whatever happens here.
-func (s *Service) notify(ctx context.Context, id int64) {
+func (s *Service) notify(ctx context.Context, id int64) { s.notifyFrom(ctx, id, "Pakka") }
+func (s *Service) notifyFrom(ctx context.Context, id int64, sender string) {
 	if s.Push == nil {
 		return
 	}
@@ -280,7 +290,7 @@ func (s *Service) notify(ctx context.Context, id int64) {
 		return
 	}
 	for _, tok := range toks {
-		if err := s.Push.Send(ctx, tok.Token, "Pakka replied to your help request", t.Subject,
+		if err := s.Push.Send(ctx, tok.Token, sender+" replied to your help request", t.Subject,
 			map[string]string{"type": "ticket_reply", "ticket_id": strconv.FormatInt(id, 10)}); err != nil && s.Log != nil {
 			s.Log.Info("support: push", "err", err)
 		}
