@@ -183,18 +183,34 @@ func (c *Client) do(ctx context.Context, method, path string, hdr map[string]str
 		return err
 	}
 	defer resp.Body.Close()
-	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if resp.StatusCode/100 != 2 {
+		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 		var e struct {
 			Error string `json:"error"`
 		}
 		_ = json.Unmarshal(raw, &e)
 		return &Error{Status: resp.StatusCode, Message: e.Error, RetryAfter: resp.Header.Get("Retry-After")}
 	}
-	if out != nil && len(raw) > 0 {
-		return json.Unmarshal(raw, out)
+	// A successful write without a response object is already complete.
+	if out == nil {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<20))
+		return nil
 	}
-	return nil
+	// Both catalogues contain every active item, including game cosmetics.
+	// Read one extra byte so overflow cannot masquerade as incomplete JSON.
+	limit := int64(4 << 20)
+	switch req.URL.Path {
+	case "/v1/catalog", "/v1/me/catalog":
+		limit = 16 << 20
+	}
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if err != nil {
+		return err
+	}
+	if int64(len(raw)) > limit {
+		return fmt.Errorf("rewards response exceeds %d bytes", limit)
+	}
+	return json.Unmarshal(raw, out)
 }
 
 func user(session string) map[string]string {

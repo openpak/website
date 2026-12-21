@@ -71,6 +71,12 @@ for icon packs/game shelves, `?slot=` for game cosmetic slots, `?q=`,
 continues returning the full shop catalogue enriched with additive `pack_slug`,
 `pack`, `slot` and `rarity` item fields.
 
+The Rewards client accepts up to 16 MiB of decoded JSON from `/v1/catalog`
+and `/v1/me/catalog`, including upcoming items. Other JSON responses retain
+the 4 MiB limit. A malformed or oversized active catalogue makes the companion
+API return HTTP 502 (`rewards_unavailable`) so it cannot appear as an empty shop.
+The website displays its existing loading failure message.
+
 ## Community pilot
 
 The signed-in /account/community page and POST /api/v1/me/community use

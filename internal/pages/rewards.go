@@ -253,7 +253,7 @@ func (s *Server) handleRewards(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.buildRewardsWithShop(r.Context(), lang, v.CoreSessionID, shopQueryFromRequest(r), tab == "missions", &page); err != nil {
-		s.log.Warn("rewards: me", "err", err)
+		s.log.Warn("rewards: load", "err", err)
 		page.Failed = true
 		s.render(w, http.StatusOK, "rewards.html", page)
 		return
@@ -279,7 +279,7 @@ func (s *Server) buildRewardsWithShop(ctx context.Context, lang, sid string, sq 
 		return err
 	}
 	catalog, err := s.Rewards.Catalog(ctx, sid)
-	if status, _ := RewardsFailure(err); status == http.StatusTooManyRequests {
+	if err != nil {
 		return err
 	}
 	inventory, err := s.Rewards.Inventory(ctx, sid)

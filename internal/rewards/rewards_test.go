@@ -84,3 +84,41 @@ func TestItemAssetPlatformAndAvatarImage(t *testing.T) {
 		t.Fatalf("nil client: %v", err)
 	}
 }
+
+func TestCatalogResponseLimits(t *testing.T) {
+	// Put the item beyond the old limit. For overflow checks, pad the end
+	// instead so a silently truncated response would still be valid JSON.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data := []byte(`{"items":[{"id":"last"}]}`)
+		size := (4 << 20) + 1
+		if r.URL.Query().Get("upcoming") == "1" {
+			size = (16 << 20) + 1
+		}
+		padding := bytes.Repeat([]byte(" "), size-len(data))
+		if (r.URL.Path == "/v1/catalog" || r.URL.Path == "/v1/me/catalog") && r.URL.RawQuery == "" {
+			_, _ = w.Write(padding)
+			_, _ = w.Write(data)
+			return
+		}
+		_, _ = w.Write(data)
+		_, _ = w.Write(padding)
+	}))
+	defer srv.Close()
+	c := New(srv.URL, "", "")
+	ctx := context.Background()
+	for _, fetch := range []func() ([]Item, error){
+		func() ([]Item, error) { return c.Catalog(ctx, "test") },
+		func() ([]Item, error) { return c.PublicCatalog(ctx) },
+	} {
+		items, err := fetch()
+		if err != nil || len(items) != 1 || items[0].ID != "last" {
+			t.Fatalf("large catalogue: %d items, %v", len(items), err)
+		}
+	}
+	if _, err := c.Upcoming(ctx, "test"); err == nil || err.Error() != "rewards response exceeds 16777216 bytes" {
+		t.Errorf("oversized catalogue: %v", err)
+	}
+	if _, err := c.Inventory(ctx, "test"); err == nil || err.Error() != "rewards response exceeds 4194304 bytes" {
+		t.Errorf("oversized inventory: %v", err)
+	}
+}

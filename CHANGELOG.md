@@ -13,6 +13,10 @@ release, taken from git history. `git log` stays the source of truth.
 
 ## Unreleased
 
+## v0.130.13 — 2026-12-21
+
+- Restore active Rewards shop categories on the website and Community app when the catalogue exceeds 4 MiB. Allow 16 MiB for catalogue JSON and report incomplete responses as failures.
+
 - **OpenDoom registration & Switch redirect ceiling v27 (`internal/sso/sso.go`, `internal/pages/sites.go`, `internal/i18n/sites.go`, `internal/netmap/classify.go`, `internal/netprofile/platforms.yml`, `internal/netprofile/testdata/netprofile-ceiling.json`, `openpak/prds#659`):** register SSO client `opendoom` (`SSO_CLIENT_OPENDOOM_SECRET`, `https://doom.openpak.org`), list OpenDoom in `/sites` with six-language copy and mark, link `DOOM + DOOM II` (`Switch`) on `/titles`, map `open-doom` in `internal/netmap`, and sign Switch redirect ceiling v27 adding `.api.bethesda.net` and `.ugcmods.bethesda.net`.
 - **DOOM + DOOM II Switch redirect ceiling v25 (`internal/netprofile/platforms.yml`, `internal/netprofile/testdata/netprofile-ceiling.json`, `openpak/prds#656`):** signed Switch redirect ceiling v25 adding `.nso-bridge.game.idtech.services` and listed `nso-bridge.game.idtech.services` under `switch.exact` for DOOM + DOOM II NSO membership verification.
 - **Hello Kitty Island Adventure batch Support Code & App API (`internal/pages/rewards.go`, `internal/pages/templates/rewards.html`, `internal/api/rewards.go`, `internal/i18n/rewards.go`, `openpak/prds#654`):** allow minting a single one-time `S1` Support Code covering all owned HKIA Rewards items (up to 20 per code) via **"Get 1 code for all"** on `/account/rewards?tab=collection`, and expose `POST /api/v1/me/rewards/claim-code` (`{"item"|"items"|"all"}`) for the OpenPak App.

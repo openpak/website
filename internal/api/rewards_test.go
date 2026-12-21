@@ -444,3 +444,22 @@ func TestProfileIconAvatars(t *testing.T) {
 		t.Fatalf("no rewards on choose: got %d %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestRewardsCatalogFailure(t *testing.T) {
+	s, _, _ := newTestAPI(t)
+	tok := mintFor(t, s, "a@x.test", "password-A-1")
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/me/catalog" {
+			_, _ = w.Write([]byte(`{"items":[`))
+			return
+		}
+		_, _ = w.Write([]byte("{}"))
+	}))
+	defer upstream.Close()
+	cli := rewards.New(upstream.URL, "", "")
+	s.Rewards, s.Pages = cli, &pages.Server{Rewards: cli}
+	rec := do(t, s, http.MethodGet, "/api/v1/me/rewards", tok, nil)
+	if rec.Code != http.StatusBadGateway || !strings.Contains(rec.Body.String(), "rewards_unavailable") {
+		t.Fatalf("broken catalogue returned %d %s", rec.Code, rec.Body.String())
+	}
+}
