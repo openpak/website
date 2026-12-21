@@ -137,6 +137,13 @@ type pakkaEventRewardForm struct {
 }
 
 type pakkaEventsView struct {
+	Check *struct {
+		Conflicts   []struct{ Title, Game, Start string }
+		Offline     []string
+		Artwork     string
+		Eligibility any
+	}
+	Start, End, Cover string
 	base
 	Failed          bool
 	CanGrantRewards bool
@@ -165,7 +172,7 @@ func (s *Server) buildEventsView(ctx context.Context, r *http.Request, ws store.
 	v := pakkaEventsView{
 		base:   s.page(r, ws, i18n.T("en", "admin.pakka.events")),
 		Form:   pakkaEventForm{Kind: "mk8d_cup", Payload: "{}"},
-		Reward: pakkaEventRewardForm{Kind: "mk8d_cup", RewardKind: "badge", MinMatches: "1"},
+		Reward: pakkaEventRewardForm{Kind: "mk8d_cup", RewardKind: "event", MinMatches: "1"},
 	}
 	v.Path = "/admin/pakka"
 	v.Flash = pakkaFlash(r.URL.Query().Get("m"))
@@ -238,7 +245,7 @@ func parseEventRewardForm(r *http.Request) (pakkaEventRewardPlan, pakkaEventRewa
 		Reason:     strings.TrimSpace(r.PostFormValue("reason")),
 	}
 	if f.RewardKind == "" {
-		f.RewardKind = "badge"
+		f.RewardKind = "event"
 	}
 	season := 0
 	if f.Season != "" {
@@ -338,6 +345,15 @@ func (s *Server) handlePakkaEventsRewardSubmit(w http.ResponseWriter, r *http.Re
 		return
 	}
 	mode := strings.ToLower(strings.TrimSpace(r.PostFormValue("mode")))
+	if mode == "preflight" {
+		v.Start, v.End, v.Cover = r.PostFormValue("start"), r.PostFormValue("end"), r.PostFormValue("cover")
+		input := map[string]any{"start": v.Start, "end": v.End, "image_url": v.Cover, "reward": plan}
+		if err := s.Pakka.call(r.Context(), by, http.MethodPost, "/v1/events/preflight", input, &v.Check); err != nil {
+			v.FormError = err.Error()
+		}
+		s.render(w, http.StatusOK, "admin_pakka_events.html", v)
+		return
+	}
 	if mode == "" || mode == "preview" {
 		prev, err := s.Pakka.EventsRewardPreview(r.Context(), by, plan)
 		if err != nil {

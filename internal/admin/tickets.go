@@ -1,12 +1,14 @@
 package admin
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/openpak/website/internal/i18n"
 	"github.com/openpak/website/internal/store"
@@ -49,12 +51,35 @@ func (s *Server) handleTickets(w http.ResponseWriter, r *http.Request) {
 	ts, err := s.DB.ListTickets(r.Context(), f, 200)
 	v := struct {
 		base
-		Status  string
-		Filters []string
-		Mine    bool
-		Tickets []store.Ticket
-		Error   string
+		Status   string
+		Filters  []string
+		Mine     bool
+		Tickets  []store.Ticket
+		Outcomes []store.GuideOutcome
+		Groups   map[string][]int64
+		Error    string
 	}{base: s.page(r, ws, i18n.T("en", "admin.tickets")), Status: status, Filters: ticketFilters, Mine: mine, Tickets: ts}
+	if db, ok := s.DB.(interface {
+		GuideOutcomes(context.Context) ([]store.GuideOutcome, error)
+	}); ok {
+		ctx, cancel := context.WithTimeout(r.Context(), time.Second)
+		defer cancel()
+		v.Outcomes, _ = db.GuideOutcomes(ctx)
+	}
+	v.Groups = map[string][]int64{}
+	for _, t := range ts {
+		title := strings.ToLower(t.Subject)
+		if t.Status == "closed" || (!strings.Contains(title, "update") && !strings.Contains(title, "version")) {
+			continue
+		}
+		for _, game := range []string{"mario kart 8 deluxe", "splatoon 2", "splatoon 3", "animal crossing new horizons", "super smash bros ultimate", "minecraft", "pico park"} {
+			if strings.Contains(title, game) {
+				key := t.Category + " · " + game
+				v.Groups[key] = append(v.Groups[key], t.ID)
+				break
+			}
+		}
+	}
 	if err != nil {
 		s.log.Error("admin: list tickets", "err", err)
 		v.Error = err.Error()

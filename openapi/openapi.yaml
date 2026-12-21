@@ -7524,6 +7524,28 @@ paths:
       description: List requires status and returns up to 100 tickets. Other actions require id. View returns the ticket and
         messages. Supply message for a reply or internal note. Draft and assistance return result. A successful state change
         returns ok.
+  /me/tickets/suggest:
+    post:
+      tags: [Support]
+      summary: Check a support draft without opening a ticket
+      operationId: suggestSupportGuide
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: {subject: Help, category: switch, message: Game needs update}
+            schema:
+              $ref: '#/components/schemas/TicketInput'
+      responses:
+        '200':
+          description: Empty answer if no suggestion is available
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  answer: {type: string}
+                  guide: {type: string}
   /me/tickets:
     get:
       tags:

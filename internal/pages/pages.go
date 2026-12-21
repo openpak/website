@@ -553,6 +553,7 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /fair-play", s.fairPlay)
 	mux.HandleFunc("POST /fair-play", s.fairPlay)
 	mux.HandleFunc("GET /help", s.handleHelp)
+	mux.HandleFunc("POST /help/suggest", s.handleHelpSuggest)
 	mux.Handle("GET /support", http.RedirectHandler("/help", http.StatusMovedPermanently))
 	mux.HandleFunc("POST /help", s.handleHelpOpen)
 	mux.HandleFunc("GET /help/{id}", s.handleHelpTicket)

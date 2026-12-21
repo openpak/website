@@ -17,6 +17,9 @@
 {{if .Row.Error}}<p class="notice bad mb-6" role="alert">{{t .Lang "admin.pakka.error"}}: {{.Row.Error}}</p>{{end}}
 {{if .Row.RejectReason}}<p class="card mb-6 p-4 break-anywhere"><strong>{{t .Lang "admin.pakka.rejected.reason"}}:</strong> {{.Row.RejectReason}}</p>{{end}}
 
+{{with .Row.Result}}<div class="card p-4 mb-4"><strong>Delivery receipts</strong>
+{{range $key,$value := .Refs}}<p class="break-anywhere">{{$key}} · {{$value}}</p>{{end}}
+{{if eq .Status "partial"}}<p>OpenVerse has received this post. Approving again retries News only.</p>{{end}}</div>{{end}}
 {{if .CanAct}}
 <form method="post" action="/admin/pakka/{{.Row.ID}}/approve" class="form-stack mb-6 max-w-2xl">
   <input type="hidden" name="csrf" value="{{.CSRF}}">

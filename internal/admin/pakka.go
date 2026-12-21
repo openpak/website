@@ -236,12 +236,19 @@ type pakkaAudit struct {
 }
 
 type pakkaStatus struct {
-	CommunityEnabled bool           `json:"community_enabled"`
-	Killed           bool           `json:"killed"`
-	Configured       bool           `json:"configured"`
-	CategoriesOn     []string       `json:"categories_on"`
-	AutoCategory     []string       `json:"auto_categories"`
-	Queue            map[string]int `json:"queue"`
+	Rules   map[string]map[string]int `json:"review_by_rule"`
+	Streams map[string]struct {
+		State    string
+		LastSeen *time.Time `json:"last_seen"`
+	} `json:"streams"`
+	Reviews          map[string]map[string]int `json:"review_by_source"`
+	Delivery         map[string]int            `json:"delivery"`
+	CommunityEnabled bool                      `json:"community_enabled"`
+	Killed           bool                      `json:"killed"`
+	Configured       bool                      `json:"configured"`
+	CategoriesOn     []string                  `json:"categories_on"`
+	AutoCategory     []string                  `json:"auto_categories"`
+	Queue            map[string]int            `json:"queue"`
 }
 
 func (p *PakkaAPI) call(ctx context.Context, by, method, path string, in, out any) error {
@@ -491,7 +498,7 @@ func isEditableAction(a pakkaAction) bool {
 func rowOf(d pakkaDraft) pakkaRow {
 	l, css := statusLabel(d.Status)
 	return pakkaRow{pakkaDraft: d, Kind: kindLabel(d.Action), Target: targetLabel(d.Action), Label: l, StatusCSS: css,
-		Editable: isEditableAction(d.Action) && (d.Status == "pending" || d.Status == "failed")}
+		Editable: (d.Result == nil || d.Result.Refs["openverse"] == "") && isEditableAction(d.Action) && (d.Status == "pending" || d.Status == "failed")}
 }
 
 // approver is who the audit log names: the staff member's name, never the admin key.

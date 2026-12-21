@@ -255,3 +255,27 @@ func TestStaffQueue(t *testing.T) {
 		t.Fatalf("mismatched staff ticket attachment: %d", rec.Code)
 	}
 }
+
+func TestGuidePreview(t *testing.T) {
+	s, _, db := newTestAPI(t)
+	tok := mintFor(t, s, "a@x.test", "password-A-1")
+	peer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/tickets/suggest" || r.Header.Get("Authorization") != "Bearer test" {
+			t.Error("wrong route or credentials")
+		}
+		var in map[string]string
+		if json.NewDecoder(r.Body).Decode(&in) != nil || len(in) != 3 || in["message"] != "Game needs update" {
+			t.Error("unexpected request")
+		}
+		w.Write([]byte(`{"answer":"Watch the guide","guide":"faq"}`))
+	}))
+	defer peer.Close()
+	s.Support = &support.Service{DB: db, Bridge: support.NewPakkaBridge(peer.URL, "test", nil)}
+	rec := do(t, s, "POST", "/api/v1/me/tickets/suggest", tok, map[string]string{"subject": "Help", "category": "switch", "message": "Game needs update", "attachment": "ignored"})
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "Watch the guide") {
+		t.Fatal(rec.Code, rec.Body.String())
+	}
+	if rows, err := db.ListTickets(context.Background(), store.TicketFilter{}, 10); err != nil || len(rows) != 0 {
+		t.Fatal("preview created ticket")
+	}
+}

@@ -23,6 +23,7 @@ func (s *Server) registerTickets(mux *http.ServeMux) {
 	g("/me/tickets", s.auth(s.handleTickets))
 	h("/me/community/staff/tickets", s.auth(s.handleStaffTickets))
 	h("/me/tickets", s.auth(s.handleOpenTicket))
+	h("/me/tickets/suggest", s.auth(s.handleTicketSuggestion))
 	g("/me/tickets/{id}", s.auth(s.handleTicket))
 	h("/me/tickets/{id}/messages", s.auth(s.handleTicketReply))
 	g("/me/tickets/{id}/attachments/{message}", s.auth(s.handleTicketAttachment))
@@ -369,4 +370,17 @@ func (s *Server) handleStaffTickets(w http.ResponseWriter, r *http.Request, tok 
 		return
 	}
 	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
+func (s *Server) handleTicketSuggestion(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
+	if s.ticketsOff(w) {
+		return
+	}
+	var input struct{ Subject, Category, Message string }
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 128<<10)).Decode(&input) != nil {
+		writeError(w, 400, "invalid question")
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, 200, s.Support.Suggest(r.Context(), input.Subject, input.Category, input.Message))
 }

@@ -138,7 +138,17 @@
     <label for="rw-reason">Grant reason (logged in Rewards &amp; audit)</label>
     <input id="rw-reason" name="reason" value="{{.Reward.Reason}}" required maxlength="200">
     <div class="flex flex-wrap gap-2">
-      <button type="submit" name="mode" value="preview" class="btn">Preview recipients</button>
+      <fieldset class="form-stack">
+      <legend>Optional calendar and cover check</legend>
+      <label>Start in UTC <input name="start" placeholder="2027-01-02T12:00:00Z" value="{{.Start}}"></label>
+      <label>End in UTC <input name="end" placeholder="2027-01-02T14:00:00Z" value="{{.End}}"></label>
+      <label>Cover URL <input name="cover" value="{{.Cover}}"></label>
+      <button type="submit" name="mode" value="preflight" class="btn">Check schedule, artwork and recipients</button>
+      {{with .Check}}<p>Artwork · {{.Artwork}} · Eligible players · {{.Eligibility}}</p>
+      {{range .Conflicts}}<p>Overlap · {{.Game}} · {{.Title}} · {{.Start}}</p>{{else}}<p>No overlaps found in available calendars.</p>{{end}}
+      {{range .Offline}}<p class="notice warn">Unavailable · {{.}}</p>{{end}}{{end}}
+    </fieldset>
+    <button type="submit" name="mode" value="preview" class="btn">Preview recipients</button>
       <button type="submit" name="mode" value="propose" class="btn primary">Queue reward grant for approval</button>
     </div>
   </form>

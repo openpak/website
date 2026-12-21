@@ -200,3 +200,35 @@ func (p *PakkaBridge) AssistWithNote(ctx context.Context, id int64, actor, actio
 	}
 	return v, nil
 }
+
+type Suggestion struct {
+	Answer string `json:"answer"`
+	Guide  string `json:"guide"`
+}
+
+// Suggest sends only player-selected text. It never creates a ticket or sends files.
+func (s *Service) Suggest(ctx context.Context, subject, category, message string) Suggestion {
+	b, ok := s.Bridge.(*PakkaBridge)
+	if !ok || b == nil || b.Key == "" || store.ValidateTicket(subject, category, message) != nil {
+		return Suggestion{}
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	raw, _ := json.Marshal(map[string]string{"subject": subject, "category": category, "message": message})
+	req, err := http.NewRequestWithContext(ctx, "POST", b.BaseURL+"/v1/tickets/suggest", bytes.NewReader(raw))
+	if err != nil {
+		return Suggestion{}
+	}
+	req.Header.Set("Authorization", "Bearer "+b.Key)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := b.HTTP.Do(req)
+	if err != nil {
+		return Suggestion{}
+	}
+	defer resp.Body.Close()
+	var out Suggestion
+	if resp.StatusCode != 200 || json.NewDecoder(io.LimitReader(resp.Body, 8192)).Decode(&out) != nil {
+		return Suggestion{}
+	}
+	return out
+}

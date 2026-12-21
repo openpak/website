@@ -302,3 +302,18 @@ describes the optional single-client provider, setup and session limitations.
 The in-process FriendBridge prototype is disabled. There is no public relationship write endpoint or running Fluxer connector. Its test fixture requires a separate disclosure during sign-in, binds only redeemed OpenPak subjects and forgets the bindings on restart. Never pass client-supplied subjects to the bridge. A server adapter must resolve authenticated Fluxer identities, check local restrictions and blocks, and reconcile both devices from fresh account snapshots.
 
 For a compatible self-hosted Fluxer server, set `FLUXER_OIDC_AVATAR=1` to offer a picture import at approval. Leave it unset for stock Fluxer. Uncheck the picture option to skip the import. OpenPak sends the 256 px PNG in the single-use UserInfo response as `openpak_avatar_png` only when approved. A missing or oversized image is omitted. The server must check the configured issuer and matching verified subject, and preserve existing profile pictures.
+
+### Support and Pakka review
+
+The authenticated app route `POST /api/v1/me/tickets/suggest` and CSRF-checked
+`POST /help/suggest` ask for a draft suggestion without saving a ticket.
+Only the text fields go to Pakka. Players can keep editing and send normally.
+The ticket queue groups named game updates by title and category in the
+current results. PostgreSQL reports automatic answers from 7–37 days ago,
+same-thread reopens and subsequent same-category contacts within seven days.
+The latter is a proxy for repeat contact and may include unrelated requests.
+
+The Pakka admin page shows capacity stream freshness, moderation decisions
+and delivery outcomes. Open a draft for its destination receipts. The event
+reward form can preview a UTC time window, artwork and recipient eligibility
+without publishing or granting anything.

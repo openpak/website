@@ -36,6 +36,10 @@
     </select>
     <label for="message">{{t .Lang "help.message"}}</label>
     <textarea id="message" name="message" rows="8" required maxlength="20000">{{.Message}}</textarea>
+    <button type="button" class="btn" id="guide-check" hidden>Check for a guide before sending</button>
+    <div id="guide-result" role="status"></div>
+    <button type="button" class="btn" id="guide-steps" hidden>Still need help? Add what you tried</button>
+    <script defer src="/static/ticket-guide.js?v={{.Asset}}"></script>
     {{if .Files}}
     <label for="attachment">{{t .Lang "help.attachment"}}</label>
     <input id="attachment" name="attachment" type="file">

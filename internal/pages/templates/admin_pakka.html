@@ -12,6 +12,13 @@
 {{if .Failed}}
 <p class="notice bad mb-6" role="alert">{{t .Lang "admin.pakka.failed"}}</p>
 {{else}}
+{{range $host,$stream := .Status.Streams}}<p class="notice {{if eq $stream.State "stale"}}bad{{end}}">Capacity stream · {{$host}} · {{$stream.State}}{{with $stream.LastSeen}} · last seen {{.UTC.Format "2 Jan 15:04 UTC"}}{{end}}</p>{{end}}
+<details class="card p-4 mb-4"><summary>Delivery and moderation outcomes</summary>
+{{range $name,$count := .Status.Delivery}}<p>{{$name}} · {{$count}}</p>{{end}}
+{{range $source,$counts := .Status.Reviews}}<p>{{$source}}{{range $decision,$count := $counts}} · {{$decision}} {{$count}}{{end}}</p>{{end}}
+{{with .Status.Rules}}<details><summary>Decisions by source and rule</summary>
+{{range $rule,$counts := .}}<p>{{$rule}}{{range $decision,$count := $counts}} · {{$decision}} {{$count}}{{end}}</p>{{end}}</details>{{end}}
+<p>Moderation totals cover up to 1,000 recent cases. Publishing counts cover the recent audit window.</p></details>
 {{if .Status.Killed}}<p class="notice bad mb-6" role="alert">{{t .Lang "admin.pakka.kill.on"}}</p>
 {{else if not .Status.Configured}}<p class="notice warn mb-6" role="alert">{{t .Lang "admin.pakka.kill.unconfigured"}}</p>{{end}}
 

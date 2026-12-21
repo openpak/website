@@ -1,6 +1,7 @@
 package pages
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"slices"
@@ -190,4 +191,18 @@ func (s *Server) handleHelpAttachment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.Support.Files.Serve(w, r, att.Key, att.Name)
+}
+
+func (s *Server) handleHelpSuggest(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 128<<10)
+	if _, ok := s.postGuard(w, r); !ok {
+		return
+	}
+	if !s.helpOn() {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(s.Support.Suggest(r.Context(), r.PostFormValue("subject"), r.PostFormValue("category"), r.PostFormValue("message")))
 }
