@@ -409,6 +409,7 @@ func run(log *slog.Logger) error {
 		ticketBridge = pb
 	}
 	supportSvc := &support.Service{DB: db, Files: files, Push: pushSender, Bridge: ticketBridge, Log: log}
+	go supportSvc.RunWaitingClosures(ctx, db)
 
 	// Account erasure: once a closed account's grace period is over, erase it
 	// in every service, then in the core. Saves, chat and mods must be

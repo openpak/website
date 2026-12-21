@@ -332,3 +332,7 @@ In the shared website and Community support queue, mark a public staff reply whe
 ### Community staff notices
 
 The Staff → Logs endpoint reads Pakka activity with the server-side ticket bridge credential. Logs, alerts and case summaries use the service, error and moderation filters. Moderation or verified admin scope and current management and history permissions on private logs and the source channel are required. The developer shortcut grants no access to these notices. If Pakka is unavailable the rest of the timeline remains usable.
+
+### Tickets waiting for a player
+
+Once per minute and on startup the shared website and app service closes up to 50 waiting tickets whose latest public message was a staff reply at least 48 hours ago. Internal notes and assignment changes do not reset the clock. Open tickets, Discord-origin tickets and takedown notices are excluded. The transaction locks each ticket, checks the latest visible message again and stores a single signed Pakka reply with the closure. A player reply reopens the same thread. Normal app push notifications apply. No Discord event is emitted.
