@@ -14,6 +14,7 @@ import (
 	"github.com/openpak/website/internal/logstore"
 	"github.com/openpak/website/internal/rewards"
 	"github.com/openpak/website/internal/store"
+	"github.com/openpak/website/internal/support"
 )
 
 type staffLogSource interface {
@@ -514,6 +515,16 @@ func (s *Server) handleStaffLogs(w http.ResponseWriter, r *http.Request, tok sto
 		}
 	}
 
+	if (hasMod || admin) && s.Support != nil {
+		if bridge, ok := s.Support.Bridge.(*support.PakkaBridge); ok && bridge != nil {
+			allowed := s.Chat.ManagedStaffStreams(ctx, tok.AccountID)
+			if notices, ok := pakkaActivity(ctx, bridge, allowed); ok {
+				rows = append(rows, notices...)
+			} else {
+				addMissing("Pakka")
+			}
+		}
+	}
 	slices.SortStableFunc(rows, func(a, b activityRow) int { return b.At.Compare(a.At) })
 	writeJSON(w, 200, map[string]any{"events": rows[:min(len(rows), 200)], "unavailable": missing})
 }

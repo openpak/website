@@ -328,3 +328,7 @@ counts those marked requests over 30 days. Internal notes are excluded.
 Administrators can inspect per-feature model calls, average latency, failures, budget refusals, escalations and token counts on /admin/pakka. Totals reset on service restart. Reported tokens cover only calls with usage metadata and overlap estimates. The private drafting form requires an administrator session, CSRF token and explicit confirmation. Its response is escaped, marked no-store and never submitted for publication. Review drafts through the existing approval workflow.
 
 In the shared website and Community support queue, mark a public staff reply when it corrects an automated answer. The queue counts these audit events over 30 days alongside repeat checks. These are staff reports and may include multiple replies per ticket. Reopens and moderation reversals remain separate indicators.
+
+### Community staff notices
+
+The Staff → Logs endpoint reads Pakka activity with the server-side ticket bridge credential. Logs, alerts and case summaries use the service, error and moderation filters. Moderation or verified admin scope and current management and history permissions on private logs and the source channel are required. The developer shortcut grants no access to these notices. If Pakka is unavailable the rest of the timeline remains usable.

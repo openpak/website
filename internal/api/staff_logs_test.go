@@ -13,6 +13,7 @@ import (
 	"github.com/openpak/website/internal/logstore"
 	"github.com/openpak/website/internal/rewards"
 	"github.com/openpak/website/internal/store"
+	"github.com/openpak/website/internal/support"
 )
 
 type testStaffLogs struct {
@@ -439,5 +440,43 @@ func TestStaffLogsRewardsActivitiesAndDetails(t *testing.T) {
 	events, unavail = fetch()
 	if len(events) == 0 || !strings.Contains(strings.Join(unavail, ","), "Rewards activity") {
 		t.Fatalf("expected Rewards activity in unavailable while keeping other events: events=%d unavail=%v", len(events), unavail)
+	}
+}
+
+func TestPrivatePakkaActivity(t *testing.T) {
+	s, _, _ := newTestAPI(t)
+	tok := mintFor(t, s, "a@x.test", "password-A-1")
+	var scope, denied string
+	peer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/staff/activity" {
+			if r.Header.Get("Authorization") != "Bearer key" {
+				t.Error("missing auth")
+			}
+			var rows []map[string]any
+			for _, v := range []string{"logs", "alerts", "moderation", "other"} {
+				rows = append(rows, map[string]any{"stream": v, "at": time.Now(), "message": "private-" + v})
+			}
+			json.NewEncoder(w).Encode(rows)
+			return
+		}
+		var channels []map[string]any
+		for _, v := range []string{"logs", "alerts", "moderation", "other"} {
+			channels = append(channels, map[string]any{"name": v, "private": true, "history": v != denied, "manage": true})
+		}
+		json.NewEncoder(w).Encode(map[string]any{"activity_scopes": []string{scope}, "channels": channels})
+	}))
+	defer peer.Close()
+	s.Chat = &chat.Client{BaseURL: peer.URL, HTTP: peer.Client(), CommunityEligible: func(context.Context, string) bool { return true }}
+	s.Support = &support.Service{Bridge: support.NewPakkaBridge(peer.URL, "key", nil)}
+	for _, test := range []struct {
+		scope, denied string
+		count         int
+	}{{"services", "", 0}, {"moderation", "logs", 0}, {"moderation", "alerts", 2}, {"moderation", "", 3}} {
+		scope, denied = test.scope, test.denied
+		rec := do(t, s, "POST", "/api/v1/me/community/staff/logs", tok, map[string]any{})
+		body := rec.Body.String()
+		if rec.Code != 200 || strings.Count(body, "private-") != test.count || denied != "" && strings.Contains(body, "private-"+denied) {
+			t.Fatalf("%+v %s", test, body)
+		}
 	}
 }

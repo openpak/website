@@ -458,3 +458,21 @@ func (c *Client) ModerateMember(ctx context.Context, actorID, targetID, action s
 	}
 	return out, http.StatusOK, "", nil
 }
+
+// ManagedStaffStreams checks live channel rules, including individual denies.
+func (c *Client) ManagedStaffStreams(ctx context.Context, account string) map[string]bool {
+	var snap struct{ Channels []channelAccess }
+	if !c.readSnapshot(ctx, account, "list", "updates", &snap) {
+		return nil
+	}
+	allowed := map[string]bool{}
+	for _, ch := range snap.Channels {
+		if ch.Private && ch.History && ch.Manage {
+			allowed[ch.Name] = true
+		}
+	}
+	if !allowed["logs"] {
+		return nil
+	}
+	return allowed
+}
