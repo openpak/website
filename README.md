@@ -82,7 +82,10 @@ skip the thumbnail in category artwork and display its fallback on the item card
 For game categories the website and companion API use 4:3 covers from
 `web/static/rewards/subcats/game-<game-id>.webp`. The shop uses the dedicated
 `game-crash-team-racing.webp` cover for Crash Team Racing Nitro-Fueled.
-The collection keeps the original title icon.
+The collection keeps the original title icon. Each of the seven kart racing
+slots uses its own `game-crash-team-racing-<slot>.webp` cover. Profile titles
+use their individual preview assets through `/account/rewards/preview/{id}`.
+Preview changes leave the title text and account entitlements unchanged.
 
 ## Community pilot
 

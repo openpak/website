@@ -13,6 +13,10 @@ release, taken from git history. `git log` stays the source of truth.
 
 ## Unreleased
 
+## v0.130.16 — 2026-12-21
+
+- Add dedicated 4:3 covers for all seven Crash Team Racing Nitro-Fueled shop subcategories and check their lookup keys.
+
 ## v0.130.15 — 2026-12-21
 
 - Add a dedicated 4:3 Crash Team Racing Nitro-Fueled shop cover for the website and Community app.

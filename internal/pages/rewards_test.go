@@ -549,6 +549,13 @@ func TestShopSubcatArt(t *testing.T) {
 		{"game_cosmetic", "among-us", "hat", "game-among-us-hat"},
 		{"game_cosmetic", "astroneer", "photo_filter", "game-astroneer-photo-filter"},
 		{"game_cosmetic", "dst", "victorian", "game-dst-victorian"},
+		{"game_cosmetic", "crash-team-racing", "body", "game-crash-team-racing-body"},
+		{"game_cosmetic", "crash-team-racing", "character", "game-crash-team-racing-character"},
+		{"game_cosmetic", "crash-team-racing", "decal", "game-crash-team-racing-decal"},
+		{"game_cosmetic", "crash-team-racing", "paint", "game-crash-team-racing-paint"},
+		{"game_cosmetic", "crash-team-racing", "skin", "game-crash-team-racing-skin"},
+		{"game_cosmetic", "crash-team-racing", "sticker", "game-crash-team-racing-sticker"},
+		{"game_cosmetic", "crash-team-racing", "wheel", "game-crash-team-racing-wheel"},
 		{"game_cosmetic", "dst", "hallowed-nights", "game-dst-hallowed-nights"},
 		{"game_cosmetic", "fall-guys", "upper", "game-fall-guys-upper"},
 		{"game_cosmetic", "minecraft", "persona_capes", "game-minecraft-persona-capes"},
@@ -567,8 +574,8 @@ func TestShopSubcatArt(t *testing.T) {
 			t.Errorf("shopSubcatArtURL(%q,%q,%q) = %q, want /static/rewards/subcats/%s.webp", tc.kind, tc.game, tc.sub, got, tc.wantSlug)
 		}
 	}
-	if m := shopSubcatArtMap(); len(m) < 113 {
-		t.Fatalf("expected >=113 bundled shop banners (100 subcats + 13 games), got %d", len(m))
+	if m := shopSubcatArtMap(); len(m) < 120 {
+		t.Fatalf("expected >=120 bundled shop banners (107 subcats + 13 games), got %d", len(m))
 	}
 	for _, gid := range []string{
 		"among-us", "astroneer", "crash-team-racing", "dst", "fall-guys", "hello-kitty-island-adventure",
