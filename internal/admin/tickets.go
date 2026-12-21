@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/openpak/website/internal/i18n"
 	"github.com/openpak/website/internal/store"
@@ -51,33 +52,43 @@ func (s *Server) handleTickets(w http.ResponseWriter, r *http.Request) {
 	ts, err := s.DB.ListTickets(r.Context(), f, 200)
 	v := struct {
 		base
-		Status   string
-		Filters  []string
-		Mine     bool
-		Tickets  []store.Ticket
-		Outcomes []store.GuideOutcome
-		Groups   map[string][]int64
-		Error    string
+		Status       string
+		Filters      []string
+		Mine         bool
+		Tickets      []store.Ticket
+		Outcomes     []store.GuideOutcome
+		RepeatChecks *int
+		Groups       map[string][]int64
+		Error        string
 	}{base: s.page(r, ws, i18n.T("en", "admin.tickets")), Status: status, Filters: ticketFilters, Mine: mine, Tickets: ts}
 	if db, ok := s.DB.(interface {
 		GuideOutcomes(context.Context) ([]store.GuideOutcome, error)
+		RepeatChecks(context.Context) (int, error)
 	}); ok {
 		ctx, cancel := context.WithTimeout(r.Context(), time.Second)
 		defer cancel()
 		v.Outcomes, _ = db.GuideOutcomes(ctx)
+		if count, e := db.RepeatChecks(ctx); e == nil {
+			v.RepeatChecks = &count
+		}
 	}
 	v.Groups = map[string][]int64{}
+	var catalog []updateTitle
+	loaded := false
 	for _, t := range ts {
 		title := strings.ToLower(t.Subject)
 		if t.Status == "closed" || (!strings.Contains(title, "update") && !strings.Contains(title, "version")) {
 			continue
 		}
-		for _, game := range []string{"mario kart 8 deluxe", "splatoon 2", "splatoon 3", "animal crossing new horizons", "super smash bros ultimate", "minecraft", "pico park"} {
-			if strings.Contains(title, game) {
-				key := t.Category + " · " + game
-				v.Groups[key] = append(v.Groups[key], t.ID)
-				break
-			}
+		if !loaded {
+			ctx, cancel := context.WithTimeout(r.Context(), time.Second)
+			games, _ := s.DB.ListRequests(ctx, "title", "")
+			catalog = updateCatalog(games)
+			cancel()
+			loaded = true
+		}
+		if key := updateGroup(title, t.Category, catalog); key != "" {
+			v.Groups[key] = append(v.Groups[key], t.ID)
 		}
 	}
 	if err != nil {
@@ -175,6 +186,9 @@ func (s *Server) handleTicketReply(w http.ResponseWriter, r *http.Request) {
 		action, flash = "ticket.note", "noted"
 	}
 	_ = s.DB.AddAudit(r.Context(), ws.AccountID, action, fmt.Sprintf("ticket=%d", id))
+	if !internal && r.PostFormValue("repeat_check") == "1" {
+		_ = s.DB.AddAudit(r.Context(), ws.AccountID, "ticket.repeat-check", fmt.Sprintf("ticket=%d", id))
+	}
 	if status == store.TicketClosed {
 		_ = s.DB.AddAudit(r.Context(), ws.AccountID, "ticket.close", fmt.Sprintf("ticket=%d", id))
 	}
@@ -241,4 +255,44 @@ func (s *Server) handleTicketAttachment(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	s.Support.Files.Serve(w, r, att.Key, att.Name)
+}
+
+type updateTitle struct{ name, console string }
+
+func titleWords(s string) string {
+	return " " + strings.Join(strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) }), " ") + " "
+}
+func updateCatalog(games []store.Request) []updateTitle {
+	catalog := make([]updateTitle, 0, len(games))
+	for _, g := range games {
+		if g.Name != "" && g.Console != "" {
+			catalog = append(catalog, updateTitle{titleWords(g.Name), g.Console})
+		}
+	}
+	return catalog
+}
+
+// Prefer a longer exact title over a franchise prefix. Never guess a console
+// for a cross-platform title when the category does not disambiguate it.
+func updateGroup(subject, category string, catalog []updateTitle) string {
+	subject = titleWords(subject)
+	if strings.Contains(subject, " mk8d ") {
+		subject += "mario kart 8 deluxe "
+	}
+	best, console := "", ""
+	for _, game := range catalog {
+		name := game.name
+		if len(name) <= 3 || len(name) < len(best) || !strings.Contains(subject, name) {
+			continue
+		}
+		if len(name) > len(best) || strings.EqualFold(category, game.console) {
+			best, console = name, game.console
+		} else if !strings.EqualFold(category, console) && console != game.console {
+			console = ""
+		}
+	}
+	if console == "" {
+		return ""
+	}
+	return console + " · " + strings.TrimSpace(best)
 }

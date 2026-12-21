@@ -4,6 +4,7 @@
   <h1>{{t .Lang "admin.tickets"}}</h1>
   <p>{{t .Lang "admin.tickets.help"}}</p>
 </div>
+{{with .RepeatChecks}}<p>Staff requests to repeat a check in the last 30 days · {{.}}</p>{{end}}
 {{with .Outcomes}}<details class="card p-4 mb-4"><summary>Guide outcomes over 30 days · seven-day follow-up</summary>
 <p>Automatic answers sent 7–37 days ago. Repeat contacts are new tickets in the same category from the same player.</p>
 {{range .}}<p>{{.Guide}} · {{.Answers}} answered · {{.Reopens}} reopened · {{.Repeat}} repeat contacts</p>{{end}}</details>{{end}}

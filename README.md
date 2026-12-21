@@ -317,3 +317,8 @@ The Pakka admin page shows capacity stream freshness, moderation decisions
 and delivery outcomes. Open a draft for its destination receipts. The event
 reward form can preview a UTC time window, artwork and recipient eligibility
 without publishing or granting anything.
+
+Update groups use catalog names and consoles, preferring the longest match
+and omitting ambiguous console matches. For a public staff reply, mark the
+repeat-check box only when requesting a check already attempted. The queue
+counts those marked requests over 30 days. Internal notes are excluded.

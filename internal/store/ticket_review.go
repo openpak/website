@@ -27,3 +27,10 @@ func (s *PG) GuideOutcomes(ctx context.Context) ([]GuideOutcome, error) {
 	}
 	return result, rows.Err()
 }
+
+// RepeatChecks counts only requests explicitly marked by a reviewer.
+func (s *PG) RepeatChecks(ctx context.Context) (int, error) {
+	var n int
+	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM admin_audit WHERE action='ticket.repeat-check' AND created_at>=now()-interval '30 days'`).Scan(&n)
+	return n, err
+}

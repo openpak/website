@@ -52,6 +52,7 @@ func TestTicketsAdmin(t *testing.T) {
 	_ = mw.WriteField("csrf", "tok-sess-admin")
 	_ = mw.WriteField("message", "Checked the adapter logs")
 	_ = mw.WriteField("internal", "1")
+	_ = mw.WriteField("repeat_check", "1")
 	_ = mw.Close()
 	req := httptest.NewRequest(http.MethodPost, "/admin/tickets/1", &buf)
 	req.Header.Set("Content-Type", mw.FormDataContentType())
@@ -68,7 +69,7 @@ func TestTicketsAdmin(t *testing.T) {
 		t.Fatalf("reply without csrf: %d", rec.Code)
 	}
 	// A public reply waits on the person; reply-and-close closes.
-	post(mux, "/admin/tickets/1", url.Values{"csrf": {"tok-sess-admin"}, "message": {"Fixed in 0.3"}})
+	post(mux, "/admin/tickets/1", url.Values{"csrf": {"tok-sess-admin"}, "message": {"Please check again"}, "repeat_check": {"1"}})
 	if got, _ := db.GetTicket(ctx, tk.ID); got.Status != store.TicketWaiting || got.Messages != 2 {
 		t.Fatalf("after reply: %+v", got)
 	}
@@ -102,7 +103,7 @@ func TestTicketsAdmin(t *testing.T) {
 	for _, a := range audit {
 		actions = append(actions, a.Action)
 	}
-	if strings.Join(actions, ",") != "ticket.assign,ticket.reopen,ticket.close,ticket.reply,ticket.reply,ticket.note" {
+	if strings.Join(actions, ",") != "ticket.assign,ticket.reopen,ticket.close,ticket.reply,ticket.repeat-check,ticket.reply,ticket.note" {
 		t.Fatalf("audit: %v", actions)
 	}
 	pngBytes := []byte{0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52}
@@ -115,5 +116,19 @@ func TestTicketsAdmin(t *testing.T) {
 	}
 	if rec := get(mux, "/admin/tickets/1"); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `/admin/tickets/attachments/5?inline=1`) {
 		t.Fatalf("detail inline preview img missing: %d", rec.Code)
+	}
+}
+
+func TestUpdateGroups(t *testing.T) {
+	games := []store.Request{{Name: "Mario Kart 8", Console: "wiiu"}, {Name: "Mario Kart 8 Deluxe", Console: "switch"}, {Name: "Minecraft", Console: "switch"}, {Name: "Minecraft", Console: "ps3"}}
+	for _, tc := range []struct{ subject, category, want string }{
+		{"Missing MK8D update", "app", "switch · mario kart 8 deluxe"},
+		{"Minecraft version", "app", ""},
+		{"Minecraft update", "ps3", "ps3 · minecraft"},
+		{"Minecrafty update", "switch", ""},
+	} {
+		if key := updateGroup(tc.subject, tc.category, updateCatalog(games)); key != tc.want {
+			t.Error(tc.subject, key)
+		}
 	}
 }
