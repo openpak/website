@@ -69,3 +69,14 @@ Pakka's unified live-events surface behind admin session and CSRF checks:
   grants, and MK8/MK8D season selection) and queues non-editable `events.reward` drafts via
   `POST /v1/events/reward/propose`. Note `sv_tera_raid` is BCAT-only without an online participant
   ledger and refuses automated reward grants.
+
+## Automatic first replies
+
+Pakka calls authenticated `POST /internal/tickets/{id}/resolve-opening` with
+`opening_id` and a public `message`. The website locks the ticket and checks
+that it is open, unclaimed, unbound to a staff thread and still contains only
+that original player message without an attachment. Only switch, network,
+emulator, app and other categories are eligible. A conflict returns 409.
+Success saves the reply from `pakka:auto` and closes the ticket in one
+transaction, sends the usual app notification and records an audit event.
+A player reply reopens it for staff. No existing backlog is processed.

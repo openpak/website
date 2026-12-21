@@ -135,6 +135,18 @@ func (s *Service) ReplyFrom(ctx context.Context, source string, id int64, accoun
 	return m, nil
 }
 
+// ResolveOpening publishes a single reply only if the opening is untouched.
+func (s *Service) ResolveOpening(ctx context.Context, id, opening int64, body string) (store.TicketMessage, error) {
+	if opening <= 0 {
+		return store.TicketMessage{}, store.ErrInvalid
+	}
+	m, err := s.add(ctx, store.TicketMessage{TicketID: id, OpeningID: opening, AuthorID: "pakka:auto", Staff: true, Body: body}, nil, store.TicketClosed)
+	if err == nil {
+		s.notify(ctx, id)
+	}
+	return m, err
+}
+
 // StaffReply is an operator's message (origin "admin"). internal notes change
 // nothing the person can see; a public reply waits on the person unless status
 // says otherwise (closed, to reply and close at once).

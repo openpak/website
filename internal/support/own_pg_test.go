@@ -44,3 +44,43 @@ func TestTicketCrossAccountIsolation(t *testing.T) {
 		t.Fatal("missing ticket did not fail")
 	}
 }
+
+func TestResolveOpeningConcurrent(t *testing.T) {
+	dsn := os.Getenv("WEBSITE_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("requires scratch Postgres")
+	}
+	ctx := context.Background()
+	db, err := store.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	svc := &Service{DB: db}
+	ticket, err := svc.Open(ctx, store.Ticket{AccountID: "player", Subject: "Update", Category: "switch"}, "How do I update?", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	msgs, err := db.TicketMessages(ctx, ticket.ID, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 2)
+	for range 2 {
+		go func() { _, e := svc.ResolveOpening(ctx, ticket.ID, msgs[0].ID, "See the guide."); done <- e }()
+	}
+	a, b := <-done, <-done
+	if (a == nil) == (b == nil) {
+		t.Fatalf("expected one successful close: %v %v", a, b)
+	}
+	if _, err := svc.Reply(ctx, ticket.ID, "player", "still stuck", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ResolveOpening(ctx, ticket.ID, msgs[0].ID, "duplicate"); err == nil {
+		t.Fatal("closed followup")
+	}
+	got, err := db.GetTicket(ctx, ticket.ID)
+	if err != nil || got.Status != "open" || got.Messages != 3 {
+		t.Fatal(got, err)
+	}
+}

@@ -30,6 +30,7 @@ func (s *Server) registerInternalTickets(mux *http.ServeMux) {
 	mux.HandleFunc("GET /internal/tickets/{id}", s.handleInternalGetTicket)
 	mux.HandleFunc("POST /internal/tickets/{id}/discord", s.handleInternalBindTicketDiscord)
 	mux.HandleFunc("POST /internal/tickets/{id}/reply", s.handleInternalPlayerReply)
+	mux.HandleFunc("POST /internal/tickets/{id}/resolve-opening", s.handleResolveOpening)
 	mux.HandleFunc("POST /internal/tickets/{id}/staff-reply", s.handleInternalStaffReply)
 	mux.HandleFunc("PATCH /internal/tickets/{id}", s.handleInternalUpdateTicket)
 	mux.HandleFunc("GET /internal/tickets/{id}/attachments/{message}", s.handleInternalTicketAttachment)
@@ -452,4 +453,35 @@ func (s *Server) handleInternalTicketAttachment(w http.ResponseWriter, r *http.R
 		return
 	}
 	s.Support.Files.Serve(w, r, m.Attachment.Key, m.Attachment.Name)
+}
+
+func (s *Server) handleResolveOpening(w http.ResponseWriter, r *http.Request) {
+	if !internalAuthorized(w, r) || s.ticketsOff(w) {
+		return
+	}
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	var req struct {
+		OpeningID int64  `json:"opening_id"`
+		Message   string `json:"message"`
+	}
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 16384)).Decode(&req) != nil || id <= 0 || req.OpeningID <= 0 {
+		writeError(w, 400, "invalid opening")
+		return
+	}
+	m, err := s.Support.ResolveOpening(r.Context(), id, req.OpeningID, req.Message)
+	if errors.Is(err, store.ErrInvalid) {
+		writeError(w, 409, "opening no longer eligible")
+		return
+	}
+	if err != nil {
+		s.ticketFailed(w, err)
+		return
+	}
+	_ = s.DB.AddAudit(r.Context(), "pakka:auto", "ticket.resolve-opening", fmt.Sprintf("ticket=%d opening=%d", id, req.OpeningID))
+	t, err := s.DB.GetTicket(r.Context(), id)
+	if err != nil {
+		s.ticketFailed(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"ticket": support.TicketToEvent(t), "message": support.MessageToEvent(m), "notify_discord_user_id": s.Support.NotifyDiscordUserID(r.Context(), t)})
 }

@@ -271,3 +271,67 @@ func TestInternalTicketsUnlinkedAndLinked(t *testing.T) {
 		t.Fatalf("after patch: %+v", got)
 	}
 }
+
+func TestResolveOpening(t *testing.T) {
+	t.Setenv("WEBSITE_INTERNAL_KEY", "test-key")
+	for _, scenario := range []string{"resolve", "followup", "claimed", "note", "attachment", "account"} {
+		t.Run(scenario, func(t *testing.T) {
+			ctx := context.Background()
+			db := store.NewMemory()
+			svc := &support.Service{DB: db}
+			srv := &Server{DB: db, Support: svc}
+			mux := http.NewServeMux()
+			srv.registerInternalTickets(mux)
+			cat := "switch"
+			if scenario == "account" {
+				cat = "account"
+			}
+			first := store.TicketMessage{Body: "How do I update my game?"}
+			if scenario == "attachment" {
+				first.Attachment.Key = "file"
+			}
+			ticket, err := db.CreateTicket(ctx, store.Ticket{Subject: "Update", Category: cat, AccountID: "player"}, first)
+			if err != nil {
+				t.Fatal(err)
+			}
+			switch scenario {
+			case "followup":
+				_, err = svc.Reply(ctx, ticket.ID, "player", "still stuck", nil)
+			case "claimed":
+				name := "staff"
+				_, err = db.UpdateTicket(ctx, ticket.ID, nil, &name)
+			case "note":
+				_, err = svc.StaffReply(ctx, ticket.ID, "staff", "checking", true, nil, "")
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			call := func() int {
+				req := httptest.NewRequest("POST", "/internal/tickets/1/resolve-opening", strings.NewReader(`{"opening_id":1,"message":"Here is the guide."}`))
+				req.Header.Set("Authorization", "Bearer test-key")
+				rec := httptest.NewRecorder()
+				mux.ServeHTTP(rec, req)
+				return rec.Code
+			}
+			if scenario == "resolve" {
+				if code := call(); code != 201 {
+					t.Fatal(code)
+				}
+				got, _ := db.GetTicket(ctx, ticket.ID)
+				if got.Status != "closed" || got.Messages != 2 {
+					t.Fatal(got)
+				}
+				if _, err = svc.Reply(ctx, ticket.ID, "player", "still stuck", nil); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if code := call(); code != 409 {
+				t.Fatal(code)
+			}
+			got, _ := db.GetTicket(ctx, ticket.ID)
+			if got.Status != "open" {
+				t.Fatal(got)
+			}
+		})
+	}
+}

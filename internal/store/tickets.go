@@ -68,9 +68,11 @@ type Attachment struct {
 
 // TicketMessage is one entry in a thread.
 type TicketMessage struct {
-	ID       int64
-	TicketID int64
-	AuthorID string
+	// OpeningID is a write precondition for an automatic first reply only.
+	OpeningID int64 `json:"-"`
+	ID        int64
+	TicketID  int64
+	AuthorID  string
 	// Staff is true for an operator's message, Internal for a note only staff see.
 	Staff      bool
 	Internal   bool
@@ -330,6 +332,27 @@ func (s *PG) AddTicketMessage(ctx context.Context, m TicketMessage, status strin
 		return m, err
 	}
 	defer tx.Rollback(ctx)
+	if m.OpeningID != 0 {
+		// Serialize with replies, claims and thread binding. Read messages in a
+		// separate statement after acquiring the lock for a fresh snapshot.
+		var eligible bool
+		err = tx.QueryRow(ctx, `SELECT status='open' AND assignee='' AND discord_thread_id=''
+ AND category IN ('switch','other','network','emulator','app') FROM tickets WHERE id=$1 FOR UPDATE`, m.TicketID).Scan(&eligible)
+		if err != nil {
+			return m, err
+		}
+		if !eligible {
+			return m, ErrInvalid
+		}
+		err = tx.QueryRow(ctx, `SELECT count(*)=1 AND bool_and(id=$2 AND NOT staff AND NOT internal AND attachment_key='')
+ FROM ticket_messages WHERE ticket_id=$1`, m.TicketID, m.OpeningID).Scan(&eligible)
+		if err != nil {
+			return m, err
+		}
+		if !eligible {
+			return m, ErrInvalid
+		}
+	}
 	tag, err := tx.Exec(ctx, `UPDATE tickets SET updated_at=now(), status=CASE WHEN $2 = '' THEN status ELSE $2 END
 		WHERE id=$1`, m.TicketID, status)
 	if err != nil {
@@ -532,6 +555,26 @@ func (m *Memory) AddTicketMessage(_ context.Context, msg TicketMessage, status s
 	i, ok := m.ticketLocked(msg.TicketID)
 	if !ok {
 		return msg, ErrNotFound
+	}
+	if msg.OpeningID != 0 {
+		t := m.support.tickets[i]
+		if t.Status != TicketOpen || t.Assignee != "" || t.DiscordThreadID != "" || !slices.Contains([]string{"switch", "other", "network", "emulator", "app"}, t.Category) {
+			return msg, ErrInvalid
+		}
+		found := false
+		for _, entry := range m.support.messages {
+			if entry.TicketID != t.ID {
+				continue
+			}
+			if entry.ID != msg.OpeningID || entry.Staff || entry.Internal || entry.Attachment.Key != "" {
+				return msg, ErrInvalid
+			}
+			found = true
+		}
+		if !found {
+			return msg, ErrInvalid
+		}
+		msg.OpeningID = 0
 	}
 	now := time.Now()
 	m.support.tickets[i].UpdatedAt = now
