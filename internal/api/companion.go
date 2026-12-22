@@ -29,6 +29,7 @@ func (s *Server) registerCompanion(mux *http.ServeMux) {
 	s.registerRankings(mux)
 	mux.HandleFunc("GET /api/v1/me/activity", s.auth(s.handleActivity))
 	mux.HandleFunc("GET /api/v1/me/trophies", s.auth(s.handleTrophies))
+	mux.HandleFunc("GET /api/v1/me/achievements", s.auth(s.handleAchievements))
 }
 
 type companionTitle struct {
@@ -166,4 +167,14 @@ func (s *Server) handleTrophies(w http.ResponseWriter, r *http.Request, tok stor
 	}
 	w.Header().Set("Cache-Control", "private, no-store")
 	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) handleAchievements(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	result, err := s.Achievements.Collection(r.Context(), tok.AccountID)
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "achievements are unavailable")
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
 }

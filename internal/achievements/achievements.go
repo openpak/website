@@ -1,10 +1,10 @@
 // Package achievements is the website's small client of the achievements service's internal API:
-// the health probe behind /healthz/achievements and the account-erasure call. The trophies the
-// site shows come through np-trophy's private API for now.
+// personal game progress, health and account erasure. PS3 trophy cards remain separate.
 package achievements
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -71,4 +71,47 @@ func (c *Client) Healthy(ctx context.Context) error {
 		return fmt.Errorf("healthz: %s", resp.Status)
 	}
 	return nil
+}
+
+// Collection contains only the signed-in player's recorded unlocks and progress.
+type Collection struct {
+	Games []Game `json:"games"`
+}
+type Game struct {
+	Name     string   `json:"name"`
+	Network  string   `json:"network"`
+	TitleIDs []string `json:"title_ids"`
+	Items    []Item   `json:"items"`
+}
+type Item struct {
+	Name        string     `json:"name,omitempty"`
+	Description string     `json:"description,omitempty"`
+	Grade       string     `json:"grade,omitempty"`
+	Progress    int        `json:"progress"`
+	Unlocked    *time.Time `json:"unlocked_at,omitempty"`
+}
+
+func (c *Client) Collection(ctx context.Context, account string) (Collection, error) {
+	var result Collection
+	if c == nil || c.Key == "" || account == "" {
+		return result, ErrUnavailable
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.BaseURL+"/internal/accounts/"+url.PathEscape(account)+"/achievement-collection", nil)
+	if err != nil {
+		return result, err
+	}
+	req.Header.Set("X-Internal-Key", c.Key)
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return result, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return result, ErrUnavailable
+	}
+	err = json.NewDecoder(io.LimitReader(resp.Body, 16<<20)).Decode(&result)
+	if err != nil || result.Games == nil {
+		return Collection{}, ErrUnavailable
+	}
+	return result, nil
 }

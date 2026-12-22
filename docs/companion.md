@@ -33,6 +33,7 @@ because `/api/v1/titles/` belongs to the mod catalogue.
 | `GET /api/v1/companion/titles/{slug}/rankings?board=` | none (optional bearer marks your rows) | `{boards,board,label,entries,around,updated}` |
 | `GET /api/v1/companion/titles/{slug}/stats` | bearer | `{heading,linked,stats,rows}` |
 | `GET /api/v1/companion/titles/{slug}/listings` | none | `{heading,linked,stats,rows}` |
+| `GET /api/v1/me/achievements` | bearer | Private recorded achievements by game and network. Each game has name, title_ids and items with progress, optional name, description, grade and unlocked_at. Returns 503 if unavailable. |
 | `GET /api/v1/me/trophies` | bearer | `{heading,linked,stats,rows}`; `heading` is the PSN online id |
 | `GET /api/v1/me/activity` | bearer | `{titles,total_seconds,sessions,networks}` |
 

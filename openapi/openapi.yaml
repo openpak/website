@@ -8580,6 +8580,46 @@ paths:
         '503':
           description: Title pages are not configured on this deployment.
       operationId: getCompanionTitlesSlugListings
+  /me/achievements:
+    get:
+      tags: [Companion titles]
+      summary: Get the signed-in player's game achievements
+      description: Recorded progress and unlocks grouped by game and network. Missing catalogue text and locked secret names are omitted.
+      responses:
+        '200':
+          description: Private collection
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [games]
+                properties:
+                  games:
+                    type: array
+                    items:
+                      type: object
+                      required: [name, network, title_ids, items]
+                      properties:
+                        name: {type: string}
+                        network: {type: string}
+                        title_ids:
+                          type: array
+                          items: {type: string}
+                        items:
+                          type: array
+                          items:
+                            type: object
+                            required: [progress]
+                            properties:
+                              name: {type: string}
+                              description: {type: string}
+                              grade: {type: string}
+                              progress: {type: integer, minimum: 0, maximum: 100}
+                              unlocked_at: {type: string, format: date-time}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          description: Achievement collection unavailable
   /me/trophies:
     get:
       tags:

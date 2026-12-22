@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/openpak/website/internal/accounts"
+	"github.com/openpak/website/internal/achievements"
 	"github.com/openpak/website/internal/adapter"
 	"github.com/openpak/website/internal/attachments"
 	"github.com/openpak/website/internal/chat"
@@ -103,7 +104,8 @@ type Server struct {
 	// Support is the help-ticket service; nil answers 503 on /me/tickets.
 	Support *support.Service
 	// Companion serves the per-title rankings and stats and the play history; nil answers 503.
-	Companion *companion.Service
+	Companion    *companion.Service
+	Achievements *achievements.Client
 	// News is the public news feed; nil answers an empty list on /news.
 	News *news.Feed
 	// BCAT relays public emulator delivery to the dataset service; nil returns 503.

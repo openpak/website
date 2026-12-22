@@ -290,6 +290,7 @@ func run(log *slog.Logger) error {
 	}
 	pageSrv.Companion = comp
 	apiSrv.Companion = comp
+	apiSrv.Achievements = achCli
 	apiSrv.Chat = chatCli
 	if chatCli != nil {
 		chatCli.OnStored = apiSrv.MessageStored
