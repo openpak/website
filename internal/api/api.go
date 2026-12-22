@@ -56,6 +56,7 @@ const TokenTTL = 30 * 24 * time.Hour
 // Server hosts the /api/v1 routes.
 type Server struct {
 	StaffPilot                                            bool
+	staffDesk                                             staffDesk
 	DiscordBridgeKey, DiscordGuildID, DiscordRewardsActor string
 
 	live     liveHub

@@ -383,6 +383,9 @@ func run(log *slog.Logger) error {
 		}
 		pushOn = true
 		pushSender = fcm
+		if apiSrv.StaffPilot {
+			apiSrv.StartStaffPush(ctx, fcm)
+		}
 		log.Info("push: notifier started")
 	}
 

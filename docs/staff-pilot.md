@@ -124,3 +124,21 @@ each UTC week. Acknowledge delivered revisions with guild, id and delivered.
 The last status wins if a reviewer makes several changes between polls.
 
 The Staff suggestions request schema and example are in [OpenAPI](../openapi/openapi.yaml) under `/staff/suggestions`.
+
+## Staff workspace
+
+With a dedicated Staff bearer, POST /api/v1/staff/presence renews a 90-second
+in-memory heartbeat. GET /api/v1/staff/history/{account} requires moderation,
+records an audit entry and matches only the current verified Discord link at
+the time of a report (latest 500 guild reports). Up to 100 account tickets
+are included only for administrators with live ticket access. Missing feeds
+mean unavailable or unauthorized.
+
+POST /api/v1/staff/alerts accepts an FCM token, tickets/reports flags, urgent
+(escalations only), start/end minutes of local quiet time and offset in minutes
+west of UTC. An empty object removes that session's subscription. Set
+FCM_CREDENTIALS_FILE to enable delivery. Use the same Firebase project on
+the device and provision APNs for iOS. The server polls every 30 seconds,
+rechecks session and permissions, and sends a generic alert plus a case route.
+Subscriptions live in process memory until session expiry, revocation or
+restart. The first snapshot establishes a baseline. No historical replay.

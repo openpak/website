@@ -146,6 +146,10 @@ func (f *FCM) accessToken(ctx context.Context) (string, error) {
 
 func messagePayload(token, title, body string, data map[string]string) map[string]any {
 	m := map[string]any{"token": token, "notification": map[string]string{"title": title, "body": body}, "data": data}
+	if data["type"] == "staff" {
+		m["android"] = map[string]any{"ttl": "60s", "priority": "high"}
+		m["apns"] = map[string]any{"headers": map[string]string{"apns-expiration": "0"}}
+	}
 	if data["type"] == "call" {
 		// Immediate delivery only. Queuing a ring for an offline device is misleading.
 		m["android"] = map[string]any{"priority": "high", "ttl": "0s", "notification": map[string]string{"tag": "openpak-call", "sound": "default"}}

@@ -39,6 +39,9 @@ func (s *Server) registerStaffPilot(mux *http.ServeMux) {
 		mux.HandleFunc("GET /api/v1/staff/suggestions", s.auth(s.staffWorkspace))
 		mux.HandleFunc("POST /api/v1/staff/suggestions", s.auth(s.staffWorkspace))
 		mux.HandleFunc("GET /api/v1/staff/session", s.auth(s.staffWorkspace))
+		mux.HandleFunc("POST /api/v1/staff/presence", s.auth(s.staffWorkspace))
+		mux.HandleFunc("POST /api/v1/staff/alerts", s.auth(s.staffWorkspace))
+		mux.HandleFunc("GET /api/v1/staff/history/{account}", s.auth(s.staffWorkspace))
 		mux.HandleFunc("GET /api/v1/staff/reports", s.auth(s.staffWorkspace))
 		mux.HandleFunc("GET /api/v1/staff/reports/{id}", s.auth(s.staffWorkspace))
 		mux.HandleFunc("POST /api/v1/staff/reports/{id}", s.auth(s.staffWorkspace))
@@ -81,6 +84,17 @@ func (s *Server) staffWorkspace(w http.ResponseWriter, r *http.Request, t store.
 	ops := func() bool {
 		a, ok := s.Chat.StaffActivity(ctx, actor)
 		return ok && (slices.Contains(a.Scopes, "services") || slices.Contains(a.Scopes, "admin") && slices.Contains(s.AdminIDs, actor))
+	}
+	switch r.Pattern {
+	case "POST /api/v1/staff/presence":
+		s.staffPresence(w, r, actor)
+		return
+	case "POST /api/v1/staff/alerts":
+		s.staffAlerts(w, r, t, mod, tickets())
+		return
+	case "GET /api/v1/staff/history/{account}":
+		s.staffHistory(w, r, actor, mod, tickets())
+		return
 	}
 	if r.Pattern == "GET /api/v1/staff/session" {
 		writeJSON(w, 200, map[string]any{"account_id": actor, "role": role, "can_moderate": mod, "can_manage_tickets": tickets(), "can_acknowledge": ops()})

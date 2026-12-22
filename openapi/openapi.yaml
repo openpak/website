@@ -58,6 +58,42 @@ paths:
           $ref: '#/paths/~1token/post/responses/201'
         '403':
           description: Staff access required
+  /staff/presence:
+    post:
+      tags: [Staff]
+      summary: Renew the current staff presence for 90 seconds
+      responses:
+        '200': {description: Recently active staff account IDs}
+  /staff/history/{account}:
+    get:
+      tags: [Staff]
+      summary: Read audited case history within current moderation and support permissions
+      parameters:
+        - {name: account, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: Recent linked reports and permitted support tickets}
+        '403': {description: Moderator access required}
+  /staff/alerts:
+    post:
+      tags: [Staff]
+      summary: Register or clear a session-bound Staff notification destination
+      requestBody:
+        content:
+          application/json:
+            example: {token: sample, tickets: true, reports: false}
+            schema:
+              type: object
+              properties:
+                token: {type: string}
+                tickets: {type: boolean}
+                reports: {type: boolean}
+                urgent: {type: boolean}
+                start: {type: integer}
+                end: {type: integer}
+                offset: {type: integer}
+      responses:
+        '200': {description: Updated subscription state}
+        '503': {description: Push delivery unavailable}
   /staff/session:
     get:
       tags: [Staff]

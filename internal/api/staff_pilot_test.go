@@ -48,6 +48,20 @@ func TestStaffPilot(t *testing.T) {
 	if session["role"] != "moderator" || session["can_moderate"] != true || session["can_manage_tickets"] != false {
 		t.Fatal(session)
 	}
+	check("POST", "presence", old, map[string]any{}, 403)
+	check("POST", "presence", token, map[string]any{}, 200)
+	check("POST", "alerts", token, map[string]any{"start": 1440}, 400)
+	check("POST", "alerts", token, map[string]any{}, 503)
+	s.staffDesk.devices = make(map[string]*deskDevice)
+	check("POST", "alerts", token, map[string]any{"token": "test", "tickets": true, "reports": true}, 200)
+	if p := s.staffDesk.devices[s.Sessions.HashToken(token)]; p == nil || p.Tickets || !p.Reports {
+		t.Fatal("alert permissions")
+	}
+	check("POST", "alerts", token, map[string]any{}, 200)
+	if len(s.staffDesk.devices) != 0 {
+		t.Fatal("subscription survived opt out")
+	}
+	check("GET", "history/peer", old, nil, 403)
 	decision := map[string]any{"action": "reverse", "post": 1, "channel": "help"}
 	if rec := do(t, s, "POST", "/api/v1/me/community", token, decision); rec.Code != 400 {
 		t.Fatal("missing reason", rec.Code)
@@ -234,5 +248,14 @@ func TestSuggestionsBridge(t *testing.T) {
 	input["guild"] = "999999999999999999"
 	if rec := do(t, s, "POST", path, s.DiscordBridgeKey, input); rec.Code != 403 {
 		t.Fatal(rec.Code)
+	}
+}
+
+func TestStaffQuiet(t *testing.T) {
+	p := deskDevice{Start: 1320, End: 420, Offset: 60}
+	for h, want := range map[int]bool{22: false, 23: true, 0: true, 7: true, 8: false} {
+		if p.quiet(time.Date(2026, 1, 1, h, 0, 0, 0, time.UTC)) != want {
+			t.Fatal(h)
+		}
 	}
 }
