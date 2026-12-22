@@ -122,3 +122,5 @@ message bodies or voter IDs are stored. Send only the guild to retrieve pending
 decisions and freeze the five highest-voted open ideas on the first poll of
 each UTC week. Acknowledge delivered revisions with guild, id and delivered.
 The last status wins if a reviewer makes several changes between polls.
+
+The Staff suggestions request schema and example are in [OpenAPI](../openapi/openapi.yaml) under `/staff/suggestions`.

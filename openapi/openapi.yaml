@@ -67,6 +67,36 @@ paths:
           description: Account ID, role, can_manage_tickets, can_moderate and can_acknowledge
         '403':
           description: Dedicated Staff bearer required
+  /staff/suggestions:
+    get:
+      tags: [Staff]
+      summary: List suggestions by votes with weekly rankings and development tasks
+      responses:
+        '200':
+          description: Guild and ideas with vote totals, weekly snapshot, status and revision
+        '403':
+          description: Dedicated Staff bearer required
+    post:
+      tags: [Staff]
+      summary: Review a suggestion, link a duplicate or promote an accepted idea to a task
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: {id: "123456789012345678", revision: 0, status: Under Review}
+            schema:
+              type: object
+              required: [id, revision, status]
+              properties:
+                id: {type: string}
+                revision: {type: integer, minimum: 0}
+                status: {type: string, enum: [New, Under Review, Planned, In Progress, Completed, Declined, Duplicate, promote]}
+                target: {type: string, description: Original suggestion ID for a duplicate}
+      responses:
+        '200':
+          description: Decision recorded for delivery to Discord
+        '409':
+          description: Stale revision or incompatible transition
   /staff/reports:
     get:
       tags: [Staff]
