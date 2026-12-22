@@ -13,6 +13,7 @@ import (
 type StaffQueue interface {
 	SubmitDiscordReport(context.Context, DiscordReport, string) (int64, error)
 	DiscordReportStatus(context.Context, string, string, int64) (string, error)
+	DiscordReportByID(context.Context, string, int64) (DiscordReport, error)
 	DiscordReports(context.Context, string) ([]DiscordReport, error)
 	TicketAssignments(context.Context) ([]Assignment, error)
 	UpdateStaffCase(context.Context, string, int64, string, string, string, bool) (any, error)
@@ -35,6 +36,7 @@ type DiscordReport struct {
 	ChannelID  string    `json:"channel_id"`
 	MessageID  string    `json:"message_id"`
 	ReporterID string    `json:"reporter_id"`
+	SubjectID  string    `json:"subject_id,omitempty"`
 	Reason     string    `json:"reason"`
 	CreatedAt  time.Time `json:"created_at"`
 }
@@ -64,10 +66,10 @@ func init() {
 
 func (s *PG) SubmitDiscordReport(ctx context.Context, r DiscordReport, key string) (int64, error) {
 	var id int64
-	err := s.pool.QueryRow(ctx, `INSERT INTO discord_reports(guild_id,channel_id,message_id,reporter_id,reason,request_key)
- VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(guild_id,request_key) DO UPDATE SET request_key=excluded.request_key
- WHERE (discord_reports.channel_id,discord_reports.message_id,discord_reports.reporter_id,discord_reports.reason)
- = (excluded.channel_id,excluded.message_id,excluded.reporter_id,excluded.reason) RETURNING id`, r.GuildID, r.ChannelID, r.MessageID, r.ReporterID, r.Reason, key).Scan(&id)
+	err := s.pool.QueryRow(ctx, `INSERT INTO discord_reports(guild_id,channel_id,message_id,reporter_id,reason,request_key,subject_id)
+ VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(guild_id,request_key) DO UPDATE SET request_key=excluded.request_key
+ WHERE (discord_reports.channel_id,discord_reports.message_id,discord_reports.reporter_id,discord_reports.reason,discord_reports.subject_id)
+ = (excluded.channel_id,excluded.message_id,excluded.reporter_id,excluded.reason,excluded.subject_id) RETURNING id`, r.GuildID, r.ChannelID, r.MessageID, r.ReporterID, r.Reason, key, r.SubjectID).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, ErrStaffConflict
 	}
@@ -86,11 +88,11 @@ func (s *PG) DiscordReportStatus(ctx context.Context, guild, reporter string, id
 	return status, err
 }
 
-const reportFields = `id,status,assignee,updated_at,guild_id,channel_id,message_id,reporter_id,reason,created_at`
+const reportFields = `id,status,assignee,updated_at,guild_id,channel_id,message_id,reporter_id,reason,created_at,subject_id`
 
 func scanReport(row pgx.Row) (DiscordReport, error) {
 	var r DiscordReport
-	err := row.Scan(&r.ID, &r.Status, &r.Assignee, &r.UpdatedAt, &r.GuildID, &r.ChannelID, &r.MessageID, &r.ReporterID, &r.Reason, &r.CreatedAt)
+	err := row.Scan(&r.ID, &r.Status, &r.Assignee, &r.UpdatedAt, &r.GuildID, &r.ChannelID, &r.MessageID, &r.ReporterID, &r.Reason, &r.CreatedAt, &r.SubjectID)
 	return r, err
 }
 
@@ -196,4 +198,12 @@ func (s *PG) Acknowledge(ctx context.Context, key, actor string) (Acknowledgemen
 	err := s.pool.QueryRow(ctx, `INSERT INTO staff_acknowledgements(incident,actor) VALUES($1,$2)
  ON CONFLICT(incident) DO UPDATE SET incident=excluded.incident RETURNING incident,actor,created_at`, key, actor).Scan(&a.Key, &a.Actor, &a.CreatedAt)
 	return a, err
+}
+
+func (s *PG) DiscordReportByID(ctx context.Context, guild string, id int64) (DiscordReport, error) {
+	r, err := scanReport(s.pool.QueryRow(ctx, `SELECT `+reportFields+` FROM discord_reports WHERE guild_id=$1 AND id=$2`, guild, id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return r, ErrNotFound
+	}
+	return r, err
 }

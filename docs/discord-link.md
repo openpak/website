@@ -63,3 +63,61 @@ register every host that serves the account page.
   is on Pakka's `chat` branch and not merged. Callers must treat `null` as
   "not accepted". When chat merges, implement `PakkaNotice` against it (or
   move the store here) and the field fills in.
+
+## Optional verification and public roles
+
+The OAuth link proves who controls a Discord identity. It is optional for
+gameplay, public help and private reporting. Linking does not join a server
+or authorize moderation. Enable role settings with a dedicated
+`WEBSITE_DISCORD_BRIDGE_KEY` of at least 32 bytes and a decimal
+`WEBSITE_DISCORD_GUILD_ID`. These settings operate independently of
+`WEBSITE_STAFF_PILOT`. Keep the bridge private to the bot and the role
+synchronizer. Leave the key unset to disable those routes and hide the form.
+OAuth credentials control new links independently. Existing links remain
+when OAuth is disabled.
+
+Under **Account → Linked platforms → Discord roles**, players select the
+platforms and games they want to display publicly. All choices start empty.
+Game and platform choices are independent. Clearing all boxes and saving
+removes all optional roles on the next successful sync. Keep the allowlist
+in `internal/discordlink/roles.go` aligned with the Discord project's
+`role_channels.json` (five platforms and 25 games). Staff roles cannot be
+requested through this form.
+
+`POST /account/link/discord/roles` requires the signed-in session, CSRF,
+the current `discord_id` and repeated `platform` and `game` fields.
+Migration `0043_discord_interests` adds arrays to `discord_links` and the
+message author ID to `discord_reports`. Relinking the same Discord user
+preserves the original timestamp and choices. Switching users resets both.
+Unlinking from the website or app and deleting an account remove the link
+and its choices. An older settings form cannot update a different link.
+
+On a successful link or role save, the website asks Rewards for the
+one-time five-point bonus with an account ID and a domain-separated digest
+of the Discord ID. Rewards deduplicates both identities. A failed claim
+does not prevent linking. Saving choices again retries the claim, even with
+no selections.
+
+### Internal endpoints
+
+POST JSON with the dedicated bridge bearer. Derive the Discord ID from the
+verified interaction and use only ephemeral replies for personal information.
+
+| Endpoint | Request | Result |
+| --- | --- | --- |
+| `/internal/discord/membership` | `guild_id`, `discord_id` | Live `linked` flag plus `platforms` and `games` arrays. No account IDs, profile data or play activity. |
+| `/internal/discord/memberships` | `guild_id` | Complete `members` array of active linked users, each with `discord_id`, `linked`, `platforms` and `games`. |
+| `/internal/discord/profile` | `discord_id` | Display name, handle and optional `games_played` and `play_minutes` from recent Companion activity (up to 20 entries per network). No title names or session timestamps. |
+| `/internal/discord/support` | `discord_id` | Up to 25 recent active tickets in `open_tickets`, each limited to numeric `id`, `status` and RFC 3339 `updated_at`. |
+| `/internal/discord/rewards` | `discord_id` | Balance when the Rewards actor is configured. |
+
+Membership checks require an active linked account. For personal profile,
+support and balance reads the account must also be an adult and have a
+successful unsupervised result from parental controls. A different guild
+cannot request a role snapshot. The synchronizer should remove managed roles
+when an ID disappears from a successful complete snapshot. Preserve the last
+known state on errors. One failed identity check aborts the whole snapshot.
+A confirmed inactive or deleted account is omitted.
+
+See the [Staff pilot](staff-pilot.md) for private report intake and
+subject-history permissions.

@@ -4,6 +4,10 @@ package i18n
 func init() {
 	for lang, c := range map[string]Catalogue{
 		"en": {
+			"discord.roles":       "Discord roles",
+			"discord.roles.help":  "Choose which platforms and games to show as public roles on Discord. These choices are optional and independent of your play history. Clear all choices and save to remove them.",
+			"discord.roles.save":  "Save Discord roles",
+			"discord.roles.saved": "Discord choices saved. Roles may take a few minutes to update.",
 			"discord.title":       "Discord",
 			"discord.help":        "Link Discord to apply your OpenPak account settings on the Discord server. OpenPak only reads your Discord user id and name.",
 			"discord.link":        "Link Discord",
@@ -16,6 +20,10 @@ func init() {
 			"discord.failed":      "Could not link Discord. Try again in a moment.",
 		},
 		"de": {
+			"discord.roles":       "Discord-Rollen",
+			"discord.roles.help":  "Wähle Plattformen und Spiele für öffentliche Rollen auf Discord. Die Auswahl ist freiwillig und unabhängig von deinem Spielverlauf. Entferne alle Häkchen und speichere, um die Rollen zu entfernen.",
+			"discord.roles.save":  "Discord-Rollen speichern",
+			"discord.roles.saved": "Auswahl gespeichert. Die Aktualisierung kann einige Minuten dauern.",
 			"discord.title":       "Discord",
 			"discord.help":        "Verknüpfe Discord, damit deine OpenPak-Kontoeinstellungen auf dem Discord-Server gelten. OpenPak liest nur deine Discord-Nutzer-ID und deinen Namen.",
 			"discord.link":        "Discord verknüpfen",
@@ -28,6 +36,10 @@ func init() {
 			"discord.failed":      "Discord konnte nicht verknüpft werden. Versuche es gleich noch einmal.",
 		},
 		"es": {
+			"discord.roles":       "Roles de Discord",
+			"discord.roles.help":  "Elige las plataformas y los juegos que quieres mostrar como roles públicos en Discord. Es opcional e independiente de tu historial de juego. Desmarca todo y guarda para eliminarlos.",
+			"discord.roles.save":  "Guardar roles de Discord",
+			"discord.roles.saved": "Selección guardada. Los roles pueden tardar unos minutos en actualizarse.",
 			"discord.title":       "Discord",
 			"discord.help":        "Vincula Discord para aplicar los ajustes de tu cuenta de OpenPak en el servidor de Discord. OpenPak solo lee tu ID de usuario y tu nombre de Discord.",
 			"discord.link":        "Vincular Discord",
@@ -40,6 +52,10 @@ func init() {
 			"discord.failed":      "No se pudo vincular Discord. Inténtalo de nuevo en un momento.",
 		},
 		"fr": {
+			"discord.roles":       "Rôles Discord",
+			"discord.roles.help":  "Choisis les plateformes et les jeux à afficher comme rôles publics sur Discord. Ce choix est facultatif et indépendant de ton historique de jeu. Décoche tout et enregistre pour les retirer.",
+			"discord.roles.save":  "Enregistrer les rôles Discord",
+			"discord.roles.saved": "Choix enregistrés. La mise à jour des rôles peut prendre quelques minutes.",
 			"discord.title":       "Discord",
 			"discord.help":        "Associez Discord pour appliquer les paramètres de votre compte OpenPak sur le serveur Discord. OpenPak lit seulement votre identifiant et votre nom Discord.",
 			"discord.link":        "Associer Discord",
@@ -52,6 +68,10 @@ func init() {
 			"discord.failed":      "Impossible d’associer Discord. Réessayez dans un instant.",
 		},
 		"it": {
+			"discord.roles":       "Ruoli Discord",
+			"discord.roles.help":  "Scegli quali piattaforme e giochi mostrare come ruoli pubblici su Discord. La scelta è facoltativa e indipendente dalla cronologia di gioco. Deseleziona tutto e salva per rimuoverli.",
+			"discord.roles.save":  "Salva ruoli Discord",
+			"discord.roles.saved": "Scelte salvate. I ruoli potrebbero richiedere qualche minuto per aggiornarsi.",
 			"discord.title":       "Discord",
 			"discord.help":        "Collega Discord per applicare le impostazioni del tuo account OpenPak sul server Discord. OpenPak legge solo il tuo ID utente e il tuo nome Discord.",
 			"discord.link":        "Collega Discord",
@@ -64,6 +84,10 @@ func init() {
 			"discord.failed":      "Impossibile collegare Discord. Riprova tra un attimo.",
 		},
 		"pt-BR": {
+			"discord.roles":       "Cargos do Discord",
+			"discord.roles.help":  "Escolha as plataformas e os jogos que quer mostrar como cargos públicos no Discord. A escolha é opcional e independente do seu histórico de jogos. Desmarque tudo e salve para remover os cargos.",
+			"discord.roles.save":  "Salvar cargos do Discord",
+			"discord.roles.saved": "Escolhas salvas. Os cargos podem levar alguns minutos para atualizar.",
 			"discord.title":       "Discord",
 			"discord.help":        "Vincule o Discord para aplicar as configurações da sua conta OpenPak no servidor do Discord. O OpenPak lê apenas seu ID de usuário e seu nome no Discord.",
 			"discord.link":        "Vincular Discord",

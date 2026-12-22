@@ -25,12 +25,20 @@ import (
 const discordCookie = "opak_discord_state"
 
 // discordRow is the Discord entry of the Linked platforms section.
+type discordRoleGroup struct {
+	Platform string
+	Games    []string
+}
+
 type discordRow struct {
 	Configured bool
 	Linked     bool
 	Username   string
 	Msg        string // flash text for this section
 	MsgOK      bool
+	DiscordID  string
+	Groups     []discordRoleGroup
+	Selected   map[string]bool
 }
 
 func (s *Server) discordRedirectURI(r *http.Request) string {
@@ -51,8 +59,20 @@ func (s *Server) discordView(r *http.Request, accountID, lang string) discordRow
 	row := discordRow{Configured: s.Discord != nil}
 	if l, err := s.DB.DiscordLinkByAccount(r.Context(), accountID); err == nil {
 		row.Linked, row.Username = true, l.Username
+		if s.DiscordRoles {
+			row.DiscordID = l.DiscordID
+			row.Selected = map[string]bool{}
+			for _, role := range append(l.Platforms, l.Games...) {
+				row.Selected[role] = true
+			}
+			for _, group := range discordlink.RoleGroups {
+				row.Groups = append(row.Groups, discordRoleGroup(group))
+			}
+		}
 	}
 	switch r.URL.Query().Get("dm") {
+	case "roles":
+		row.Msg, row.MsgOK = i18n.T(lang, "discord.roles.saved"), true
 	case "linked":
 		row.Msg, row.MsgOK = i18n.T(lang, "discord.ok"), true
 	case "unlinked":
@@ -134,6 +154,7 @@ func (s *Server) handleDiscordCallback(w http.ResponseWriter, r *http.Request) {
 		discordBack(w, r, "failed")
 	default:
 		_ = s.DB.AddAudit(ctx, v.AccountID, "discord.link", "discord_id="+u.ID)
+		s.rewardDiscordLink(ctx, v.AccountID, u.ID)
 		discordBack(w, r, "linked")
 	}
 }
@@ -154,4 +175,29 @@ func (s *Server) handleDiscordRevoke(w http.ResponseWriter, r *http.Request) {
 		_ = s.DB.AddAudit(r.Context(), v.AccountID, "discord.unlink", "discord_id="+l.DiscordID+" after "+time.Since(l.LinkedAt).Round(time.Second).String())
 		discordBack(w, r, "unlinked")
 	}
+}
+
+func (s *Server) handleDiscordRoles(w http.ResponseWriter, r *http.Request) {
+	if !s.DiscordRoles {
+		http.NotFound(w, r)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 8192)
+	v, ok := s.postGuard(w, r)
+	if !ok {
+		return
+	}
+	id := r.PostFormValue("discord_id")
+	platforms, games := discordlink.SelectedRoles(r.PostForm["platform"], r.PostForm["game"])
+	if !discordlink.ValidID(id) || len(platforms) != len(r.PostForm["platform"]) || len(games) != len(r.PostForm["game"]) {
+		http.Error(w, "Invalid role selection", 400)
+		return
+	}
+	ctx := r.Context()
+	if err := s.DB.SetDiscordRoles(ctx, v.AccountID, id, platforms, games); err != nil {
+		discordBack(w, r, "failed")
+		return
+	}
+	s.rewardDiscordLink(ctx, v.AccountID, id)
+	http.Redirect(w, r, "/account?dm=roles#discord", http.StatusSeeOther)
 }

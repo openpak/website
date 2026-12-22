@@ -177,12 +177,32 @@ func TestDiscordStaffBridge(t *testing.T) {
 	if lookup("profile") != 200 || lookup("rewards") != 404 {
 		t.Fatal("unexpected linked lookup")
 	}
+	s.StaffPilot = false
+	profile := do(t, s, "POST", "/internal/discord/profile", s.DiscordBridgeKey, body)
+	var private map[string]any
+	if err := json.Unmarshal(profile.Body.Bytes(), &private); err != nil || len(private) != 4 || private["games_played"] != float64(1) || private["play_minutes"] != float64(60) {
+		t.Fatal("recent stats failed", profile.Code)
+	}
+	for _, ticket := range []store.Ticket{{AccountID: "acct-admin@x.test"}, {AccountID: "someone-else", DiscordUserID: discord}} {
+		ticket.Subject = "Private subject"
+		ticket.Category = "account"
+		if _, err := db.CreateTicket(t.Context(), ticket, store.TicketMessage{Body: "Private body"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	support := do(t, s, "POST", "/internal/discord/support", s.DiscordBridgeKey, body)
+	var out struct {
+		Tickets []map[string]any `json:"open_tickets"`
+	}
+	if err := json.Unmarshal(support.Body.Bytes(), &out); err != nil || len(out.Tickets) != 1 || len(out.Tickets[0]) != 3 || out.Tickets[0]["status"] != "open" || out.Tickets[0]["id"] == nil || out.Tickets[0]["updated_at"] == nil {
+		t.Fatal("private support summary", support.Code)
+	}
 	s.DiscordRewardsActor = "operator"
 	if lookup("rewards") != 200 {
 		t.Fatal("rewards unavailable")
 	}
 	fc.profile[1] = ""
-	if lookup("profile") != 404 || lookup("rewards") != 404 {
+	if lookup("profile") != 404 || lookup("rewards") != 404 || lookup("support") != 404 {
 		t.Fatal("unverified age")
 	}
 }

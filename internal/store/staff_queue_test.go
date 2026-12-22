@@ -31,7 +31,7 @@ func TestPGStaffQueue(t *testing.T) {
 	if _, err := s.pool.Exec(ctx, "TRUNCATE discord_reports, staff_acknowledgements"); err != nil {
 		t.Fatal(err)
 	}
-	r := DiscordReport{GuildID: "10000", ChannelID: "20000", ReporterID: "30000", MessageID: "40000", Reason: "abuse"}
+	r := DiscordReport{GuildID: "10000", ChannelID: "20000", ReporterID: "30000", MessageID: "40000", Reason: "abuse", SubjectID: "50000"}
 	id, err := s.SubmitDiscordReport(ctx, r, "first")
 	if err != nil {
 		t.Fatal(err)
@@ -48,6 +48,18 @@ func TestPGStaffQueue(t *testing.T) {
 	if err != nil || again != id {
 		t.Fatal(again, err)
 	}
+	detail, err := s.DiscordReportByID(ctx, r.GuildID, id)
+	if err != nil || detail.SubjectID != r.SubjectID {
+		t.Fatal(detail, err)
+	}
+	if _, err = s.DiscordReportByID(ctx, "99999", id); !errors.Is(err, ErrNotFound) {
+		t.Fatal(err)
+	}
+	r.SubjectID = "66666"
+	if _, err = s.SubmitDiscordReport(ctx, r, "first"); !errors.Is(err, ErrStaffConflict) {
+		t.Fatal(err)
+	}
+	r.SubjectID = detail.SubjectID
 	r.Reason = "different"
 	if _, err = s.SubmitDiscordReport(ctx, r, "first"); !errors.Is(err, ErrStaffConflict) {
 		t.Fatal(err)

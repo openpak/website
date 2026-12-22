@@ -8,14 +8,14 @@ does not offer persistent queues.
 
 ## Switches
 
-All new routes and room restrictions default to off. Restart the website
+Staff routes and room restrictions default to off. The [Discord bridge](discord-link.md) has separate settings. Restart the website
 after changing settings.
 
 | Setting | Effect |
 | --- | --- |
 | `WEBSITE_STAFF_PILOT=true` | Enables Staff sign-in and queue routes. Keep existing administrative routes available for parity checks. |
 | `WEBSITE_DISCORD_GUILD_ID` | Accept one server's decimal ID for report intake and review. Changing it hides previous reports without deleting them. |
-| `WEBSITE_DISCORD_BRIDGE_KEY` | Dedicated random bearer secret of at least 32 bytes shared with the trusted bot. The bridge requires both the pilot and a valid server ID. Restrict its network access to the bot. |
+| `WEBSITE_DISCORD_BRIDGE_KEY` | Dedicated random bearer secret of at least 32 bytes shared with the trusted bot. All bridge calls require a valid server ID. Only report intake and status require the Staff pilot. Restrict its network access to the bot. |
 | `WEBSITE_DISCORD_REWARDS_ACTOR` | Optional authorized service account ID for Rewards balance reads. Omit it to disable this lookup. |
 | `WEBSITE_COMMUNITY_ROOMS_READ_ONLY=true` | Independently reject new posts, likes, pins, lobby creation and joins forwarded through the website's Community command handler. History, downloads, safety actions, deletion and leaving remain subject to normal permissions. This switch does not disable direct messages, OpenVerse or direct access to other services. |
 
@@ -57,6 +57,17 @@ of up to 1024 bytes. The website records the request before forwarding
 and logs the returned HTTP status with the same reference. If the result
 is missing, check the channel service's audit before any retry.
 
+### Report inspection
+
+`GET /staff/reports/{id}` requires a dedicated moderator or administrator
+session. The server audits inspection before returning details. It uses
+the stored Discord message author ID and configured guild. A current active
+OAuth link must predate report intake. If absent or newer, the response
+contains only `report`. The optional `subject` contains `account_id`, `handle`
+and recent moderation `history` for that same account. An empty array means
+no recent actions. Missing history means the lookup was unavailable. No
+moderation action is taken from this view.
+
 ## Bot bridge
 
 POST JSON to `/internal/discord/` with the dedicated bearer. Derive IDs from
@@ -64,14 +75,14 @@ verified Discord interactions. Use private replies only. Never accept a
 user-supplied identity for a lookup.
 
 - `reports` accepts decimal strings `guild_id`, `channel_id`, `message_id`,
-  `reporter_id`, a non-empty `reason` (2048 bytes maximum) and
+  `reporter_id`, optional `subject_id` from the Discord message author, a non-empty `reason` (2048 bytes maximum) and
   `idempotency_key`. Send a reference without message contents or attachments.
   Identical retries return the same numeric `id`. A conflicting retry returns 409.
 - `report-status` accepts `guild_id`, `reporter_id` and numeric `id`.
   It returns only the report ID and `status` (received, reviewing or closed).
   A different reporter or guild gets the same 404 as a missing report.
-- `profile` and `rewards` accept `discord_id` for the invoking user. Active
-  linked adults may receive their `display_name` and `handle` or `balance`.
+- `profile`, `support` and `rewards` accept `discord_id` for the invoking user. Active
+  linked adults may receive recent play totals, active ticket status or balance.
   Reporting and checking progress require no account link.
 
 Incident and idempotency keys allow 1–160 ASCII letters, digits, dots,

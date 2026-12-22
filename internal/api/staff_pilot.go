@@ -38,15 +38,21 @@ func (s *Server) registerStaffPilot(mux *http.ServeMux) {
 		mux.HandleFunc("POST /api/v1/staff/token/2fa", s.handleMintToken2FA)
 		mux.HandleFunc("GET /api/v1/staff/session", s.auth(s.staffWorkspace))
 		mux.HandleFunc("GET /api/v1/staff/reports", s.auth(s.staffWorkspace))
+		mux.HandleFunc("GET /api/v1/staff/reports/{id}", s.auth(s.staffWorkspace))
 		mux.HandleFunc("POST /api/v1/staff/reports/{id}", s.auth(s.staffWorkspace))
 		mux.HandleFunc("GET /api/v1/staff/assignments", s.auth(s.staffWorkspace))
 		mux.HandleFunc("POST /api/v1/staff/assignments/{id}", s.auth(s.staffWorkspace))
 		mux.HandleFunc("GET /api/v1/staff/acknowledgements", s.auth(s.staffWorkspace))
 		mux.HandleFunc("POST /api/v1/staff/acknowledgements", s.auth(s.staffWorkspace))
 	}
-	if s.StaffPilot && len(s.DiscordBridgeKey) >= 32 && discordlink.ValidID(s.DiscordGuildID) {
-		mux.HandleFunc("POST /internal/discord/reports", s.discordBridge)
-		mux.HandleFunc("POST /internal/discord/report-status", s.discordBridge)
+	if len(s.DiscordBridgeKey) >= 32 && discordlink.ValidID(s.DiscordGuildID) {
+		if s.StaffPilot {
+			mux.HandleFunc("POST /internal/discord/reports", s.discordBridge)
+			mux.HandleFunc("POST /internal/discord/report-status", s.discordBridge)
+		}
+		mux.HandleFunc("POST /internal/discord/membership", s.discordBridge)
+		mux.HandleFunc("POST /internal/discord/memberships", s.discordBridge)
+		mux.HandleFunc("POST /internal/discord/support", s.discordBridge)
 		mux.HandleFunc("POST /internal/discord/profile", s.discordBridge)
 		mux.HandleFunc("POST /internal/discord/rewards", s.discordBridge)
 	}
@@ -122,6 +128,10 @@ func (s *Server) staffWorkspace(w http.ResponseWriter, r *http.Request, t store.
 			return
 		}
 		guild, kind = s.DiscordGuildID, "report"
+		if r.Pattern == "GET /api/v1/staff/reports/{id}" {
+			s.discordReportDetail(w, r, db, actor, guild)
+			return
+		}
 		if r.Method == "GET" {
 			rows, err := db.DiscordReports(ctx, guild)
 			if err == nil {
@@ -206,7 +216,7 @@ func (s *Server) discordBridge(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		in.Reason = strings.TrimSpace(in.Reason)
-		if in.GuildID != s.DiscordGuildID || !discordlink.ValidID(in.ChannelID) || !discordlink.ValidID(in.MessageID) || !discordlink.ValidID(in.ReporterID) || in.Reason == "" || len(in.Reason) > 2048 || !incidentKey.MatchString(in.Key) {
+		if in.GuildID != s.DiscordGuildID || !discordlink.ValidID(in.ChannelID) || !discordlink.ValidID(in.MessageID) || !discordlink.ValidID(in.ReporterID) || (in.SubjectID != "" && !discordlink.ValidID(in.SubjectID)) || in.Reason == "" || len(in.Reason) > 2048 || !incidentKey.MatchString(in.Key) {
 			writeError(w, 400, "invalid report")
 			return
 		}
@@ -229,12 +239,21 @@ func (s *Server) discordBridge(w http.ResponseWriter, r *http.Request) {
 	}
 	var in struct {
 		DiscordID string `json:"discord_id"`
+		GuildID   string `json:"guild_id"`
 	}
 	if !decodeSmall(w, r, &in) {
 		return
 	}
+	if r.Pattern == "POST /internal/discord/memberships" {
+		s.discordMemberships(w, r, in.GuildID)
+		return
+	}
 	if !discordlink.ValidID(in.DiscordID) {
 		writeError(w, 400, "invalid Discord id")
+		return
+	}
+	if r.Pattern == "POST /internal/discord/membership" {
+		s.discordMembership(w, r, in.GuildID, in.DiscordID)
 		return
 	}
 	link, err := s.DB.DiscordLinkByDiscordID(ctx, in.DiscordID)
@@ -252,7 +271,30 @@ func (s *Server) discordBridge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Pattern == "POST /internal/discord/profile" {
-		writeJSON(w, 200, map[string]string{"display_name": a.DisplayName, "handle": a.Handle})
+		profile := map[string]any{"display_name": a.DisplayName, "handle": a.Handle}
+		if s.Companion != nil {
+			if recent, err := s.Companion.Activity(ctx, a.ID); err == nil {
+				profile["play_minutes"], profile["games_played"] = recent.TotalSeconds/60, len(recent.Titles)
+			}
+		}
+		writeJSON(w, 200, profile)
+		return
+	}
+	if r.Pattern == "POST /internal/discord/support" {
+		rows, err := s.DB.ListTicketsForDiscord(ctx, in.DiscordID, a.ID, "active", 25)
+		if err != nil {
+			writeError(w, 503, "support unavailable")
+			return
+		}
+		tickets := []map[string]any{}
+		for _, t := range rows {
+			// A Discord user may have changed OpenPak accounts.
+			if t.AccountID != a.ID && !(t.AccountID == "" && t.DiscordUserID == in.DiscordID) {
+				continue
+			}
+			tickets = append(tickets, map[string]any{"id": t.ID, "status": t.Status, "updated_at": t.UpdatedAt})
+		}
+		writeJSON(w, 200, map[string]any{"open_tickets": tickets})
 		return
 	}
 	if s.DiscordRewardsActor == "" || s.Rewards == nil {

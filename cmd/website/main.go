@@ -278,6 +278,7 @@ func run(log *slog.Logger) error {
 	apiSrv.DiscordBridgeKey = os.Getenv("WEBSITE_DISCORD_BRIDGE_KEY")
 	apiSrv.DiscordGuildID = os.Getenv("WEBSITE_DISCORD_GUILD_ID")
 	apiSrv.DiscordRewardsActor = os.Getenv("WEBSITE_DISCORD_REWARDS_ACTOR")
+	pageSrv.DiscordRoles = len(apiSrv.DiscordBridgeKey) >= 32 && discordlink.ValidID(apiSrv.DiscordGuildID)
 	if pageSrv.Discord = discordlink.FromEnv(); pageSrv.Discord == nil {
 		log.Info("discord: DISCORD_OAUTH_CLIENT_ID/SECRET not set; the Link Discord button is hidden")
 	}

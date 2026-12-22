@@ -264,6 +264,27 @@
         <button type="submit" class="small danger">{{t .Lang "discord.unlink"}}</button>
       </form></li></ul>
     <p class="hint">{{t .Lang "discord.linked.help"}}</p>
+    {{if .Discord.Groups}}
+    <details>
+      <summary class="cursor-pointer">{{t .Lang "discord.roles"}}</summary>
+      <form class="form-stack" method="post" action="/account/link/discord/roles">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <input type="hidden" name="discord_id" value="{{.Discord.DiscordID}}">
+        <p class="hint">{{t .Lang "discord.roles.help"}}</p>
+        {{$chosen := .Discord.Selected}}
+        {{range .Discord.Groups}}
+        <fieldset class="form-stack">
+          <legend class="font-bold">{{.Platform}}</legend>
+          <label class="flex items-center gap-2"><input type="checkbox" name="platform" value="{{.Platform}}"{{if index $chosen .Platform}} checked{{end}}> {{.Platform}}</label>
+          {{range .Games}}
+          <label class="flex items-center gap-2"><input type="checkbox" name="game" value="{{.}}"{{if index $chosen .}} checked{{end}}> {{.}}</label>
+          {{end}}
+        </fieldset>
+        {{end}}
+        <button type="submit" class="small">{{t .Lang "discord.roles.save"}}</button>
+      </form>
+    </details>
+    {{end}}
     {{else}}
     <p class="hint">{{t .Lang "discord.help"}}</p>
     <form method="post" action="/account/link/discord">

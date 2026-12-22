@@ -135,6 +135,38 @@ func TestDiscordLinkFlow(t *testing.T) {
 		t.Fatalf("page after link: %s", body)
 	}
 
+	const settings = "/account/link/discord/roles"
+	if strings.Contains(body, settings) {
+		t.Fatal("unconfigured settings visible")
+	}
+	s.DiscordRoles = true
+	page := authedRequest(s, a, "GET", "/account", nil).Body.String()
+	if strings.Count(page, `name="platform"`) != 5 || strings.Count(page, `name="game"`) != 25 {
+		t.Fatal("missing interest choices")
+	}
+	choices := url.Values{"discord_id": {l.DiscordID}, "platform": {"Switch"}, "game": {"Mario Kart DS"}}
+	if rec := authedRequest(s, b, "POST", settings, &choices); !strings.Contains(rec.Header().Get("Location"), "dm=failed") {
+		t.Fatal("wrong owner")
+	}
+	if rec := authedRequest(s, a, "POST", settings, &choices); !strings.Contains(rec.Header().Get("Location"), "dm=roles") {
+		t.Fatal("settings not saved", rec.Code)
+	}
+	page = authedRequest(s, a, "GET", "/account", nil).Body.String()
+	if !strings.Contains(page, `value="Switch" checked`) || !strings.Contains(page, `value="Mario Kart DS" checked`) || strings.Contains(page, `value="DS" checked`) {
+		t.Fatal("wrong roles checked")
+	}
+	choices.Set("platform", "Administrator")
+	if rec := authedRequest(s, a, "POST", settings, &choices); rec.Code != 400 {
+		t.Fatal("arbitrary role accepted", rec.Code)
+	}
+	choices.Del("game")
+	choices.Del("platform")
+	if rec := authedRequest(s, a, "POST", settings, &choices); !strings.Contains(rec.Header().Get("Location"), "dm=roles") {
+		t.Fatal("settings not cleared")
+	}
+	if row, err := db.DiscordLinkByAccount(t.Context(), l.AccountID); err != nil || len(row.Platforms)+len(row.Games) != 0 {
+		t.Fatal("still opted in")
+	}
 	// One Discord account, one OpenPak account.
 	st2 := authedRequest(s, b, http.MethodPost, "/account/link/discord", &url.Values{})
 	if rec := callback(s, b, st2, "good"); !strings.Contains(rec.Header().Get("Location"), "dm=taken") {

@@ -75,6 +75,21 @@ paths:
         '200':
           description: Up to 500 reports, active cases first
   /staff/reports/{id}:
+    get:
+      tags: [Staff]
+      summary: Inspect a Discord report and the verified subject's available moderation history
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: integer, minimum: 1}
+      responses:
+        '200':
+          description: Report and optional linked subject. History is omitted if unavailable.
+        '403':
+          description: Moderator or administrator Staff session required
+        '404':
+          description: Report unavailable in the configured guild
     post:
       tags: [Staff]
       summary: Assign, release, escalate, close or reopen a Discord report
