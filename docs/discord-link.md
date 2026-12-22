@@ -1,10 +1,9 @@
 # Discord link and the Pakka lookup
 
-To message Pakka on the OpenPak Discord server, a person first links their
-Discord account to their OpenPak account (owner decision, 2026-11-01). The
-link lets Pakka apply the website's rules: the Pakka data-use notice and its
-acceptance, no child accounts, per-account rate limits. A Discord identity is
-never an OpenPak account without this verified link.
+Online play, public help, bug reports and safety reporting do not require
+linking. Pakka can answer directly in the configured public support channels.
+Private account features check the current link and eligibility independently.
+Linking does not replace acceptance of the Pakka data-use notice.
 
 ## Linking (Account > Linked platforms)
 
@@ -79,7 +78,7 @@ when OAuth is disabled.
 Under **Account → Linked platforms → Discord roles**, players select the
 platforms and games they want to display publicly. All choices start empty.
 Game and platform choices are independent. Clearing all boxes and saving
-removes all optional roles on the next successful sync. Keep the allowlist
+removes optional roles added by Pakka on the next successful sync. Existing manual choices stay in place. Keep the allowlist
 in `internal/discordlink/roles.go` aligned with the Discord project's
 `role_channels.json` (five platforms and 25 games). Staff roles cannot be
 requested through this form.
