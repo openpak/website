@@ -1,0 +1,188 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"net"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	pb "github.com/openpak/website/internal/parentalpb"
+	"github.com/openpak/website/internal/store"
+	"github.com/openpak/website/internal/supervision"
+	"google.golang.org/grpc"
+)
+
+func TestStaffPilot(t *testing.T) {
+	s, fc, db, _, old, _, _ := setupStaffProfileHarness(t)
+	const path = "/api/v1/staff/"
+	check := func(method, target, token string, body any, code int) map[string]any {
+		t.Helper()
+		rec := do(t, s, method, path+target, token, body)
+		if rec.Code != code {
+			t.Fatalf("%s: got %d want %d", target, rec.Code, code)
+		}
+		out := map[string]any{}
+		_ = json.Unmarshal(rec.Body.Bytes(), &out)
+		return out
+	}
+	check("GET", "session", old, nil, 404)
+	s.StaffPilot = true
+	check("GET", "session", old, nil, 403)
+	credentials := tokenRequest{Email: "mod@x.test", Password: "password-Mod-1"}
+	check("POST", "token", "", credentials, 403)
+	fc.twoFactor[credentials.Email] = true
+	challenge := check("POST", "token", "", credentials, 202)
+	check("POST", "token/2fa", "", map[string]string{"challenge": "ch-member@x.test", "code": fakeTOTP}, 403)
+	staff := check("POST", "token/2fa", "", map[string]any{"challenge": challenge["challenge"], "code": fakeTOTP}, 201)
+	token := staff["token"].(string)
+	row, err := db.APITokenByHash(context.Background(), s.Sessions.HashToken(token))
+	if err != nil || time.Until(row.ExpiresAt) > 8*time.Hour {
+		t.Fatal("unexpected session lifetime")
+	}
+	session := check("GET", "session", token, nil, 200)
+	if session["role"] != "moderator" || session["can_moderate"] != true || session["can_manage_tickets"] != false {
+		t.Fatal(session)
+	}
+	decision := map[string]any{"action": "reverse", "post": 1, "channel": "help"}
+	if rec := do(t, s, "POST", "/api/v1/me/community", token, decision); rec.Code != 400 {
+		t.Fatal("missing reason", rec.Code)
+	}
+	decision["reason"] = "case resolved"
+	if rec := do(t, s, "POST", "/api/v1/me/community", token, decision); rec.Code != 200 {
+		t.Fatal("decision", rec.Code)
+	}
+	audit, err := db.ListAudit(context.Background(), 2)
+	if err != nil || len(audit) != 2 || audit[0].Action != "community.reverse.result" || !strings.Contains(audit[1].Detail, "case resolved") {
+		t.Fatal("missing decision audit")
+	}
+	for _, endpoint := range []string{"/api/v1/me/live", "/api/v1/me/voice/ws"} {
+		if rec := do(t, s, "GET", endpoint, token, nil); rec.Code != 403 {
+			t.Fatalf("staff subscription %s returned %d", endpoint, rec.Code)
+		}
+	}
+	s.StaffPilot = false
+	if rec := do(t, s, "GET", "/api/v1/me", token, nil); rec.Code != 403 {
+		t.Fatalf("rollback returned %d", rec.Code)
+	}
+	s.StaffPilot = true
+	fc.twoFactor[credentials.Email] = false
+	check("GET", "session", token, nil, 403)
+	fc.twoFactor[credentials.Email] = true
+	s.Chat.CommunityEligible = func(context.Context, string) bool { return false }
+	if rec := do(t, s, "GET", "/api/v1/me", token, nil); rec.Code != 403 {
+		t.Fatalf("revoked role returned %d", rec.Code)
+	}
+	if rec := do(t, s, "DELETE", "/api/v1/token", token, nil); rec.Code != 200 {
+		t.Fatalf("logout returned %d", rec.Code)
+	}
+}
+
+type caseDB struct {
+	*store.Memory
+	store.StaffQueue
+	report store.DiscordReport
+}
+
+func (d *caseDB) SubmitDiscordReport(_ context.Context, r store.DiscordReport, _ string) (int64, error) {
+	d.report = r
+	return 24, nil
+}
+func (d *caseDB) DiscordReports(_ context.Context, guild string) ([]store.DiscordReport, error) {
+	return []store.DiscordReport{d.report}, nil
+}
+
+type bridgeParental struct{ pb.UnimplementedParentalServer }
+
+func (bridgeParental) GetProfile(context.Context, *pb.GetProfileRequest) (*pb.GetProfileResponse, error) {
+	return &pb.GetProfileResponse{}, nil
+}
+
+func (d *caseDB) DiscordReportStatus(_ context.Context, guild, reporter string, id int64) (string, error) {
+	if guild != d.report.GuildID || reporter != d.report.ReporterID || id != 24 {
+		return "", store.ErrNotFound
+	}
+	return "received", nil
+}
+
+func TestDiscordStaffBridge(t *testing.T) {
+	s, fc, mem, _, normal, _, _ := setupStaffProfileHarness(t)
+	db := &caseDB{Memory: mem}
+	s.DB = db
+	s.StaffPilot = true
+	s.DiscordGuildID = "123456789012345678"
+	s.DiscordBridgeKey = strings.Repeat("x", 36)
+	const discord = "222222222222222222"
+	in := map[string]string{"guild_id": s.DiscordGuildID, "channel_id": discord, "message_id": discord, "reporter_id": discord, "reason": "Repeated spam", "idempotency_key": "ref-1"}
+	const path = "/internal/discord/reports"
+	if rec := do(t, s, "POST", path, normal, in); rec.Code != 401 {
+		t.Fatal(rec.Code)
+	}
+	if rec := do(t, s, "POST", path, s.DiscordBridgeKey, in); rec.Code != 200 || db.report.Reason != in["reason"] {
+		t.Fatal(rec.Code)
+	}
+	status := map[string]any{"guild_id": s.DiscordGuildID, "id": 24, "reporter_id": discord}
+	const progress = "/internal/discord/report-status"
+	if rec := do(t, s, "POST", progress, s.DiscordBridgeKey, status); rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != `{"id":24,"status":"received"}` {
+		t.Fatal("unexpected progress reply", rec.Code)
+	}
+	status["reporter_id"] = "55555"
+	if rec := do(t, s, "POST", progress, s.DiscordBridgeKey, status); rec.Code != 404 {
+		t.Fatal("foreign report", rec.Code)
+	}
+	in["guild_id"] = "other"
+	if rec := do(t, s, "POST", path, s.DiscordBridgeKey, in); rec.Code != 400 {
+		t.Fatal(rec.Code)
+	}
+	fc.twoFactor["admin@x.test"] = true
+	rec := do(t, s, "POST", "/api/v1/staff/token/2fa", "", map[string]string{"challenge": "ch-admin@x.test", "code": fakeTOTP})
+	var staff struct{ Token string }
+	_ = json.Unmarshal(rec.Body.Bytes(), &staff)
+	if rec := do(t, s, "GET", "/api/v1/staff/reports", staff.Token, nil); rec.Code != 200 || !strings.Contains(rec.Body.String(), "Repeated spam") {
+		t.Fatal(rec.Code)
+	}
+	if rec := do(t, s, "POST", "/api/v1/staff/reports/1", staff.Token, map[string]string{"action": "close"}); rec.Code != 400 {
+		t.Fatal(rec.Code)
+	}
+	if rec := do(t, s, "GET", "/api/v1/staff/reports", normal, nil); rec.Code != 403 {
+		t.Fatal(rec.Code)
+	}
+	body := map[string]string{"discord_id": discord}
+	lookup := func(name string) int {
+		return do(t, s, http.MethodPost, "/internal/discord/"+name, s.DiscordBridgeKey, body).Code
+	}
+	if lookup("profile") != 404 {
+		t.Fatal("unlinked account")
+	}
+	if err := db.LinkDiscord(context.Background(), store.DiscordLink{AccountID: "acct-admin@x.test", DiscordID: discord}); err != nil {
+		t.Fatal(err)
+	}
+	if lookup("profile") != 404 {
+		t.Fatal("missing parental controls")
+	}
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := grpc.NewServer()
+	pb.RegisterParentalServer(server, bridgeParental{})
+	go server.Serve(lis)
+	defer server.Stop()
+	s.Supervision, err = supervision.New(lis.Addr().String(), "", "", "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lookup("profile") != 200 || lookup("rewards") != 404 {
+		t.Fatal("unexpected linked lookup")
+	}
+	s.DiscordRewardsActor = "operator"
+	if lookup("rewards") != 200 {
+		t.Fatal("rewards unavailable")
+	}
+	fc.profile[1] = ""
+	if lookup("profile") != 404 || lookup("rewards") != 404 {
+		t.Fatal("unverified age")
+	}
+}

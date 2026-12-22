@@ -35,3 +35,29 @@ func TestCommunityPrincipal(t *testing.T) {
 		t.Fatal(calls)
 	}
 }
+
+func TestLegacyRoomArchive(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte("{}"))
+	}))
+	defer server.Close()
+	c := New(server.URL, "mock")
+	c.CommunityEligible = func(context.Context, string) bool { return true }
+	check := func(action string, code int) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		c.ForwardCommunity(w, context.Background(), "player", `{"action":"`+action+`"}`)
+		if w.Code != code {
+			t.Fatalf("%s got %d want %d", action, w.Code, code)
+		}
+	}
+	t.Setenv("WEBSITE_COMMUNITY_ROOMS_READ_ONLY", "true")
+	for _, a := range []string{"send", "like", "pin", "join", "host_lobby"} {
+		check(a, 403)
+	}
+	for _, a := range []string{"list", "download", "report", "appeal", "remove", "leave"} {
+		check(a, 200)
+	}
+	t.Setenv("WEBSITE_COMMUNITY_ROOMS_READ_ONLY", "false")
+	check("send", 200)
+}

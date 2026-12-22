@@ -1,0 +1,268 @@
+package api
+
+import (
+	"context"
+	"crypto/subtle"
+	"errors"
+	"fmt"
+	"net/http"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/openpak/website/internal/accounts"
+	"github.com/openpak/website/internal/core"
+	"github.com/openpak/website/internal/discordlink"
+	"github.com/openpak/website/internal/session"
+	"github.com/openpak/website/internal/store"
+)
+
+type staffRoleKey struct{}
+
+func (s *Server) staffRole(ctx context.Context, a core.Account) string {
+	if !s.StaffPilot || !a.TwoFactorEnabled || a.Status != "active" || s.Chat == nil || s.Chat.CommunityEligible == nil || !s.Chat.CommunityEligible(ctx, a.ID) {
+		return ""
+	}
+	role := s.Chat.CommunityRole(ctx, a.ID)
+	if !slices.Contains([]string{"admin", "moderator", "developer"}, role) {
+		return ""
+	}
+	return role
+}
+
+func (s *Server) registerStaffPilot(mux *http.ServeMux) {
+	if s.StaffPilot {
+		mux.HandleFunc("POST /api/v1/staff/token", s.handleMintToken)
+		mux.HandleFunc("POST /api/v1/staff/token/2fa", s.handleMintToken2FA)
+		mux.HandleFunc("GET /api/v1/staff/session", s.auth(s.staffWorkspace))
+		mux.HandleFunc("GET /api/v1/staff/reports", s.auth(s.staffWorkspace))
+		mux.HandleFunc("POST /api/v1/staff/reports/{id}", s.auth(s.staffWorkspace))
+		mux.HandleFunc("GET /api/v1/staff/assignments", s.auth(s.staffWorkspace))
+		mux.HandleFunc("POST /api/v1/staff/assignments/{id}", s.auth(s.staffWorkspace))
+		mux.HandleFunc("GET /api/v1/staff/acknowledgements", s.auth(s.staffWorkspace))
+		mux.HandleFunc("POST /api/v1/staff/acknowledgements", s.auth(s.staffWorkspace))
+	}
+	if s.StaffPilot && len(s.DiscordBridgeKey) >= 32 && discordlink.ValidID(s.DiscordGuildID) {
+		mux.HandleFunc("POST /internal/discord/reports", s.discordBridge)
+		mux.HandleFunc("POST /internal/discord/report-status", s.discordBridge)
+		mux.HandleFunc("POST /internal/discord/profile", s.discordBridge)
+		mux.HandleFunc("POST /internal/discord/rewards", s.discordBridge)
+	}
+}
+
+var incidentKey = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,160}$`)
+
+func (s *Server) staffWorkspace(w http.ResponseWriter, r *http.Request, t store.APIToken) {
+	ctx := r.Context()
+	role, _ := ctx.Value(staffRoleKey{}).(string)
+	if role == "" {
+		writeError(w, 403, "dedicated staff session required")
+		return
+	}
+	actor := t.AccountID
+	admin := role == "admin"
+	mod := admin || role == "moderator"
+	tickets := func() bool { return slices.Contains(s.AdminIDs, actor) && s.Chat.CanManageTickets(ctx, actor) }
+	ops := func() bool {
+		a, ok := s.Chat.StaffActivity(ctx, actor)
+		return ok && (slices.Contains(a.Scopes, "services") || slices.Contains(a.Scopes, "admin") && slices.Contains(s.AdminIDs, actor))
+	}
+	if r.Pattern == "GET /api/v1/staff/session" {
+		writeJSON(w, 200, map[string]any{"account_id": actor, "role": role, "can_moderate": mod, "can_manage_tickets": tickets(), "can_acknowledge": ops()})
+		return
+	}
+	db, ok := s.DB.(store.StaffQueue)
+	if !ok {
+		writeError(w, 503, "staff queue unavailable")
+		return
+	}
+	respond := func(name string, v any, err error) {
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			writeError(w, 404, "case unavailable")
+		case errors.Is(err, store.ErrStaffConflict):
+			writeError(w, 409, "case changed or assigned elsewhere")
+		case err != nil:
+			writeError(w, 503, "staff queue unavailable")
+		default:
+			writeJSON(w, 200, map[string]any{name: v})
+		}
+	}
+	if strings.HasSuffix(r.Pattern, "/acknowledgements") {
+		if !ops() {
+			writeError(w, 403, "operations access required")
+			return
+		}
+		if r.Method == "GET" {
+			rows, err := db.StaffAcknowledgements(ctx)
+			respond("acknowledgements", rows, err)
+			return
+		}
+		var in struct{ Key string }
+		if !decodeSmall(w, r, &in) {
+			return
+		}
+		if !incidentKey.MatchString(in.Key) {
+			writeError(w, 400, "invalid incident key")
+			return
+		}
+		row, err := db.Acknowledge(ctx, in.Key, actor)
+		if err == nil && row.Actor == actor {
+			s.recordActivity(ctx, "service", "incident.acknowledge", "", actor, "Acknowledged incident", map[string]string{"key": in.Key})
+		}
+		respond("acknowledgement", row, err)
+		return
+	}
+	guild, kind := "", "assignment"
+	if strings.Contains(r.Pattern, "/reports") {
+		if !mod || !discordlink.ValidID(s.DiscordGuildID) {
+			writeError(w, 403, "report access unavailable")
+			return
+		}
+		guild, kind = s.DiscordGuildID, "report"
+		if r.Method == "GET" {
+			rows, err := db.DiscordReports(ctx, guild)
+			if err == nil {
+				err = s.DB.AddAudit(ctx, actor, "discord_report.list", fmt.Sprintf("count=%d", len(rows)))
+			}
+			respond("reports", rows, err)
+			return
+		}
+	} else {
+		if !tickets() {
+			writeError(w, 403, "ticket access required")
+			return
+		}
+		if r.Method == "GET" {
+			rows, err := db.TicketAssignments(ctx)
+			respond("assignments", rows, err)
+			return
+		}
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	var in struct{ Action, Reason string }
+	if !decodeSmall(w, r, &in) {
+		return
+	}
+	in.Reason = strings.TrimSpace(in.Reason)
+	basic := in.Action == "assign" || in.Action == "release"
+	review := in.Action == "escalate" || guild != "" && (in.Action == "close" || in.Action == "reopen")
+	if err != nil || id < 1 || len(in.Reason) > 1024 || (!basic && (!review || in.Reason == "")) {
+		writeError(w, 400, "invalid action, case id or reason")
+		return
+	}
+	out, err := db.UpdateStaffCase(ctx, guild, id, actor, in.Action, in.Reason, admin)
+	if err == nil {
+		s.recordActivity(ctx, "moderation", kind+"."+in.Action, "", actor, fmt.Sprintf("Staff %s #%d: %s", kind, id, in.Action), nil)
+	}
+	respond(kind, out, err)
+}
+
+func (s *Server) discordBridge(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if subtle.ConstantTimeCompare([]byte(session.BearerFromRequest(r)), []byte(s.DiscordBridgeKey)) != 1 {
+		writeError(w, 401, "bridge key required")
+		return
+	}
+	ctx := r.Context()
+	if r.Pattern == "POST /internal/discord/report-status" {
+		var in struct {
+			GuildID    string `json:"guild_id"`
+			ReporterID string `json:"reporter_id"`
+			ID         int64  `json:"id"`
+		}
+		if !decodeSmall(w, r, &in) {
+			return
+		}
+		if in.GuildID != s.DiscordGuildID || !discordlink.ValidID(in.ReporterID) || in.ID <= 0 {
+			writeError(w, 404, "report unavailable")
+			return
+		}
+		db, ok := s.DB.(store.StaffQueue)
+		if !ok {
+			writeError(w, 503, "reports unavailable")
+			return
+		}
+		status, err := db.DiscordReportStatus(ctx, in.GuildID, in.ReporterID, in.ID)
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, 404, "report unavailable")
+			return
+		}
+		if err != nil {
+			writeError(w, 503, "reports unavailable")
+			return
+		}
+		writeJSON(w, 200, map[string]any{"id": in.ID, "status": status})
+		return
+	}
+	if r.Pattern == "POST /internal/discord/reports" {
+		var in struct {
+			store.DiscordReport
+			Key string `json:"idempotency_key"`
+		}
+		if !decodeSmall(w, r, &in) {
+			return
+		}
+		in.Reason = strings.TrimSpace(in.Reason)
+		if in.GuildID != s.DiscordGuildID || !discordlink.ValidID(in.ChannelID) || !discordlink.ValidID(in.MessageID) || !discordlink.ValidID(in.ReporterID) || in.Reason == "" || len(in.Reason) > 2048 || !incidentKey.MatchString(in.Key) {
+			writeError(w, 400, "invalid report")
+			return
+		}
+		db, ok := s.DB.(store.StaffQueue)
+		if !ok {
+			writeError(w, 503, "reports unavailable")
+			return
+		}
+		id, err := db.SubmitDiscordReport(ctx, in.DiscordReport, in.Key)
+		if errors.Is(err, store.ErrStaffConflict) {
+			writeError(w, 409, "report key already used")
+			return
+		}
+		if err != nil {
+			writeError(w, 503, "reports unavailable")
+			return
+		}
+		writeJSON(w, 200, map[string]int64{"id": id})
+		return
+	}
+	var in struct {
+		DiscordID string `json:"discord_id"`
+	}
+	if !decodeSmall(w, r, &in) {
+		return
+	}
+	if !discordlink.ValidID(in.DiscordID) {
+		writeError(w, 400, "invalid Discord id")
+		return
+	}
+	link, err := s.DB.DiscordLinkByDiscordID(ctx, in.DiscordID)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, 404, "lookup unavailable")
+		return
+	}
+	if err != nil {
+		writeError(w, 503, "lookup unavailable")
+		return
+	}
+	a, err := s.Identity.GetAccount(ctx, link.AccountID)
+	if err != nil || a.ID != link.AccountID || a.Status != "active" || !accounts.IsAdult(a.Birthday, time.Now()) || s.Supervision == nil || s.Supervision.SupervisedOrUnknown(ctx, a.ID) {
+		writeError(w, 404, "lookup unavailable")
+		return
+	}
+	if r.Pattern == "POST /internal/discord/profile" {
+		writeJSON(w, 200, map[string]string{"display_name": a.DisplayName, "handle": a.Handle})
+		return
+	}
+	if s.DiscordRewardsActor == "" || s.Rewards == nil {
+		writeError(w, 404, "lookup unavailable")
+		return
+	}
+	sum, err := s.Rewards.AdminAccount(ctx, s.DiscordRewardsActor, a.ID)
+	if err != nil {
+		writeError(w, 503, "lookup unavailable")
+		return
+	}
+	writeJSON(w, 200, map[string]int{"balance": sum.Balance})
+}

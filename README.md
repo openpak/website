@@ -16,6 +16,7 @@ OpenPak's Website.
 | --- | --- |
 | Site and account pages | Registration, sign-in, recovery, profile with friend code and console links, friends, invitations, moderation |
 | `/api/v1` | Versioned mobile API, contract in [`openapi/openapi.yaml`](openapi/openapi.yaml) |
+| [Staff pilot](docs/staff-pilot.md) | Separate two-factor sessions, case assignments, incident acknowledgements and private Discord reports |
 | [Developer workspace](docs/developers.md) | Self-hosted Scalar API client, OpenPak SSO and per-account access at `/account/developers` |
 | `/admin` | Operator and moderation pages, for accounts in `WEBSITE_ADMIN_ACCOUNT_IDS` |
 | `/status`, `/healthz` | Game servers, console networks and players; liveness |

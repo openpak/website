@@ -1,0 +1,96 @@
+# Staff and Discord pilot
+
+The website serves Staff through the existing API. Enable the pilot first on a
+test instance with PostgreSQL, Account and Community configured. Migration
+`0042_staff_queue` adds `discord_reports`, `staff_acknowledgements` and
+`tickets.staff_escalated` on normal database startup. The in-memory store
+does not offer persistent queues.
+
+## Switches
+
+All new routes and room restrictions default to off. Restart the website
+after changing settings.
+
+| Setting | Effect |
+| --- | --- |
+| `WEBSITE_STAFF_PILOT=true` | Enables Staff sign-in and queue routes. Keep existing administrative routes available for parity checks. |
+| `WEBSITE_DISCORD_GUILD_ID` | Accept one server's decimal ID for report intake and review. Changing it hides previous reports without deleting them. |
+| `WEBSITE_DISCORD_BRIDGE_KEY` | Dedicated random bearer secret of at least 32 bytes shared with the trusted bot. The bridge requires both the pilot and a valid server ID. Restrict its network access to the bot. |
+| `WEBSITE_DISCORD_REWARDS_ACTOR` | Optional authorized service account ID for Rewards balance reads. Omit it to disable this lookup. |
+| `WEBSITE_COMMUNITY_ROOMS_READ_ONLY=true` | Independently reject new posts, likes, pins, lobby creation and joins forwarded through the website's Community command handler. History, downloads, safety actions, deletion and leaving remain subject to normal permissions. This switch does not disable direct messages, OpenVerse or direct access to other services. |
+
+Keep secrets outside the client bundle and logs. Configure parental controls
+before enabling personal lookups. Personal lookups fail closed if supervision is
+unconfigured, unavailable or reports a supervised account.
+
+## Staff API
+
+Paths below are relative to `/api/v1`. POST JSON to `/staff/token` with
+`email` and `password`. Use the 202 challenge and `code` at
+`/staff/token/2fa`. Only the second step can return a Staff bearer (201).
+Use it in the Authorization header for up to eight hours. Sign out with
+`DELETE /token`. Regular tokens cannot access the new workspace. Staff
+bearers cannot open live or voice subscriptions.
+
+Every protected Staff request checks active status, two-factor enrolment,
+Community eligibility and current role. `GET /staff/session` returns
+`account_id`, `role` (admin, moderator or developer), `can_moderate`,
+`can_manage_tickets` and `can_acknowledge`. The existing player, ticket and
+log endpoints retain their own authorization rules.
+
+| Resource | Access and actions |
+| --- | --- |
+| `GET /staff/reports`, `POST /staff/reports/{id}` | Admin or moderator. Up to 500 cases, active first. Assign, release, escalate, close or reopen. |
+| `GET /staff/assignments`, `POST /staff/assignments/{id}` | Listed website administrators with ticket management permission. Assign, release or escalate an existing active ticket. Ticket status stays independent. |
+| `GET /staff/acknowledgements`, `POST /staff/acknowledgements` | Services scope or admin scope plus website admin access. Submit a stable incident `key`. First actor and time persist across retries. Lists the latest 500. |
+
+Use lowercase `action` and a `reason` of up to 1024 bytes. Escalate, close
+and reopen require a reason. Assignment claims the case for the caller.
+On 409 reload the queue before any further action. Even an administrator
+must release an existing assignment before claiming another person's case.
+Report reads are audited. Case updates and their audit entry commit together.
+Closing a report never issues a sanction on either service.
+
+For Staff sessions, the existing `POST /me/community` commands `remove`,
+`dismiss`, `reverse` and `uphold` require a post ID and a private reason
+of up to 1024 bytes. The website records the request before forwarding
+and logs the returned HTTP status with the same reference. If the result
+is missing, check the channel service's audit before any retry.
+
+## Bot bridge
+
+POST JSON to `/internal/discord/` with the dedicated bearer. Derive IDs from
+verified Discord interactions. Use private replies only. Never accept a
+user-supplied identity for a lookup.
+
+- `reports` accepts decimal strings `guild_id`, `channel_id`, `message_id`,
+  `reporter_id`, a non-empty `reason` (2048 bytes maximum) and
+  `idempotency_key`. Send a reference without message contents or attachments.
+  Identical retries return the same numeric `id`. A conflicting retry returns 409.
+- `report-status` accepts `guild_id`, `reporter_id` and numeric `id`.
+  It returns only the report ID and `status` (received, reviewing or closed).
+  A different reporter or guild gets the same 404 as a missing report.
+- `profile` and `rewards` accept `discord_id` for the invoking user. Active
+  linked adults may receive their `display_name` and `handle` or `balance`.
+  Reporting and checking progress require no account link.
+
+Incident and idempotency keys allow 1–160 ASCII letters, digits, dots,
+underscores, colons or hyphens.
+
+## Verification and rollback
+
+Run `GOWORK=off go test ./...`. To exercise SQL migrations, duplicate
+delivery, concurrent claims and audit persistence, set
+`WEBSITE_TEST_DATABASE_URL` to a disposable database and run
+`GOWORK=off go test ./internal/store -run StaffQueue -count=1`. The database
+tests truncate tables.
+
+Before rollout, compare open case and ticket IDs, deny a regular bearer,
+revoke a pilot role and check the next request, submit a duplicate report,
+and verify status with a second reporter. Check that the archive switch
+blocks posts from an older client while appeals and deletion still work.
+On a mismatch stop delivery, remove the bridge key to pause intake, and
+disable the Staff pilot to block Staff sessions. Keep the current website
+binary through rollback so its Staff token checks remain in force. Restore
+room writes independently if required. Preserve the additive schema and
+reconcile by case ID before retrying any action.

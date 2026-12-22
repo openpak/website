@@ -54,6 +54,9 @@ const TokenTTL = 30 * 24 * time.Hour
 
 // Server hosts the /api/v1 routes.
 type Server struct {
+	StaffPilot                                            bool
+	DiscordBridgeKey, DiscordGuildID, DiscordRewardsActor string
+
 	live     liveHub
 	callPush chan callAlert
 	Core     core.HTTP
@@ -174,6 +177,7 @@ func New(c core.HTTP, id core.Identity, soc core.Social, lnk core.Links, inv cor
 // RegisterRoutes mounts the API under the given path prefix.
 func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	s.registerCommunityLink(mux)
+	s.registerStaffPilot(mux)
 	h := func(pattern string, h http.HandlerFunc) { mux.HandleFunc("POST /api/v1"+pattern, h) }
 	g := func(pattern string, h http.HandlerFunc) { mux.HandleFunc("GET /api/v1"+pattern, h) }
 	d := func(pattern string, h http.HandlerFunc) { mux.HandleFunc("DELETE /api/v1"+pattern, h) }
@@ -513,6 +517,16 @@ func (s *Server) mintBearer(w http.ResponseWriter, r *http.Request, coreSession 
 	}
 	id := newID()
 	expires := time.Now().Add(TokenTTL)
+	if r.Pattern == "POST /api/v1/staff/token" || r.Pattern == "POST /api/v1/staff/token/2fa" {
+		if r.Pattern != "POST /api/v1/staff/token/2fa" || s.staffRole(r.Context(), acct) == "" {
+			_ = s.Core.Logout(context.Background(), coreSession)
+			writeError(w, 403, "active staff membership and two-step sign-in required")
+			return
+		}
+		id = "staff-" + id
+		expires = time.Now().Add(8 * time.Hour)
+		w.Header().Set("Cache-Control", "no-store")
+	}
 	if err := s.DB.CreateAPIToken(r.Context(), id, s.Sessions.HashToken(raw), acct.ID, coreSession, expires); err != nil {
 		_ = s.Core.Logout(context.Background(), coreSession)
 		s.log.Error("create api token", "err", err)
@@ -559,6 +573,26 @@ func (s *Server) auth(next func(http.ResponseWriter, *http.Request, store.APITok
 			_ = s.DB.RevokeAPIToken(r.Context(), tok.ID)
 			writeError(w, http.StatusUnauthorized, "invalid or expired token")
 			return
+		}
+		if strings.HasPrefix(tok.ID, "staff-") && r.Pattern != "DELETE /api/v1/token" {
+			// The Staff pilot uses discrete requests so a role change takes
+			// effect before the next operation, including after rollback.
+			if !s.StaffPilot || r.Pattern == "GET /api/v1/me/live" || r.Pattern == "GET /api/v1/me/voice/ws" {
+				writeError(w, 403, "staff session unavailable")
+				return
+			}
+			acct, err := s.Identity.GetAccount(r.Context(), tok.AccountID)
+			if err != nil {
+				writeError(w, 503, "account verification unavailable")
+				return
+			}
+			role := s.staffRole(r.Context(), acct)
+			if role == "" || acct.ID != tok.AccountID {
+				writeError(w, 403, "staff session unavailable")
+				return
+			}
+			r = r.WithContext(context.WithValue(r.Context(), staffRoleKey{}, role))
+			w.Header().Set("Cache-Control", "private, no-store")
 		}
 		_ = s.DB.TouchAPIToken(r.Context(), tok.ID)
 		next(w, r, tok)

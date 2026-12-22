@@ -26,11 +26,20 @@ func (c *Client) ForwardCommunity(w http.ResponseWriter, ctx context.Context, ac
 		return false
 	}
 	rooms := roomBindings()
-	if len(rooms) > 0 {
+	readOnly := os.Getenv("WEBSITE_COMMUNITY_ROOMS_READ_ONLY") == "true"
+	if len(rooms) > 0 || readOnly {
 		var target struct{ Action, Channel string }
 		if json.Unmarshal([]byte(cmd), &target) != nil {
 			http.Error(w, "Invalid command", 400)
 			return false
+		}
+		// Retain history, safety reports, appeals and deletion during the archive window.
+		if readOnly {
+			switch target.Action {
+			case "send", "like", "pin", "join", "host_lobby":
+				http.Error(w, "Community rooms are read-only", http.StatusForbidden)
+				return false
+			}
 		}
 		if target.Channel == "" {
 			target.Channel = "updates"

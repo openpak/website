@@ -274,6 +274,10 @@ func run(log *slog.Logger) error {
 	}
 	// Discord account linking for Pakka: needs DISCORD_OAUTH_CLIENT_ID and DISCORD_OAUTH_CLIENT_SECRET.
 	apiSrv.Discord = discordlink.FromEnv()
+	apiSrv.StaffPilot = os.Getenv("WEBSITE_STAFF_PILOT") == "true"
+	apiSrv.DiscordBridgeKey = os.Getenv("WEBSITE_DISCORD_BRIDGE_KEY")
+	apiSrv.DiscordGuildID = os.Getenv("WEBSITE_DISCORD_GUILD_ID")
+	apiSrv.DiscordRewardsActor = os.Getenv("WEBSITE_DISCORD_REWARDS_ACTOR")
 	if pageSrv.Discord = discordlink.FromEnv(); pageSrv.Discord == nil {
 		log.Info("discord: DISCORD_OAUTH_CLIENT_ID/SECRET not set; the Link Discord button is hidden")
 	}

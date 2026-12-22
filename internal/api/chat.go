@@ -6,18 +6,20 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"github.com/openpak/website/internal/support"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/openpak/website/internal/chat"
 	"github.com/openpak/website/internal/core"
 	"github.com/openpak/website/internal/pages"
 	"github.com/openpak/website/internal/store"
+	"github.com/openpak/website/internal/support"
 )
 
 // The chat surface of the mobile API (universal-social-prd US-5): the same
@@ -63,8 +65,8 @@ func (s *Server) registerChat(mux *http.ServeMux) {
 			return
 		}
 		var cmd struct {
-			Action, Channel, Body string
-			Post                  int64
+			Action, Channel, Body, Reason string
+			Post                          int64
 		}
 		_ = json.Unmarshal(data, &cmd)
 		if cmd.Channel == "" {
@@ -95,6 +97,31 @@ func (s *Server) registerChat(mux *http.ServeMux) {
 			return
 		}
 		rec := httptest.NewRecorder()
+		if _, staff := r.Context().Value(staffRoleKey{}).(string); staff {
+			switch cmd.Action {
+			case "dismiss", "remove", "reverse", "uphold":
+				reason := strings.TrimSpace(cmd.Reason)
+				if reason == "" || len(reason) > 1024 || cmd.Post <= 0 {
+					writeError(w, 400, "post and moderation reason required")
+					return
+				}
+				// Keep the reason in the private audit. Only forward the
+				// existing command fields to the channel service.
+				data, _ = json.Marshal(map[string]any{"action": cmd.Action, "channel": cmd.Channel, "post": cmd.Post})
+				ref := fmt.Sprintf("ref=%s channel=%q post=%d", newID(), cmd.Channel, cmd.Post)
+				if err := s.DB.AddAudit(r.Context(), tok.AccountID, "community."+cmd.Action+".request", ref+fmt.Sprintf(" reason=%q", reason)); err != nil {
+					writeError(w, 503, "audit unavailable")
+					return
+				}
+				defer func() {
+					ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 3*time.Second)
+					defer cancel()
+					if err := s.DB.AddAudit(ctx, tok.AccountID, "community."+cmd.Action+".result", fmt.Sprintf("%s status=%d", ref, rec.Code)); err != nil {
+						s.log.Error("community decision audit missing result", "reference", ref)
+					}
+				}()
+			}
+		}
 		if !s.Chat.ForwardCommunity(rec, r.Context(), tok.AccountID, string(data)) {
 			maps.Copy(w.Header(), rec.Header())
 			w.WriteHeader(rec.Code)

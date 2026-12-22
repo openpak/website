@@ -24,6 +24,136 @@ servers:
 security:
 - bearerAuth: []
 paths:
+  /staff/token:
+    post:
+      tags: [Staff]
+      summary: Start a Staff pilot sign-in
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: {email: operator@example.invalid, password: replace-with-test-password}
+            schema:
+              $ref: '#/paths/~1token/post/requestBody/content/application~1json/schema'
+      responses:
+        '202':
+          $ref: '#/paths/~1token/post/responses/202'
+        '403':
+          description: Two-step sign-in required
+  /staff/token/2fa:
+    post:
+      tags: [Staff]
+      summary: Exchange a second factor for an eight-hour Staff bearer
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: {challenge: example-challenge, code: '000000'}
+            schema:
+              $ref: '#/paths/~1token~12fa/post/requestBody/content/application~1json/schema'
+      responses:
+        '201':
+          $ref: '#/paths/~1token/post/responses/201'
+        '403':
+          description: Staff access required
+  /staff/session:
+    get:
+      tags: [Staff]
+      summary: Recheck the current Staff identity and capabilities
+      responses:
+        '200':
+          description: Account ID, role, can_manage_tickets, can_moderate and can_acknowledge
+        '403':
+          description: Dedicated Staff bearer required
+  /staff/reports:
+    get:
+      tags: [Staff]
+      summary: List private reports for the configured Discord server
+      responses:
+        '200':
+          description: Up to 500 reports, active cases first
+  /staff/reports/{id}:
+    post:
+      tags: [Staff]
+      summary: Assign, release, escalate, close or reopen a Discord report
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: integer, minimum: 1}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: {action: assign}
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: {type: string, enum: [assign, release, escalate, close, reopen]}
+                reason: {type: string, description: Required for escalation and resolution changes}
+      responses:
+        '200':
+          description: Updated report
+        '409':
+          description: Case state or ownership conflict
+  /staff/assignments:
+    get:
+      tags: [Staff]
+      summary: List assigned or escalated support tickets
+      responses:
+        '200':
+          description: Active ticket assignments
+  /staff/assignments/{id}:
+    post:
+      tags: [Staff]
+      summary: Assign, release or escalate a support ticket
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: integer, minimum: 1}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: {action: assign}
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: {type: string, enum: [assign, release, escalate]}
+                reason: {type: string, description: Required for escalation}
+      responses:
+        '200':
+          description: Updated assignment
+        '409':
+          description: Ticket ownership conflict
+  /staff/acknowledgements:
+    get:
+      tags: [Staff]
+      summary: List the 500 most recent acknowledged incidents
+      responses:
+        '200':
+          description: Incident keys, actors and timestamps
+    post:
+      tags: [Staff]
+      summary: Acknowledge an incident and preserve its first responder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: {key: service-example}
+            schema:
+              type: object
+              required: [key]
+              properties:
+                key: {type: string, pattern: '^[A-Za-z0-9._:-]{1,160}$'}
+      responses:
+        '200':
+          description: Original acknowledgement
   /token:
     post:
       tags:

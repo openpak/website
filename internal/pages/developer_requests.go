@@ -82,7 +82,7 @@ func registerDeveloperRequests(mux *http.ServeMux, transport http.RoundTripper) 
 		})
 	}
 	for p, ops := range doc.Paths {
-		if strings.HasPrefix(p, "/internal/") || strings.HasPrefix(p, "/admin/") || strings.HasPrefix(p, "/federation/") || strings.HasPrefix(p, "/me/community/staff/") || p == "/me/live" || p == "/me/voice/ws" {
+		if strings.HasPrefix(p, "/internal/") || strings.HasPrefix(p, "/admin/") || strings.HasPrefix(p, "/federation/") || strings.HasPrefix(p, "/staff/") || strings.HasPrefix(p, "/me/community/staff/") || p == "/me/live" || p == "/me/voice/ws" {
 			continue
 		}
 		for _, method := range []string{"GET", "POST", "PUT", "DELETE", "PATCH"} {
