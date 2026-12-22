@@ -31,6 +31,8 @@ func TestStaffPilot(t *testing.T) {
 	check("GET", "session", old, nil, 404)
 	s.StaffPilot = true
 	check("GET", "session", old, nil, 403)
+	check("GET", "suggestions", old, nil, 403)
+	check("POST", "suggestions", old, nil, 403)
 	credentials := tokenRequest{Email: "mod@x.test", Password: "password-Mod-1"}
 	check("POST", "token", "", credentials, 403)
 	fc.twoFactor[credentials.Email] = true
@@ -204,5 +206,33 @@ func TestDiscordStaffBridge(t *testing.T) {
 	fc.profile[1] = ""
 	if lookup("profile") != 404 || lookup("rewards") != 404 || lookup("support") != 404 {
 		t.Fatal("unverified age")
+	}
+}
+
+func (d *caseDB) Ideas(context.Context, string, bool) ([]store.Suggestion, error) {
+	return []store.Suggestion{}, nil
+}
+func (d *caseDB) SyncIdea(context.Context, string, store.Suggestion) error           { return nil }
+func (d *caseDB) DecideIdea(context.Context, string, string, store.Suggestion) error { return nil }
+
+func TestSuggestionsBridge(t *testing.T) {
+	s, _, mem, _, normal, _, _ := setupStaffProfileHarness(t)
+	s.DB = &caseDB{Memory: mem}
+	s.StaffPilot = true
+	s.DiscordGuildID = "123456789012345678"
+	s.DiscordBridgeKey = strings.Repeat("x", 36)
+	const path = "/internal/discord/suggestions"
+	input := map[string]any{"guild": s.DiscordGuildID, "id": "222222222222222222", "title": "A better leaderboard", "votes": 5, "status": "New"}
+	for _, tc := range []struct {
+		key  string
+		code int
+	}{{normal, 401}, {s.DiscordBridgeKey, 200}} {
+		if rec := do(t, s, "POST", path, tc.key, input); rec.Code != tc.code {
+			t.Fatal(rec.Code)
+		}
+	}
+	input["guild"] = "999999999999999999"
+	if rec := do(t, s, "POST", path, s.DiscordBridgeKey, input); rec.Code != 403 {
+		t.Fatal(rec.Code)
 	}
 }

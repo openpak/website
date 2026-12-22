@@ -36,6 +36,8 @@ func (s *Server) registerStaffPilot(mux *http.ServeMux) {
 	if s.StaffPilot {
 		mux.HandleFunc("POST /api/v1/staff/token", s.handleMintToken)
 		mux.HandleFunc("POST /api/v1/staff/token/2fa", s.handleMintToken2FA)
+		mux.HandleFunc("GET /api/v1/staff/suggestions", s.auth(s.staffWorkspace))
+		mux.HandleFunc("POST /api/v1/staff/suggestions", s.auth(s.staffWorkspace))
 		mux.HandleFunc("GET /api/v1/staff/session", s.auth(s.staffWorkspace))
 		mux.HandleFunc("GET /api/v1/staff/reports", s.auth(s.staffWorkspace))
 		mux.HandleFunc("GET /api/v1/staff/reports/{id}", s.auth(s.staffWorkspace))
@@ -47,6 +49,7 @@ func (s *Server) registerStaffPilot(mux *http.ServeMux) {
 	}
 	if len(s.DiscordBridgeKey) >= 32 && discordlink.ValidID(s.DiscordGuildID) {
 		if s.StaffPilot {
+			mux.HandleFunc("POST /internal/discord/suggestions", s.discordBridge)
 			mux.HandleFunc("POST /internal/discord/reports", s.discordBridge)
 			mux.HandleFunc("POST /internal/discord/report-status", s.discordBridge)
 		}
@@ -65,6 +68,10 @@ func (s *Server) staffWorkspace(w http.ResponseWriter, r *http.Request, t store.
 	role, _ := ctx.Value(staffRoleKey{}).(string)
 	if role == "" {
 		writeError(w, 403, "dedicated staff session required")
+		return
+	}
+	if r.URL.Path == "/api/v1/staff/suggestions" {
+		s.suggestions(w, r, t.AccountID, false)
 		return
 	}
 	actor := t.AccountID
@@ -177,6 +184,10 @@ func (s *Server) discordBridge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	if r.Pattern == "POST /internal/discord/suggestions" {
+		s.suggestions(w, r, "", true)
+		return
+	}
 	if r.Pattern == "POST /internal/discord/report-status" {
 		var in struct {
 			GuildID    string `json:"guild_id"`
@@ -307,4 +318,58 @@ func (s *Server) discordBridge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]int{"balance": sum.Balance})
+}
+
+func (s *Server) suggestions(w http.ResponseWriter, r *http.Request, actor string, bridge bool) {
+	db, ok := s.DB.(store.Suggestions)
+	if !ok || !discordlink.ValidID(s.DiscordGuildID) {
+		writeError(w, 503, "suggestions unavailable")
+		return
+	}
+	ctx := r.Context()
+	if r.Method == "POST" {
+		var in struct {
+			store.Suggestion
+			Guild string `json:"guild"`
+		}
+		if !decodeSmall(w, r, &in) {
+			return
+		}
+		if bridge && in.Guild != s.DiscordGuildID {
+			writeError(w, 403, "invalid guild")
+			return
+		}
+		if !bridge || in.ID != "" {
+			if !discordlink.ValidID(in.ID) || len(in.Target) > 0 && (!discordlink.ValidID(in.Target) || in.Status != "Duplicate") {
+				writeError(w, 400, "invalid suggestion")
+				return
+			}
+			var err error
+			if bridge {
+				if in.Delivered <= 0 && (strings.TrimSpace(in.Title) == "" || len(in.Title) > 600 || in.Votes < 0 || !store.ValidIdeaStatus(in.Status)) {
+					writeError(w, 400, "invalid post")
+					return
+				}
+				err = db.SyncIdea(ctx, s.DiscordGuildID, in.Suggestion)
+			} else {
+				err = db.DecideIdea(ctx, s.DiscordGuildID, actor, in.Suggestion)
+			}
+			if errors.Is(err, store.ErrStaffConflict) {
+				writeError(w, 409, "Refresh the queue and check the status and duplicate target.")
+				return
+			}
+			if err != nil {
+				writeError(w, 503, "suggestion update failed")
+				return
+			}
+			writeJSON(w, 200, map[string]bool{"ok": true})
+			return
+		}
+	}
+	rows, err := db.Ideas(ctx, s.DiscordGuildID, bridge)
+	if err != nil {
+		writeError(w, 503, "suggestions unavailable")
+		return
+	}
+	writeJSON(w, 200, map[string]any{"guild": s.DiscordGuildID, "ideas": rows})
 }

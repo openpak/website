@@ -105,3 +105,20 @@ disable the Staff pilot to block Staff sessions. Keep the current website
 binary through rollback so its Staff token checks remain in force. Restore
 room writes independently if required. Preserve the additive schema and
 reconcile by case ID before retrying any action.
+
+## Suggestions
+
+Migration 0044 adds a guild-scoped suggestion queue, weekly snapshots and
+development tasks. Dedicated staff sessions can read GET /api/v1/staff/suggestions
+and POST an id, revision, status and optional duplicate target to the same route.
+A stale revision, a merge chain or promotion before acceptance returns 409.
+Promoting a Planned or In Progress idea creates one task assigned to the
+reviewer. Its status follows the suggestion. Decisions are audited in the same
+transaction. The board is internal to Staff.
+
+POST /internal/discord/suggestions uses the Discord bridge key and guild.
+A post ID, title, initial status and thumbs-up total refresh the queue. No
+message bodies or voter IDs are stored. Send only the guild to retrieve pending
+decisions and freeze the five highest-voted open ideas on the first poll of
+each UTC week. Acknowledge delivered revisions with guild, id and delivered.
+The last status wins if a reviewer makes several changes between polls.
