@@ -120,3 +120,5 @@ A confirmed inactive or deleted account is omitted.
 
 See the [Staff pilot](staff-pilot.md) for private report intake and
 subject-history permissions.
+
+The linking prompt explains the public verification role and one-time bonus before authorization. Public support and gameplay remain accessible after unlinking.
