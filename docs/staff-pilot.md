@@ -142,3 +142,5 @@ the device and provision APNs for iOS. The server polls every 30 seconds,
 rechecks session and permissions, and sends a generic alert plus a case route.
 Subscriptions live in process memory until session expiry, revocation or
 restart. The first snapshot establishes a baseline. No historical replay.
+
+The Staff ticket draft response keeps staff_summary separate from result. Only result belongs in the editable player reply.

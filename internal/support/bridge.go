@@ -153,12 +153,13 @@ func (b *PakkaBridge) SendTicketEvent(ctx context.Context, ev TicketEvent) error
 
 // AssistResult mirrors Pakka's structured POST /v1/tickets/assist response.
 type AssistResult struct {
-	Result     string `json:"result,omitempty"`
-	Status     string `json:"status,omitempty"`
-	ReportID   string `json:"report_id,omitempty"`
-	ThreadID   string `json:"t3_thread_id,omitempty"`
-	ThreadURL  string `json:"t3_thread_url,omitempty"`
-	DeliveryID string `json:"t3_delivery_id,omitempty"`
+	StaffSummary string `json:"staff_summary,omitempty"`
+	Result       string `json:"result,omitempty"`
+	Status       string `json:"status,omitempty"`
+	ReportID     string `json:"report_id,omitempty"`
+	ThreadID     string `json:"t3_thread_id,omitempty"`
+	ThreadURL    string `json:"t3_thread_url,omitempty"`
+	DeliveryID   string `json:"t3_delivery_id,omitempty"`
 }
 
 func (p *PakkaBridge) Assist(ctx context.Context, id int64, actor, action string) (string, error) {

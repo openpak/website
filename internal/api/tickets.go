@@ -370,6 +370,7 @@ func (s *Server) handleStaffTickets(w http.ResponseWriter, r *http.Request, tok 
 		}
 		writeJSON(w, 200, map[string]string{
 			"result":         res.Result,
+			"staff_summary":  res.StaffSummary,
 			"status":         res.Status,
 			"report_id":      res.ReportID,
 			"t3_thread_id":   res.ThreadID,
