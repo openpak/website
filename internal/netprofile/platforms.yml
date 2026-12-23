@@ -81,6 +81,15 @@ platforms:
       - ".playfabapi.com"
     # Both Switch clients split .nintendo.net to spare NAT checks. Route the sharing applet and Splatoon 2 webview explicitly.
     exact:
+      # Northgard (shirod) TLS WebSocket master on port 60442.
+      - "master.shirogames.com"
+      # Gang Beasts Costume DB (gang-beastsd) plain HTTP on port 80.
+      - "gbcostumedb-dev.elasticbeanstalk.com"
+      # Super Animal Royale (super-animal-royaled) AWS/GCF custom endpoints.
+      - "dxeotgbrpj.execute-api.us-east-1.amazonaws.com"
+      - "8p56dvts8k.execute-api.us-east-2.amazonaws.com"
+      - "us-central1-sar-drops.cloudfunctions.net"
+      - "by697wi0bc.execute-api.us-west-2.amazonaws.com"
       - "news-lp1.pokemon-home.com"
       - "web-lp1.share.srv.nintendo.net"
       - "app.splatoon2.nintendo.net"

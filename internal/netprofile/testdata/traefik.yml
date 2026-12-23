@@ -9,6 +9,20 @@ tcp:
       service: news-experiment
       tls:
         passthrough: true
+    shiro:
+      entryPoints: [shiro]
+      rule: "HostSNI(`master.shirogames.com`)"
+      priority: 1000
+      service: shiro
+      tls:
+        options: t17-http1
+    super-animal-royale:
+      entryPoints: [console]
+      rule: "HostSNI(`dxeotgbrpj.execute-api.us-east-1.amazonaws.com`) || HostSNI(`8p56dvts8k.execute-api.us-east-2.amazonaws.com`) || HostSNI(`us-central1-sar-drops.cloudfunctions.net`) || HostSNI(`by697wi0bc.execute-api.us-west-2.amazonaws.com`)"
+      priority: 1000
+      service: super-animal-royale
+      tls:
+        options: t17-http1
     stardew:
       entryPoints: [console]
       rule: "HostSNI(`t-9f607adf-lp1.lp1.t.npln.srv.nintendo.net`) || HostSNI(`gamesync.npln.nintendo.net`)"
@@ -199,6 +213,11 @@ tcp:
 # a leaf signed by the OpenPak CA (certs/wiiu.pem). Everything else stays SNI passthrough.
 http:
   routers:
+    gang-beasts-costume:
+      entryPoints: [web]
+      rule: "Host(`gbcostumedb-dev.elasticbeanstalk.com`)"
+      priority: 1000
+      service: gang-beasts-costume
     among-us:
       entryPoints: [console]
       rule: "Host(`matchmaker.among.us`) || Host(`matchmaker-eu.among.us`) || Host(`matchmaker-as.among.us`)"
