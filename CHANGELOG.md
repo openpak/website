@@ -13,6 +13,11 @@ release, taken from git history. `git log` stays the source of truth.
 
 ## Unreleased
 
+- Bound Postgres `logs` database size and `openpak-logd` ingestion/storage (`openpak/prds#768`):
+  - Default `logstore` DB retention reduced from 90 to 14 days (configurable via `LOGS_KEEP_DAYS`), with hourly partition maintenance and a 5 GiB hard DB size ceiling (`LOGS_MAX_MB`, default `5120`) that drops oldest partitions (preserving today and yesterday) when exceeded.
+  - Add per-service `INFO`/`DEBUG` DB rate limiting (`LOGD_DB_INFO_PER_SEC`, default 30 lines/sec, burst 300; `WARN`/`ERROR`/`[ANOMALY]` bypass with 60s summary warnings), per-service uncompressed day-file cap (`LOGD_FILE_MAX_MB`, default 250 MiB/day), 1-day gzip (`LOGD_GZIP_AFTER_DAYS` default 1), and a 32 MiB byte cap on `openpak-logd` pending retry buffers.
+  - Skip fast `2xx`/`3xx` website access log lines for `/media/avatars/` and `/titles/icon/` (`HEAD`/`GET`).
+
 ## v0.130.16 — 2026-12-21
 
 - Add dedicated 4:3 covers for all seven Crash Team Racing Nitro-Fueled shop subcategories and check their lookup keys.

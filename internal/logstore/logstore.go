@@ -8,7 +8,9 @@ package logstore
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -17,8 +19,25 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Keep is how many days of logs are kept.
-const Keep = 90
+// Keep is the default number of UTC days kept in the Postgres logs database.
+// Longer history (90 days) lives in gzipped per-service day files on the host.
+const Keep = 14
+
+// DefaultMaxBytes is the default hard storage ceiling (5 GiB) for the logs
+// database. When exceeded, Maintain drops the oldest partitions (never today
+// or yesterday) until back under budget.
+const DefaultMaxBytes int64 = 5 << 30
+
+// Options configures retention and size bounds for a Store.
+type Options struct {
+	// KeepDays is how many days of partitions to keep. Zero defaults to Keep (14).
+	KeepDays int
+	// MaxBytes is the hard ceiling on pg_database_size(current_database()).
+	// Zero defaults to DefaultMaxBytes (5 GiB); negative disables the cap.
+	MaxBytes int64
+	// Log receives warnings when the byte cap drops partitions early. Optional.
+	Log *slog.Logger
+}
 
 // Levels, as stored.
 const (
@@ -59,7 +78,10 @@ type Store struct {
 	signalMu sync.Mutex
 	signals  []Signal
 	expires  time.Time
-	pool     *pgxpool.Pool
+	pool           *pgxpool.Pool
+	keepDays       int
+	maxBytes       int64
+	log            *slog.Logger
 	mu             sync.Mutex
 	parts          map[string]bool
 	latest         time.Time
@@ -78,8 +100,13 @@ type seenLineKey struct {
 
 const maxSeenReplayKeys = 4096
 
-// Open connects, creates the table and the next days' partitions.
+// Open connects using the default retention (Keep days, DefaultMaxBytes cap).
 func Open(ctx context.Context, url string) (*Store, error) {
+	return OpenWithOptions(ctx, url, Options{})
+}
+
+// OpenWithOptions connects, creates the table and partitions, and runs retention.
+func OpenWithOptions(ctx context.Context, url string, opts Options) (*Store, error) {
 	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {
 		return nil, err
@@ -89,7 +116,17 @@ func Open(ctx context.Context, url string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{pool: pool, parts: map[string]bool{}}
+	keepDays := opts.KeepDays
+	if keepDays <= 0 {
+		keepDays = Keep
+	}
+	maxBytes := opts.MaxBytes
+	if maxBytes == 0 {
+		maxBytes = DefaultMaxBytes
+	} else if maxBytes < 0 {
+		maxBytes = 0
+	}
+	s := &Store{pool: pool, keepDays: keepDays, maxBytes: maxBytes, log: opts.Log, parts: map[string]bool{}}
 	if _, err := pool.Exec(ctx, schema); err != nil {
 		pool.Close()
 		return nil, err
@@ -99,6 +136,14 @@ func Open(ctx context.Context, url string) (*Store, error) {
 		return nil, err
 	}
 	return s, nil
+}
+
+// KeepDays returns the configured partition retention window in days.
+func (s *Store) KeepDays() int {
+	if s == nil || s.keepDays <= 0 {
+		return Keep
+	}
+	return s.keepDays
 }
 
 func (s *Store) Close() { s.pool.Close() }
@@ -144,7 +189,7 @@ func (s *Store) Maintain(ctx context.Context, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	before := day(now).AddDate(0, 0, -Keep)
+	before := day(now).AddDate(0, 0, -s.KeepDays())
 	for _, n := range names {
 		m := partRe.FindStringSubmatch(n)
 		if m == nil {
@@ -161,7 +206,95 @@ func (s *Store) Maintain(ctx context.Context, now time.Time) error {
 		delete(s.parts, n)
 		s.mu.Unlock()
 	}
+	if s.maxBytes > 0 {
+		if err := s.enforceSizeCap(ctx, now); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+type partitionSize struct {
+	name  string
+	day   time.Time
+	bytes int64
+}
+
+func (s *Store) enforceSizeCap(ctx context.Context, now time.Time) error {
+	var dbBytes int64
+	if err := s.pool.QueryRow(ctx, "SELECT pg_database_size(current_database())").Scan(&dbBytes); err != nil {
+		return err
+	}
+	if dbBytes <= s.maxBytes {
+		return nil
+	}
+	rows, err := s.pool.Query(ctx, `SELECT c.relname, pg_total_relation_size(c.oid)
+		FROM pg_inherits i
+		JOIN pg_class c ON c.oid = i.inhrelid
+		JOIN pg_class p ON p.oid = i.inhparent
+		WHERE p.relname = 'log_lines'`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var parts []partitionSize
+	for rows.Next() {
+		var name string
+		var sz int64
+		if err := rows.Scan(&name, &sz); err != nil {
+			return err
+		}
+		m := partRe.FindStringSubmatch(name)
+		if m == nil {
+			continue
+		}
+		d, err := time.Parse("20060102", m[1])
+		if err != nil {
+			continue
+		}
+		parts = append(parts, partitionSize{name: name, day: d, bytes: sz})
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	// Never drop today or yesterday so active triage always has 24-48h.
+	minKeepDay := day(now).AddDate(0, 0, -1)
+	toDrop := partitionsToDropForCap(parts, dbBytes, s.maxBytes, minKeepDay)
+	for _, n := range toDrop {
+		if _, err := s.pool.Exec(ctx, "DROP TABLE "+pgx.Identifier{n}.Sanitize()); err != nil {
+			return err
+		}
+		s.mu.Lock()
+		delete(s.parts, n)
+		s.mu.Unlock()
+		if s.log != nil {
+			s.log.Warn("logs size cap dropped partition early", "partition", n, "db_bytes", dbBytes, "max_bytes", s.maxBytes)
+		}
+	}
+	return nil
+}
+
+// partitionsToDropForCap picks the oldest partitions strictly older than minKeepDay
+// to drop until dbBytes is at or below maxBytes.
+func partitionsToDropForCap(parts []partitionSize, dbBytes, maxBytes int64, minKeepDay time.Time) []string {
+	if maxBytes <= 0 || dbBytes <= maxBytes {
+		return nil
+	}
+	sorted := append([]partitionSize(nil), parts...)
+	sort.Slice(sorted, func(i, j int) bool { return sorted[i].day.Before(sorted[j].day) })
+	var drop []string
+	remaining := dbBytes
+	for _, p := range sorted {
+		if remaining <= maxBytes {
+			break
+		}
+		if !p.day.Before(minKeepDay) {
+			continue
+		}
+		drop = append(drop, p.name)
+		remaining -= p.bytes
+	}
+	return drop
 }
 
 // Ingest stores a batch. Partitions for the lines' days are made first.

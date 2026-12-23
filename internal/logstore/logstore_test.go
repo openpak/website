@@ -43,3 +43,24 @@ func TestRecentCommit(t *testing.T) {
 		t.Fatal("replay regressed watermark")
 	}
 }
+
+func TestPartitionsToDropForCap(t *testing.T) {
+	d := func(day int) time.Time { return time.Date(2026, 12, day, 0, 0, 0, 0, time.UTC) }
+	parts := []partitionSize{
+		{name: "log_lines_20261223", day: d(23), bytes: 4 << 30},
+		{name: "log_lines_20261220", day: d(20), bytes: 2 << 30},
+		{name: "log_lines_20261222", day: d(22), bytes: 4 << 30},
+		{name: "log_lines_20261221", day: d(21), bytes: 3 << 30},
+	}
+	// Total 13 GiB, cap 9 GiB, minKeepDay = Dec 22 (never drop Dec 22 or Dec 23).
+	// Should drop Dec 20 (2G -> 11G) and Dec 21 (3G -> 8G <= 9G).
+	got := partitionsToDropForCap(parts, 13<<30, 9<<30, d(22))
+	if len(got) != 2 || got[0] != "log_lines_20261220" || got[1] != "log_lines_20261221" {
+		t.Fatalf("got %v, want [log_lines_20261220 log_lines_20261221]", got)
+	}
+	// Even if cap is tiny (1 GiB), Dec 22 and Dec 23 must never be dropped.
+	got = partitionsToDropForCap(parts, 13<<30, 1<<30, d(22))
+	if len(got) != 2 || got[0] != "log_lines_20261220" || got[1] != "log_lines_20261221" {
+		t.Fatalf("protected partitions dropped: %v", got)
+	}
+}

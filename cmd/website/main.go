@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -483,7 +484,20 @@ func run(log *slog.Logger) error {
 	// unset leaves the section out; LOGS_INGEST_KEY unset refuses the ingest route.
 	var logsStore *logstore.Store
 	if u := os.Getenv("LOGS_DATABASE_URL"); u != "" {
-		ls, err := logstore.Open(ctx, u)
+		opts := logstore.Options{Log: log}
+		if v, err := strconv.Atoi(os.Getenv("LOGS_KEEP_DAYS")); err == nil && v > 0 {
+			opts.KeepDays = v
+		}
+		if raw := strings.TrimSpace(os.Getenv("LOGS_MAX_MB")); raw != "" {
+			if v, err := strconv.ParseInt(raw, 10, 64); err == nil {
+				if v <= 0 {
+					opts.MaxBytes = -1 // explicitly disabled
+				} else {
+					opts.MaxBytes = v << 20
+				}
+			}
+		}
+		ls, err := logstore.OpenWithOptions(ctx, u, opts)
 		if err != nil {
 			log.Error("logs: database unavailable; /admin/logs is left out", "err", err)
 		} else {

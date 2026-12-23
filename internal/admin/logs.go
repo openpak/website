@@ -44,9 +44,12 @@ type logsView struct {
 
 // logQuery reads the filter form. A missing day is today, a missing level is
 // every level.
-func logQuery(q url.Values, now time.Time) (logstore.Query, string) {
+func logQuery(q url.Values, now time.Time, keepDays int) (logstore.Query, string) {
+	if keepDays <= 0 {
+		keepDays = logstore.Keep
+	}
 	d := now.UTC().Truncate(24 * time.Hour)
-	if t, err := time.Parse("2006-01-02", q.Get("day")); err == nil && !t.After(d) && !t.Before(d.AddDate(0, 0, -logstore.Keep)) {
+	if t, err := time.Parse("2006-01-02", q.Get("day")); err == nil && !t.After(d) && !t.Before(d.AddDate(0, 0, -keepDays)) {
 		d = t
 	}
 	lv, _ := strconv.Atoi(q.Get("level"))
@@ -55,6 +58,13 @@ func logQuery(q url.Values, now time.Time) (logstore.Query, string) {
 	lq.BeforeID, _ = strconv.ParseInt(q.Get("before"), 10, 64)
 	lq.AfterID, _ = strconv.ParseInt(q.Get("after"), 10, 64)
 	return lq, d.Format("2006-01-02")
+}
+
+func logKeepDays(src LogSource) int {
+	if k, ok := src.(interface{ KeepDays() int }); ok && k.KeepDays() > 0 {
+		return k.KeepDays()
+	}
+	return logstore.Keep
 }
 
 func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
@@ -69,9 +79,10 @@ func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now()
-	lq, day := logQuery(r.URL.Query(), now)
+	keepDays := logKeepDays(s.Logs)
+	lq, day := logQuery(r.URL.Query(), now, keepDays)
 	v.Day, v.Service, v.Level, v.Text = day, lq.Service, lq.MinLevel, lq.Text
-	for i := range logstore.Keep + 1 {
+	for i := range keepDays + 1 {
 		v.Days = append(v.Days, now.UTC().AddDate(0, 0, -i).Format("2006-01-02"))
 	}
 	ctx := r.Context()
@@ -114,7 +125,7 @@ func (s *Server) handleLogsData(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "not configured", http.StatusServiceUnavailable)
 		return
 	}
-	lq, _ := logQuery(r.URL.Query(), time.Now())
+	lq, _ := logQuery(r.URL.Query(), time.Now(), logKeepDays(s.Logs))
 	lq.BeforeID = 0
 	if lq.Service == "" || lq.AfterID <= 0 {
 		http.Error(w, "service and after are required", http.StatusBadRequest)
@@ -150,7 +161,7 @@ func (s *Server) handleLogsDownload(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "not configured", http.StatusServiceUnavailable)
 		return
 	}
-	lq, day := logQuery(r.URL.Query(), time.Now())
+	lq, day := logQuery(r.URL.Query(), time.Now(), logKeepDays(s.Logs))
 	if lq.Service == "" {
 		http.Error(w, "service is required", http.StatusBadRequest)
 		return

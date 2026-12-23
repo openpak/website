@@ -22,14 +22,25 @@ func logRequests(log *slog.Logger) func(http.Handler) http.Handler {
 			start := time.Now()
 			sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
 			next.ServeHTTP(sw, r)
+			dur := time.Since(start)
+			if sw.status < 400 && dur < time.Second && isQuietAssetAccess(r) {
+				return
+			}
 			if sw.status >= 500 && r.Context().Err() != nil {
-				log.Info("http interrupted", "method", r.Method, "path", safePath(r.URL.Path), "status", sw.status, "context", r.Context().Err(), "ms", time.Since(start).Milliseconds())
+				log.Info("http interrupted", "method", r.Method, "path", safePath(r.URL.Path), "status", sw.status, "context", r.Context().Err(), "ms", dur.Milliseconds())
 				return
 			}
 			log.Info("http", "method", r.Method, "path", safePath(r.URL.Path), "status", sw.status,
-				"ms", time.Since(start).Milliseconds())
+				"ms", dur.Milliseconds())
 		})
 	}
+}
+
+func isQuietAssetAccess(r *http.Request) bool {
+	if r.Method != http.MethodHead && r.Method != http.MethodGet {
+		return false
+	}
+	return strings.HasPrefix(r.URL.Path, "/media/avatars/") || strings.HasPrefix(r.URL.Path, "/titles/icon/")
 }
 
 func skipAccessLog(p string) bool {

@@ -91,3 +91,60 @@ func TestAppendAndPrune(t *testing.T) {
 		t.Errorf("old file kept")
 	}
 }
+
+func TestDBRateLimiterProtectsWarnAndAnomaly(t *testing.T) {
+	lim := &dbRateLimiter{
+		rate:            1,
+		burst:           2,
+		summaryInterval: 60 * time.Second,
+		services:        make(map[string]*svcBucket),
+	}
+	t0 := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	batch := []entry{
+		{TS: t0, Service: "openpak-nx-baas", Level: levelInfo, Msg: "info 1"},
+		{TS: t0, Service: "openpak-nx-baas", Level: levelInfo, Msg: "info 2"},
+		{TS: t0, Service: "openpak-nx-baas", Level: levelInfo, Msg: "info 3 dropped"},
+		{TS: t0, Service: "openpak-nx-baas", Level: levelWarn, Msg: "warn kept"},
+		{TS: t0, Service: "openpak-nx-baas", Level: levelInfo, Msg: "[ANOMALY] code=test sev=warn audience=dev"},
+	}
+	got := lim.filter(batch, t0)
+	if len(got) != 4 {
+		t.Fatalf("got %d lines, want 4 (2 info + 1 warn + 1 anomaly)", len(got))
+	}
+	// 61 seconds later, next batch emits the dropped-line summary WARN.
+	got2 := lim.filter([]entry{{TS: t0.Add(61 * time.Second), Service: "openpak-nx-baas", Level: levelInfo, Msg: "info ok"}}, t0.Add(61*time.Second))
+	foundSummary := false
+	for _, e := range got2 {
+		if e.Level == levelWarn && strings.Contains(e.Msg, "rate-limited 1 info/debug lines") {
+			foundSummary = true
+		}
+	}
+	if !foundSummary {
+		t.Fatalf("expected rate-limit summary warning, got %+v", got2)
+	}
+}
+
+func TestAppendFilesCapped(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	cap := &fileCapTracker{maxBytes: 100}
+	batch := []entry{
+		{TS: now, Service: "svc", Level: levelInfo, Msg: strings.Repeat("a", 80)},
+		{TS: now, Service: "svc", Level: levelInfo, Msg: "suppressed info"},
+		{TS: now, Service: "svc", Level: levelError, Msg: "error still written"},
+	}
+	if err := appendFilesCapped(dir, batch, cap); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "svc", "2026-12-23.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := string(b)
+	if strings.Contains(out, "suppressed info") {
+		t.Fatalf("expected info line past cap to be suppressed: %q", out)
+	}
+	if !strings.Contains(out, "daily file cap") || !strings.Contains(out, "error still written") {
+		t.Fatalf("expected cap marker and error line: %q", out)
+	}
+}

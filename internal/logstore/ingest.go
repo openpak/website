@@ -40,7 +40,7 @@ func IngestHandler(s *Store, key string, log *slog.Logger) http.HandlerFunc {
 			var l Line
 			if json.Unmarshal(sc.Bytes(), &l) != nil || !serviceRe.MatchString(l.Service) ||
 				l.Level < Debug || l.Level > Error || l.Msg == "" ||
-				l.TS.Before(now.AddDate(0, 0, -Keep)) || l.TS.After(now.Add(time.Hour)) {
+				l.TS.Before(now.AddDate(0, 0, -s.KeepDays())) || l.TS.After(now.Add(time.Hour)) {
 				continue
 			}
 			l.Msg = strings.ToValidUTF8(strings.ReplaceAll(l.Msg, "\x00", ""), "")
@@ -66,9 +66,9 @@ func IngestHandler(s *Store, key string, log *slog.Logger) http.HandlerFunc {
 	}
 }
 
-// Run keeps the partitions: at start (Open already did) and every 6 hours.
+// Run keeps the partitions: at start (Open already did) and every hour.
 func (s *Store) Run(ctx context.Context, log *slog.Logger) {
-	t := time.NewTicker(6 * time.Hour)
+	t := time.NewTicker(time.Hour)
 	defer t.Stop()
 	for {
 		select {

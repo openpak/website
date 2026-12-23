@@ -26,15 +26,17 @@ import (
 )
 
 type config struct {
-	Dir       string
-	IngestURL string
-	IngestKey string
-	DBPrefix  string
-	Cursor    string
-	KeepDays  int
-	GzipAfter int
-	Backfill  time.Duration
-	Journal   []string
+	Dir          string
+	IngestURL    string
+	IngestKey    string
+	DBPrefix     string
+	Cursor       string
+	KeepDays     int
+	GzipAfter    int
+	DBInfoPerSec int
+	FileMaxBytes int64
+	Backfill     time.Duration
+	Journal      []string
 }
 
 func envInt(k string, d int) int {
@@ -44,17 +46,33 @@ func envInt(k string, d int) int {
 	return d
 }
 
+// envIntAllowZero returns the parsed integer if the env var is set and >= 0,
+// allowing explicit "0" to disable a limit; unset or invalid uses d.
+func envIntAllowZero(k string, d int) int {
+	raw, ok := os.LookupEnv(k)
+	if !ok || strings.TrimSpace(raw) == "" {
+		return d
+	}
+	if v, err := strconv.Atoi(strings.TrimSpace(raw)); err == nil && v >= 0 {
+		return v
+	}
+	return d
+}
+
 func loadConfig() config {
 	home, _ := os.UserHomeDir()
+	fileMaxMB := envIntAllowZero("LOGD_FILE_MAX_MB", 250)
 	c := config{
-		Dir:       envOr("LOGD_DIR", filepath.Join(home, "openpak-logs")),
-		IngestURL: os.Getenv("LOGD_INGEST_URL"),
-		IngestKey: os.Getenv("LOGD_INGEST_KEY"),
-		DBPrefix:  os.Getenv("LOGD_DB_PREFIX"),
-		KeepDays:  envInt("LOGD_KEEP_DAYS", 90),
-		GzipAfter: envInt("LOGD_GZIP_AFTER_DAYS", 2),
-		Backfill:  48 * time.Hour,
-		Journal:   strings.Fields(envOr("LOGD_JOURNAL_ARGS", "--user")),
+		Dir:          envOr("LOGD_DIR", filepath.Join(home, "openpak-logs")),
+		IngestURL:    os.Getenv("LOGD_INGEST_URL"),
+		IngestKey:    os.Getenv("LOGD_INGEST_KEY"),
+		DBPrefix:     os.Getenv("LOGD_DB_PREFIX"),
+		KeepDays:     envInt("LOGD_KEEP_DAYS", 90),
+		GzipAfter:    envInt("LOGD_GZIP_AFTER_DAYS", 1),
+		DBInfoPerSec: envIntAllowZero("LOGD_DB_INFO_PER_SEC", 30),
+		FileMaxBytes: int64(fileMaxMB) << 20,
+		Backfill:     48 * time.Hour,
+		Journal:      strings.Fields(envOr("LOGD_JOURNAL_ARGS", "--user")),
 	}
 	if d, err := time.ParseDuration(os.Getenv("LOGD_BACKFILL")); err == nil {
 		c.Backfill = d
@@ -188,16 +206,20 @@ func follow(ctx context.Context, cfg config, cursor string, db *sink) error {
 
 	var batch []entry
 	var last string
+	limiter := newDBRateLimiter(cfg.DBInfoPerSec)
+	fileCap := &fileCapTracker{maxBytes: cfg.FileMaxBytes}
 	flush := func() {
 		if len(batch) == 0 {
 			return
 		}
-		if err := appendFiles(cfg.Dir, batch); err != nil {
+		if err := appendFilesCapped(cfg.Dir, batch, fileCap); err != nil {
 			log.Printf("write files: %v", err)
 			return // keep the batch and the old cursor; try again next tick
 		}
 		if db != nil {
-			db.add(ctx, batch)
+			if dbBatch := limiter.filter(batch, time.Now().UTC()); len(dbBatch) > 0 {
+				db.add(ctx, dbBatch)
+			}
 		}
 		saveCursor(cfg.Cursor, last)
 		batch = batch[:0]
@@ -283,26 +305,73 @@ func parseJournal(b []byte) (e entry, cursor string, ok bool) {
 	return entry{TS: time.UnixMicro(us).UTC(), Service: unit, Level: classify(msg), Msg: msg}, cursor, true
 }
 
-// appendFiles writes the batch to <dir>/<service>/<day>.log.
+// appendFiles writes the batch to <dir>/<service>/<day>.log with no daily cap.
 func appendFiles(dir string, batch []entry) error {
-	type key struct{ svc, day string }
-	groups := map[key]*strings.Builder{}
+	return appendFilesCapped(dir, batch, nil)
+}
+
+type fileCapKey struct{ svc, day string }
+
+type fileCapTracker struct {
+	maxBytes int64
+	tripped  map[fileCapKey]bool
+}
+
+const fileCapWarnMargin int64 = 20 << 20
+
+// appendFilesCapped writes the batch to <dir>/<service>/<day>.log, capping
+// uncompressed info/debug output per service-day at cap.maxBytes while still
+// permitting WARN/ERROR/[ANOMALY] lines up to an extra 20 MiB safety margin.
+func appendFilesCapped(dir string, batch []entry, cap *fileCapTracker) error {
+	groups := map[fileCapKey][]entry{}
 	for _, e := range batch {
-		k := key{e.Service, e.TS.Format("2006-01-02")}
-		sb := groups[k]
-		if sb == nil {
-			sb = &strings.Builder{}
-			groups[k] = sb
-		}
-		sb.WriteString(formatLine(e))
-		sb.WriteByte('\n')
+		k := fileCapKey{e.Service, e.TS.Format("2006-01-02")}
+		groups[k] = append(groups[k], e)
 	}
-	for k, sb := range groups {
+	for k, es := range groups {
 		d := filepath.Join(dir, k.svc)
 		if err := os.MkdirAll(d, 0o750); err != nil {
 			return err
 		}
-		f, err := os.OpenFile(filepath.Join(d, k.day+".log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+		p := filepath.Join(d, k.day+".log")
+		var curSize int64
+		if cap != nil && cap.maxBytes > 0 {
+			if st, err := os.Stat(p); err == nil {
+				curSize = st.Size()
+			}
+		}
+		var sb strings.Builder
+		for _, e := range es {
+			line := formatLine(e) + "\n"
+			if cap != nil && cap.maxBytes > 0 {
+				if !isProtectedLine(e) && curSize >= cap.maxBytes {
+					if cap.tripped == nil {
+						cap.tripped = map[fileCapKey]bool{}
+					}
+					if !cap.tripped[k] {
+						cap.tripped[k] = true
+						marker := formatLine(entry{
+							TS:      e.TS,
+							Service: e.Service,
+							Level:   levelWarn,
+							Msg:     fmt.Sprintf("[openpak-logd] daily file cap (%d MiB) reached; suppressing further info/debug lines for today", cap.maxBytes>>20),
+						}) + "\n"
+						sb.WriteString(marker)
+						curSize += int64(len(marker))
+					}
+					continue
+				}
+				if curSize >= cap.maxBytes+fileCapWarnMargin {
+					continue
+				}
+			}
+			sb.WriteString(line)
+			curSize += int64(len(line))
+		}
+		if sb.Len() == 0 {
+			continue
+		}
+		f, err := os.OpenFile(p, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 		if err != nil {
 			return err
 		}

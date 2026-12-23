@@ -7,19 +7,20 @@ journal. `openpak-logd` (`cmd/openpak-logd`) is the host collector that keeps it
 
 | What | Where | Kept |
 | --- | --- | --- |
-| Day files | `~/openpak-logs/<service>/<YYYY-MM-DD>.log` (UTC day; `.log.gz` after 2 days) | 90 days |
-| Database | Postgres database `logs`, table `log_lines`, one partition per UTC day (`log_lines_YYYYMMDD`) | 90 days |
-| Viewer | `https://openpak.org/admin/logs` (admins only): service, day, level, text search, tail, download | 90 days |
+| Day files | `~/openpak-logs/<service>/<YYYY-MM-DD>.log` (UTC day; `.log.gz` after 1 day, capped at 250 MiB/service/day for info/debug) | 90 days |
+| Database | Postgres database `logs`, table `log_lines`, one partition per UTC day (`log_lines_YYYYMMDD`) | 14 days (5 GiB hard cap) |
+| Viewer | `https://openpak.org/admin/logs` (admins only): service, day, level, text search, tail, download | 14 days |
 | journald | `journalctl --user -u openpak-<service>` | `SystemMaxUse=6G` (about 3 weeks) |
 
 `<service>` is the quadlet unit name without `.service` (`openpak-nx-baas`). A line is
 `2026-11-03T20:55:01.123Z LEVEL message`; the level is read from the text (Go's `log` writes
 everything to stderr, so journald's priority is useless).
 
-Why both: the files are the plain-text copy that survives a broken database or website; the
-database is what the viewer queries and what the nightly `openpak-backup` already dumps
-(it dumps every database), so the logs are backed up with everything else. Nothing is
-backed up separately.
+Why both: the files are the plain-text long-term archive (90 days, gzipped after 1 day) that
+survives a broken database or website; the database is the hot searchable store for `/admin/logs`
+and Community anomalies (14 days by default, capped at 5 GiB so a log storm cannot fill the disk).
+The `logs` database is excluded from nightly `openpak-backup` dumps so operational logs cannot
+bloat encrypted backups.
 
 ## How it works
 
@@ -32,10 +33,17 @@ backed up separately.
 - Redaction: passwords, tokens, cookies, `Authorization`, JWTs, PEM blocks and `key=value`
   secrets are masked before a line is written anywhere. This is a safety net; services must
   not log secrets, request bodies, or query strings on auth endpoints in the first place.
-- `openpak-logd-prune.timer` runs `openpak-logd prune` daily: gzips day files older than 2
-  days, deletes files older than 90 days, and prints the free disk space.
-- The website drops partitions older than 90 days (at start and every 6 hours) and creates
-  the next days' partitions. Retention is dropping a partition, never a `DELETE`.
+- `openpak-logd-prune.timer` runs `openpak-logd prune` daily: gzips day files older than 1
+  day, deletes files older than 90 days, and prints the free disk space.
+- Per-service rate limiting: `openpak-logd` applies a per-service token bucket (`LOGD_DB_INFO_PER_SEC`,
+  default 30 lines/sec, burst 300) to `INFO`/`DEBUG` lines shipped to Postgres, emitting one
+  `WARN` summary line per minute when shedding. `WARN`, `ERROR`, and `[ANOMALY]` lines are never
+  rate-limited. Each uncompressed day file is also capped (`LOGD_FILE_MAX_MB`, default 250 MiB/service/day)
+  for `INFO`/`DEBUG` lines while still recording `WARN`/`ERROR`/`[ANOMALY]` lines.
+- The website drops partitions older than `LOGS_KEEP_DAYS` (default 14 days) at start and every
+  hour, and also enforces a hard database size ceiling (`LOGS_MAX_MB`, default 5120 MiB = 5 GiB)
+  by dropping the oldest partitions (never today or yesterday) whenever `pg_database_size` exceeds
+  budget. Retention is dropping a partition, never a `DELETE`.
 
 ## Status box
 
@@ -59,12 +67,15 @@ Postgres and 1 GB of files. Postgres connections: the logs pool holds at most 3.
 | `LOGD_INGEST_URL` / `LOGD_INGEST_KEY` | unset | Website ingest and its key (`LOGS_INGEST_KEY`). Unset: files only. |
 | `LOGD_DB_PREFIX` | unset | Prefix for service names in the database. |
 | `LOGD_KEEP_DAYS` | 90 | Retention for files. |
-| `LOGD_GZIP_AFTER_DAYS` | 2 | Gzip day files older than this. |
+| `LOGD_GZIP_AFTER_DAYS` | 1 | Gzip day files older than this. |
+| `LOGD_DB_INFO_PER_SEC` | 30 | Max `INFO`/`DEBUG` lines/sec per service sent to Postgres (`0` disables). `WARN`/`ERROR`/`[ANOMALY]` bypass. |
+| `LOGD_FILE_MAX_MB` | 250 | Max uncompressed MiB/service/day for `INFO`/`DEBUG` day files (`0` disables). |
 | `LOGD_BACKFILL` | 48h | First start only: how far back to read the journal. |
 | `LOGD_JOURNAL_ARGS` | `--user` | Arguments for `journalctl` (select the units). |
 
-Website: `LOGS_DATABASE_URL` (database `logs`; unset hides `/admin/logs`) and
-`LOGS_INGEST_KEY` (unset refuses ingest). The database role must own `logs`.
+Website: `LOGS_DATABASE_URL` (database `logs`; unset hides `/admin/logs`), `LOGS_INGEST_KEY`
+(unset refuses ingest), `LOGS_KEEP_DAYS` (default `14`), and `LOGS_MAX_MB` (default `5120` = 5 GiB;
+`0` disables). The database role must own `logs`.
 
 ## What a service should log
 
