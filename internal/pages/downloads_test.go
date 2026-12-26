@@ -53,14 +53,17 @@ func TestDownloadsByFamilyAndGeneration(t *testing.T) {
 		"LemoNX",
 		"https://codeberg.org/ltchipotle/LemoNX.Binaries/releases",
 		"https://ltchipotle.codeberg.page/LemoNX.Binaries/",
+		"/static/clients/lemonx.png",
 		"by ltchipotle",
 		"Ryujinx-OpenPak",
 		"https://github.com/KKiiya/Ryujinx-OpenPak/releases/latest",
 		"https://github.com/KKiiya/Ryujinx-OpenPak",
+		"/static/clients/ryujinx-openpak.png",
 		"by KKiiya",
 		"OpenPak HOME",
 		"https://github.com/tiderunner/OpenPak-Home/releases/latest",
 		"https://github.com/tiderunner/OpenPak-Home",
+		"/static/clients/openpak-home.jpg",
 		"by tiderunner",
 	} {
 		if !strings.Contains(body, want) {

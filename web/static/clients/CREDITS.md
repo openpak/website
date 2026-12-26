@@ -18,3 +18,9 @@ Consoles use the marks in `../consoles`.
 - `melonds.png`: official icon copied from OpenPak's `emulators/melonds` (`res/icon/melon_256x256.png`, GPL-3.0).
 
 Harbor's existing SVG matches the supplied harbor-icon.svg byte for byte.
+
+## Community-built app marks added on 26 December 2026
+
+- `lemonx.png`: project icon from `ltchipotle/LemoNX.Binaries` (`site/assets/icon-256.png`), credited to ltchipotle.
+- `ryujinx-openpak.png`: project icon from `KKiiya/Ryujinx-OpenPak` (`distribution/misc/Logo.png`, MIT), credited to KKiiya and upstream Ryujinx.
+- `openpak-home.jpg`: project icon from `tiderunner/OpenPak-Home` (`icon.jpg`, MIT), credited to tiderunner.
