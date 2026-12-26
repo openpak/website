@@ -297,6 +297,9 @@ func verseData(ctx context.Context, base, key string, body []byte, media *http.R
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Community-Key", key)
 	req.Header.Set("X-Community-Projection", "cards-v2")
+	if os.Getenv("COMMUNITY_OPEN_ENROLLMENT") == "1" {
+		req.Header.Set("X-Community-Enroll", "member")
+	}
 	client := http.Client{Timeout: 12 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	if media != nil {
 		req.Header.Set("Content-Type", media.Header.Get("Content-Type"))
