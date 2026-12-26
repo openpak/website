@@ -13,6 +13,7 @@ release, taken from git history. `git log` stays the source of truth.
 
 ## Unreleased
 
+- Narrow Switch `.ea.com` redirects in `internal/netprofile/platforms.yml` from the `*.ea.com` wildcard family to the nine exact EA hostnames used by *Plants vs. Zombies: Battle for Neighborville* (`accounts.ea.com`, `demangler.ea.com`, `gateway.ea.com`, `gosca.ea.com`, `gosca18.ea.com`, `pin-river.data.ea.com`, `rl.data.ea.com`, `signin.ea.com`, `spring18.gosredirector.ea.com`), keeping `.ea.com` in the signed ceiling (`openpak/prds#781`). Avoids upstream Atmosphère `dns_mitm`'s `clibs/wildcardcmp` subsequence-matching bug where `*.ea.com` hijacked unrelated `.com` hosts such as Cloudflare R2 (`themezer.*.r2.cloudflarestorage.com`) and SteamGridDB (`www.steamgriddb.com`, `cdn2.steamgriddb.com`), returning HTTP 404 in OpenPak mode.
 - Bound Postgres `logs` database size and `openpak-logd` ingestion/storage (`openpak/prds#768`):
   - Default `logstore` DB retention reduced from 90 to 14 days (configurable via `LOGS_KEEP_DAYS`), with hourly partition maintenance and a 5 GiB hard DB size ceiling (`LOGS_MAX_MB`, default `5120`) that drops oldest partitions (preserving today and yesterday) when exceeded.
   - Add per-service `INFO`/`DEBUG` DB rate limiting (`LOGD_DB_INFO_PER_SEC`, default 30 lines/sec, burst 300; `WARN`/`ERROR`/`[ANOMALY]` bypass with 60s summary warnings), per-service uncompressed day-file cap (`LOGD_FILE_MAX_MB`, default 250 MiB/day), 1-day gzip (`LOGD_GZIP_AFTER_DAYS` default 1), and a 32 MiB byte cap on `openpak-logd` pending retry buffers.

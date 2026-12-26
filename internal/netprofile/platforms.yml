@@ -62,7 +62,10 @@ platforms:
       - ".exitgames.com"
       - ".demonware.net"
       - ".epicgames.dev"
-      - ".ea.com"
+      # .ea.com stays in the signed ceiling, but is narrowed to exact hosts below:
+      # upstream Atmosphere dns_mitm's clibs/wildcardcmp bug turns *.ea.com into a
+      # subsequence matcher that hijacks *.r2.cloudflarestorage.com (Themezer),
+      # *.steamgriddb.com (Tico), storage.googleapis.com, s3.us-east-1.amazonaws.com, etc.
       - ".xboxlive.com"
       - ".live.com"
       - ".mojang.com"
@@ -97,6 +100,17 @@ platforms:
       - "nso-bridge.game.idtech.services"
       - "api.bethesda.net"
       - "ugcmods.bethesda.net"
+      # Plants vs. Zombies: Battle for Neighborville (Switch) — exact EA hosts
+      # instead of *.ea.com (avoids Atmosphere dns_mitm wildcardcmp false matches).
+      - "accounts.ea.com"
+      - "demangler.ea.com"
+      - "gateway.ea.com"
+      - "gosca.ea.com"
+      - "gosca18.ea.com"
+      - "pin-river.data.ea.com"
+      - "rl.data.ea.com"
+      - "signin.ea.com"
+      - "spring18.gosredirector.ea.com"
     overrides:
       # The NAT check probes two addresses from one socket and decides the
       # console's NAT type from what each of them saw. Both probes collapsing

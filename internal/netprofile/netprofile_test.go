@@ -70,17 +70,24 @@ func TestSwitchProfileIsGeneratedFromTheLiveRouting(t *testing.T) {
 	// Everything a Switch reaches, Nintendo's and the third parties both, and
 	// still no DS-era family: a Wii's .gamespy.com is not a name this console
 	// ever resolves.
-	want := ".among.us,.battle.net,.demonware.net,.ea.com,.epicgames.dev,.exitgames.com," +
+	want := ".among.us,.battle.net,.demonware.net,.epicgames.dev,.exitgames.com," +
 		".klei.com,.kleientertainment.com,.live.com,.microsoft.com,.mojang.com,.nintendo.com," +
 		".nintendo.net,.nintendowifi.net,.photonengine.io,.xboxlive.com"
 	if strings.Join(p.Redirect.Suffixes, ",") != want {
 		t.Fatalf("suffixes: %v", p.Redirect.Suffixes)
 	}
+	if contains(p.Redirect.Suffixes, ".ea.com") {
+		t.Errorf("switch must not emit *.ea.com wildcard (Atmosphere dns_mitm wildcardcmp bug): %v", p.Redirect.Suffixes)
+	}
 	if contains(p.Redirect.Suffixes, ".gamespy.com") || contains(p.Redirect.Suffixes, ".openpak.org") {
 		t.Errorf("switch is told about a family it never resolves: %v", p.Redirect.Suffixes)
 	}
-	// The console splits .nintendo.net into selected services before writing hosts.
-	if strings.Join(p.Redirect.Exact, ",") != "app.splatoon2.nintendo.net,news-lp1.pokemon-home.com,web-lp1.share.srv.nintendo.net" {
+	// The console splits .nintendo.net into selected services before writing hosts,
+	// and narrows .ea.com to exact PvZ hosts to avoid Atmosphere wildcardcmp false matches.
+	wantExact := "accounts.ea.com,app.splatoon2.nintendo.net,demangler.ea.com,gateway.ea.com," +
+		"gosca.ea.com,gosca18.ea.com,news-lp1.pokemon-home.com,pin-river.data.ea.com," +
+		"rl.data.ea.com,signin.ea.com,spring18.gosredirector.ea.com,web-lp1.share.srv.nintendo.net"
+	if strings.Join(p.Redirect.Exact, ",") != wantExact {
 		t.Errorf("unexpected Switch exact rules: %v", p.Redirect.Exact)
 	}
 	for _, name := range []string{"matchmaker.among.us", "matchmaker-eu.among.us", "matchmaker-as.among.us"} {
@@ -146,11 +153,10 @@ func TestUnionProfile(t *testing.T) {
 		t.Fatalf("platform: %s", p.Platform)
 	}
 	for _, f := range Universe {
-		if f == ".news-lp1.pokemon-home.com" {
-			// This host is an exact Switch rule behind the default router.
-			// The union takes its exact names from explicit SNI routes.
+		if f == ".news-lp1.pokemon-home.com" || f == ".ea.com" {
+			// Narrowed to exact Switch rules (no wildcard suffix in the union).
 			if coveredByAny(f[1:], p.Redirect.Suffixes) {
-				t.Errorf("union widened Pokémon news to a wildcard")
+				t.Errorf("union widened %s to a wildcard", f)
 			}
 			continue
 		}
