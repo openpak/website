@@ -10,8 +10,8 @@
 </div>
 
 {{range .Families}}
-<section class="section dlfam" aria-labelledby="fam-{{.ID}}">
-  <div class="section-top"><div><h2 id="fam-{{.ID}}">{{.Name}}</h2>{{if eq .ID "openpak"}}<p>{{t $.Lang "downloads.app.sub"}}</p>{{end}}</div></div>
+<section class="section dlfam{{if eq .ID "community"}} dlfam-wide{{end}}" aria-labelledby="fam-{{.ID}}">
+  <div class="section-top"><div><h2 id="fam-{{.ID}}">{{if eq .ID "community"}}{{t $.Lang "downloads.community"}}{{else}}{{.Name}}{{end}}</h2>{{if eq .ID "openpak"}}<p>{{t $.Lang "downloads.app.sub"}}</p>{{else if eq .ID "community"}}<p>{{t $.Lang "downloads.community.sub"}}</p>{{end}}</div></div>
   <div class="dlcons">
   {{range .Groups}}
   <div class="dlgroup">
@@ -28,9 +28,11 @@
         {{else}}<span class="console lg"><picture class="console-mark"><source srcset="/static/consoles/{{consoleSlug .Console}}-dark.svg" media="(prefers-color-scheme: dark)"><img src="/static/consoles/{{consoleSlug .Console}}.svg" alt="" width="30" height="30" loading="lazy"></picture></span>{{end}}
         <div class="min-w-0"><div class="kind">{{.Label}}{{if ne .Kind "downloads.kind.patch"}} · {{t $.Lang .Kind}}{{end}}</div><h4 class="break-anywhere">{{if eq .Kind "downloads.kind.patch"}}{{t $.Lang .Kind}}{{else}}{{.Name}}{{end}}</h4></div>
       </div>
-      <a class="link-arrow" href="{{.GuideURL}}" aria-label="{{t $.Lang "downloads.guide"}} · {{.Name}} · {{.Label}}">{{t $.Lang "downloads.guide"}}</a>
+      {{if .DescKey}}<p class="dl-desc">{{t $.Lang .DescKey}}</p>{{end}}
+      {{if .ExternalGuide}}<a class="link-arrow" href="{{.GuideURL}}" rel="noopener" aria-label="{{t $.Lang "downloads.project"}} · {{.Name}} · {{.Label}}">{{t $.Lang "downloads.project"}}</a>
+      {{else}}<a class="link-arrow" href="{{.GuideURL}}" aria-label="{{t $.Lang "downloads.guide"}} · {{.Name}} · {{.Label}}">{{t $.Lang "downloads.guide"}}</a>{{end}}
       <div class="foot">
-        {{if .Status}}<span class="badge {{badgeClass .Status}}">{{statusText .Status}}</span>{{else}}<span></span>{{end}}
+        {{if .Status}}<span class="badge {{badgeClass .Status}}">{{statusText .Status}}</span>{{else if .Author}}<span class="dl-author">{{printf (t $.Lang "downloads.by") .Author}}</span>{{else}}<span></span>{{end}}
         {{if .URL}}<a class="btn primary" href="{{.URL}}" rel="noopener" aria-label="{{t $.Lang "downloads.get"}} · {{.Name}} · {{.Label}}"><svg class="ico sm" aria-hidden="true"><use href="#i-dl"/></svg>{{t $.Lang "downloads.get"}}</a>
         {{else}}<button class="btn" type="button" disabled>{{t $.Lang "downloads.soon"}}</button>{{end}}
       </div>

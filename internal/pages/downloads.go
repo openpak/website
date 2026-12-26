@@ -30,7 +30,10 @@ var consoleLabels = map[string]string{"Xbox": "Original Xbox", "Vita": "PS Vita"
 // dlCard is a client with the console as a heading names it.
 type dlCard struct {
 	download
-	Label string
+	Label   string
+	Guide   string
+	DescKey string
+	Author  string
 }
 
 type dlGroup struct {
@@ -85,7 +88,7 @@ func (s *Server) downloadFamilies(ctx context.Context, stages map[string]string)
 					}
 					real++
 				}
-				g.Cards = append(g.Cards, dlCard{d, g.Label})
+				g.Cards = append(g.Cards, dlCard{download: d, Label: g.Label})
 			}
 			// Nothing to download: no group, and a lone "not public yet" card does not make one.
 			if real > 0 {
@@ -97,11 +100,29 @@ func (s *Server) downloadFamilies(ctx context.Context, stages map[string]string)
 	var oc []dlCard
 	for _, d := range apps {
 		if s.releaseExists(ctx, d.URL) {
-			oc = append(oc, dlCard{d, d.Console})
+			oc = append(oc, dlCard{download: d, Label: d.Console})
 		}
 	}
 	if len(oc) > 0 {
 		add("OpenPak", dlGroup{Console: "", Label: "", Cards: oc})
+	}
+	// Community-built apps and emulators maintained outside OpenPak.
+	if len(communityApps) > 0 {
+		var cc []dlCard
+		for _, c := range communityApps {
+			label := c.Label
+			if label == "" {
+				label = c.Console
+			}
+			cc = append(cc, dlCard{
+				download: c.download,
+				Label:    label,
+				Guide:    c.Guide,
+				DescKey:  c.DescKey,
+				Author:   c.Author,
+			})
+		}
+		add("Community", dlGroup{Console: "", Label: "", Cards: cc})
 	}
 	return out
 }
@@ -182,8 +203,12 @@ func (s *Server) handleDownloads(w http.ResponseWriter, r *http.Request) {
 	}{s.data(r, v, i18n.T(i18n.FromRequest(r), "downloads.title")), s.downloadFamilies(r.Context(), s.consoleStages(r.Context()))})
 }
 
-// GuideURL keeps emulator instructions separate from the corresponding hardware guide.
+// GuideURL keeps emulator instructions separate from the corresponding hardware guide,
+// and honors explicit external project links on community-built cards.
 func (d dlCard) GuideURL() string {
+	if d.Guide != "" {
+		return d.Guide
+	}
 	const players = "https://docs.openpak.org/players/"
 	switch d.Kind {
 	case "downloads.kind.app":
@@ -199,3 +224,6 @@ func (d dlCard) GuideURL() string {
 	}
 	return players + "setup/"
 }
+
+// ExternalGuide reports whether the card links to an external project page rather than OpenPak docs.
+func (d dlCard) ExternalGuide() bool { return d.Guide != "" }

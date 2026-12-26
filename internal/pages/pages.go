@@ -770,6 +770,52 @@ var apps = []download{
 	{"OpenPak", "Android", "downloads.kind.app", "", "https://github.com/openpak/app/releases/latest", "/static/icon.svg"},
 }
 
+// communityDownload is an independent, community-built client or tool for OpenPak.
+type communityDownload struct {
+	download
+	Label, Guide, DescKey, Author string
+}
+
+// communityApps lists community-built apps and emulators maintained outside the openpak org.
+var communityApps = []communityDownload{
+	{
+		download: download{
+			Name:    "LemoNX",
+			Console: "Switch",
+			Kind:    "downloads.kind.emulator",
+			URL:     "https://codeberg.org/ltchipotle/LemoNX.Binaries/releases",
+		},
+		Label:   "Switch · iOS & macOS",
+		Guide:   "https://ltchipotle.codeberg.page/LemoNX.Binaries/",
+		DescKey: "downloads.community.lemonx",
+		Author:  "ltchipotle",
+	},
+	{
+		download: download{
+			Name:    "Ryujinx-OpenPak",
+			Console: "Switch",
+			Kind:    "downloads.kind.emulator",
+			URL:     "https://github.com/KKiiya/Ryujinx-OpenPak/releases/latest",
+		},
+		Label:   "Switch · Windows, Linux & macOS",
+		Guide:   "https://github.com/KKiiya/Ryujinx-OpenPak",
+		DescKey: "downloads.community.ryujinx",
+		Author:  "KKiiya",
+	},
+	{
+		download: download{
+			Name:    "OpenPak HOME",
+			Console: "Switch",
+			Kind:    "downloads.kind.homebrew",
+			URL:     "https://github.com/tiderunner/OpenPak-Home/releases/latest",
+		},
+		Label:   "Switch",
+		Guide:   "https://github.com/tiderunner/OpenPak-Home",
+		DescKey: "downloads.community.openpakhome",
+		Author:  "tiderunner",
+	},
+}
+
 // staticPage serves a page that is only text, for signed-in and signed-out
 // visitors alike.
 func (s *Server) staticPage(name, titleKey string) http.HandlerFunc {

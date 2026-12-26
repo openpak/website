@@ -8,7 +8,11 @@
 .dlcon { display: flex; align-items: center; gap: .7rem; margin: 0 0 .7rem; }
 .dlcon h3 { margin: 0; font-family: var(--font-ui); font-size: 1.1rem; font-weight: 800; }
 .dlgroup .dlgrid { grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); }
+.dlfam-wide .dlcons { grid-template-columns: 1fr; }
+.dlfam-wide .dlgroup .dlgrid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); }
 .dl h4 { margin: 0; font-family: var(--font-ui); font-size: 1.05rem; font-weight: 700; line-height: 1.35; }
+.dl-desc { margin: 0; font-size: .875rem; line-height: 1.45; color: var(--muted); }
+.dl-author { font-size: .82rem; color: var(--muted); }
 /* Logos sit straight on the card: no white tile, which is wrong on dark. Console marks share one box. */
 .dl .client-mark { background: transparent; padding: 0; border-radius: 12px; width: 56px; height: 56px; }
 .dl .console-mark { width: 56px; height: 40px; padding: 0; --console-mark-size: 56px; }

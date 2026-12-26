@@ -46,6 +46,27 @@ func TestDownloadsByFamilyAndGeneration(t *testing.T) {
 			t.Errorf("link %s missing", link)
 		}
 	}
+	if !strings.Contains(body, `id="fam-community"`) {
+		t.Error("community downloads section missing")
+	}
+	for _, want := range []string{
+		"LemoNX",
+		"https://codeberg.org/ltchipotle/LemoNX.Binaries/releases",
+		"https://ltchipotle.codeberg.page/LemoNX.Binaries/",
+		"by ltchipotle",
+		"Ryujinx-OpenPak",
+		"https://github.com/KKiiya/Ryujinx-OpenPak/releases/latest",
+		"https://github.com/KKiiya/Ryujinx-OpenPak",
+		"by KKiiya",
+		"OpenPak HOME",
+		"https://github.com/tiderunner/OpenPak-Home/releases/latest",
+		"https://github.com/tiderunner/OpenPak-Home",
+		"by tiderunner",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("community download %q missing", want)
+		}
+	}
 }
 
 func TestDownloadsWithoutAReleaseCheckOfferEverything(t *testing.T) {
