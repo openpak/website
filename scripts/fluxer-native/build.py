@@ -12,6 +12,15 @@ if (
 ):
     raise SystemExit("unexpected Fluxer API build")
 s = raw.decode()
+# The stock report service snapshots adjacent messages and their media.
+# Only a guild channel may use that window. DMs require explicit selection.
+report = "this.gatherMessageContext(channelId, messageId, author, authChannel)"
+if s.count(report) != 1:
+    raise SystemExit("unexpected Fluxer message reporting path")
+s = s.replace(
+    report,
+    'this.gatherMessageContext(channelId, messageId, author, authChannel, channel.guildId ? "window" : "target")',
+)
 mobile = 'var SSO_MOBILE_CALLBACK_URI = "fluxer://auth/sso/callback";'
 if s.count(mobile) != 1:
     raise SystemExit("unexpected mobile SSO callback")

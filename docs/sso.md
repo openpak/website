@@ -309,3 +309,18 @@ When upgrading Fluxer, recheck the filenames against its module map and
 verify the integrity chain before enabling the new image. Run
 `node check-mobile.mjs api.mjs` to verify the generated API accepts the
 dedicated callback and rejects the shared scheme.
+
+### Community message report evidence
+
+The Community image restricts authenticated POST /api/v1/reports/message
+to the selected message for channels without a guild ID. Fluxer still
+checks membership and preserves the selected message's own attachments
+and reporter metadata. Guild reports retain the upstream context window.
+This change applies to new reports and does not rewrite existing cases.
+
+Run node check-report.mjs against the generated API module from build.py.
+The image build checks that neither preceding nor following messages are
+read for DMs. Before opening access, exercise a report on a disposable
+server and verify message_context in iar_submissions contains one entry
+matching reported_message_id. Include a third account denied access to
+the conversation. Verify moderator delivery independently of the receipt.
