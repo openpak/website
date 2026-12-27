@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+async function opSessionAllowed(id) {
+  try {
+    const sub = await opSubject(id);
+    if (!sub) return true;
+    await opRun(opLoad);
+    const entry = opState.enrolled?.[sub];
+    if (!entry || entry.denied || entry.id !== String(id)) return false;
+    return (await opRPC('/access', { actor: sub, peer: entry.ref })).value === 'allow';
+  } catch {
+    return false;
+  }
+}
+
+async function opRemember(m, id) {
+  const key = String(id);
+  if (!m.ref || !m.sub) throw Error('missing access reference');
+  opState.enrolled ??= {};
+  const prior = opState.enrolled[m.sub];
+  if (prior && prior.id !== key) throw Error('identity changed');
+  if (prior && !prior.denied) return;
+  opState.enrolled[m.sub] = { id: key, ref: m.ref };
+  await opSave();
+}
+
+async function opSuspend(service, sub, entry) {
+  const { value } = await opRPC('/access', { actor: sub, peer: entry.ref });
+  if (value === 'allow') return;
+  if (value !== 'deny') throw Error('unknown policy');
+  const id = await service.ssoIdentityRepository.findUserId(opIssuer, sub);
+  if (!id || entry.id !== String(id) || (await opSubject(id)) !== sub) throw Error('identity changed');
+  const guildId = await service.singleCommunityService.getStockCommunityId();
+  if (!guildId) throw Error('community unavailable');
+  const present = await service.guildRepository.getMember(guildId, id);
+  if (!entry.denied) {
+    entry.denied = true;
+    entry.restore = !!present;
+    await opSave();
+  }
+  if (!entry.revoked || present) {
+    const services = service.apiContext.services;
+    await revokeAllAuthSessions(services, id);
+    await services.gateway.terminateAllSessionsForUser({ userId: id });
+    if (present) await service.guildMemberService.removeMemberAsSystem({ targetId: id, guildId });
+    entry.revoked = true;
+    await opSave();
+  }
+}

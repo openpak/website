@@ -593,6 +593,10 @@ func run(log *slog.Logger) error {
 		log.Info("news: NEWS_GRPC_ADDR/NEWS_OPERATOR_KEY not set; /admin/news says so")
 	}
 
+	if err := serveFluxer(ctx, log, pageSrv, coreGRPC); err != nil {
+		return fmt.Errorf("Community directory unavailable: %w", err)
+	}
+
 	mux := http.NewServeMux()
 	if logsStore != nil {
 		mux.HandleFunc("POST /internal/logs/ingest", logstore.IngestHandler(logsStore, os.Getenv("LOGS_INGEST_KEY"), log))

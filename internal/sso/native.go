@@ -1,0 +1,125 @@
+package sso
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"sync"
+	"time"
+)
+
+// NativeBridge is private to the Fluxer server process. Never mount it on
+// the website router. Only verified issuer subjects are valid addresses.
+type NativeBridge struct {
+	Provider *Provider
+	Home     HomeDirectory
+	Eligible func(context.Context, string) (string, error)
+	mu       sync.RWMutex
+	index    map[string]string
+	until    time.Time
+	refresh  sync.Mutex
+}
+
+func (b *NativeBridge) directory(ctx context.Context) (*Directory, error) {
+	b.refresh.Lock()
+	defer b.refresh.Unlock()
+	next := map[string]string{}
+	d, err := b.Provider.snapshot(ctx, b.Home, false, func(ctx context.Context, id string) (string, error) {
+		handle, e := b.Eligible(ctx, id)
+		if e == nil && handle != "" {
+			sub := b.Provider.claims(Profile{ID: id})["sub"].(string)
+			next[sub] = id
+		}
+		return handle, e
+	})
+	if err != nil {
+		return nil, err
+	}
+	box, err := b.Provider.accessCipher()
+	if err != nil {
+		return nil, err
+	}
+	for i, m := range d.Members {
+		d.Members[i].Reference = b64(box.Seal(nil, nil, []byte(next[m.Subject]), []byte(m.Subject)))
+	}
+	b.mu.Lock()
+	b.index = next
+	b.until = time.Now().Add(5 * time.Minute)
+	b.mu.Unlock()
+	return d, nil
+}
+
+type nativeRequest struct{ Actor, Peer, Action string }
+
+var errDenied = errors.New("access denied")
+
+func (b *NativeBridge) apply(ctx context.Context, q nativeRequest) (string, error) {
+	b.mu.RLock()
+	a := b.index[q.Actor]
+	fresh := time.Now().Before(b.until)
+	b.mu.RUnlock()
+	if !fresh || a == "" {
+		return "", errDenied
+	}
+	if handle, err := b.Eligible(ctx, a); err != nil || handle == "" {
+		return "", errDenied
+	} else if q.Action == "member" && q.Peer == "" {
+		return handle, nil
+	}
+	return "", errDenied
+}
+
+func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Type", "application/json")
+	addr, unix := r.Context().Value(http.LocalAddrContextKey).(*net.UnixAddr)
+	if r.Method != "POST" || r.URL.RawQuery != "" || !unix || addr.Net != "unix" || b.Provider == nil || b.Home == nil || b.Eligible == nil {
+		w.WriteHeader(403)
+		return
+	}
+	var q nativeRequest
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
+	dec.DisallowUnknownFields()
+	if dec.Decode(&q) != nil || dec.Decode(new(any)) != io.EOF {
+		w.WriteHeader(400)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
+	defer cancel()
+	switch r.URL.Path {
+	case "/directory":
+		if q != (nativeRequest{}) {
+			w.WriteHeader(400)
+			return
+		}
+		d, err := b.directory(ctx)
+		if err != nil {
+			w.WriteHeader(503)
+			return
+		}
+		json.NewEncoder(w).Encode(d)
+	case "/access":
+		if q.Action != "" {
+			w.WriteHeader(400)
+			return
+		}
+		value, err := b.access(ctx, q.Actor, q.Peer)
+		if err != nil {
+			w.WriteHeader(403)
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]string{"value": value})
+	case "/relationship":
+		value, err := b.apply(ctx, q)
+		if err != nil {
+			w.WriteHeader(403)
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]string{"value": value})
+	default:
+		w.WriteHeader(404)
+	}
+}

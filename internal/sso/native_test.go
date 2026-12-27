@@ -1,0 +1,83 @@
+package sso
+
+import (
+	"context"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestNativeBridge(t *testing.T) {
+	home := syntheticDirectory{}
+	denied := ""
+	p := &Provider{client: Client{ID: "fluxer"}, subjectKey: []byte(strings.Repeat("x", 32))}
+	b := &NativeBridge{Provider: p, Home: home, Eligible: func(_ context.Context, id string) (string, error) {
+		if id == denied {
+			return "", nil
+		}
+		return "tester" + id[7:], nil
+	}}
+	call := func(path, body string, local bool) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("POST", path, strings.NewReader(body))
+		if local {
+			r = r.WithContext(context.WithValue(r.Context(), http.LocalAddrContextKey, &net.UnixAddr{Net: "unix"}))
+		}
+		rec := httptest.NewRecorder()
+		b.ServeHTTP(rec, r)
+		return rec
+	}
+	if call("/directory", "{}", false).Code != 403 || call("/directory", "{}{}", true).Code != 400 {
+		t.Fatal("transport boundary")
+	}
+	rec := call("/directory", "{}", true)
+	if rec.Code != 200 || strings.Contains(rec.Body.String(), "private") {
+		t.Fatal("directory")
+	}
+	a := p.claims(Profile{ID: "privateA"})["sub"].(string)
+	peer := p.claims(Profile{ID: "privateB"})["sub"].(string)
+	member := func() int {
+		return call("/relationship", `{"actor":"`+a+`","action":"member"}`, true).Code
+	}
+	if member() != 200 || call("/relationship", `{"actor":"`+a+`","peer":"`+peer+`","action":"request"}`, true).Code != 403 || !strings.Contains(rec.Body.String(), `"edges":[]`) {
+		t.Fatal("unexpected member or friendship access")
+	}
+	denied = "privateA"
+	if member() != 403 {
+		t.Fatal("stale eligibility accepted")
+	}
+	denied = ""
+	b.until = time.Now().Add(-time.Second)
+	if member() != 403 {
+		t.Fatal("stale snapshot accepted")
+	}
+}
+
+func TestAccessRecheck(t *testing.T) {
+	ctx := context.Background()
+	b := NativeBridge{Home: syntheticDirectory{}, Provider: &Provider{client: Client{ID: "fluxer"}, subjectKey: []byte(strings.Repeat("x", 32))}, Eligible: func(context.Context, string) (string, error) { return "tester", nil }}
+	d, err := b.directory(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := d.Members[0]
+	b.index = nil
+	if v, e := b.access(ctx, m.Subject, m.Reference); e != nil || v != "allow" {
+		t.Fatal(v, e)
+	}
+	b.Eligible = func(context.Context, string) (string, error) { return "", nil }
+	if v, e := b.access(ctx, m.Subject, m.Reference); e != nil || v != "deny" {
+		t.Fatal(v, e)
+	}
+	for _, x := range []Member{{Subject: "someone else", Reference: m.Reference}, {Subject: m.Subject, Reference: "bad"}} {
+		if v, e := b.access(ctx, x.Subject, x.Reference); e == nil || v != "" {
+			t.Fatal("unbound reference")
+		}
+	}
+	b.Eligible = func(context.Context, string) (string, error) { return "", context.Canceled }
+	if v, e := b.access(ctx, m.Subject, m.Reference); e == nil || v != "" {
+		t.Fatal("failure is not denial")
+	}
+}

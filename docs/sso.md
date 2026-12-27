@@ -116,3 +116,56 @@ and recovery before expanding the pilot.
 ## Developer workspace
 
 The optional [developer workspace](developers.md) redeems single-use codes in the website process with a fixed callback and PKCE. Its separate grant list controls access.
+
+## Community account enrollment
+
+Community reuses OpenPak sign-in. Keep the existing issuer, subject key,
+client ID and callback. On Fluxer enable SSO enforcement and automatic
+provisioning with username identity, closed registration, one community and
+no email-domain filter. Preserve the PostgreSQL data, objects and
+`openpak/state.json` together. Keep the retired route in place until the
+checks below pass. Do not reuse the separate Companion chat listener.
+
+The opt-in directory reads all pages of active OpenPak accounts when
+`COMMUNITY_OPEN_ENROLLMENT=1` and the Community chat configuration is present.
+The same active account, handle, age and supervision rules apply at sign-in
+and enrollment. A failed policy lookup aborts the snapshot. No password,
+email, birthday, account ID or friend graph is returned by the enrollment
+socket. The worker rechecks each handle, matches by issuer and pairwise
+subject and never uses names to claim an existing account. It preserves
+independent friendships, messages and channels. A confirmed denial revokes
+sessions and removes membership. A missing row alone cannot trigger that
+action. Existing bans and voluntary departures prevent automatic rejoining.
+
+1. Run `go run ./cmd/fluxer-audit` in the website service environment for
+   aggregate coverage. With `--compare`, pipe one existing OpenPak issuer
+   subject per line on stdin within the trusted host. Never log the input.
+   Check unmatched records before proceeding. A changed subject key can
+   produce duplicate profiles.
+2. Set `COMMUNITY_FLUXER_SOCKET_DIR` to an absolute private directory with
+   mode 0700 shared only with the trusted API under the same UID. The website
+   creates `directory.sock` with mode 0600. The socket accepts POST requests
+   for the directory, member recheck and access decision. Never proxy it.
+   The older pilot setting alone does not enable this listener.
+3. Build the server adapter against the official 2026.1215.203449 API files
+   with the commands below. The script checks both input hashes. Package
+   the two outputs in place of their respective originals in the server
+   image. Ship corresponding source with the modified server. Mount a read-only JSON object at
+   `/etc/fluxer/openpak-native.json`. The bundled supervisor filters custom
+   environment variables. Set the JSON key `FLUXER_NATIVE_SOCKET` with the socket path inside the API container and
+   `FLUXER_NATIVE_STATE` with the restored private state file. Keep backups.
+4. Verify the one-minute member check reports zero failures. Exercise a
+   returning account, a new eligible account, denial, restored eligibility,
+   private DMs and staff-only channels on a disposable instance. Check web,
+   mobile callback and gateway access before enabling public routing.
+   To roll back, close ingress first and stop the worker. Disabling the
+   adapter also disables session rechecks.
+
+```sh
+d=/opt/fluxer/current/api/dist
+python3 scripts/fluxer-native/build.py "$d/chunk-SDOHEAL7.js" api.mjs "$d/AppEntrypoint.js" main.mjs
+node --check api.mjs
+node --check main.mjs
+node scripts/fluxer-native/check-entry.mjs main.mjs
+node --test scripts/fluxer-native/*.test.mjs
+```

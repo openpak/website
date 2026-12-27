@@ -134,18 +134,18 @@ func (p *Provider) Register(mux *http.ServeMux, authorize http.HandlerFunc, reso
 }
 
 var pkceVerifier = regexp.MustCompile("^[a-zA-Z0-9._~-]{43,128}$")
-var approvalPage = template.Must(template.New("consent").Parse(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OpenPak · Sign in to Fluxer</title>
+var approvalPage = template.Must(template.New("consent").Parse(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OpenPak · Sign in to OpenPak Community</title>
 <link rel="stylesheet" href="/static/site.css">
 <main class="mx-auto w-full max-w-sm mt-6">
  <p class="text-sm text-muted">OpenPak Community</p>
- <h1>Sign in to Fluxer?</h1>
+ <h1>Sign in to OpenPak Community?</h1>
  <p class="mt-6">Share your OpenPak handle <strong>@{{.Handle}}</strong> and a unique account identifier with <strong>{{.Host}}</strong>.</p>
  {{if .Friends}}<p>Sync your OpenPak friends and pending requests with other linked users on this instance. Adding, accepting, declining or removing a friend changes your OpenPak account across linked devices.</p>{{end}}
  <p class="mt-6">Your email and password stay with OpenPak. Continue only if you started sign-in on this device.</p>
  <form method="post" class="form-stack mt-6">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
-  {{if .Avatar}}<label><input type="checkbox" name="avatar" value="yes" checked> Use my OpenPak avatar if my Fluxer profile has no picture.</label>{{end}}
-  <button class="btn primary" name="allow" value="yes">Continue to Fluxer</button>
+  {{if .Avatar}}<label><input type="checkbox" name="avatar" value="yes" checked> Use my OpenPak avatar if my Community profile has no picture.</label>{{end}}
+  <button class="btn primary" name="allow" value="yes">Continue to OpenPak Community</button>
   <a href="/account">Cancel</a>
   {{if .Avatar}}<a href="/static/fluxer-openpak-avatar-1.tar.gz">Download Fluxer server source (AGPL)</a>{{end}}
  </form>

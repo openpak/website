@@ -1,0 +1,71 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Apply only to the official Fluxer 2026.1215.203449 API build."""
+
+from pathlib import Path
+import sys
+import hashlib
+
+raw = Path(sys.argv[1]).read_bytes()
+if (
+    hashlib.sha256(raw).hexdigest()
+    != "d71a6df2995e69ae774f61f9e6cfd149454a1af36cfe7d1d5f5fdd2c18a0ee99"
+):
+    raise SystemExit("unexpected Fluxer API build")
+s = raw.decode()
+needle = "    return this.cachedSsoService;"
+assert s.count(needle) == 1
+s = s.replace(
+    needle,
+    "    if(opSock && opFile)opStart(this.cachedSsoService);\n"
+    + needle,
+)
+needle = "  if (!session?.isExpiredSsoSession()) return session;"
+assert s.count(needle) == 1
+s = s.replace(
+    needle,
+    "  if (session && opSock && opFile && !await opSessionAllowed(session.userId)) return null;\n"
+    + needle,
+)
+needle = "  async unlinkSignedInUser(user) {"
+assert s.count(needle) == 1
+s = s.replace(
+    needle,
+    needle
+    + "\n    if (opSock && opFile && await opSubject(user.id)) throw new SsoRequiredError(SsoRequiredReasons.NO_ACCOUNT);",
+)
+for module in ["transport.js", "access.js", "enrollment.js", "reconcile.js"]:
+    s += "\n" + Path(__file__).with_name(module).read_text()
+# The entry point validates attachment tokens, OAuth and administrative keys
+# separately from the normal user session and gateway authentication path.
+entry = Path(sys.argv[3]).read_bytes()
+if (
+    hashlib.sha256(entry).hexdigest()
+    != "724c20506dbf61e063e93a953d7057e1ac16a51bd03d8baa9d062e1372167860"
+):
+    raise SystemExit("unexpected API entry point")
+entry = entry.decode()
+
+
+def inject(old, new):
+    global entry
+    if entry.count(old) != 1:
+        raise SystemExit("unexpected credential handler")
+    entry = entry.replace(old, new)
+
+
+inject("  getAuthSessionByToken,", "  getAuthSessionByToken, opCredentialAllowed,")
+inject(
+    "if (!user || isSignInRefused(user)) return;",
+    "if (!user || isSignInRefused(user) || !await opCredentialAllowed(user.id)) return;",
+)
+inject(
+    "if (accessToken && application && !(tokenUser && isSignInRefused(tokenUser)))",
+    "if (accessToken && application && !(tokenUser && isSignInRefused(tokenUser)) && await opCredentialAllowed(accessToken.userId))",
+)
+inject(
+    'if (apiKey) {\n      const user = await ctx.get("apiContext").services.users.findUnique(apiKey.createdById);',
+    'if (apiKey && await opCredentialAllowed(apiKey.createdById)) {\n      const user = await ctx.get("apiContext").services.users.findUnique(apiKey.createdById);',
+)
+s += "\nexport async function opCredentialAllowed(id){return !opSock || !opFile || await opSessionAllowed(id);}\n"
+Path(sys.argv[2]).write_text(s)
+Path(sys.argv[4]).write_text(entry)
