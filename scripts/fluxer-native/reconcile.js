@@ -31,6 +31,7 @@ let opStarted = false;
 export function opStart() {
   if (opStarted || !opSock || !opFile) return;
   opStarted = true;
+  opStartReviewers();
   async function tick() {
     try {
       // Never retain an interactive request or its cache between directory passes.

@@ -352,3 +352,29 @@ and makes no changes to cases or player accounts.
 Run `scripts/fluxer-native/check-queue.sh -d DATABASE` against a fresh
 disposable PostgreSQL cluster only. The test creates a role and tables.
 Discard the cluster afterwards.
+
+### Fluxer reviewer authorization
+
+Install the Pakka version with the separate internal GET /v1/staff/reports
+endpoint. Use the existing server-side ticket bridge. The website exposes
+POST /api/v1/me/community/staff/reports with an OpenPak bearer session.
+It checks eligibility and asks the Fluxer API before fetching summaries
+and again before returning them. There is no fallback to legacy roles.
+A missing permission check returns 403. An unavailable queue returns 503.
+
+Leave both settings absent until role and channel permissions are verified.
+In the mounted native JSON add a reviewers object with roles (an array of
+one to ten human moderator role IDs), logs and moderation (distinct text
+channel IDs). Use decimal strings. The configured server must have an
+explicit everyone View Channel denial in each channel. Reviewers need
+view, history and channel management on both. Individual denials apply
+even when the gateway otherwise grants access.
+
+Mount a dedicated empty directory owned by the Fluxer process, mode 0700,
+at /run/openpak-review. Mount it read-only for the website using the same
+mapped UID and set COMMUNITY_FLUXER_REVIEW_SOCKET to the absolute path of
+review.sock inside that directory. Never share the directory with clients.
+After an unclean shutdown check for a stale socket before restarting.
+Verify positive and negative access using isolated accounts. Repeat after
+revoking each grant and after disconnecting the socket. No report contents
+or reporter identities should be visible in either staff feed.

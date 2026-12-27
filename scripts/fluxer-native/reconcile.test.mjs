@@ -36,6 +36,7 @@ test('starts without an interactive request and retries with a fresh context', a
     crypto6: {randomUUID: () => 'directory'},
     createApiContext: options => options,
     createRequestCache: () => ({}),
+    opStartReviewers() {},
     RequestServices: class {
       constructor(context, _, cache) {
         this.ssoService = {context, cache};

@@ -7584,6 +7584,40 @@ paths:
           description: No such application.
       description: Use the application ID from the operator view when replying to a request for more information.
       operationId: postMeOperatorReply
+  /me/community/staff/reports:
+    post:
+      tags:
+      - Staff and services
+      summary: List pending Community report summaries
+      operationId: postMeCommunityStaffReports
+      description: Requires current Fluxer reviewer permissions. Returns up to 50 groups and an optional overflow notice.
+      responses:
+        '200':
+          description: Current report summaries without evidence or reporter information
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  events:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        at:
+                          type: string
+                          format: date-time
+                        message:
+                          type: string
+                        kind:
+                          type: string
+                          enum: [moderation]
+              example:
+                events: []
+        '403':
+          description: Reviewer access required
+        '503':
+          description: Report queue unavailable
   /me/community/staff/logs:
     post:
       tags:

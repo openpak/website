@@ -480,3 +480,36 @@ func TestPrivatePakkaActivity(t *testing.T) {
 		}
 	}
 }
+
+func TestFluxerReports(t *testing.T) {
+	s, _, _ := newTestAPI(t)
+	tok := mintFor(t, s, "a@x.test", "password-A-1")
+	calls := 0
+	peer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/staff/reports" || r.Header.Get("Authorization") != "Bearer key" {
+			t.Error("wrong route or auth")
+		}
+		json.NewEncoder(w).Encode([]map[string]any{
+			{"id": "fluxer-9", "stream": "moderation", "at": time.Now(), "message": "pending receipt"},
+			{"id": "fluxer-10", "stream": "logs", "at": time.Now(), "message": "unrelated"},
+			{"id": "other", "stream": "moderation", "at": time.Now(), "message": "unrelated"},
+		})
+	}))
+	defer peer.Close()
+	s.Support = &support.Service{Bridge: support.NewPakkaBridge(peer.URL, "key", nil)}
+	check := func(code int) {
+		rec := do(t, s, "POST", "/api/v1/me/community/staff/reports", tok, map[string]any{"account": "spoof"})
+		if rec.Code != code || rec.Header().Get("Cache-Control") != "private, no-store" || strings.Contains(rec.Body.String(), "unrelated") || strings.Contains(rec.Body.String(), "pending receipt") != (code == 200) {
+			t.Fatalf("unexpected result %d", rec.Code)
+		}
+	}
+	check(403)
+	s.FluxerReviewer = func(ctx context.Context, id string) bool { calls++; return id != "" && id != "spoof" && calls != 2 }
+	check(403)
+	if calls != 2 {
+		t.Fatal("missing review recheck")
+	}
+	check(200)
+	peer.Close()
+	check(503)
+}

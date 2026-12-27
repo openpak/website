@@ -293,6 +293,9 @@ func run(log *slog.Logger) error {
 	apiSrv.Companion = comp
 	apiSrv.Achievements = achCli
 	apiSrv.Chat = chatCli
+	if socket := os.Getenv("COMMUNITY_FLUXER_REVIEW_SOCKET"); socket != "" {
+		apiSrv.FluxerReviewer = pageSrv.OIDC.Reviewer(socket, pageSrv.FluxerHandle)
+	}
 	if chatCli != nil {
 		chatCli.OnStored = apiSrv.MessageStored
 		chatCli.OnPrivateMessage = apiSrv.PrivateMentions
