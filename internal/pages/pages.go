@@ -809,6 +809,19 @@ var communityApps = []communityDownload{
 	},
 	{
 		download: download{
+			Name:    "Eden Harbor",
+			Console: "Switch",
+			Kind:    "downloads.kind.emulator",
+			URL:     "https://github.com/shulinbao/eden-harbor/releases/latest",
+			Icon:    "/static/clients/eden-harbor.png",
+		},
+		Label:   "Switch · Android",
+		Guide:   "https://github.com/shulinbao/eden-harbor",
+		DescKey: "downloads.community.edenharbor",
+		Author:  "shulinbao",
+	},
+	{
+		download: download{
 			Name:    "OpenPak HOME",
 			Console: "Switch",
 			Kind:    "downloads.kind.homebrew",

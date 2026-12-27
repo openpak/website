@@ -766,6 +766,7 @@ var catalogueIT = Catalogue{
 	"downloads.community.sub":         "App ed emulatori indipendenti creati dalla community per OpenPak. Sono mantenuti separatamente da OpenPak — consulta la pagina di ciascun progetto per configurazione e supporto.",
 	"downloads.community.lemonx":      "Emulatore Nintendo Switch per iPhone, iPad e Mac con gioco online.",
 	"downloads.community.ryujinx":     "Emulatore Nintendo Switch per Windows, Linux e macOS con supporto online per OpenPak integrato.",
+	"downloads.community.edenharbor":  "Emulatore Nintendo Switch per Android con gioco online su OpenPak e supporto per il doppio schermo.",
 	"downloads.sdtool":                "Per x86-64 e ARM64. Controlla, prepara e salva una copia della scheda SD della console.",
 	"downloads.community.openpakhome": "Installer di tema del menu HOME in stile Switch 2 con icone per OpenPak eShop, Community e Rewards.",
 }
