@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Inputs come from the digest-pinned Fluxer image. Re-key the immutable
 // chunks and regenerate their integrity references, including the offline shell.
+import {installPublisher, checkPublisher} from './publisher.mjs';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync, writeFileSync, mkdirSync} from 'node:fs';
@@ -46,9 +47,12 @@ const updateRoot = chunk(rootFile, text => once(text,
   `(null===(0,s.B)()?r.B.LOGIN+"?redirect_to=${encodeURIComponent(updates)}":"${updates}")))`));
 const updateLoader = chunk('assets/819364c4ce267eae.js', text =>
   once(text, 'fluxer://auth/sso/callback', 'org.openpak.community://auth/sso/callback'));
-const updateShell = chunk('assets/481deb3d19c9d672.js', text => updateRoot(updateLoader(text)));
+const publisher = installPublisher({chunk, once, output, sha, sri, updates,
+  asset: process.argv[4] ?? 'pakka.png'});
+const updateShell = chunk('assets/481deb3d19c9d672.js', text => publisher.update(updateRoot(updateLoader(text))));
 for (const name of ['index.html', 'auth-index.html', 'sw.js']) {
-  emit(name, updateShell(updateRoot(read(name))));
+  const page = publisher.update(updateShell(updateRoot(read(name))));
+  emit(name, name === 'sw.js' ? publisher.precache(page) : page);
 }
 emit('module-map.json', map);
 console.log('PASS Updates launch, Community callback, loader, shell integrity and Brotli variants');
@@ -86,3 +90,5 @@ for (const path of ['/', '/app']) {
   assert.equal(enter('?account=1'), '/channels/@me');
 }
 console.log('PASS signed-in launch, OpenPak redirect and existing query and fragment routing');
+
+checkPublisher(checkedMap, output, publisher.avatar);

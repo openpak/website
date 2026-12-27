@@ -268,6 +268,18 @@ channel visibility on the restored server before deployment. No grant
 is made by the redirect. URLs with a query string or a fragment and all
 other routes retain Fluxer routing.
 
+The installed web app marks original, delivered Updates from the configured
+Pakka bot with a checkmarked OpenPak label and the bundled website avatar.
+Every Updates message starts a new header. Keep the publisher ID in
+`scripts/fluxer-native/publisher.mjs` aligned with the restored bot account.
+The workflow copies `web/static/pakka.png` into the build context. When
+changing the image, update its digest and confirm the new immutable path
+and integrity entry in the service worker. For a local check, run
+`node scripts/fluxer-native/mobile-web.mjs STATIC OUTPUT web/static/pakka.png`
+with STATIC extracted from the pinned image and a fresh OUTPUT directory.
+The check exercises the emitted author, grouping and router modules. Keep
+the server posting restriction in place independently of this visual label.
+
 Verify the emitted router against the pinned image at build time. Test
 the installed web app, a direct message link and device approval separately
 in a fresh browser profile. A previous service worker may need an update
