@@ -257,6 +257,22 @@ and Apple home screen metadata both report OpenPak Community. Check that
 testers. Render the icon from the included SVG with
 `rsvg-convert -b '#505789' -w 512 -h 512 web/static/clients/openpak-community.svg >web/static/clients/openpak-community.png`.
 
+### Community launch destination
+
+The installed app keeps its existing manifest ID and starts at `/app`.
+Plain visits to `/` and `/app` route to the official Updates channel.
+Signed-out visits use the same path as the local sign-in return destination.
+The fixed path in `scripts/fluxer-native/mobile-web.mjs` must match the
+Android client's Community guild and Updates IDs. Confirm membership and
+channel visibility on the restored server before deployment. No grant
+is made by the redirect. URLs with a query string or a fragment and all
+other routes retain Fluxer routing.
+
+Verify the emitted router against the pinned image at build time. Test
+the installed web app, a direct message link and device approval separately
+in a fresh browser profile. A previous service worker may need an update
+before the new launch destination takes effect.
+
 ### Android callback compatibility
 
 Deploy the Community client and server adapter together. OpenPak still
