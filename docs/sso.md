@@ -378,3 +378,36 @@ After an unclean shutdown check for a stale socket before restarting.
 Verify positive and negative access using isolated accounts. Repeat after
 revoking each grant and after disconnecting the socket. No report contents
 or reporter identities should be visible in either staff feed.
+
+### Temporary Community device tests
+
+The retired listener (`RETIRED_COMMUNITY_ADDR`) normally redirects the
+home page to documentation and returns 410 elsewhere. For a test on
+`community.openpak.org`, configure both variables on the website service
+and restart it.
+
+- `COMMUNITY_TEST_IP` accepts a single public address. Use a dedicated
+  connection. Every device behind that NAT can reach the test server.
+- `COMMUNITY_TEST_UNTIL` accepts an RFC3339 UTC timestamp up to two hours
+  from startup. Invalid, missing or expired settings keep the old behavior.
+
+Use a trusted Cloudflare path with caching disabled. Restrict the listener
+to your own proxy, configure `WEBSITE_TRUSTED_PROXIES` for the actual peer,
+and ensure the edge overwrites incoming client address headers. The
+Cloudflare visitor address and the website's resolved address must both
+match. Keep OpenPak SSO enforced. Never use address matching as account
+authorization.
+
+Mount a dedicated directory containing only the private Fluxer HTTP socket
+at `/run/fluxer-preview` read-only in the website container. Give the
+website UID permission to connect to `http.sock`. Never mount the database
+or reuse the directory service socket. Stop the socket relay at expiry.
+Missing upstream connectivity returns 503 for admitted clients. Responses
+are marked private and non-cacheable. The deadline covers upgraded gateway
+connections too.
+
+Check discovery, sign-in, callback and gateway from the test network and
+confirm 410 on discovery from a different network. Remove both variables,
+the temporary mount and the relay after testing. Recheck discovery and
+the root documentation redirect. Do not enable a shared cache or publish
+the restored instance during testing.

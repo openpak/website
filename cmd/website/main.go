@@ -704,7 +704,7 @@ func run(log *slog.Logger) error {
 		go func() { errCh <- workspace.ListenAndServe() }()
 	}
 	if addr := os.Getenv("RETIRED_COMMUNITY_ADDR"); addr != "" {
-		legacy := &http.Server{Addr: addr, Handler: http.HandlerFunc(retiredCommunity), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second}
+		legacy := &http.Server{Addr: addr, Handler: communityListener(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second}
 		listeners = append(listeners, legacy)
 		go func() { errCh <- legacy.ListenAndServe() }()
 	}
