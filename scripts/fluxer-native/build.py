@@ -37,7 +37,10 @@ s = s.replace(
     needle
     + "\n    if (opSock && opFile && await opSubject(user.id)) throw new SsoRequiredError(SsoRequiredReasons.NO_ACCOUNT);",
 )
-for module in ["transport.js", "access.js", "enrollment.js", "reconcile.js"]:
+if s.count("await sendProviderRequest({") != 3:
+    raise SystemExit("unexpected OIDC provider calls")
+s = s.replace("await sendProviderRequest({", "await opProvider({")
+for module in ["transport.js", "provider.js", "access.js", "enrollment.js", "reconcile.js"]:
     s += "\n" + Path(__file__).with_name(module).read_text()
 # The entry point validates attachment tokens, OAuth and administrative keys
 # separately from the normal user session and gateway authentication path.

@@ -14,6 +14,7 @@ import (
 // NativeBridge is private to the Fluxer server process. Never mount it on
 // the website router. Only verified issuer subjects are valid addresses.
 type NativeBridge struct {
+	exchange http.Handler
 	Provider *Provider
 	Home     HomeDirectory
 	Eligible func(context.Context, string) (string, error)
@@ -75,12 +76,33 @@ func (b *NativeBridge) apply(ctx context.Context, q nativeRequest) (string, erro
 	return "", errDenied
 }
 
+// WithExchange adds only server-to-server OIDC routes before serving.
+func (b *NativeBridge) WithExchange(resolve Resolve) *NativeBridge {
+	if resolve != nil && b.Provider != nil {
+		mux := http.NewServeMux()
+		b.Provider.registerExchange(mux, resolve)
+		b.exchange = mux
+	}
+	return b
+}
+
 func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "application/json")
 	addr, unix := r.Context().Value(http.LocalAddrContextKey).(*net.UnixAddr)
-	if r.Method != "POST" || r.URL.RawQuery != "" || !unix || addr.Net != "unix" || b.Provider == nil || b.Home == nil || b.Eligible == nil {
+	if r.URL.RawPath != "" || r.URL.RawQuery != "" || !unix || addr.Net != "unix" || b.Provider == nil || b.Home == nil || b.Eligible == nil {
 		w.WriteHeader(403)
+		return
+	}
+	if b.exchange != nil {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /oidc/jwks", "GET /oidc/userinfo", "POST /oidc/token":
+			b.exchange.ServeHTTP(w, r)
+			return
+		}
+	}
+	if r.Method != "POST" {
+		w.WriteHeader(http.StatusForbidden)
 		return
 	}
 	var q nativeRequest

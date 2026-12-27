@@ -114,11 +114,16 @@ func (p *Provider) Register(mux *http.ServeMux, authorize http.HandlerFunc, reso
 			"claims_supported":                      []string{"iss", "sub", "aud", "iat", "exp", "nonce", "preferred_username"},
 		})
 	})
+	mux.HandleFunc("GET /account/oidc/authorize", authorize)
+	mux.HandleFunc("POST /account/oidc/authorize", authorize)
+	p.registerExchange(mux, resolve)
+}
+
+// registerExchange shares the same grant store and checks on both transports.
+func (p *Provider) registerExchange(mux *http.ServeMux, resolve Resolve) {
 	mux.HandleFunc("GET /oidc/jwks", func(w http.ResponseWriter, _ *http.Request) {
 		respond(w, 200, fields{"keys": []fields{{"kty": "RSA", "use": "sig", "alg": "RS256", "kid": p.kid, "n": b64(p.key.N.Bytes()), "e": b64(big.NewInt(int64(p.key.E)).Bytes())}}})
 	})
-	mux.HandleFunc("GET /account/oidc/authorize", authorize)
-	mux.HandleFunc("POST /account/oidc/authorize", authorize)
 	mux.HandleFunc("POST /oidc/token", func(w http.ResponseWriter, r *http.Request) { p.token(w, r, resolve) })
 	mux.HandleFunc("GET /oidc/userinfo", func(w http.ResponseWriter, r *http.Request) {
 		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")

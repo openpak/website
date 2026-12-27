@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -21,6 +22,11 @@ import (
 )
 
 func TestFluxerOIDC(t *testing.T) {
+	t.Run("public", func(t *testing.T) { testFluxerOIDC(t, false) })
+	t.Run("private", func(t *testing.T) { testFluxerOIDC(t, true) })
+}
+
+func testFluxerOIDC(t *testing.T, private bool) {
 	const cb = "https://chat.example.org/auth/sso/callback"
 	const issuer = "https://openpak.org"
 	t.Setenv("FLUXER_OIDC_CALLBACK", "")
@@ -54,7 +60,22 @@ func TestFluxerOIDC(t *testing.T) {
 	mux := http.NewServeMux()
 	a := Profile{ID: "private-account-id", Handle: "DemoRacer"}
 	active := true
-	p.Register(mux, func(w http.ResponseWriter, r *http.Request) { p.Authorize(w, r, "session", "csrf", a) }, func(_ context.Context, s string) (Profile, bool) { return a, active && s == "session" })
+	resolve := func(_ context.Context, s string) (Profile, bool) { return a, active && s == "session" }
+	p.Register(mux, func(w http.ResponseWriter, r *http.Request) { p.Authorize(w, r, "session", "csrf", a) }, resolve)
+	bridge := (&NativeBridge{Provider: p, Home: syntheticDirectory{}, Eligible: func(context.Context, string) (string, error) { return a.Handle, nil }}).WithExchange(resolve)
+	if private {
+		for _, path := range []string{"/oidc/jwks", "/oidc/jwks?x=y", "/account/oidc/authorize"} {
+			r := httptest.NewRequest("GET", path, nil)
+			if path != "/oidc/jwks" {
+				r = r.WithContext(context.WithValue(r.Context(), http.LocalAddrContextKey, &net.UnixAddr{Net: "unix"}))
+			}
+			w := httptest.NewRecorder()
+			bridge.ServeHTTP(w, r)
+			if w.Code != 403 {
+				t.Fatal("unexpected bridge access", path, w.Code)
+			}
+		}
+	}
 	verifier := strings.Repeat("v", 43)
 	sum := sha256.Sum256([]byte(verifier))
 	q := url.Values{"client_id": {"fluxer"}, "state": {"bound-state"}, "response_type": {"code"}, "scope": {"openid profile"}, "nonce": {"unique-nonce"}, "redirect_uri": {cb}, "code_challenge": {b64(sum[:])}, "code_challenge_method": {"S256"}}
@@ -72,7 +93,11 @@ func TestFluxerOIDC(t *testing.T) {
 			r.Header.Set("Authorization", "Bearer "+auth)
 		}
 		w := httptest.NewRecorder()
-		mux.ServeHTTP(w, r)
+		if private && strings.HasPrefix(addr, "/oidc/") {
+			bridge.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), http.LocalAddrContextKey, &net.UnixAddr{Net: "unix"})))
+		} else {
+			mux.ServeHTTP(w, r)
+		}
 		if w.Code != want {
 			t.Fatalf("%s wanted %d got %d", addr, want, w.Code)
 		}

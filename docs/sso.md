@@ -150,6 +150,11 @@ Check administrative access with a linked operator before reopening.
    mode 0700 shared only with the trusted API under the same UID. The website
    creates `directory.sock` with mode 0600. The socket accepts POST requests
    for the directory, member recheck and access decision. Never proxy it.
+   The adapter also uses this Unix socket for POST /oidc/token and GET
+   /oidc/jwks and /oidc/userinfo. Deploy the website first. These routes
+   reuse the public provider's grant store and session checks. The browser
+   still uses HTTPS on openpak.org for sign-in and consent. Configure the
+   canonical OpenPak endpoints explicitly. Other providers fail closed.
    The older pilot setting alone does not enable this listener.
 3. Build the server adapter against the official 2026.1215.203449 API files
    with the commands below. The script checks both input hashes. Package

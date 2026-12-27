@@ -34,3 +34,8 @@ func (s *Server) handleOIDC(w http.ResponseWriter, r *http.Request) {
 	}
 	s.OIDC.Authorize(w, r, sid, csrf, a)
 }
+
+// FluxerBridge uses the same session and eligibility checks as web sign-in.
+func (s *Server) FluxerBridge(home sso.HomeDirectory) *sso.NativeBridge {
+	return (&sso.NativeBridge{Provider: s.OIDC, Home: home, Eligible: s.FluxerHandle}).WithExchange(s.oidcProfile)
+}

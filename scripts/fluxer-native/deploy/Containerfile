@@ -4,7 +4,7 @@ FROM python:3.13-alpine AS patch
 WORKDIR /patch
 COPY --from=stock /opt/fluxer/current/api/dist/chunk-SDOHEAL7.js stock.js
 COPY --from=stock /opt/fluxer/current/api/dist/AppEntrypoint.js entry.js
-COPY build.py access.js enrollment.js reconcile.js transport.js ./
+COPY build.py access.js enrollment.js reconcile.js transport.js provider.js ./
 RUN python3 -B build.py stock.js api.mjs entry.js main.mjs
 
 FROM node:24-alpine AS verify
