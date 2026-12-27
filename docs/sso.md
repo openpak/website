@@ -136,6 +136,8 @@ subject and never uses names to claim an existing account. It preserves
 independent friendships, messages and channels. A confirmed denial revokes
 sessions and removes membership. A missing row alone cannot trigger that
 action. Existing bans and voluntary departures prevent automatic rejoining.
+User sessions and user-owned keys require exactly one linked OpenPak identity.
+Check administrative access with a linked operator before reopening.
 
 1. Run `go run ./cmd/fluxer-audit` in the website service environment for
    aggregate coverage. With `--compare`, pipe one existing OpenPak issuer

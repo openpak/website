@@ -85,3 +85,11 @@ test('never revoke reassigned identities', async () => {
   await assert.rejects(() => ctx.opSuspend(service, 'sub', entry));
   assert.deepEqual(calls, []);
 });
+test('a session without a unique OpenPak identity cannot access pilot history', async () => {
+  const { ctx } = fixture();
+  ctx.opRPC = async () => ({ value: 'allow' });
+  ctx.opSubject = async () => null;
+  assert.equal(await ctx.opSessionAllowed(42n), false);
+  ctx.opSubject = async () => { throw Error('unavailable'); };
+  assert.equal(await ctx.opSessionAllowed(42n), false);
+});

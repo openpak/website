@@ -2,7 +2,7 @@
 async function opSessionAllowed(id) {
   try {
     const sub = await opSubject(id);
-    if (!sub) return true;
+    if (!sub) return false;
     await opRun(opLoad);
     const entry = opState.enrolled?.[sub];
     if (!entry || entry.denied || entry.id !== String(id)) return false;
