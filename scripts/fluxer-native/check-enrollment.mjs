@@ -3,7 +3,7 @@
 import {createServer} from 'node:http';
 import {createHash} from 'node:crypto';
 import {networkInterfaces} from 'node:os';
-import {chmodSync,rmSync} from 'node:fs';
+import {chmodSync,rmSync,existsSync} from 'node:fs';
 import assert from 'node:assert/strict';
 
 assert(Object.values(networkInterfaces()).flat().every(i => i.internal));
@@ -17,8 +17,12 @@ createServer(async (req,res) => {
   for await (const part of req) body += part;
   const q = JSON.parse(body);
   res.setHeader('content-type','application/json');
-  if (req.url === '/directory') return res.end(JSON.stringify({members:[member],edges:[]}));
-  if (req.url === '/relationship' && q.actor === member.sub && q.action === 'member')
+  const denied = existsSync('/run/fluxer/test-denied');
+  if (req.url === '/directory')
+    return res.end(JSON.stringify({members:denied ? [] : [member],edges:[]}));
+  if (req.url === '/access' && q.actor === member.sub && q.peer === member.ref)
+    return res.end(JSON.stringify({value:denied ? 'deny' : 'allow'}));
+  if (!denied && req.url === '/relationship' && q.actor === member.sub && q.action === 'member')
     return res.end(JSON.stringify({value:member.handle}));
   res.writeHead(403).end();
 }).listen(path, () => chmodSync(path, 0o600));

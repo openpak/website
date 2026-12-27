@@ -173,3 +173,21 @@ node --check main.mjs
 node scripts/fluxer-native/check-entry.mjs main.mjs
 node --test scripts/fluxer-native/*.test.mjs
 ```
+
+### Isolated enrollment test
+
+Use a disposable restored volume and a container with `--network none`.
+Mount `scripts/fluxer-native/check-enrollment.mjs` as `/check.mjs`.
+For this fixture only, set both the read-only configuration and the
+container environment to use `/run/fluxer/test-directory.sock` and
+`/run/fluxer/test-enrollment.json` for the socket and state respectively.
+Never point this fixture at the saved enrollment state. Start the fixture
+as the Fluxer user with `node /check.mjs` and start an SSO request to
+initialize the service. Confirm the synthetic member has no assigned roles.
+
+Create `/run/fluxer/test-denied` inside the container. After the next
+directory check, confirm the test entry is denied and revoked, its guild
+membership is absent and its identity remains. Remove the marker and wait
+for another check. Verify the same identity rejoins without privileged
+roles or duplicate accounts. Compare message and relationship counts
+at each stage. Destroy the disposable container and volume after testing.
