@@ -28,12 +28,18 @@ async function opSync(service) {
   getLogger().info({ members: ids.size, failed }, 'OpenPak member directory checked');
 }
 let opStarted = false;
-function opStart(sso) {
+export function opStart() {
   if (opStarted || !opSock || !opFile) return;
   opStarted = true;
   async function tick() {
     try {
-      await opSync(sso);
+      // Never retain an interactive request or its cache between directory passes.
+      const context = createApiContext({
+        requestId: crypto6.randomUUID(), clientIp: '127.0.0.1',
+        userAgent: null, locale: null, blockedNetworkSignIn: null,
+      });
+      const services = new RequestServices(context, null, createRequestCache());
+      await opSync(services.ssoService);
     } catch {
       getLogger().warn('OpenPak native directory unavailable');
     }

@@ -198,9 +198,17 @@ at each stage. Destroy the disposable container and volume after testing.
 The website image includes `/app/fluxer-audit`. Set
 `COMMUNITY_FLUXER_AUDIENCE=test:<account-id>,<account-id>` using immutable
 OpenPak account IDs without spaces. The bridge requires an explicit audience.
-Malformed or empty settings fail startup. Only use `all` after verification.
+Malformed or empty settings fail startup. Set `all` for automatic enrollment after
+verifying existing account links. Keep ingress closed during reconciliation.
 This switch is independent of Companion. It narrows existing policy and
 cannot admit a suspended, supervised or otherwise ineligible player.
+
+The adapter starts reconciliation at API initialization. Each pass uses a
+fresh service context and cache. The next pass begins 60 seconds after
+the previous pass finishes, including after a directory outage. Check the
+aggregate member and failure counts after a cold start without opening
+the login page. Compare the active subjects against a current directory
+snapshot before enabling ingress.
 
 Mobile and web requests must return the client binding from the matching
 sign-in start. Both enforce a linked account’s second factor if configured.

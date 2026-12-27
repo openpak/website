@@ -23,13 +23,6 @@ for flag in ("MOBILE_REQUIRES_CLIENT_BINDING", "MOBILE_REQUIRES_SSO_SECOND_FACTO
     if s.count(setting) != 1:
         raise SystemExit("unexpected mobile SSO policy")
     s = s.replace(setting, f"var {flag} = true;")
-needle = "    return this.cachedSsoService;"
-assert s.count(needle) == 1
-s = s.replace(
-    needle,
-    "    if(opSock && opFile)opStart(this.cachedSsoService);\n"
-    + needle,
-)
 needle = "  if (!session?.isExpiredSsoSession()) return session;"
 assert s.count(needle) == 1
 s = s.replace(
@@ -64,7 +57,9 @@ def inject(old, new):
     entry = entry.replace(old, new)
 
 
-inject("  getAuthSessionByToken,", "  getAuthSessionByToken, opCredentialAllowed,")
+inject("  getAuthSessionByToken,", "  getAuthSessionByToken, opCredentialAllowed, opStart,")
+ready = '      logger3.info("API service initialization complete");'
+inject(ready, ready + "\n      opStart();")
 inject(
     "if (!user || isSignInRefused(user)) return;",
     "if (!user || isSignInRefused(user) || !await opCredentialAllowed(user.id)) return;",
