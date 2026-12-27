@@ -22,3 +22,18 @@ for (const state of [ctx.SSO_MOBILE_STATE_PREFIX + 'test', 'web-test']) {
   assert.equal(ctx.isClientBindingValid(state, hash, 'other'), false);
 }
 console.log('PASS client binding required on mobile and web');
+
+const callback = api.match(/var SSO_MOBILE_CALLBACK_URI = "[^"]+";/g);
+assert.equal(callback?.length, 1);
+const mobileEnd = api.indexOf('function coerceEmailVerified(', end);
+assert(mobileEnd > end);
+ctx.InputValidationError = {fromCode: () => Error('invalid callback')};
+ctx.ValidationErrorCodes = {INVALID_URL_FORMAT: 'invalid'};
+vm.runInContext(callback[0] + '\n' + api.slice(end, mobileEnd), ctx);
+const web = 'https://community.openpak.org/auth/sso/callback';
+assert.equal(ctx.isMobileSsoRedirectUri(web, web), false);
+assert.equal(ctx.isMobileSsoRedirectUri('org.openpak.community://auth/sso/callback', web), true);
+for (const other of ['fluxer://auth/sso/callback', 'org.openpak.community://auth/sso/callback/extra']) {
+  assert.throws(() => ctx.isMobileSsoRedirectUri(other, web), /invalid callback/);
+}
+console.log('PASS dedicated Community mobile callback');

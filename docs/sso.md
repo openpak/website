@@ -243,3 +243,20 @@ and Apple home screen metadata both report OpenPak Community. Check that
 `/app` opens in standalone mode and that the icon loads before inviting
 testers. Render the icon from the included SVG with
 `rsvg-convert -b '#505789' -w 512 -h 512 web/static/clients/openpak-community.svg >web/static/clients/openpak-community.png`.
+
+### Android callback compatibility
+
+Deploy the Community client and server adapter together. OpenPak still
+returns to `https://community.openpak.org/auth/sso/callback`. For mobile
+state the web client forwards the response to
+`org.openpak.community://auth/sso/callback`. Earlier test clients using
+the stock Fluxer scheme must be updated. The app checks state and supplies
+the client binding on exchange. The custom scheme alone does not establish
+the caller's identity.
+
+The pinned build runs `mobile-web.mjs` to update the callback chunk, loader,
+integrity hashes, web entry pages, service worker and compressed assets.
+When upgrading Fluxer, recheck the filenames against its module map and
+verify the integrity chain before enabling the new image. Run
+`node check-mobile.mjs api.mjs` to verify the generated API accepts the
+dedicated callback and rejects the shared scheme.

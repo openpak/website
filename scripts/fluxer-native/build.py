@@ -12,6 +12,10 @@ if (
 ):
     raise SystemExit("unexpected Fluxer API build")
 s = raw.decode()
+mobile = 'var SSO_MOBILE_CALLBACK_URI = "fluxer://auth/sso/callback";'
+if s.count(mobile) != 1:
+    raise SystemExit("unexpected mobile SSO callback")
+s = s.replace(mobile, mobile.replace("fluxer://", "org.openpak.community://"))
 # Our client sends the binding on both mobile login and reauthentication.
 # Enforce the same account protections as browser sign-in.
 for flag in ("MOBILE_REQUIRES_CLIENT_BINDING", "MOBILE_REQUIRES_SSO_SECOND_FACTOR"):

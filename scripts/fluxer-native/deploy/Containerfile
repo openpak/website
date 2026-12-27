@@ -9,11 +9,16 @@ RUN python3 -B build.py stock.js api.mjs entry.js main.mjs
 
 FROM node:24-alpine AS verify
 WORKDIR /check
+COPY mobile-web.mjs ./
+COPY --from=stock /opt/fluxer/current/app/static/assets/819364c4ce267eae.js /opt/fluxer/current/app/static/assets/481deb3d19c9d672.js ./static/assets/
+COPY --from=stock /opt/fluxer/current/app/static/index.html /opt/fluxer/current/app/static/auth-index.html /opt/fluxer/current/app/static/sw.js /opt/fluxer/current/app/static/module-map.json ./static/
+RUN node mobile-web.mjs static web
 COPY --from=patch /patch/*.mjs ./
 COPY *.js *.test.mjs check-entry.mjs check-mobile.mjs ./
 RUN node --check api.mjs && node --check main.mjs && node check-entry.mjs main.mjs && node check-mobile.mjs api.mjs && node --test *.test.mjs
 
 FROM stock
+COPY --from=verify /check/web/ /opt/fluxer/current/app/static/
 COPY --from=verify /check/api.mjs /opt/fluxer/current/api/dist/chunk-SDOHEAL7.js
 COPY --from=verify /check/main.mjs /opt/fluxer/current/api/dist/AppEntrypoint.js
 COPY build.py *.js *.mjs deploy/Containerfile /usr/share/openpak/fluxer-native/
