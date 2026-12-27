@@ -324,3 +324,31 @@ read for DMs. Before opening access, exercise a report on a disposable
 server and verify message_context in iar_submissions contains one entry
 matching reported_message_id. Include a third account denied access to
 the conversation. Verify moderator delivery independently of the receipt.
+
+### Pending message reports during an outage
+
+On the pinned Fluxer schema run
+`psql -X -f scripts/fluxer-native/deploy/report-queue.sql` as the owner of
+`public.fluxer_kv`. The view reads pending message submissions only. Give a
+dedicated reviewer role schema USAGE and SELECT on the view only. Check
+inherited permissions including PUBLIC before granting membership. Keep
+the database private. Never distribute the server database credentials.
+
+```sql
+SELECT * FROM public.openpak_pending_message_reports
+ORDER BY CASE queue WHEN 'urgent' THEN 0 WHEN 'review' THEN 1 ELSE 2 END,
+         first_report_id;
+```
+
+The lowest pending receipt identifies the group for this snapshot. It
+can change after resolution. Look up evidence only through separately
+authorized moderation tools. Matching channel, message and author IDs
+group submissions together. Incomplete targets stay separate. Safety,
+violence and doxxing reports take precedence. Review uncertain reports
+before routine spam. These priorities reflect submitted reasons only.
+All decisions require staff review. The view sends nothing to Pakka
+and makes no changes to cases or player accounts.
+
+Run `scripts/fluxer-native/check-queue.sh -d DATABASE` against a fresh
+disposable PostgreSQL cluster only. The test creates a role and tables.
+Discard the cluster afterwards.
