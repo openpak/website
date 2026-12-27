@@ -230,3 +230,16 @@ Mount the same directory read-write at `/run/openpak` in the website service,
 set `COMMUNITY_FLUXER_SOCKET_DIR=/run/openpak` and map both processes to
 UID 65532. The API mounts the directory read-only. Verify gateway and
 sign-in checks on the internal service before configuring any test ingress.
+
+### Web app on iPhone
+
+On an isolated restore of the documented version, run
+`psql -v isolated_restore=yes -f scripts/fluxer-native/deploy/prepare-staging.sql`
+with the private database connection. The transaction requires exactly one
+public configuration row and one SSO enforcement row. It updates the product
+name, icon, favicon, theme and sign-in requirement, preserving other fields.
+Restart the isolated instance. Verify the web manifest at `/manifest.json`
+and Apple home screen metadata both report OpenPak Community. Check that
+`/app` opens in standalone mode and that the icon loads before inviting
+testers. Render the icon from the included SVG with
+`rsvg-convert -b '#505789' -w 512 -h 512 web/static/clients/openpak-community.svg >web/static/clients/openpak-community.png`.
