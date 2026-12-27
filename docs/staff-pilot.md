@@ -144,3 +144,17 @@ Subscriptions live in process memory until session expiry, revocation or
 restart. The first snapshot establishes a baseline. No historical replay.
 
 The Staff ticket draft response keeps staff_summary separate from result. Only result belongs in the editable player reply.
+
+## Community report reviewers
+
+Configure the [Fluxer reviewer socket](sso.md#fluxer-reviewer-authorization)
+and enable the Staff pilot. Staff sign-in requires two-step verification.
+When no existing Staff role applies, a live reviewer grant can issue a
+restricted `reviewer` session. Its only permitted operations are session
+verification, POST /me/community/staff/reports and sign-out. It retains
+those limits even if a broader role is later assigned. A regular bearer
+cannot read the report queue.
+
+The session response includes `can_review_community`. This grant is
+independent of Discord moderation. Test with two accounts, remove the
+reviewer's role while the view is open and verify the next request fails.

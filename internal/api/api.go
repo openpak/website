@@ -523,10 +523,17 @@ func (s *Server) mintBearer(w http.ResponseWriter, r *http.Request, coreSession 
 	id := newID()
 	expires := time.Now().Add(TokenTTL)
 	if r.Pattern == "POST /api/v1/staff/token" || r.Pattern == "POST /api/v1/staff/token/2fa" {
-		if r.Pattern != "POST /api/v1/staff/token/2fa" || s.staffRole(r.Context(), acct) == "" {
+		role := s.staffRole(r.Context(), acct)
+		if role == "" && s.reviewerEligible(r.Context(), acct) {
+			role = "reviewer"
+		}
+		if r.Pattern != "POST /api/v1/staff/token/2fa" || role == "" {
 			_ = s.Core.Logout(context.Background(), coreSession)
 			writeError(w, 403, "active staff membership and two-step sign-in required")
 			return
+		}
+		if role == "reviewer" {
+			id = "review-" + id
 		}
 		id = "staff-" + id
 		expires = time.Now().Add(8 * time.Hour)
@@ -591,7 +598,14 @@ func (s *Server) auth(next func(http.ResponseWriter, *http.Request, store.APITok
 				writeError(w, 503, "account verification unavailable")
 				return
 			}
-			role := s.staffRole(r.Context(), acct)
+			var role string
+			if strings.HasPrefix(tok.ID, "staff-review-") {
+				if (r.Pattern == "GET /api/v1/staff/session" || r.Pattern == "POST /api/v1/me/community/staff/reports") && s.reviewerEligible(r.Context(), acct) {
+					role = "reviewer"
+				}
+			} else {
+				role = s.staffRole(r.Context(), acct)
+			}
 			if role == "" || acct.ID != tok.AccountID {
 				writeError(w, 403, "staff session unavailable")
 				return
@@ -1417,7 +1431,7 @@ func (s *Server) optionalAccount(r *http.Request) string {
 		return ""
 	}
 	tok, err := s.DB.APITokenByHash(r.Context(), s.Sessions.HashToken(raw))
-	if err != nil {
+	if err != nil || strings.HasPrefix(tok.ID, "staff-review-") {
 		return ""
 	}
 	return tok.AccountID

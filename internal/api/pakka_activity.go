@@ -74,7 +74,8 @@ func (s *Server) handleFluxerReports(w http.ResponseWriter, r *http.Request, tok
 	w.Header().Set("Cache-Control", "private, no-store")
 	ctx, cancel := context.WithTimeout(r.Context(), 9*time.Second)
 	defer cancel()
-	if s.FluxerReviewer == nil || !s.FluxerReviewer(ctx, tok.AccountID) {
+	role, _ := ctx.Value(staffRoleKey{}).(string)
+	if role == "" || s.FluxerReviewer == nil || (role != "reviewer" && !s.FluxerReviewer(ctx, tok.AccountID)) {
 		writeError(w, 403, "review access required")
 		return
 	}

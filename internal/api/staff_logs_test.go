@@ -482,8 +482,9 @@ func TestPrivatePakkaActivity(t *testing.T) {
 }
 
 func TestFluxerReports(t *testing.T) {
-	s, _, _ := newTestAPI(t)
-	tok := mintFor(t, s, "a@x.test", "password-A-1")
+	s, fc, _, _, tok, _, _ := setupStaffProfileHarness(t)
+	s.StaffPilot = true
+	s.Chat = nil
 	calls := 0
 	peer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v1/staff/reports" || r.Header.Get("Authorization") != "Bearer key" {
@@ -504,7 +505,37 @@ func TestFluxerReports(t *testing.T) {
 		}
 	}
 	check(403)
-	s.FluxerReviewer = func(ctx context.Context, id string) bool { calls++; return id != "" && id != "spoof" && calls != 2 }
+	s.FluxerReviewer = func(ctx context.Context, id string) bool { return id == "acct-mod@x.test" }
+	check(403)
+	credentials := tokenRequest{Email: "mod@x.test", Password: "password-Mod-1"}
+	login := func(target string, body any, code int) map[string]any {
+		rec := do(t, s, "POST", "/api/v1/staff/token"+target, "", body)
+		if rec.Code != code {
+			t.Fatalf("login %s got %d", target, rec.Code)
+		}
+		var data map[string]any
+		_ = json.Unmarshal(rec.Body.Bytes(), &data)
+		return data
+	}
+	login("", credentials, 403)
+	fc.twoFactor[credentials.Email] = true
+	challenge := login("", credentials, 202)
+	tok = login("/2fa", map[string]any{"challenge": challenge["challenge"], "code": fakeTOTP}, 201)["token"].(string)
+	req := httptest.NewRequest("GET", "/", nil)
+	req.Header.Set("Authorization", "Bearer "+tok)
+	if s.optionalAccount(req) != "" || s.crashAccount(req) != "" {
+		t.Fatal("reviewer bearer exposed account outside the staff workspace")
+	}
+	session := do(t, s, "GET", "/api/v1/staff/session", tok, nil)
+	if session.Code != 200 || !strings.Contains(session.Body.String(), `"role":"reviewer"`) || !strings.Contains(session.Body.String(), `"can_review_community":true`) || strings.Contains(session.Body.String(), `"can_moderate":true`) {
+		t.Fatal("expected scoped reviewer")
+	}
+	for _, path := range []string{"staff/reports", "staff/suggestions", "me"} {
+		if do(t, s, "GET", "/api/v1/"+path, tok, nil).Code != 403 {
+			t.Errorf("unexpected access to %s", path)
+		}
+	}
+	s.FluxerReviewer = func(ctx context.Context, id string) bool { calls++; return id == "acct-mod@x.test" && calls != 2 }
 	check(403)
 	if calls != 2 {
 		t.Fatal("missing review recheck")

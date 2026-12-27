@@ -21,6 +21,10 @@ import (
 
 type staffRoleKey struct{}
 
+func (s *Server) reviewerEligible(ctx context.Context, a core.Account) bool {
+	return s.StaffPilot && a.TwoFactorEnabled && a.Status == "active" && s.FluxerReviewer != nil && s.FluxerReviewer(ctx, a.ID)
+}
+
 func (s *Server) staffRole(ctx context.Context, a core.Account) string {
 	if !s.StaffPilot || !a.TwoFactorEnabled || a.Status != "active" || s.Chat == nil || s.Chat.CommunityEligible == nil || !s.Chat.CommunityEligible(ctx, a.ID) {
 		return ""
@@ -97,7 +101,14 @@ func (s *Server) staffWorkspace(w http.ResponseWriter, r *http.Request, t store.
 		return
 	}
 	if r.Pattern == "GET /api/v1/staff/session" {
-		writeJSON(w, 200, map[string]any{"account_id": actor, "role": role, "can_moderate": mod, "can_manage_tickets": tickets(), "can_acknowledge": ops()})
+		reviewOnly := role == "reviewer"
+		writeJSON(w, 200, map[string]any{
+			"account_id": actor, "role": role,
+			"can_moderate":         mod,
+			"can_manage_tickets":   !reviewOnly && tickets(),
+			"can_acknowledge":      !reviewOnly && ops(),
+			"can_review_community": reviewOnly || s.FluxerReviewer != nil && s.FluxerReviewer(ctx, actor),
+		})
 		return
 	}
 	db, ok := s.DB.(store.StaffQueue)

@@ -100,7 +100,7 @@ paths:
       summary: Recheck the current Staff identity and capabilities
       responses:
         '200':
-          description: Account ID, role, can_manage_tickets, can_moderate and can_acknowledge
+          description: Account ID, role, can_manage_tickets, can_moderate, can_review_community and can_acknowledge
         '403':
           description: Dedicated Staff bearer required
   /staff/suggestions:
@@ -7590,7 +7590,7 @@ paths:
       - Staff and services
       summary: List pending Community report summaries
       operationId: postMeCommunityStaffReports
-      description: Requires current Fluxer reviewer permissions. Returns up to 50 groups and an optional overflow notice.
+      description: Requires a dedicated two-step Staff session and current Fluxer reviewer permissions. Returns up to 50 groups and an optional overflow notice.
       responses:
         '200':
           description: Current report summaries without evidence or reporter information

@@ -357,7 +357,7 @@ Discard the cluster afterwards.
 
 Install the Pakka version with the separate internal GET /v1/staff/reports
 endpoint. Use the existing server-side ticket bridge. The website exposes
-POST /api/v1/me/community/staff/reports with an OpenPak bearer session.
+POST /api/v1/me/community/staff/reports with a dedicated two-step OpenPak Staff bearer session.
 It checks eligibility and asks the Fluxer API before fetching summaries
 and again before returning them. There is no fallback to legacy roles.
 A missing permission check returns 403. An unavailable queue returns 503.
