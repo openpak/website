@@ -100,7 +100,11 @@ func (s *Server) downloadFamilies(ctx context.Context, stages map[string]string)
 	var oc []dlCard
 	for _, d := range apps {
 		if s.releaseExists(ctx, d.URL) {
-			oc = append(oc, dlCard{download: d, Label: d.Console})
+			card := dlCard{download: d, Label: d.Console}
+			if d.URL == sdToolReleases {
+				card.DescKey = "downloads.sdtool"
+			}
+			oc = append(oc, card)
 		}
 	}
 	if len(oc) > 0 {
@@ -146,7 +150,7 @@ func publishedInstaller(url string) bool {
 		return false
 	}
 	switch repo {
-	case "app", "harbor", "quay", "marina", "3ds-patcher", "ds-patcher", "ps3-patcher", "switch-patcher", "wii-patcher", "wiiu-patcher":
+	case "app", "sd-tool", "harbor", "quay", "marina", "3ds-patcher", "ds-patcher", "ps3-patcher", "switch-patcher", "wii-patcher", "wiiu-patcher":
 		return true
 	}
 	return false
@@ -210,6 +214,9 @@ func (d dlCard) GuideURL() string {
 		return d.Guide
 	}
 	const players = "https://docs.openpak.org/players/"
+	if d.URL == sdToolReleases {
+		return players + "setup/sd-tool/"
+	}
 	switch d.Kind {
 	case "downloads.kind.app":
 		return players + "app/"

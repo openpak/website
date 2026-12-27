@@ -341,3 +341,7 @@ Once per minute and on startup the shared website and app service closes up to 5
 ### Staff reply identities and drafts
 
 Authorized ticket staff use `personal_reply` to send with a verified public handle. The existing `reply` action sends as Pakka. Private notes never carry a public identity. Channel sends accept `as_pakka` only from current admins, developers or moderators who can write there. The channel `draft_reply` action reads the selected post and up to eight earlier visible messages using the caller's live permissions. Only sanitized text goes to the model. The response is private and sending requires a separate action.
+
+### SD Tool downloads
+
+The OpenPak section of `/downloads` links to the latest stable SD Tool release. The card links to the player setup guide. The light and dark screenshots at `/static/clients/sd-light.png` and `/static/clients/sd-dark.png` show the version 1.0 desktop interface.

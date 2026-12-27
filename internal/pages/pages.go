@@ -765,8 +765,11 @@ var downloads = []download{
 	{"OpenPak PS3 Patcher", "PS3", "downloads.kind.patch", "", "https://github.com/openpak/ps3-patcher/releases/latest", ""},
 }
 
-// apps is the phone app.
+// Official OpenPak apps.
+const sdToolReleases = "https://github.com/openpak/sd-tool/releases/latest"
+
 var apps = []download{
+	{"OpenPak SD Tool", "Windows · macOS · Linux", "downloads.kind.app", "", sdToolReleases, "/static/press/openpak-icon-512.png"},
 	{"OpenPak", "Android", "downloads.kind.app", "", "https://github.com/openpak/app/releases/latest", "/static/icon.svg"},
 }
 

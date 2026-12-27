@@ -1253,6 +1253,7 @@ var languages = map[string]Catalogue{
 		"downloads.community.sub":         "Independent apps and emulators built by the community for OpenPak. Maintained separately from OpenPak — check each project’s page for setup and support.",
 		"downloads.community.lemonx":      "Nintendo Switch emulator for iPhone, iPad and Mac with online play.",
 		"downloads.community.ryujinx":     "Nintendo Switch emulator for Windows, Linux and macOS with built-in OpenPak online support.",
+		"downloads.sdtool":                "For x86-64 and ARM64. Check, prepare and back up your console SD card.",
 		"downloads.community.openpakhome": "Switch 2 style HOME menu theme installer with OpenPak eShop, Community and Rewards icons.",
 	},
 }
