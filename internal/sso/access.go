@@ -49,3 +49,22 @@ func (b *NativeBridge) access(ctx context.Context, sub, ref string) (string, err
 	}
 	return "allow", nil
 }
+
+// AuditReferences checks saved enrollment references without changing access
+// or exposing account identifiers. Unknown decisions require operator review.
+func (b *NativeBridge) AuditReferences(ctx context.Context, refs map[string]string) (allowed, denied, unknown int) {
+	for sub, ref := range refs {
+		decision, err := b.access(ctx, sub, ref)
+		switch {
+		case err != nil:
+			unknown++
+		case decision == "allow":
+			allowed++
+		case decision == "deny":
+			denied++
+		default:
+			unknown++
+		}
+	}
+	return
+}

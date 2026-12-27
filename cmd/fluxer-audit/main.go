@@ -5,6 +5,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"time"
@@ -45,6 +46,25 @@ func audit() bool {
 	s := pages.Server{Identity: home, Supervision: sup, OIDC: provider, CommunityMember: func(id string) bool { return id != "" }}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
+	if len(os.Args) == 2 && os.Args[1] == "--review" {
+		var state struct {
+			Enrolled map[string]struct{ Ref string }
+		}
+		if json.NewDecoder(os.Stdin).Decode(&state) != nil || len(state.Enrolled) == 0 {
+			return false
+		}
+		refs := make(map[string]string)
+		for sub, entry := range state.Enrolled {
+			refs[sub] = entry.Ref
+		}
+		b := sso.NativeBridge{Provider: provider, Home: home, Eligible: s.FluxerHandle}
+		allowed, denied, unknown := b.AuditReferences(ctx, refs)
+		fmt.Printf("allowed=%d denied=%d unknown=%d\n", allowed, denied, unknown)
+		return unknown == 0
+	}
+	if len(os.Args) > 1 && (len(os.Args) != 2 || os.Args[1] != "--compare") {
+		return false
+	}
 	d, err := s.FluxerDirectory(ctx, home)
 	if err != nil {
 		return false

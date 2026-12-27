@@ -144,6 +144,8 @@ Check administrative access with a linked operator before reopening.
    subject per line on stdin within the trusted host. Never log the input.
    Check unmatched records before proceeding. A changed subject key can
    produce duplicate profiles.
+   Pipe the private enrollment state into `--review` on the same host to
+   recheck sealed references. Unknown decisions return a nonzero exit code.
 2. Set `COMMUNITY_FLUXER_SOCKET_DIR` to an absolute private directory with
    mode 0700 shared only with the trusted API under the same UID. The website
    creates `directory.sock` with mode 0600. The socket accepts POST requests

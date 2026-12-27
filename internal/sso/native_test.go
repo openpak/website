@@ -64,10 +64,17 @@ func TestAccessRecheck(t *testing.T) {
 	}
 	m := d.Members[0]
 	b.index = nil
+	refs := map[string]string{m.Subject: m.Reference, "wrong": m.Reference}
+	if a, d, u := b.AuditReferences(ctx, refs); a != 1 || d != 0 || u != 1 {
+		t.Fatal(a, d, u)
+	}
 	if v, e := b.access(ctx, m.Subject, m.Reference); e != nil || v != "allow" {
 		t.Fatal(v, e)
 	}
 	b.Eligible = func(context.Context, string) (string, error) { return "", nil }
+	if a, d, u := b.AuditReferences(ctx, refs); a != 0 || d != 1 || u != 1 {
+		t.Fatal(a, d, u)
+	}
 	if v, e := b.access(ctx, m.Subject, m.Reference); e != nil || v != "deny" {
 		t.Fatal(v, e)
 	}
