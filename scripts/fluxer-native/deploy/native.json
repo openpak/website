@@ -1,0 +1,4 @@
+{
+  "FLUXER_NATIVE_SOCKET": "/run/openpak/directory.sock",
+  "FLUXER_NATIVE_STATE": "/var/lib/fluxer/openpak/state.json"
+}

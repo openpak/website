@@ -40,6 +40,9 @@ func (b *NativeBridge) access(ctx context.Context, sub, ref string) (string, err
 	if err != nil || len(plain) == 0 || b.Provider.claims(Profile{ID: string(plain)})["sub"] != sub {
 		return "", errDenied
 	}
+	if !b.Provider.included(string(plain)) {
+		return "excluded", nil
+	}
 	handle, err := b.Eligible(ctx, string(plain))
 	if err != nil {
 		return "", errDenied

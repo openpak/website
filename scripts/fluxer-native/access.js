@@ -25,7 +25,7 @@ async function opRemember(m, id) {
 
 async function opSuspend(service, sub, entry) {
   const { value } = await opRPC('/access', { actor: sub, peer: entry.ref });
-  if (value === 'allow') return;
+  if (value === 'allow' || value === 'excluded') return;
   if (value !== 'deny') throw Error('unknown policy');
   const id = await service.ssoIdentityRepository.findUserId(opIssuer, sub);
   if (!id || entry.id !== String(id) || (await opSubject(id)) !== sub) throw Error('identity changed');

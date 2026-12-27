@@ -1,0 +1,36 @@
+name: Community server
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the verified arm64 server from main
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  packages: write
+jobs:
+  package:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9
+        if: inputs.publish
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and verify adapter
+        working-directory: scripts/fluxer-native
+        run: |
+          set -eu
+          image=ghcr.io/${GITHUB_REPOSITORY,,}-fluxer
+          docker build -f deploy/Containerfile --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$image:sha-${GITHUB_SHA:0:7}" .
+          if [ "${{ inputs.publish }}" = true ]; then
+            docker push "$image:sha-${GITHUB_SHA:0:7}"
+            docker tag "$image:sha-${GITHUB_SHA:0:7}" "$image:latest"
+            docker push "$image:latest"
+          fi

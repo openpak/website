@@ -1,0 +1,19 @@
+# The server runs on arm64. Use the same release as the recovery fixture.
+FROM ghcr.io/fluxerapp/fluxer:2026.1215.203449@sha256:6c1e6b7248abbb7d5df24993d7e49b2ca3d46e8152f12abc625bbcd0c05ea38c AS stock
+FROM python:3.13-alpine AS patch
+WORKDIR /patch
+COPY --from=stock /opt/fluxer/current/api/dist/chunk-SDOHEAL7.js stock.js
+COPY --from=stock /opt/fluxer/current/api/dist/AppEntrypoint.js entry.js
+COPY build.py access.js enrollment.js reconcile.js transport.js ./
+RUN python3 -B build.py stock.js api.mjs entry.js main.mjs
+
+FROM node:24-alpine AS verify
+WORKDIR /check
+COPY --from=patch /patch/*.mjs ./
+COPY *.js *.test.mjs check-entry.mjs ./
+RUN node --check api.mjs && node --check main.mjs && node check-entry.mjs main.mjs && node --test *.test.mjs
+
+FROM stock
+COPY --from=verify /check/api.mjs /opt/fluxer/current/api/dist/chunk-SDOHEAL7.js
+COPY --from=verify /check/main.mjs /opt/fluxer/current/api/dist/AppEntrypoint.js
+COPY build.py *.js *.mjs deploy/Containerfile /usr/share/openpak/fluxer-native/

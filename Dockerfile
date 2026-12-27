@@ -15,6 +15,7 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags=
 # REGISTRY_* configuration); the box's refresh timer calls `openpak-policy refresh` there.
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/openpak-policy ./cmd/openpak-policy
 
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/fluxer-audit ./cmd/fluxer-audit
 RUN mkdir -p /out/storage/media
 
 FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
@@ -22,6 +23,7 @@ WORKDIR /app
 COPY --from=build /out/app /app/app
 COPY --from=build /out/openpak-registry /app/openpak-registry
 COPY --from=build /out/openpak-policy /app/openpak-policy
+COPY --from=build /out/fluxer-audit /app/fluxer-audit
 COPY --from=build /src/web ./web
 COPY --from=build --chown=65532:65532 /out/storage/media /app/storage/media/
 # Runs unprivileged: rootless podman maps this uid into the host's subuid range, and every

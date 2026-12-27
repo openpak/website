@@ -28,6 +28,9 @@ func (b *NativeBridge) directory(ctx context.Context) (*Directory, error) {
 	defer b.refresh.Unlock()
 	next := map[string]string{}
 	d, err := b.Provider.snapshot(ctx, b.Home, false, func(ctx context.Context, id string) (string, error) {
+		if !b.Provider.included(id) {
+			return "", nil
+		}
 		handle, e := b.Eligible(ctx, id)
 		if e == nil && handle != "" {
 			sub := b.Provider.claims(Profile{ID: id})["sub"].(string)
@@ -61,7 +64,7 @@ func (b *NativeBridge) apply(ctx context.Context, q nativeRequest) (string, erro
 	a := b.index[q.Actor]
 	fresh := time.Now().Before(b.until)
 	b.mu.RUnlock()
-	if !fresh || a == "" {
+	if !fresh || !b.Provider.included(a) {
 		return "", errDenied
 	}
 	if handle, err := b.Eligible(ctx, a); err != nil || handle == "" {

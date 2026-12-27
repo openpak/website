@@ -97,6 +97,16 @@ func TestFluxerOIDC(t *testing.T) {
 		}
 		return url.Values{"client_id": {"fluxer"}, "grant_type": {"authorization_code"}, "code": {u.Query().Get("code")}, "redirect_uri": {cb}, "code_verifier": {verifier}}
 	}
+	excluded := issue()
+	if err := p.configureAudience("test:other"); err != nil {
+		t.Fatal(err)
+	}
+	request(target, nil, "", 403)
+	request(target, approval, "", 403)
+	request("/oidc/token", excluded, secret, 400)
+	if err := p.configureAudience("test:" + a.ID); err != nil {
+		t.Fatal(err)
+	}
 	f := issue()
 	f.Set("code_verifier", strings.Repeat("w", 43))
 	request("/oidc/token", f, secret, 400)

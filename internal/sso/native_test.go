@@ -88,3 +88,41 @@ func TestAccessRecheck(t *testing.T) {
 		t.Fatal("failure is not denial")
 	}
 }
+
+func TestStagingAudience(t *testing.T) {
+	p := &Provider{client: Client{ID: "fluxer"}, subjectKey: []byte(strings.Repeat("x", 32))}
+	for _, bad := range []string{"", "test:", "test:privateA,", "test:*", "test:privateA,privateA", "ALL", " all", "test:private A"} {
+		if p.configureAudience(bad) == nil {
+			t.Fatalf("accepted %q", bad)
+		}
+	}
+	ctx := context.Background()
+	b := NativeBridge{Home: syntheticDirectory{}, Provider: p, Eligible: func(_ context.Context, id string) (string, error) { return "tester" + id, nil }}
+	full, err := b.directory(ctx)
+	if err != nil || len(full.Members) != 4 {
+		t.Fatal("missing full directory", err)
+	}
+	if err = p.configureAudience("test:privateA,privateC"); err != nil {
+		t.Fatal(err)
+	}
+	selected, err := b.directory(ctx)
+	if err != nil || len(selected.Members) != 2 {
+		t.Fatal("wrong staging audience", err)
+	}
+	for _, m := range full.Members {
+		want := "excluded"
+		if m.Handle == "testerprivateA" || m.Handle == "testerprivateC" {
+			want = "allow"
+		}
+		if got, err := b.access(ctx, m.Subject, m.Reference); err != nil || got != want {
+			t.Fatal(got, err)
+		}
+		_, err := b.apply(ctx, nativeRequest{Actor: m.Subject, Action: "member"})
+		if (err == nil) != (want == "allow") {
+			t.Fatal("member recheck failed")
+		}
+	}
+	if p.configureAudience("all") != nil || !p.included("privateD") || p.included("") {
+		t.Fatal("bad full audience")
+	}
+}

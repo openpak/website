@@ -93,3 +93,12 @@ test('a session without a unique OpenPak identity cannot access pilot history', 
   ctx.opSubject = async () => { throw Error('unavailable'); };
   assert.equal(await ctx.opSessionAllowed(42n), false);
 });
+test('staging exclusion denies access without removing pilot membership', async () => {
+  const { ctx, service, entry, calls } = fixture();
+  ctx.opState.enrolled.sub = entry;
+  ctx.opRPC = async () => ({ value: 'excluded' });
+  assert.equal(await ctx.opSessionAllowed(42n), false);
+  await ctx.opSuspend(service, 'sub', entry);
+  assert.deepEqual(calls, []);
+  assert.equal(entry.denied, undefined);
+});

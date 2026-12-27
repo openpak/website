@@ -1,0 +1,20 @@
+[Unit]
+Description=OpenPak Community (Fluxer)
+After=openpak-website.service
+Requires=openpak-website.service
+
+[Container]
+Image=ghcr.io/openpak/website-fluxer:latest
+ContainerName=openpak-fluxer
+Network=openpak
+EnvironmentFile=%h/openpak/community/fluxer.env
+Volume=openpak-fluxer-staging:/var/lib/fluxer:U
+Volume=%h/openpak/community/native.json:/etc/fluxer/openpak-native.json:ro
+Volume=%h/openpak/community/bridge:/run/openpak:ro
+Environment=FLUXER_UPDATE_CHECK=false
+Environment=FLUXER_LIVEKIT_ENABLED=false
+AutoUpdate=registry
+
+[Service]
+Restart=on-failure
+TimeoutStartSec=600

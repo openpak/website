@@ -191,3 +191,37 @@ membership is absent and its identity remains. Remove the marker and wait
 for another check. Verify the same identity rejoins without privileged
 roles or duplicate accounts. Compare message and relationship counts
 at each stage. Destroy the disposable container and volume after testing.
+
+### Restricted Community deployment
+
+The website image includes `/app/fluxer-audit`. Set
+`COMMUNITY_FLUXER_AUDIENCE=test:<account-id>,<account-id>` using immutable
+OpenPak account IDs without spaces. The bridge requires an explicit audience.
+Malformed or empty settings fail startup. Only use `all` after verification.
+This switch is independent of Companion. It narrows existing policy and
+cannot admit a suspended, supervised or otherwise ineligible player.
+
+The same filter applies to consent, token exchange, profile resolution,
+directory results, enrollment checks and session access. The private
+`/access` response `excluded` blocks access but does not remove a membership.
+Stop the staging API and gateway before changing audiences so existing
+connections cannot survive a change. Restrict ingress at the network layer
+as well. Start with a restored volume and invalidate old sessions on the
+copy before allowing testers in. Keep outgoing mail, push and bot publication
+disabled on staging. Never connect two servers to the same data volume.
+
+The **Community server** workflow on main checks the arm64 image against
+the recovered upstream release and tests the adapter. Run it with publication
+disabled first. The publish option writes `ghcr.io/openpak/website-fluxer:latest`
+and a short SHA tag. The source inputs are
+[Fluxer](https://github.com/fluxerapp/fluxer/tree/3679864de7b730b0ef817b724249260006128897)
+and the adapter in `scripts/fluxer-native`. Retain the matching revisions.
+
+The example Quadlet in `scripts/fluxer-native/deploy` has no port publishing
+or automatic startup. Prepare the named staging volume from a verified
+backup first. Under `~/openpak/community`, install the supplied `native.json`,
+a private server environment file and an owner-only `bridge` directory.
+Mount the same directory read-write at `/run/openpak` in the website service,
+set `COMMUNITY_FLUXER_SOCKET_DIR=/run/openpak` and map both processes to
+UID 65532. The API mounts the directory read-only. Verify gateway and
+sign-in checks on the internal service before configuring any test ingress.

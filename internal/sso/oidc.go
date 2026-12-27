@@ -25,6 +25,7 @@ import (
 // Provider is a confidential, single-client authorization-code provider.
 // Its codes and profile tokens never enter the legacy subsite code store.
 type Provider struct {
+	testers               map[string]bool
 	AvatarPNG             func(context.Context, string) ([]byte, error)
 	Friends               *FriendBridge
 	issuer, callback, kid string
@@ -45,7 +46,17 @@ func ProviderFromEnv() (*Provider, error) {
 	if callback == "" {
 		return nil, nil
 	}
-	return NewProvider("https://openpak.org", callback, os.Getenv("FLUXER_OIDC_SECRET"), os.Getenv("FLUXER_OIDC_SUBJECT_KEY"), os.Getenv("FLUXER_OIDC_KEY_FILE"))
+	p, err := NewProvider("https://openpak.org", callback, os.Getenv("FLUXER_OIDC_SECRET"), os.Getenv("FLUXER_OIDC_SUBJECT_KEY"), os.Getenv("FLUXER_OIDC_KEY_FILE"))
+	if err != nil {
+		return nil, err
+	}
+	audience, set := os.LookupEnv("COMMUNITY_FLUXER_AUDIENCE")
+	if set || os.Getenv("COMMUNITY_FLUXER_SOCKET_DIR") != "" {
+		if err := p.configureAudience(audience); err != nil {
+			return nil, err
+		}
+	}
+	return p, nil
 }
 
 func NewProvider(issuer, callback, secret, subjectKey, file string) (*Provider, error) {
@@ -113,7 +124,7 @@ func (p *Provider) Register(mux *http.ServeMux, authorize http.HandlerFunc, reso
 		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		g, valid := p.profiles.Redeem(p.client.ID, token, "", "")
 		if ok && valid {
-			if a, ok := resolve(r.Context(), g.SessionID); ok && a.ID == g.AccountID && a.Handle != "" {
+			if a, ok := resolve(r.Context(), g.SessionID); ok && p.included(a.ID) && a.ID == g.AccountID && a.Handle != "" {
 				info := p.claims(a)
 				if g.ShareAvatar && p.AvatarPNG != nil {
 					ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
@@ -147,7 +158,7 @@ var approvalPage = template.Must(template.New("consent").Parse(`<!doctype html><
   {{if .Avatar}}<label><input type="checkbox" name="avatar" value="yes" checked> Use my OpenPak avatar if my Community profile has no picture.</label>{{end}}
   <button class="btn primary" name="allow" value="yes">Continue to OpenPak Community</button>
   <a href="/account">Cancel</a>
-  {{if .Avatar}}<a href="/static/fluxer-openpak-avatar-1.tar.gz">Download Fluxer server source (AGPL)</a>{{end}}
+  <p><a href="https://github.com/fluxerapp/fluxer/tree/3679864de7b730b0ef817b724249260006128897">Fluxer server source</a> · <a href="https://github.com/openpak/website/tree/main/scripts/fluxer-native">OpenPak changes</a></p>
  </form>
 </main></html>`))
 
@@ -176,7 +187,7 @@ func (p *Provider) Authorize(w http.ResponseWriter, r *http.Request, sid, csrf s
 		http.Redirect(w, r, "/login?next="+url.QueryEscape(r.URL.RequestURI()), 303)
 		return
 	}
-	if a.ID == "" || a.Handle == "" || csrf == "" {
+	if !p.included(a.ID) || a.Handle == "" || csrf == "" {
 		http.Error(w, "An eligible OpenPak account with a handle is required.", 403)
 		return
 	}
@@ -245,7 +256,7 @@ func (p *Provider) token(w http.ResponseWriter, r *http.Request, resolve Resolve
 		return
 	}
 	a, valid := resolve(r.Context(), g.SessionID)
-	if !valid || a.ID != g.AccountID || a.Handle == "" {
+	if !valid || !p.included(a.ID) || a.ID != g.AccountID || a.Handle == "" {
 		respond(w, 400, fields{"error": "invalid_grant"})
 		return
 	}
