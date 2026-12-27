@@ -10,7 +10,7 @@ RUN python3 -B build.py stock.js api.mjs entry.js main.mjs
 FROM node:24-alpine AS verify
 WORKDIR /check
 COPY mobile-web.mjs publisher.mjs pakka.png ./
-COPY --from=stock /opt/fluxer/current/app/static/assets/895300cfbb81b3ca.js /opt/fluxer/current/app/static/assets/a87c3330340a0383.js /opt/fluxer/current/app/static/assets/357c7b836591e56b.js /opt/fluxer/current/app/static/assets/819364c4ce267eae.js /opt/fluxer/current/app/static/assets/481deb3d19c9d672.js ./static/assets/
+COPY --from=stock /opt/fluxer/current/app/static/assets/895300cfbb81b3ca.js /opt/fluxer/current/app/static/assets/134b13d990e324df.js /opt/fluxer/current/app/static/assets/a87c3330340a0383.js /opt/fluxer/current/app/static/assets/357c7b836591e56b.js /opt/fluxer/current/app/static/assets/819364c4ce267eae.js /opt/fluxer/current/app/static/assets/481deb3d19c9d672.js ./static/assets/
 COPY --from=stock /opt/fluxer/current/app/static/index.html /opt/fluxer/current/app/static/auth-index.html /opt/fluxer/current/app/static/sw.js /opt/fluxer/current/app/static/module-map.json ./static/
 RUN node mobile-web.mjs static web
 COPY --from=patch /patch/*.mjs ./

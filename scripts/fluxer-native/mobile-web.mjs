@@ -49,9 +49,22 @@ const updateLoader = chunk('assets/819364c4ce267eae.js', text =>
   once(text, 'fluxer://auth/sso/callback', 'org.openpak.community://auth/sso/callback'));
 const publisher = installPublisher({chunk, once, output, sha, sri, updates,
   asset: process.argv[4] ?? 'pakka.png'});
-const updateShell = chunk('assets/481deb3d19c9d672.js', text => publisher.update(updateRoot(updateLoader(text))));
+// Capture only a DM path on gateway session expiry. A normal logout,
+// account switch or an arbitrary query string must not set a return URL.
+const authFile = 'assets/134b13d990e324df.js';
+const updateAuth = chunk(authFile, text => {
+  assert.equal(sha(text), '560f30df82d4c9303a18fc5bb908744212ec7ae3b041f17e27c1887e63942a67');
+  const close = 'async handleConnectionClosed({code:e,accountKey:t}){';
+  text = once(text, close, close + 'const opPath=window.location.pathname;');
+  const invalid = '4004===e&&a.invalidatedCurrentSession&&!r.rB.isSuspended&&this.handleLogout()';
+  text = once(text, invalid, invalid.slice(0,-2) + '({opPath})');
+  const logout = 'handleLogout(e){a.default.reset()';
+  text = once(text, logout, 'handleLogout(e){const opLogin=/^[/]channels[/]@me[/][1-9][0-9]{0,18}$/.test(e?.opPath)?"/login?redirect_to="+encodeURIComponent(e.opPath):"/login";a.default.reset()');
+  return once(text, 'then(e=>{e.replaceWith("/login")})', 'then(e=>{e.replaceWith(opLogin)})');
+});
+const updateShell = chunk('assets/481deb3d19c9d672.js', text => updateAuth(publisher.update(updateRoot(updateLoader(text)))));
 for (const name of ['index.html', 'auth-index.html', 'sw.js']) {
-  const page = publisher.update(updateShell(updateRoot(read(name))));
+  const page = updateAuth(publisher.update(updateShell(updateRoot(read(name)))));
   emit(name, name === 'sw.js' ? publisher.precache(page) : page);
 }
 emit('module-map.json', map);
@@ -92,3 +105,48 @@ for (const path of ['/', '/app']) {
 console.log('PASS signed-in launch, OpenPak redirect and existing query and fragment routing');
 
 checkPublisher(checkedMap, output, publisher.avatar);
+
+// Exercise the shipped authentication module, including async invalidation.
+const authModule = checkedMap.modules['fluxer_app/src/features/auth/state/Authentication.ts'];
+const authBundle = readFileSync(output + '/' + authModule.files[0], 'utf8');
+assert.equal(sha(authBundle), checkedMap.assets[authModule.files[0]]);
+const authChunks = [];
+const location = {pathname: '/channels/@me/123'};
+runInNewContext(authBundle, {rspackChunkfluxer_app:authChunks, window:{location}}, {timeout:2000});
+const redirects = [];
+const authDeps = {
+  17786: {default:{reset(){}}},
+  781691: {rB:{isSuspended:false}},
+  579012: {default:{currentAccountKey:'active', async handleConnectionClosed(code, key) {
+    location.pathname = '/login';
+    return {invalidatedCurrentSession:key === 'active'};
+  }}},
+  925438: {V:class {}},
+  840018: {l_:()=>{}},
+  457446: {replaceWith:path => redirects.push(path)},
+};
+const requireAuth = id => authDeps[id];
+requireAuth.d = (target, fields, values) => Object.assign(target, values);
+const exported = {};
+authChunks[0][1][authModule.id]({}, exported, requireAuth);
+const auth = exported.A;
+const flush = () => new Promise(resolve => setImmediate(resolve));
+await auth.handleConnectionClosed({code:4004});
+await flush();
+assert.deepEqual(redirects.splice(0), ['/login?redirect_to=%2Fchannels%2F%40me%2F123']);
+for (const path of ['//example.org','/channels/@me/0','/channels/@me/123/other','/channels/@me/12%3F','/channels/1/2']) {
+  location.pathname = path;
+  await auth.handleConnectionClosed({code:4004});
+  await flush();
+  assert.deepEqual(redirects.splice(0), ['/login']);
+}
+location.pathname = '/channels/@me/123';
+auth.handleLogout();
+auth.handleLogout({skipRedirect:true});
+await auth.handleConnectionClosed({code:4004, accountKey:'other'});
+await auth.handleConnectionClosed({code:1000});
+authDeps[781691].rB.isSuspended = true;
+await auth.handleConnectionClosed({code:4004});
+await flush();
+assert.deepEqual(redirects, ['/login']);
+console.log('PASS expired conversation routing and ordinary logout isolation');

@@ -268,6 +268,14 @@ channel visibility on the restored server before deployment. No grant
 is made by the redirect. URLs with a query string or a fragment and all
 other routes retain Fluxer routing.
 
+On gateway close 4004, the installed web client preserves a numeric
+`/channels/@me/<id>` path only when Fluxer invalidates the active session.
+It captures the path before async account cleanup and passes it through
+the ordinary login redirect without the query or fragment. The server
+still enforces channel access after OpenPak consent. Verify a cold start
+with an expired session and an explicit logout separately. Logout must
+return to plain `/login` without carrying a conversation destination.
+
 The installed web app marks original, delivered Updates from the configured
 Pakka bot with a checkmarked OpenPak label and the bundled website avatar.
 Every Updates message starts a new header. Keep the publisher ID in
