@@ -10,8 +10,8 @@ RUN python3 -B build.py stock.js api.mjs entry.js main.mjs
 FROM node:24-alpine AS verify
 WORKDIR /check
 COPY --from=patch /patch/*.mjs ./
-COPY *.js *.test.mjs check-entry.mjs ./
-RUN node --check api.mjs && node --check main.mjs && node check-entry.mjs main.mjs && node --test *.test.mjs
+COPY *.js *.test.mjs check-entry.mjs check-mobile.mjs ./
+RUN node --check api.mjs && node --check main.mjs && node check-entry.mjs main.mjs && node check-mobile.mjs api.mjs && node --test *.test.mjs
 
 FROM stock
 COPY --from=verify /check/api.mjs /opt/fluxer/current/api/dist/chunk-SDOHEAL7.js

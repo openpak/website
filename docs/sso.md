@@ -171,6 +171,7 @@ python3 scripts/fluxer-native/build.py "$d/chunk-SDOHEAL7.js" api.mjs "$d/AppEnt
 node --check api.mjs
 node --check main.mjs
 node scripts/fluxer-native/check-entry.mjs main.mjs
+node scripts/fluxer-native/check-mobile.mjs api.mjs
 node --test scripts/fluxer-native/*.test.mjs
 ```
 
@@ -200,6 +201,10 @@ OpenPak account IDs without spaces. The bridge requires an explicit audience.
 Malformed or empty settings fail startup. Only use `all` after verification.
 This switch is independent of Companion. It narrows existing policy and
 cannot admit a suspended, supervised or otherwise ineligible player.
+
+Mobile and web requests must return the client binding from the matching
+sign-in start. Both enforce a linked account’s second factor if configured.
+Older mobile builds that omit the binding must be updated.
 
 The same filter applies to consent, token exchange, profile resolution,
 directory results, enrollment checks and session access. The private

@@ -12,6 +12,13 @@ if (
 ):
     raise SystemExit("unexpected Fluxer API build")
 s = raw.decode()
+# Our client sends the binding on both mobile login and reauthentication.
+# Enforce the same account protections as browser sign-in.
+for flag in ("MOBILE_REQUIRES_CLIENT_BINDING", "MOBILE_REQUIRES_SSO_SECOND_FACTOR"):
+    setting = f"var {flag} = false;"
+    if s.count(setting) != 1:
+        raise SystemExit("unexpected mobile SSO policy")
+    s = s.replace(setting, f"var {flag} = true;")
 needle = "    return this.cachedSsoService;"
 assert s.count(needle) == 1
 s = s.replace(
