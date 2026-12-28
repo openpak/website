@@ -9,10 +9,10 @@ RUN python3 -B build.py stock.js api.mjs entry.js main.mjs
 
 FROM node:24-alpine AS verify
 WORKDIR /check
-COPY mobile-web.mjs publisher.mjs pakka.png ./
-COPY --from=stock /opt/fluxer/current/app/static/assets/895300cfbb81b3ca.js /opt/fluxer/current/app/static/assets/134b13d990e324df.js /opt/fluxer/current/app/static/assets/a87c3330340a0383.js /opt/fluxer/current/app/static/assets/357c7b836591e56b.js /opt/fluxer/current/app/static/assets/819364c4ce267eae.js /opt/fluxer/current/app/static/assets/481deb3d19c9d672.js ./static/assets/
-COPY --from=stock /opt/fluxer/current/app/static/index.html /opt/fluxer/current/app/static/auth-index.html /opt/fluxer/current/app/static/sw.js /opt/fluxer/current/app/static/module-map.json ./static/
-RUN node mobile-web.mjs static web
+COPY client/verify.mjs client/
+COPY client/assets/ client/assets/
+COPY community-web/ web/
+RUN node client/verify.mjs web "$(node -p "require('./web/version.json').version")"
 COPY --from=patch /patch/*.mjs ./
 COPY *.js *.test.mjs check-entry.mjs check-mobile.mjs check-report.mjs ./
 RUN node --check api.mjs && node --check main.mjs && node check-entry.mjs main.mjs && node check-mobile.mjs api.mjs && node check-report.mjs api.mjs && node --test *.test.mjs
@@ -22,3 +22,4 @@ COPY --from=verify /check/web/ /opt/fluxer/current/app/static/
 COPY --from=verify /check/api.mjs /opt/fluxer/current/api/dist/chunk-SDOHEAL7.js
 COPY --from=verify /check/main.mjs /opt/fluxer/current/api/dist/AppEntrypoint.js
 COPY build.py *.js *.mjs deploy/Containerfile /usr/share/openpak/fluxer-native/
+COPY client/ /usr/share/openpak/fluxer-native/client/

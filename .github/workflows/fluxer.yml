@@ -10,13 +10,55 @@ permissions:
   contents: read
   packages: write
 jobs:
+  web:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: fluxerapp/fluxer
+          ref: a53b83280dd9b1d233504110477bef3e9e721511
+          path: fluxer
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Build Community web client and check browser handoff
+        run: |
+          set -euo pipefail
+          npm install -g pnpm@11.27.0
+          archive=wasm-bindgen-0.2.130-x86_64-unknown-linux-musl
+          curl --retry 3 -fsSL "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.130/$archive.tar.gz" -o bindgen.tar.gz
+          echo '9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f  bindgen.tar.gz' | sha256sum -c -
+          tar xzf bindgen.tar.gz "$archive/wasm-bindgen"
+          export PATH="$PWD/$archive:$PATH"
+          bash scripts/fluxer-native/client/build.sh fluxer "$(date -u +%Y.%m%d.%H%M%S)"
+          tar -C fluxer/fluxer_app/dist -cf community-web.tar .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: community-web
+          path: community-web.tar
+          retention-days: 1
   package:
+    needs: web
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: community-web
+      - name: Stage verified web client
+        run: |
+          mkdir scripts/fluxer-native/community-web
+          tar xf community-web.tar -C scripts/fluxer-native/community-web
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9
         if: inputs.publish
         with:

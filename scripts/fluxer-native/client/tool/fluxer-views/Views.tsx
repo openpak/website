@@ -1,0 +1,290 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { useRef, useEffect, useState, type ReactNode } from 'react';
+
+import css from './Views.module.css';
+
+type Game = {
+	id: number;
+	name: string;
+	status: string;
+	console: string;
+	art_url?: string;
+	title_id?: string;
+	title_ids?: string[];
+	features?: { supported: boolean; label: string }[];
+};
+type Count = { namespace: string; title_id: string; players: number };
+type Event = { id: string; start: string; end: string; game: string; title: string; detail?: string };
+const host = 'https://openpak.org';
+
+function useFeed<T>(path: string, key: string, interval: number) {
+	const [rows, setRows] = useState<T[]>();
+	const [failed, setFailed] = useState(false);
+	const [attempt, retry] = useState(0);
+	useEffect(() => {
+		const controller = new AbortController();
+		const { signal } = controller;
+		let timer: number;
+		async function refresh() {
+			try {
+				const response = await fetch(host + path, {
+					credentials: 'omit',
+					referrerPolicy: 'no-referrer',
+					signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+				});
+				if (!response.ok) throw Error();
+				const data = (await response.json())[key];
+				if (!Array.isArray(data)) throw Error();
+				if (!signal.aborted) {
+					setRows(data);
+					setFailed(false);
+				}
+			} catch {
+				if (!signal.aborted) setFailed(true);
+			}
+			if (!signal.aborted) timer = window.setTimeout(refresh, interval);
+		}
+		void refresh();
+		return () => {
+			controller.abort();
+			window.clearTimeout(timer);
+		};
+	}, [path, key, interval, attempt]);
+	return { rows, failed, reload: () => retry((x) => x + 1) };
+}
+
+export function Games() {
+	const dialog = useRef<HTMLDialogElement>(null);
+	const [selected, select] = useState<Game>();
+	const catalogue = useFeed<Game>('/api/v1/titles', 'titles', 300000);
+	const status = useFeed<Count>('/api/v1/status', 'titles', 60000);
+	const [query, search] = useState('');
+	const [platform, filter] = useState('');
+	const [active, toggle] = useState(false);
+	const counts = new Map(
+		(status.failed ? [] : (status.rows ?? [])).map((x) => [
+			x.namespace + ':' + x.title_id.toLowerCase(),
+			x.players,
+		]),
+	);
+	const games = (catalogue.rows ?? [])
+		.filter((g) => ['live', 'beta'].includes(g.status))
+		.map((g) => {
+			const prefix = g.console.toLowerCase().replaceAll(' ', '') + ':';
+			const ids = new Set([g.title_id ?? '', ...(g.title_ids ?? [])].map((x) => prefix + x.toLowerCase()));
+			const known = [...ids].filter((k) => counts.has(k));
+			return { ...g, players: known.length ? known.reduce((n, k) => n + counts.get(k)!, 0) : null };
+		});
+	const visible = games
+		.filter(
+			(g) =>
+				(!platform || platform === g.console) &&
+				(!active || g.players) &&
+				g.name.toLowerCase().includes(query.trim().toLowerCase()),
+		)
+		.sort((a, b) => (b.players ?? 0) - (a.players ?? 0) || a.name.localeCompare(b.name));
+	return (
+		<>
+			<div className={css.controls}>
+				<input
+					type="search"
+					aria-label="Search games"
+					placeholder="Search games"
+					value={query}
+					onChange={(e) => search(e.target.value)}
+				/>
+				<select aria-label="Console" value={platform} onChange={(e) => filter(e.target.value)}>
+					<option value="">All consoles</option>
+					{[...new Set(games.map((g) => g.console))].map((x) => (
+						<option key={x}>{x}</option>
+					))}
+				</select>
+				<button aria-pressed={active} onClick={() => toggle(!active)}>
+					Playing now
+				</button>
+			</div>
+			{catalogue.failed && <button onClick={catalogue.reload}>Catalogue unavailable · Retry</button>}
+			{status.failed && <button onClick={status.reload}>Player counts unavailable · Retry</button>}
+			{!catalogue.rows && !catalogue.failed && 'Loading games…'}
+			{catalogue.rows && !visible.length && 'No games match these filters.'}
+			<div className={css.cards}>
+				{visible.map((g) => {
+					const art =
+						g.art_url &&
+						/^\/(?:static\/art\/titles\/[\w.-]+|titles\/icon\/[a-f0-9]+)(?:\?v=\w+)?$/i.test(g.art_url);
+					const features = g.features?.filter((f) => f.supported) ?? [];
+					return (
+						<article key={g.id}>
+							<div className={css.cover}>
+								{g.name.slice(0, 1)}
+								{art && (
+									<img
+										loading="lazy"
+										alt=""
+										referrerPolicy="no-referrer"
+										src={host + g.art_url}
+										onError={(e) => (e.currentTarget.hidden = true)}
+									/>
+								)}
+							</div>
+							<small>
+								{g.console} · {g.status === 'live' ? 'Live' : 'Beta'}
+							</small>
+							<h3>{g.name}</h3>
+							<strong>{g.players === null ? 'Count unavailable' : g.players + ' playing'}</strong>
+							<button
+								aria-label={'Details for ' + g.name}
+								onClick={() => {
+									select(g);
+									dialog.current?.showModal();
+								}}
+							>
+								{features.length
+									? features.length + ' supported ' + (features.length === 1 ? 'feature' : 'features')
+									: 'Game details'}{' '}
+								→
+							</button>
+						</article>
+					);
+				})}
+			</div>
+			<dialog ref={dialog} className={css.details} aria-label="Game details">
+				<form method="dialog">
+					<button>Close</button>
+				</form>
+				{selected && (
+					<>
+						<small>
+							{selected.console} · {selected.status === 'live' ? 'Live' : 'Beta'}
+						</small>
+						<h3>{selected.name}</h3>
+						{selected.features
+							?.filter((f) => f.supported)
+							.map((f) => (
+								<p key={f.label}>{f.label}</p>
+							))}
+					</>
+				)}
+			</dialog>
+		</>
+	);
+}
+
+function midnight(d: Date, offset = 0) {
+	return new Date(d.getFullYear(), d.getMonth(), d.getDate() + offset);
+}
+function month(d: Date, offset = 0) {
+	return new Date(d.getFullYear(), d.getMonth() + offset, 1);
+}
+function occurs(event: Event, day: Date) {
+	return Date.parse(event.start) < +midnight(day, 1) && Date.parse(event.end) > +day;
+}
+const dateLabel = new Intl.DateTimeFormat(undefined, { dateStyle: 'full' });
+const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
+export function Calendar() {
+	const feed = useFeed<Event>('/static/announce/community/calendar.json', 'events', 300000);
+	const today = midnight(new Date());
+	const [selected, select] = useState(today);
+	const [game, filter] = useState('');
+	const events = (feed.rows ?? [])
+		.filter((e) => (!game || game === e.game) && Date.parse(e.start) < Date.parse(e.end))
+		.sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+	const first = month(selected);
+	const start = midnight(first, -((first.getDay() + 6) % 7));
+	const agenda = events.filter((e) => occurs(e, selected));
+	const next = events.find((e) => Date.parse(e.start) >= +midnight(selected, 1));
+	return (
+		<>
+			<div className={css.controls}>
+				<button aria-label="Previous month" onClick={() => select(month(selected, -1))}>
+					‹
+				</button>
+				<h3>{first.toLocaleString(undefined, { month: 'long', year: 'numeric' })}</h3>
+				<button aria-label="Next month" onClick={() => select(month(selected, 1))}>
+					›
+				</button>
+				<button onClick={() => select(today)}>Today</button>
+				<select aria-label="Game" onChange={(e) => filter(e.target.value)} value={game}>
+					<option value="">All games</option>
+					{[...new Set(feed.rows?.map((e) => e.game))].map((x) => (
+						<option key={x}>{x}</option>
+					))}
+				</select>
+			</div>
+			{feed.failed && <button onClick={feed.reload}>Schedule unavailable · Retry</button>}
+			<div className={css.calendar}>
+				<div className={css.grid}>
+					{Array.from({ length: 7 }, (_, i) => (
+						<small key={i}>{midnight(start, i).toLocaleString(undefined, { weekday: 'short' })}</small>
+					))}
+					{Array.from({ length: 42 }, (_, i) => {
+						const day = midnight(start, i);
+						const items = events.filter((e) => occurs(e, day));
+						return (
+							<button
+								key={i}
+								aria-label={dateLabel.format(day)}
+								aria-pressed={+day === +selected}
+								aria-current={+day === +today ? 'date' : undefined}
+								data-outside={day.getMonth() !== first.getMonth()}
+								onClick={() => select(day)}
+							>
+								{day.getDate()}
+								<span>{items.length ? '●'.repeat(Math.min(3, items.length)) : '\u00a0'}</span>
+							</button>
+						);
+					})}
+				</div>
+				<aside>
+					<h3>{dateLabel.format(selected)}</h3>
+					{!feed.rows && !feed.failed && 'Loading events…'}
+					{feed.rows && !agenda.length && <p>No events on this day.</p>}
+					{agenda.map((e) => (
+						<article key={e.id}>
+							<small>{e.game}</small>
+							<h3>{e.title}</h3>
+							<strong>
+								{Date.parse(e.start) < +selected ? 'Ongoing' : time.format(new Date(e.start))} –{' '}
+								{Date.parse(e.end) >= +midnight(selected, 1) ? 'end of day' : time.format(new Date(e.end))}
+							</strong>
+							<p>{e.detail}</p>
+						</article>
+					))}
+					{next && <button onClick={() => select(midnight(new Date(next.start)))}>Next event →</button>}
+				</aside>
+			</div>
+		</>
+	);
+}
+
+export function Views({
+	name,
+	View,
+	children,
+}: {
+	name: string;
+	View: () => ReactNode;
+	children: ReactNode;
+}) {
+	const [posts, toggle] = useState(false);
+
+	return (
+		<>
+			<div className={css.tabs}>
+				<button aria-pressed={!posts} onClick={() => toggle(false)}>
+					{name}
+				</button>
+				<button aria-pressed={posts} onClick={() => toggle(true)}>
+					Discussions
+				</button>
+			</div>
+			{posts ? (
+				children
+			) : (
+				<section className={css.body}>
+					<View />
+				</section>
+			)}
+		</>
+	);
+}

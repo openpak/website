@@ -1,0 +1,164 @@
+diff --git a/fluxer_common/js/fluxer-constants/src/SsoConstants.ts b/fluxer_common/js/fluxer-constants/src/SsoConstants.ts
+--- a/fluxer_common/js/fluxer-constants/src/SsoConstants.ts
++++ b/fluxer_common/js/fluxer-constants/src/SsoConstants.ts
+@@ -1,5 +1,5 @@
+|// SPDX-License-Identifier: AGPL-3.0-or-later
+|
+-export const SSO_MOBILE_CALLBACK_URI = 'fluxer://auth/sso/callback';
++export const SSO_MOBILE_CALLBACK_URI = 'org.openpak.community://auth/sso/callback';
+|
+|export const SSO_MOBILE_STATE_PREFIX = 'm.';
+diff --git a/fluxer_app/src/app/router/routes/RootRoutes.tsx b/fluxer_app/src/app/router/routes/RootRoutes.tsx
+--- a/fluxer_app/src/app/router/routes/RootRoutes.tsx
++++ b/fluxer_app/src/app/router/routes/RootRoutes.tsx
+@@ -1,5 +1,6 @@
+|// SPDX-License-Identifier: AGPL-3.0-or-later
+|
++import {defaultPath} from '@app/features/openpak/community';
+|import {Routes} from '@app/app/Routes';
+|import {afterSessionInitialization} from '@app/app/router/policy/AuthRouteRedirectPolicy';
+|import {NotFoundPage} from '@app/features/app/components/pages/NotFoundPage';
+@@ -8,11 +9,8 @@
+|import {createRoute} from '@app/features/platform/components/router/RouterBuilder';
+|import {Redirect} from '@app/features/platform/components/router/RouterTypes';
+|
+-const enterDefaultLanding = afterSessionInitialization(() => {
+-	if (readAuthenticatedRuntimeContext() === null) {
+-		return new Redirect(Routes.LOGIN);
+-	}
+-	return new Redirect(getDefaultLandingPath());
++const enterDefaultLanding = afterSessionInitialization(({url}) => {
++	return new Redirect(defaultPath(url, readAuthenticatedRuntimeContext() !== null, Routes.LOGIN, getDefaultLandingPath));
+|});
+|
+|export const notFoundRoute = createRoute({
+diff --git a/fluxer_app/src/features/auth/state/Authentication.ts b/fluxer_app/src/features/auth/state/Authentication.ts
+--- a/fluxer_app/src/features/auth/state/Authentication.ts
++++ b/fluxer_app/src/features/auth/state/Authentication.ts
+@@ -1,5 +1,6 @@
+|// SPDX-License-Identifier: AGPL-3.0-or-later
+|
++import {loginPath} from '@app/features/openpak/community';
+|import type {RuntimeConfigSnapshot} from '@app/features/app/state/InstanceSnapshotStore';
+|import type {AccountRestriction} from '@app/features/auth/state/AccountRestriction';
+|import ExperimentAssignments from '@app/features/experiment/state/ExperimentAssignments';
+@@ -60,10 +61,11 @@
+|	}
+|
+|	async handleConnectionClosed({code, accountKey}: {code: number; accountKey?: string | null}): Promise<void> {
++		const expiredPath = window.location.pathname;
+|		const failedAccountKey = accountKey === undefined ? SessionManager.currentAccountKey : accountKey;
+|		const result = await SessionManager.handleConnectionClosed(code, failedAccountKey);
+|		if (code === 4004 && result.invalidatedCurrentSession && !AccountScopedWork.isSuspended) {
+-			this.handleLogout();
++			this.handleLogout({expiredPath});
+|		}
+|	}
+|
+@@ -105,13 +107,13 @@
+|		this.accountRestriction = null;
+|	}
+|
+-	handleLogout(options?: {skipRedirect?: boolean}): void {
++	handleLogout(options?: {skipRedirect?: boolean; expiredPath?: string}): void {
+|		ExperimentAssignments.reset();
+|		this.handleMfaTicketClear();
+|		this.handleAccountRestrictionClear();
+|		if (!options?.skipRedirect) {
+|			void import('@app/features/navigation/utils/RouterUtils').then((module) => {
+-				module.replaceWith('/login');
++				module.replaceWith(loginPath(options?.expiredPath));
+|			});
+|		}
+|	}
+diff --git a/fluxer_app/src/features/messaging/utils/MessageGroupingUtils.ts b/fluxer_app/src/features/messaging/utils/MessageGroupingUtils.ts
+--- a/fluxer_app/src/features/messaging/utils/MessageGroupingUtils.ts
++++ b/fluxer_app/src/features/messaging/utils/MessageGroupingUtils.ts
+@@ -1,5 +1,6 @@
+|// SPDX-License-Identifier: AGPL-3.0-or-later
+|
++import {updates} from '@app/features/openpak/community';
+|import Authentication from '@app/features/auth/state/Authentication';
+|import type {Channel} from '@app/features/channel/models/Channel';
+|import type {Message} from '@app/features/messaging/models/MessagingMessage';
+@@ -42,7 +43,7 @@
+|	prevMessage: Message | undefined,
+|	currentMessage: Message,
+|): boolean {
+-	if (!prevMessage) {
++	if (!prevMessage || currentMessage.channelId === updates) {
+|		return true;
+|	}
+|	if (currentMessage.type === MessageTypes.REPLY) {
+diff --git a/fluxer_app/src/features/channel/components/MessageUsername.tsx b/fluxer_app/src/features/channel/components/MessageUsername.tsx
+--- a/fluxer_app/src/features/channel/components/MessageUsername.tsx
++++ b/fluxer_app/src/features/channel/components/MessageUsername.tsx
+@@ -1,5 +1,6 @@
+|// SPDX-License-Identifier: AGPL-3.0-or-later
+|
++import {official} from '@app/features/openpak/community';
+|import {useContextMenuHoverState} from '@app/features/app/hooks/useContextMenuHoverState';
+|import {CrosspostCommunityPopout} from '@app/features/channel/components/CrosspostCommunityPopout';
+|import {useMaybeMessageViewContext} from '@app/features/channel/components/MessageViewContext';
+@@ -27,6 +28,7 @@
+|		className,
+|		previewColor,
+|		previewName,
++		isPreview,
+|	}: {
+|		user: User;
+|		message: Message;
+@@ -64,7 +66,9 @@
+|					onKeyDown={handleKeyDown}
+|					data-flx="channel.message-username.context-menu-underline.key-down"
+|				>
+-					{displayName}
++					{official(message, user, guild?.id, isPreview) ? (
++						<>Pakka <span data-openpak-publisher="pakka" style={{fontSize: '0.8em', border: '1px solid currentColor', borderRadius: 4, padding: '0 4px', whiteSpace: 'nowrap'}}>✓ OpenPak</span></>
++					) : displayName}
+|				</span>
+|			</FocusRing>
+|		);
+diff --git a/fluxer_app/src/features/channel/components/MessageAvatar.tsx b/fluxer_app/src/features/channel/components/MessageAvatar.tsx
+--- a/fluxer_app/src/features/channel/components/MessageAvatar.tsx
++++ b/fluxer_app/src/features/channel/components/MessageAvatar.tsx
+@@ -1,9 +1,11 @@
+|// SPDX-License-Identifier: AGPL-3.0-or-later
+|
++import {official} from '@app/features/openpak/community';
+|import {CrosspostCommunityPopout} from '@app/features/channel/components/CrosspostCommunityPopout';
+|import {useMaybeMessageViewContext} from '@app/features/channel/components/MessageViewContext';
+|import {PreloadableUserPopout} from '@app/features/channel/components/PreloadableUserPopout';
+|import type {Message} from '@app/features/messaging/models/MessagingMessage';
++import pakka from '@app/media/images/openpak-pakka.png';
+|import {Avatar} from '@app/features/ui/components/Avatar';
+|import FocusRing from '@app/features/ui/focus_ring/FocusRing';
+|import type {User} from '@app/features/user/models/User';
+@@ -18,6 +20,7 @@
+|		size,
+|		className,
+|		isHovering,
++		isPreview,
+|	}: {
+|		user: User;
+|		message: Message;
+@@ -67,7 +70,9 @@
+|				data-flx="channel.message-avatar.preloadable-user-popout"
+|			>
+|				<FocusRing data-flx="channel.message-avatar.focus-ring">
+-					<Avatar
++					{official(message, user, guildId, isPreview) ? (
++						<img src={pakka} className={className} width={size} height={size} style={{borderRadius: '50%'}} alt="" data-user-id={user.id} data-guild-id={guildId} />
++					) : <Avatar
+|						user={user}
+|						size={size}
+|						className={className}
+@@ -76,7 +81,7 @@
+|						data-user-id={user.id}
+|						data-guild-id={guildId}
+|						data-flx="channel.message-avatar.avatar"
+-					/>
++					/>}
+|				</FocusRing>
+|			</PreloadableUserPopout>
+|		);

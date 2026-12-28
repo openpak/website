@@ -1,0 +1,296 @@
+diff --git a/fluxer_app/src/features/app/state/InstanceSnapshotStore.ts b/fluxer_app/src/features/app/state/InstanceSnapshotStore.ts
+index 80a28f7..d2cde13 100644
+--- a/fluxer_app/src/features/app/state/InstanceSnapshotStore.ts
++++ b/fluxer_app/src/features/app/state/InstanceSnapshotStore.ts
+@@ -1,5 +1,7 @@
+|// SPDX-License-Identifier: AGPL-3.0-or-later
+|
++import {checkInput, checkInstance} from '@app/features/openpak/instance';
++
+|import Config from '@app/features/app/config/Config';
+|import {
+|	type RuntimeConfigIdentity,
+@@ -360,6 +362,7 @@ class InstanceSnapshotStore {
+|
+|	async resolve({input, signal}: InstanceSnapshotResolveRequest): Promise<InstanceSnapshotResolution> {
+|		signal?.throwIfAborted();
++		checkInput(input);
+|		const apiEndpoint = resolveDiscoveryApiEndpoint(input);
+|		const cached = this.findFreshResolution(apiEndpoint);
+|		if (cached !== null) {
+@@ -370,6 +373,7 @@ class InstanceSnapshotStore {
+|
+|	async refresh({input, signal}: InstanceSnapshotResolveRequest): Promise<InstanceSnapshotResolution> {
+|		signal?.throwIfAborted();
++		checkInput(input);
+|		return await this.awaitResolution(resolveDiscoveryApiEndpoint(input), signal);
+|	}
+|
+@@ -501,6 +505,7 @@ class InstanceSnapshotStore {
+|		snapshot: RuntimeConfigSnapshot,
+|		source: {discoveryUrl: string | null; etag: string | null; lastModified: string | null; advertisedBy: string},
+|	): InstanceSnapshotResolution {
++		checkInstance(snapshot);
+|		const instanceKey = runtimeInstanceKey(snapshot);
+|		if (instanceKey === null) {
+|			throw new Error(`${source.advertisedBy} advertised an unusable API endpoint ("${snapshot.apiEndpoint}")`);
+diff --git a/fluxer_app/src/features/app/state/RuntimeConfig.ts b/fluxer_app/src/features/app/state/RuntimeConfig.ts
+index af46bd2..bb05cfa 100644
+--- a/fluxer_app/src/features/app/state/RuntimeConfig.ts
++++ b/fluxer_app/src/features/app/state/RuntimeConfig.ts
+@@ -1,5 +1,7 @@
+|// SPDX-License-Identifier: AGPL-3.0-or-later
+|
++import {checkInstance} from '@app/features/openpak/instance';
++
+|import DesktopRuntimeTransactions, {
+|	type CommittedDesktopRuntime,
+|	DesktopRuntimeTransactionError,
+@@ -587,6 +589,7 @@ class RuntimeConfig {
+|
+|	private requireUsableSnapshot(snapshot: RuntimeConfigSnapshot): RuntimeConfigSnapshot {
+|		const validated = requireRuntimeConfigSnapshot(snapshot);
++		checkInstance(validated);
+|		if (runtimeInstanceKey(validated) === null) {
+|			throw new Error(`Runtime snapshot has no usable instance key (apiEndpoint: "${validated.apiEndpoint}")`);
+|		}
+diff --git a/fluxer_app/src/features/auth/components/accounts/account_switcher_modal/AccountSwitcherAuthFlow.tsx b/fluxer_app/src/features/auth/components/accounts/account_switcher_modal/AccountSwitcherAuthFlow.tsx
+index 5118558..5b95a9a 100644
+--- a/fluxer_app/src/features/auth/components/accounts/account_switcher_modal/AccountSwitcherAuthFlow.tsx
++++ b/fluxer_app/src/features/auth/components/accounts/account_switcher_modal/AccountSwitcherAuthFlow.tsx
+@@ -18,7 +18,7 @@ import {AccountSwitcherRegisterStep} from '@app/features/auth/components/account
+|import forgotStyles from '@app/features/auth/components/pages/ForgotPasswordPage.module.css';
+|import {RecoverAccountForm} from '@app/features/auth/components/pages/RecoverAccountPage';
+|import {AccountRestrictionScreen} from '@app/features/auth/flow/AccountRestrictionScreen';
+-import {shouldRenderInstanceStep} from '@app/features/auth/flow/auth_login_core/AuthLoginInstanceStep';
++
+|import {ForgotPasswordForm} from '@app/features/auth/flow/ForgotPasswordForm';
+|import MFAScreen from '@app/features/auth/flow/MfaScreen';
+|import Authentication from '@app/features/auth/state/Authentication';
+@@ -90,9 +90,7 @@ function createAuthRuntimeTarget(purpose: AccountSwitcherAuthPurpose): AuthRunti
+|	if (purposeSnapshot != null) {
+|		return AuthRuntimeTarget.forFixedInstance(purposeSnapshot);
+|	}
+-	if (shouldRenderInstanceStep()) {
+-		return AuthRuntimeTarget.forInstanceSelection(null);
+-	}
++
+|	return AuthRuntimeTarget.forInstanceSelection(RuntimeConfig.getSnapshotOrNull());
+|}
+|
+diff --git a/fluxer_app/src/features/auth/flow/AuthRuntimeTargetBoundary.tsx b/fluxer_app/src/features/auth/flow/AuthRuntimeTargetBoundary.tsx
+index 371e2c5..2a255ab 100644
+--- a/fluxer_app/src/features/auth/flow/AuthRuntimeTargetBoundary.tsx
++++ b/fluxer_app/src/features/auth/flow/AuthRuntimeTargetBoundary.tsx
+@@ -1,5 +1,7 @@
+|// SPDX-License-Identifier: AGPL-3.0-or-later
+|
++import {community} from '@app/features/openpak/instance';
++
+|import {getActiveInstanceProductName} from '@app/features/app/state/ActiveInstanceProductName';
+|import InstanceSnapshotStore, {type RuntimeConfigSnapshot} from '@app/features/app/state/InstanceSnapshotStore';
+|import RuntimeConfig from '@app/features/app/state/RuntimeConfig';
+@@ -177,11 +179,7 @@ async function resolveDesktopAuthRuntime(signal: AbortSignal): Promise<RuntimeCo
+|	if (api === undefined) {
+|		throw new DesktopAuthRuntimeUnavailableError();
+|	}
+-	const initialInput = await api.initialInput();
+-	signal.throwIfAborted();
+-	if (initialInput === null) {
+-		return null;
+-	}
++	const initialInput = community;
+|	const resolution = await InstanceSnapshotStore.resolve({input: initialInput, signal});
+|	return resolution.snapshot;
+|}
+@@ -259,10 +257,8 @@ function ResolvedBrowserAuthRuntimeTargetBoundary({
+|
+|function DesktopAuthRuntimeResolutionError({
+|	retry,
+-	onChooseDifferentInstance,
+|}: {
+|	readonly retry: () => void;
+-	readonly onChooseDifferentInstance: () => void;
+|}) {
+|	return (
+|		<div
+@@ -294,14 +290,6 @@ function DesktopAuthRuntimeResolutionError({
+|				>
+|					<Trans>Try again</Trans>
+|				</Button>
+-				<Button
+-					variant="secondary"
+-					onClick={onChooseDifferentInstance}
+-					fitContainer
+-					data-flx="auth.flow.auth-runtime-target-boundary.desktop-auth-runtime-resolution-error.button.choose-different-instance"
+-				>
+-					<Trans>Choose a different instance</Trans>
+-				</Button>
+|			</div>
+|		</div>
+|	);
+@@ -309,18 +297,6 @@ function DesktopAuthRuntimeResolutionError({
+|
+|function DesktopAuthRuntimeTargetBoundary({children}: {readonly children: ReactNode}) {
+|	const {state, retry} = useAuthRuntimeResolution(resolveDesktopAuthRuntime, readWarmDesktopAuthRuntime);
+-	const [chooseDifferentInstance, setChooseDifferentInstance] = useState(false);
+-	const handleChooseDifferentInstance = useCallback(() => setChooseDifferentInstance(true), []);
+-	if (chooseDifferentInstance) {
+-		return (
+-			<ResolvedDesktopAuthRuntimeTargetBoundary
+-				snapshot={null}
+-				data-flx="auth.flow.auth-runtime-target-boundary.desktop-auth-runtime-target-boundary.resolved-desktop-auth-runtime-target-boundary"
+-			>
+-				{children}
+-			</ResolvedDesktopAuthRuntimeTargetBoundary>
+-		);
+-	}
+|	if (state.status === AuthRuntimeResolutionStatus.LOADING) {
+|		return <AuthShellLoadingState data-flx="auth.flow.auth-runtime-target-boundary.desktop-loading" />;
+|	}
+@@ -328,7 +304,6 @@ function DesktopAuthRuntimeTargetBoundary({children}: {readonly children: ReactN
+|		return (
+|			<DesktopAuthRuntimeResolutionError
+|				retry={retry}
+-				onChooseDifferentInstance={handleChooseDifferentInstance}
+|				data-flx="auth.flow.auth-runtime-target-boundary.desktop-auth-runtime-target-boundary.desktop-auth-runtime-resolution-error"
+|			/>
+|		);
+diff --git a/fluxer_app/src/features/auth/state/AuthRuntimeTarget.tsx b/fluxer_app/src/features/auth/state/AuthRuntimeTarget.tsx
+index 5903f1f..79bafba 100644
+--- a/fluxer_app/src/features/auth/state/AuthRuntimeTarget.tsx
++++ b/fluxer_app/src/features/auth/state/AuthRuntimeTarget.tsx
+@@ -1,5 +1,7 @@
+|// SPDX-License-Identifier: AGPL-3.0-or-later
+|
++import {checkInstance} from '@app/features/openpak/instance';
++
+|import {type RuntimeConfigSnapshot, runtimeInstanceKey} from '@app/features/app/state/InstanceSnapshotStore';
+|import {makeAutoObservable, observableRef} from 'mobx';
+|import {createContext, type ReactNode, useContext} from 'react';
+@@ -44,10 +46,12 @@ export class AuthRuntimeTarget {
+|	}
+|
+|	static forInstanceSelection(snapshot: RuntimeConfigSnapshot | null = null): AuthRuntimeTarget {
+-		return new AuthRuntimeTarget({kind: 'instance-selection', initialSnapshot: snapshot});
++		if (!snapshot) throw new Error('OpenPak discovery is required');
++        return AuthRuntimeTarget.forFixedInstance(snapshot);
+|	}
+|
+|	static forFixedInstance(snapshot: RuntimeConfigSnapshot): AuthRuntimeTarget {
++		checkInstance(snapshot);
+|		return new AuthRuntimeTarget({
+|			kind: 'fixed-instance',
+|			snapshot,
+diff --git a/fluxer_app/src/features/channel/components/ChannelIcon.tsx b/fluxer_app/src/features/channel/components/ChannelIcon.tsx
+index 91047a6..6c8e164 100644
+--- a/fluxer_app/src/features/channel/components/ChannelIcon.tsx
++++ b/fluxer_app/src/features/channel/components/ChannelIcon.tsx
+@@ -1,5 +1,7 @@
+|// SPDX-License-Identifier: AGPL-3.0-or-later
+|
++import {board, pickerIcon} from '@app/features/openpak/boards';
++
+|import {Channel} from '@app/features/channel/models/Channel';
+|import Channels from '@app/features/channel/state/Channels';
+|import Permission from '@app/features/permissions/state/Permission';
+@@ -39,6 +41,7 @@ export type ChannelIconSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
+|const SIZE_REM: Record<ChannelIconSize, string> = {xs: '0.75rem', sm: '1rem', md: '1.25rem', lg: '1.5rem', xl: '2rem'};
+|
+|export interface ChannelIconSource {
++	topic?: string | null;
+|	type: number;
+|	id?: string;
+|	nsfw?: boolean;
+@@ -102,6 +105,9 @@ function resolveParent(channel: ChannelIconSource): ChannelIconSource | null {
+|}
+|
+|export function resolveChannelIcon(channel: ChannelIconSource, state: ChannelIconState = {}): ChannelGlyph {
++    const kind = channel.type === ChannelTypes.GUILD_FORUM && !channel.nsfw && !isRoleLocked(channel) ? board(channel) : undefined;
++    const customIcon = kind?.icon ?? pickerIcon(channel.type);
++    if (customIcon) return customIcon;
+|	switch (channel.type) {
+|		case ChannelTypes.GUILD_TEXT:
+|			return pick(channel, TextChannelIcon, LockedTextChannelIcon, MatureTextChannelIcon);
+diff --git a/fluxer_app/src/features/channel/components/modals/ChannelCreateModal.tsx b/fluxer_app/src/features/channel/components/modals/ChannelCreateModal.tsx
+index 2e42991..dc3b5a9 100644
+--- a/fluxer_app/src/features/channel/components/modals/ChannelCreateModal.tsx
++++ b/fluxer_app/src/features/channel/components/modals/ChannelCreateModal.tsx
+@@ -1,5 +1,7 @@
+|// SPDX-License-Identifier: AGPL-3.0-or-later
+|
++import {options} from '@app/features/openpak/boards';
++
+|import * as Modal from '@app/features/app/components/dialogs/Modal';
+|import {EXAMPLE_CHANNEL_NAME, EXAMPLE_URL} from '@app/features/app/config/I18nDisplayConstants';
+|import {useFormSubmit} from '@app/features/app/hooks/useFormSubmit';
+@@ -176,10 +178,10 @@ export const ChannelCreateModal = observer(({guildId, parentId}: {guildId: strin
+|											aria-label={i18n._(CHANNEL_TYPE_SELECTION_DESCRIPTOR)}
+|											value={Number(field.value)}
+|											onChange={(value) => field.onChange(value.toString())}
+-											options={getChannelTypeOptions(i18n, {
++											options={[...options(guildId, ThreadGuilds.isActive(guildId)), ...getChannelTypeOptions(i18n, {
+|												forums: ThreadGuilds.isActive(guildId),
+|												stages: StageChannels.isGuildEnabled(guildId),
+-											})}
++											})]}
+|											className={styles.typeGroup}
+|											optionAlign="center"
+|											renderContent={(option, checked) => (
+diff --git a/fluxer_app/src/features/channel/utils/ChannelCreateModalUtils.ts b/fluxer_app/src/features/channel/utils/ChannelCreateModalUtils.ts
+index d60ce50..4020c19 100644
+--- a/fluxer_app/src/features/channel/utils/ChannelCreateModalUtils.ts
++++ b/fluxer_app/src/features/channel/utils/ChannelCreateModalUtils.ts
+@@ -1,5 +1,7 @@
+|// SPDX-License-Identifier: AGPL-3.0-or-later
+|
++import {creation} from '@app/features/openpak/boards';
++
+|import * as ChannelCommands from '@app/features/channel/commands/ChannelCommands';
+|import type {Channel} from '@app/features/channel/models/Channel';
+|import {getForumChannelTypeOptions} from '@app/features/forum/utils/ForumChannelTypeOptions';
+@@ -143,12 +145,13 @@ export async function createChannel(
+|	parentId?: string,
+|	permissionOverwrites?: Array<{id: string; type: 0 | 1; allow: string; deny: string}>,
+|): Promise<void> {
+-	const channelType = Number(data.type);
++	const spec = creation(guildId, Number(data.type), ChannelTypes.GUILD_FORUM);
++	const channelType = spec.type;
+|	if (THREAD_ONLY_CHANNEL_TYPES.has(channelType) && !ThreadGuilds.isActive(guildId)) return;
+|	const channel = await ChannelCommands.create(guildId, {
+|		name: data.name,
+-		url: data.url,
+-		type: channelType,
++		url: 'topic' in spec ? null : data.url,
++		...spec,
+|		parent_id: parentId || null,
+|		bitrate: defaultBitrateForType(channelType),
+|		user_limit: isGuildVoiceLikeChannelType(channelType) ? 0 : null,
+diff --git a/fluxer_app/src/features/forum/components/ForumChannelView.tsx b/fluxer_app/src/features/forum/components/ForumChannelView.tsx
+index b68caaa..ca723f4 100644
+--- a/fluxer_app/src/features/forum/components/ForumChannelView.tsx
++++ b/fluxer_app/src/features/forum/components/ForumChannelView.tsx
+@@ -1,5 +1,7 @@
+|// SPDX-License-Identifier: AGPL-3.0-or-later
+|
++import {BoardView} from '@app/features/openpak/BoardView';
++
+|import {SkeletonLine} from '@app/features/app/components/skeleton/SkeletonLine';
+|import {ChannelHeader} from '@app/features/channel/components/ChannelHeader';
+|import {ChannelIcon} from '@app/features/channel/components/ChannelIcon';
+@@ -238,6 +240,7 @@ export const ForumChannelView = observer(({forum}: {forum: Channel}) => {
+|				showPins={false}
+|				data-flx="forum.forum-channel-view.channel-header"
+|			/>
++			<BoardView key={forum.id} forum={forum}>
+|			<div className={styles.scroller} data-flx="forum.forum-channel-view.scroller">
+|				<div className={styles.content} data-flx="forum.forum-channel-view.content">
+|					<ForumGuidelines forum={forum} data-flx="forum.forum-channel-view.forum-guidelines" />
+@@ -261,6 +264,7 @@ export const ForumChannelView = observer(({forum}: {forum: Channel}) => {
+|					<ForumPostList forum={forum} data-flx="forum.forum-channel-view.forum-post-list" />
+|				</div>
+|			</div>
++			</BoardView>
+|		</div>
+|	);
+|});

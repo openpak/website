@@ -246,6 +246,19 @@ and a short SHA tag. The source inputs are
 [Fluxer](https://github.com/fluxerapp/fluxer/tree/3679864de7b730b0ef817b724249260006128897)
 and the adapter in `scripts/fluxer-native`. Retain the matching revisions.
 
+The browser build uses a separate [pinned Fluxer source tree](https://github.com/fluxerapp/fluxer/tree/a53b83280dd9b1d233504110477bef3e9e721511).
+From this checkout, run `bash scripts/fluxer-native/client/build.sh /path/to/clean/fluxer YYYY.MMDD.HHMMSS`
+with a numeric UTC version, Node 24, pnpm 11.27.0, rustup, Clang and
+wasm-bindgen 0.2.130. The command modifies the disposable checkout.
+Copy the contents of its `fluxer_app/dist` into
+`scripts/fluxer-native/community-web` before building the server image.
+The workflow transfers this output from Linux x64 to the arm64 packaging job.
+Only the web files change in the pinned server. Old hashed assets remain
+available for existing tabs. Reload the installed web app to receive an update.
+The source changes under `client/tool/fluxer-views` match the Community
+desktop export. Review them together on every rebase. Calendar and Games
+use permission-checked forum channels and keep Discussions available.
+
 The example Quadlet in `scripts/fluxer-native/deploy` has no port publishing
 or automatic startup. Prepare the named staging volume from a verified
 backup first. Under `~/openpak/community`, install the supplied `native.json`,
@@ -273,7 +286,7 @@ testers. The navy and teal icon matches the Android Community launcher. Render i
 The installed app keeps its existing manifest ID and starts at `/app`.
 Plain visits to `/` and `/app` route to the official Updates channel.
 Signed-out visits use the same path as the local sign-in return destination.
-The fixed path in `scripts/fluxer-native/mobile-web.mjs` must match the
+The fixed path in `scripts/fluxer-native/client/tool/fluxer-views/community.ts` must match the
 Android client's Community guild and Updates IDs. Confirm membership and
 channel visibility on the restored server before deployment. No grant
 is made by the redirect. URLs with a query string or a fragment and all
@@ -290,13 +303,10 @@ return to plain `/login` without carrying a conversation destination.
 The installed web app marks original, delivered Updates from the configured
 Pakka bot with a checkmarked OpenPak label and the bundled website avatar.
 Every Updates message starts a new header. Keep the publisher ID in
-`scripts/fluxer-native/publisher.mjs` aligned with the restored bot account.
-The workflow copies `web/static/pakka.png` into the build context. When
-changing the image, update its digest and confirm the new immutable path
-and integrity entry in the service worker. For a local check, run
-`node scripts/fluxer-native/mobile-web.mjs STATIC OUTPUT web/static/pakka.png`
-with STATIC extracted from the pinned image and a fresh OUTPUT directory.
-The check exercises the emitted author, grouping and router modules. Keep
+`client/tool/fluxer-views/community.ts` aligned with the restored bot account.
+The workflow copies `web/static/pakka.png` into the build context.
+Run `node scripts/fluxer-native/client/tool/fluxer-views/check-community.cjs /path/to/patched/fluxer`
+to check identity exclusions, routing and login targets. Keep
 the server posting restriction in place independently of this visual label.
 
 Verify the emitted router against the pinned image at build time. Test
@@ -314,10 +324,11 @@ the stock Fluxer scheme must be updated. The app checks state and supplies
 the client binding on exchange. The custom scheme alone does not establish
 the caller's identity.
 
-The pinned build runs `mobile-web.mjs` to update the callback chunk, loader,
-integrity hashes, web entry pages, service worker and compressed assets.
-When upgrading Fluxer, recheck the filenames against its module map and
-verify the integrity chain before enabling the new image. Run
+The source build sets the callback before bundling. After the worker build,
+`client/verify.mjs` records its final digest, checks module hashes, page and
+worker integrity, and creates Brotli variants. It checks the resulting files
+again inside the image build. The older chunk transforms remain reference
+fixtures for the previous release. Run
 `node check-mobile.mjs api.mjs` to verify the generated API accepts the
 dedicated callback and rejects the shared scheme.
 

@@ -1,0 +1,75 @@
+# OpenPak views for Fluxer
+
+The React desktop and web integration is based on the Fluxer submodule
+at a53b8328. Work in a disposable export to keep the submodule clean.
+From the Community root, set a scratch directory with ample free space.
+
+```sh
+export_dir=$(mktemp -d "$TMPDIR/fluxer-build.XXXXXXXX")
+git -C fluxer archive HEAD | tar -xf - -C "$export_dir"
+tool/fluxer-views/apply.sh "$export_dir"
+```
+
+The installer checks the upstream patch before changing files. Run the
+upstream dependency install and build in the export. On upstream updates
+review the discovery, account restore, private channel and forum call sites.
+Keep OpenPak builds isolated from upstream desktop profiles and updates.
+
+The fixed instance policy checks discovery input, resolved service origins
+and restored runtime settings. The stock client remains independent.
+Only the OpenPak guild offers the extra choices when forums are enabled.
+The picker values are local. Creation submits a standard forum with a
+first-line topic marker, preserving parent and access settings. Keep the
+marker when editing guidelines. Existing Calendar and Games use their IDs.
+Each view reads the same public OpenPak feeds across channels of its kind.
+Access to a private discussion does not make the public feeds private.
+
+To add a view, register a unique picker value, stable marker, icon, component
+and name in boards.ts. Preserve earlier markers. The wrapper keeps the
+Fluxer header and can return to the original thread list. The Games grid
+reserves a square cover and two title lines. Details open in a dialog.
+
+## Grid regression check
+
+In a scratch directory with React, react-dom, esbuild and playwright-core
+installed, copy Views.tsx, Views.module.css and check-cards.cjs there and run
+`node check-cards.cjs`. Set CHROMIUM if Chromium is outside /usr/bin.
+The test supplies synthetic games, intercepts every request and compares
+all card dimensions before, during and after opening a dialog at five widths.
+
+## Build identity
+
+The installer also runs `brand.py` with Python 3. It uses the Community
+artwork in this repository and checks upstream strings before replacing
+them. Build stable Linux packages with `FLUXER_OFFLINE=1`,
+`BUILD_CHANNEL=stable` and `FLUXER_LAUNCH_COMMAND=openpak-community`.
+This keeps the distro profile separate from stock Fluxer and disables upstream updates.
+Keep the Linux install directory name `openpak-community` free of spaces
+so Chromium can resolve its sandbox path. The menu label remains
+`OpenPak Community`.
+Verify the browser title, install manifest, launcher,
+tray icon and OpenPak account handoff before distributing a new build.
+
+Run `node check-creation.cjs "$export_dir"` with esbuild available after
+installing dependencies in the export. This checks both picker choices,
+the existing forum fallback, access overrides and instance restrictions.
+It intercepts the channel command before it reaches the network.
+
+## Browser sign-in on Linux
+
+The branded client keeps its own protocol for app links. For sign-in,
+use the built-in browser code handoff without a return URI. The server
+rejects `org.openpak.community://handoff` with HTTP 400. A clean profile
+alone misses this because Electron only offers the URI after registration.
+Test with the packaged app registered as the default handler. Confirm the
+browser opens the OpenPak account page and compare the code before approval.
+
+## Hosted Community compatibility
+
+Keep `community.patch` in the same export as the channel views. It preserves
+the OpenPak mobile callback, the default Updates destination, the private
+conversation return path after session expiry and the Pakka identity checks.
+The Updates channel shows a separate author header for each post. Run
+`node check-community.cjs "$export_dir"` with Node 22.18 or newer, followed
+by `pnpm typecheck:only` in the prepared fluxer_app directory. The hosting
+adapter still needs its pinned checks until the source build is deployed.
