@@ -76,3 +76,63 @@ test('only verified OpenPak UserInfo can populate an empty profile', async () =>
   await run();
   assert.equal(calls,1);
 });
+
+test('shared pictures follow the linked player in both directions', async () => {
+  const source = readFileSync(new URL('./provider.js', import.meta.url), 'utf8');
+  const {opSyncPictures,opSavePicture,opState,writes} = await import('data:text/javascript,' + encodeURIComponent(source + `
+    const opState = {enrolled:{}, image:'data:image/png;base64,iVBORw0KGgo='}, opIssuer='https://openpak.org', writes=[];
+    const opRPC = async (path, {actor,action}) => {
+      if (path==='/picture') return {sub:actor==='wrong'?'other':actor,openpak_avatar_png:opState.image};
+      if (path==='/set-picture') {writes.push([actor,action]); return {saved:true};}
+      throw Error();
+    };
+    const opRun = fn => fn(), opSave = async () => {}, opSubject = async id => id;
+    const opSessionAllowed = async id => id !== 'blocked';
+    const getLogger=()=>({warn(){}});
+    export {opSyncPictures,opSavePicture,opState,writes};
+  `));
+  const members = new Map(['new','existing','wrong','blocked','bot','changed'].map(k => [k,k]));
+  for (const [sub,id] of members) opState.enrolled[sub] = {id};
+  const applied = [], hashes = {existing:'old'};
+  const service = {
+    apiContext:{services:{users:{findUniqueAssert: async id => ({id,avatarHash:hashes[id],isBot:id==='bot'})}}},
+    ssoIdentityRepository:{findUserId:async (_, sub) => sub==='changed'?'other':sub},
+    userUpdateDeps:{openpakAccount:()=>({update:async ({user})=>{
+      applied.push(user.id);
+      hashes[user.id] = String(applied.length);
+      return {user:{avatarHash:hashes[user.id]}};
+    }})},
+  };
+  await opSyncPictures(service,members);
+  await opSyncPictures(service,members);
+  assert.deepEqual(applied,['new','existing']);
+  opState.image='data:image/png;base64,iVBORw0KGgoA';
+  await opSyncPictures(service,members);
+  assert.deepEqual(applied,['new','existing','new','existing']);
+  assert.deepEqual(writes,[]);
+  await opSavePicture('existing',opState.image);
+  await opSavePicture('new',null);
+  await assert.rejects(opSavePicture('blocked',null));
+  await assert.rejects(opSavePicture('new','https://other.invalid'));
+  assert.deepEqual(writes,[['existing',opState.image],['new','reset']]);
+});
+
+test('picture writes serialize per player, recheck stale imports and recover from failure', async () => {
+  const source = readFileSync(new URL('./provider.js', import.meta.url), 'utf8');
+  const {opPictureWrite,opPictureWrites} = await import('data:text/javascript,' + encodeURIComponent(
+    source + '\nexport {opPictureWrite,opPictureWrites};'));
+  const {promise,resolve} = Promise.withResolvers();
+  let hash = 'before';
+  const edit = opPictureWrite(1, async () => { await promise; hash = 'after'; });
+  const refresh = opPictureWrite(1, () => { if (hash === 'before') hash = 'stale'; else return 'skipped'; });
+  await opPictureWrite(2, () => assert.equal(hash, 'before'));
+  resolve();
+  await edit;
+  assert.equal(await refresh, 'skipped');
+  assert.equal(hash, 'after');
+  const failure = opPictureWrite(1, () => { throw Error('failed upload'); });
+  const retry = opPictureWrite(1, () => 'saved');
+  await assert.rejects(failure, /failed upload/);
+  assert.equal(await retry, 'saved');
+  assert.equal(opPictureWrites.size, 0);
+});

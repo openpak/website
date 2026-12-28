@@ -70,6 +70,21 @@ needle = """      await this.syncProviderUsername(user, claims);
 patch_avatar(needle, needle + "\n    await opImportAvatar(this, user, claims, config);")
 # Recheck ownership and the empty slot after media processing. Avoid
 # resubmitting the old banner alongside an avatar-only change.
+needle = """  async update(params) {
+    const { user, oldAuthSession, data, request, sudoContext, emailVerifiedViaToken = false } = params;"""
+patch_avatar(needle, """  async update(params) {
+    if (params.openpakEmptyProfile || (params.openpakSelf && params.data.avatar !== void 0 && !params.user.isBot)) {
+      return opPictureWrite(params.user.id, async () => {
+        const user = await this.apiContext.services.users.findUniqueAssert(params.user.id);
+        if (user.id !== params.user.id || user.isBot) throw Error("Profile unavailable");
+        if (params.openpakEmptyProfile && !await params.openpakEmptyProfile()) throw Error("Profile changed");
+        return this.openpakUpdate({ ...params, user });
+      });
+    }
+    return this.openpakUpdate(params);
+  }
+  async openpakUpdate(params) {
+    const { user, oldAuthSession, data, request, sudoContext, emailVerifiedViaToken = false } = params;""")
 needle = "    const profileResult = await this.profileService.processProfileUpdates({ user, data });"
 patch_avatar(needle, needle + """
     if (params.openpakEmptyProfile) {
@@ -81,6 +96,20 @@ patch_avatar(needle, needle + """
         throw error;
       }
     }""")
+# Only an authenticated self-edit writes back. Internal picture imports,
+# bots and guild-specific profile changes never enter this path.
+needle = "    const { user: updatedUser, authSessionReplacement } = await this.userAccountService.update({"
+patch_avatar(needle, needle + "\n      openpakSelf: authSession?.userId === user.id,")
+needle = "      updatedUser = await this.userAccountRepository.patchUpsert(user.id, updates, user.toRow());"
+patch_avatar(needle, """      if (params.openpakSelf && data.avatar !== void 0 && !user.isBot) {
+        try {
+          await opSavePicture(user.id, data.avatar);
+        } catch {
+          await this.profileService.rollbackAssetUploads(profileResult);
+          throw InputValidationError.fromCode("avatar", ValidationErrorCodes.INVALID_FORMAT);
+        }
+      }
+""" + needle)
 for module in ["transport.js", "provider.js", "access.js", "enrollment.js", "reconcile.js", "reviewer.js", "switch-alerts.js", "switch-resume.js", "community-ingress.js"]:
     s += "\n" + Path(__file__).with_name(module).read_text()
 # The entry point validates attachment tokens, OAuth and administrative keys

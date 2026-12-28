@@ -91,7 +91,7 @@ the provider. A configured provider refuses to start with invalid key material.
 | `FLUXER_OIDC_CALLBACK` | Exact HTTPS URL of the Fluxer web app ending in `/auth/sso/callback` |
 | `FLUXER_OIDC_SECRET` | Dedicated random client secret, at least 32 characters |
 | `FLUXER_OIDC_SUBJECT_KEY` | Separate random key of at least 32 characters. Keep it stable and backed up to preserve account links |
-| `FLUXER_OIDC_AVATAR` | Set to `1` with the OpenPak Community adapter to offer a picture import at approval |
+| `FLUXER_OIDC_AVATAR` | Set to `1` with the OpenPak Community adapter to share profile pictures across OpenPak and Community |
 | `FLUXER_OIDC_KEY_FILE` | Path to a private PEM-encoded PKCS8 RSA signing key of at least 2048 bits readable only by the service |
 
 Use the issuer `https://openpak.org`, client ID `fluxer`, scope `openid profile`
@@ -337,19 +337,28 @@ dedicated callback and rejects the shared scheme.
 
 ### Community profile pictures
 
-Directory enrollment never transfers pictures. At sign-in an approved
-OpenPak UserInfo response can include `openpak_avatar_png` (256 px PNG,
-up to 300 KiB before encoding). The adapter requires the OpenPak issuer,
-provider and UserInfo endpoint and matching verified ID token and UserInfo
-subjects. It checks the linked owner and empty profile again after Fluxer
-prepares the upload. A declined or unavailable picture leaves sign-in
-usable. No ongoing synchronization runs. Existing pictures stay in place.
-A saved session does not repeat the consent exchange.
+With picture sharing enabled, the approval page explains that both profiles
+use the same picture. UserInfo can include `openpak_avatar_png` (up to
+300 KiB before encoding) for an empty profile after subject verification.
+The ID token never carries image data.
 
-Run `node --test provider.test.mjs` in `scripts/fluxer-native` and test
-with a disposable account on the packaged service. Verify opt-out first,
-then import at approval, retrieve the WebP avatar and repeat with a
-different picture to check preservation.
+After each directory refresh the adapter checks a rotating batch of up to
+128 eligible members, starting no new checks after 15 seconds. The private
+`/picture` route supplies the OpenPak picture or the player's existing
+OpenPak preset. OpenPak is authoritative on initial sync, including for
+members with an existing Community avatar. Back up existing assets and
+profile references before enabling synchronization. The adapter tracks
+the source digest and destination hash to avoid repeated writes.
+
+Authenticated self-edits use the private `/set-picture` route for PNG or
+JPEG uploads and reset to the account preset. The website checks eligibility
+and upload limits. Bot and server-specific pictures stay separate. Per-player
+serialization in the adapter keeps an older import from replacing a concurrent
+Community edit. If a refresh fails, the next pass retries it.
+
+Run `node --test provider.test.mjs` in `scripts/fluxer-native`. On a disposable
+account verify preset import, changes from both clients, reset and denied
+access after loss of eligibility.
 
 ### Community message report evidence
 

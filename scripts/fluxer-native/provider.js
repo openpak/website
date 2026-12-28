@@ -30,7 +30,10 @@ function opAvatarClaim(config, idTokenSub, userInfo) {
       config.issuerForVerification !== 'https://openpak.org' ||
       config.userInfoUrl !== 'https://openpak.org/oidc/userinfo' ||
       !idTokenSub || userInfo?.sub !== idTokenSub) return null;
-  const image = userInfo.openpak_avatar_png;
+  return opPng(userInfo.openpak_avatar_png);
+}
+
+function opPng(image) {
   const prefix = 'data:image/png;base64,';
   if (typeof image !== 'string' || image.length > prefix.length + 409600 ||
       !image.startsWith(prefix + 'iVBORw0KGgo')) return null;
@@ -38,23 +41,84 @@ function opAvatarClaim(config, idTokenSub, userInfo) {
   return Buffer.from(data, 'base64').toString('base64') === data ? image : null;
 }
 
-async function opImportAvatar(service, user, claims, config) {
+async function opImportAvatar(service, user, claims, config, mirror = false) {
   const avatar = claims.openpakAvatar;
-  if (!avatar || user.isBot || user.avatarHash || config.providerId !== 'https://openpak.org') return;
+  if (!avatar || user.isBot || (!mirror && user.avatarHash) || config.providerId !== 'https://openpak.org') return;
   try {
     async function emptyProfile() {
       const owner = await service.ssoIdentityRepository.findUserId(config.providerId, claims.sub);
       if (owner !== user.id) return;
       const current = await service.apiContext.services.users.findUniqueAssert(owner);
-      if (current.id === owner && !current.isBot && !current.avatarHash) return current;
+      if (mirror && (current.avatarHash !== user.avatarHash || !await opSessionAllowed(owner))) return;
+      if (current.id === owner && !current.isBot && (mirror || !current.avatarHash)) return current;
     }
     const current = await emptyProfile();
     if (!current) return;
-    await service.userUpdateDeps.openpakAccount().update({
+    const result = await service.userUpdateDeps.openpakAccount().update({
       user: current, data: {avatar}, openpakEmptyProfile: emptyProfile,
     });
+    return result.user.avatarHash;
   } catch {
     // Never log provider data, identity or image bytes. Login remains usable.
     getLogger().warn('OpenPak avatar import unavailable');
+  }
+}
+
+import {createHash as opPictureHash} from 'node:crypto';
+
+async function opSavePicture(id, avatar) {
+  const sub = await opSubject(id);
+  if (!sub || !await opSessionAllowed(id)) throw Error('Profile unavailable');
+  if (avatar !== null && (typeof avatar !== 'string' || avatar.length > 5592432 ||
+      !/^data:image\/(png|jpeg);base64,/.test(avatar))) throw Error('Invalid picture');
+  const reply = await opRPC('/set-picture', {actor:sub, action:avatar ?? 'reset'});
+  if (!reply.saved) throw Error('Picture not saved');
+}
+
+// Sample a bounded rotating batch after each directory refresh. Record
+// only the source digest and the resulting Fluxer asset hash.
+let opPictureOffset = 0;
+async function opSyncPictures(service, ids) {
+  const members = [...ids];
+  const done = [];
+  const deadline = Date.now() + 15000;
+  for (let n = 0; n < members.length && n < 128 && Date.now() < deadline; n++) {
+    const [sub, id] = members[opPictureOffset++ % members.length];
+    const entry = opState.enrolled?.[sub];
+    if (!entry || entry.denied || entry.id !== String(id)) continue;
+    try {
+      const user = await service.apiContext.services.users.findUniqueAssert(id);
+      if (user.isBot) continue;
+      const picture = await opRPC('/picture', {actor: sub});
+      const avatar = picture.sub === sub && opPng(picture.openpak_avatar_png);
+      if (!avatar) continue;
+      const digest = opPictureHash('sha256').update(avatar).digest('hex');
+      if (entry.pictureDigest === digest && entry.pictureHash === user.avatarHash) continue;
+      const hash = await opImportAvatar(service, user, {sub, openpakAvatar:avatar}, {providerId:opIssuer}, true);
+      if (hash) done.push({entry, digest, hash});
+    } catch {
+      // Retry on a subsequent pass without blocking sign-in or enrollment.
+    }
+  }
+  if (done.length) await opRun(async () => {
+    for (const {entry,digest,hash} of done) {
+      entry.pictureDigest = digest;
+      entry.pictureHash = hash;
+    }
+    await opSave();
+  });
+}
+
+// Hold the per-member queue through asset finalization and propagation.
+// Directory and authorization operations use their own independent queue.
+const opPictureWrites = new Map();
+async function opPictureWrite(id, operation) {
+  const prior = opPictureWrites.get(id);
+  const next = Promise.resolve(prior).catch(() => {}).then(operation);
+  opPictureWrites.set(id, next);
+  try {
+    return await next;
+  } finally {
+    if (opPictureWrites.get(id) === next) opPictureWrites.delete(id);
   }
 }

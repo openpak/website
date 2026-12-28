@@ -195,19 +195,15 @@ func testFluxerOIDC(t *testing.T, private bool) {
 	}
 	request(target, approval, "", 403)
 	form = request(target, nil, "", 200)
-	if !strings.Contains(form, `name="avatar"`) {
-		t.Fatal("missing avatar choice")
+	if !strings.Contains(form, "share your profile picture") {
+		t.Fatal("missing avatar explanation")
 	}
 	approval.Set("csrf", regexp.MustCompile(`name="csrf" value="([^"]+)"`).FindStringSubmatch(form)[1])
-	for _, mode := range []string{"off", "yes", "oversize"} {
+	for _, mode := range []string{"yes", "oversize"} {
 		if mode == "oversize" {
 			p.AvatarPNG = func(context.Context, string) ([]byte, error) {
 				return []byte("\x89PNG\r\n\x1a\n" + strings.Repeat("x", 301*1024)), nil
 			}
-		}
-		approval.Set("avatar", "yes")
-		if mode == "off" {
-			approval.Del("avatar")
 		}
 		var result, profile fields
 		if err := json.Unmarshal([]byte(request("/oidc/token", issue(), secret, 200)), &result); err != nil {

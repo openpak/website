@@ -3,6 +3,7 @@ package sso
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -17,6 +18,7 @@ import (
 // NativeBridge is private to the Fluxer server process. Never mount it on
 // the website router. Only verified issuer subjects are valid addresses.
 type NativeBridge struct {
+	SetPicture        func(context.Context, string, string) error
 	SwitchEligibility func(context.Context, string) (handle, stage string, err error)
 	SwitchProfile     func(context.Context, string) (string, string)
 	exchange          http.Handler
@@ -136,6 +138,9 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	var q nativeRequest
 	limit := int64(1024)
+	if r.URL.Path == "/set-picture" {
+		limit = 6 << 20
+	}
 	if r.URL.Path == "/switch-profile" || r.URL.Path == "/switch-login" {
 		limit = 17408
 	}
@@ -226,6 +231,41 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		json.NewEncoder(w).Encode(d)
+	case "/picture", "/set-picture":
+		// Serve one eligible member's public picture, never a caller-supplied URL.
+		b.mu.RLock()
+		id := b.index[q.Actor]
+		fresh := time.Now().Before(b.until)
+		b.mu.RUnlock()
+		if q.Peer != "" || (r.URL.Path == "/picture" && q.Action != "") || !fresh || !b.Provider.included(id) || b.Provider.AvatarPNG == nil {
+			w.WriteHeader(403)
+			return
+		}
+		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		if handle, err := b.Eligible(ctx, id); err != nil || handle == "" {
+			w.WriteHeader(403)
+			return
+		}
+		if r.URL.Path == "/set-picture" {
+			if b.SetPicture == nil || q.Action == "" {
+				w.WriteHeader(403)
+				return
+			}
+			if err := b.SetPicture(ctx, id, q.Action); err != nil {
+				w.WriteHeader(422)
+				return
+			}
+			json.NewEncoder(w).Encode(map[string]bool{"saved": true})
+			return
+		}
+		data, err := b.Provider.AvatarPNG(ctx, id)
+		if err != nil || len(data) > 300*1024 || http.DetectContentType(data) != "image/png" {
+			w.WriteHeader(503)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		json.NewEncoder(w).Encode(map[string]string{"sub": q.Actor, "openpak_avatar_png": "data:image/png;base64," + base64.StdEncoding.EncodeToString(data)})
 	case "/switch-match":
 		// Never translate account IDs to subjects for callers. Confirm only
 		// a known pair from the current eligible directory.

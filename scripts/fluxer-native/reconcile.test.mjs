@@ -15,6 +15,7 @@ test('enrolls eligible subjects only, preserves history and rechecks missing acc
     opRPC: async () => ({members: ['current', 'new', 'stale'].map(sub => ({sub, handle: sub})), edges: []}),
     opRelation: async sub => sub === 'stale' ? '' : sub,
     opJoin: async (_, sub) => sub,
+    opSyncPictures: async () => {},
     opRemember: async (_, id) => calls.push('enroll ' + id),
     opSuspend: async (_, sub) => calls.push('check ' + sub),
     getLogger: () => ({info: ({members, failed}) => calls.push([members, failed])}),

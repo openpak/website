@@ -38,6 +38,46 @@ func TestNativeBridge(t *testing.T) {
 	}
 	a := p.claims(Profile{ID: "privateA"})["sub"].(string)
 	peer := p.claims(Profile{ID: "privateB"})["sub"].(string)
+	picture := func() *httptest.ResponseRecorder {
+		return call("/picture", `{"actor":"`+a+`"}`, true)
+	}
+	if picture().Code != 403 {
+		t.Fatal("disabled picture provider")
+	}
+	p.AvatarPNG = func(_ context.Context, id string) ([]byte, error) {
+		if id != "privateA" {
+			t.Fatal("wrong owner")
+		}
+		return []byte("\x89PNG\r\n\x1a\nexample"), nil
+	}
+	if got := picture(); got.Code != 200 || !strings.Contains(got.Body.String(), "data:image/png;base64,") || strings.Contains(got.Body.String(), "privateA") {
+		t.Fatal("default picture")
+	}
+	if call("/picture", `{"actor":"`+a+`","peer":"other"}`, true).Code != 403 {
+		t.Fatal("caller-supplied owner")
+	}
+	writes := 0
+	b.SetPicture = func(_ context.Context, id, action string) error {
+		if id != "privateA" || action != "reset" {
+			t.Fatal("wrong picture target")
+		}
+		writes++
+		return nil
+	}
+	save := func(extra string) int {
+		return call("/set-picture", `{"actor":"`+a+`","action":"reset"`+extra+`}`, true).Code
+	}
+	if save("") != 200 || save(`,"peer":"privateB"`) != 403 || writes != 1 {
+		t.Fatal("picture ownership")
+	}
+	denied = "privateA"
+	if save("") != 403 || writes != 1 {
+		t.Fatal("denied write")
+	}
+	if picture().Code != 403 {
+		t.Fatal("ineligible member")
+	}
+	denied = ""
 	link := "current"
 	b.SwitchProfile = func(ctx context.Context, proof string) (string, string) {
 		if proof == strings.Repeat("x", 2048) {

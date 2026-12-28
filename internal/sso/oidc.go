@@ -160,7 +160,7 @@ var approvalPage = template.Must(template.New("consent").Parse(`<!doctype html><
  <p class="mt-6">Your email and password stay with OpenPak. Continue only if you started sign-in on this device.</p>
  <form method="post" class="form-stack mt-6">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
-  {{if .Avatar}}<label><input type="checkbox" name="avatar" value="yes" checked> Use my OpenPak avatar if my Community profile has no picture.</label>{{end}}
+  {{if .Avatar}}<p>OpenPak and Community share your profile picture. Changing it in either place updates both.</p>{{end}}
   <button class="btn primary" name="allow" value="yes">Continue to OpenPak Community</button>
   <a href="/account">Cancel</a>
   <p><a href="https://github.com/fluxerapp/fluxer/tree/3679864de7b730b0ef817b724249260006128897">Fluxer server source</a> · <a href="https://github.com/openpak/website/tree/main/scripts/fluxer-native">OpenPak changes</a></p>
@@ -202,7 +202,7 @@ func (p *Provider) Authorize(w http.ResponseWriter, r *http.Request, sid, csrf s
 		mac.Write([]byte("\x00friends-v1"))
 	}
 	if p.AvatarPNG != nil {
-		mac.Write([]byte("\x00avatar-v1"))
+		mac.Write([]byte("\x00avatar-v2"))
 	}
 	proof := b64(mac.Sum(nil))
 	if r.Method == "GET" {
@@ -216,7 +216,7 @@ func (p *Provider) Authorize(w http.ResponseWriter, r *http.Request, sid, csrf s
 		http.Error(w, "Invalid approval", 403)
 		return
 	}
-	code := p.codes.issue(Grant{ShareAvatar: p.AvatarPNG != nil && r.PostForm.Get("avatar") == "yes", Client: p.client.ID, AccountID: a.ID, SessionID: sid, RedirectURI: p.callback, Challenge: ch, Nonce: q.Get("nonce")})
+	code := p.codes.issue(Grant{ShareAvatar: p.AvatarPNG != nil, Client: p.client.ID, AccountID: a.ID, SessionID: sid, RedirectURI: p.callback, Challenge: ch, Nonce: q.Get("nonce")})
 	http.Redirect(w, r, p.callback+"?"+url.Values{"code": {code}, "state": {q.Get("state")}}.Encode(), 303)
 }
 
