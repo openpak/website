@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"sync"
@@ -129,19 +130,40 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		account, link := b.SwitchProfile(ctx, q.Peer)
-		if login && account != "" && link != "" {
-			// Derive the pairwise subject exclusively from the verified profile.
+		// Record only fixed stages. The public response stays identical.
+		refuse := func(stage string) {
+			log.Printf("Community Switch verification refused stage=%s", stage)
+			w.WriteHeader(http.StatusForbidden)
+		}
+		if account == "" || link == "" {
+			refuse("profile")
+			return
+		}
+		if login {
 			q.Actor = b.Provider.claims(Profile{ID: account})["sub"].(string)
 		}
 		b.mu.RLock()
-		match := account != "" && link != "" && b.index[q.Actor] == account && time.Now().Before(b.until)
+		match := b.index[q.Actor] == account
+		fresh := time.Now().Before(b.until)
 		b.mu.RUnlock()
-		if !match || !b.Provider.included(account) {
-			w.WriteHeader(403)
+		switch {
+		case !fresh:
+			refuse("stale")
+			return
+		case !match:
+			refuse("enrollment")
+			return
+		case !b.Provider.included(account):
+			refuse("audience")
 			return
 		}
-		if handle, err := b.Eligible(ctx, account); err != nil || handle == "" {
-			w.WriteHeader(403)
+		handle, err := b.Eligible(ctx, account)
+		if err != nil {
+			refuse("policy-unavailable")
+			return
+		}
+		if handle == "" {
+			refuse("eligibility")
 			return
 		}
 		if login {

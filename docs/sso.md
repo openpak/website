@@ -562,3 +562,10 @@ keeping the public 403 response empty. Directory covers profile verification
 and eligibility. Identity, access, membership and account name subsequent
 checks. Second-factor requires interactive sign-in. Never log player proofs,
 subjects, account IDs, response bodies or codes when diagnosing a refusal.
+
+The website records a fixed stage for refused Switch checks. `profile`
+means the adapter did not return both identifiers. `stale` indicates an
+expired directory snapshot. `enrollment` means the verified account and
+directory entry did not match. `audience` and `eligibility` indicate policy
+restrictions. `policy-unavailable` means the live check failed. All branches
+return the same empty 403. Check service health before asking a player to retry.

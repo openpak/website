@@ -56,6 +56,12 @@ func TestNativeBridge(t *testing.T) {
 		call("/switch-login", `{"actor":"`+peer+`","peer":"`+strings.Repeat("x", 2048)+`"}`, true).Code != 403 {
 		t.Fatal("Switch login must derive its own subject")
 	}
+	until := b.until
+	b.until = time.Time{}
+	if out := login(); out.Code != 403 || out.Body.Len() != 0 {
+		t.Fatal("stale enrollment must refuse without disclosing the stage")
+	}
+	b.until = until
 	first := resolve(a, true)
 	if first.Code != 200 || strings.Contains(first.Body.String(), "privateA") || strings.Contains(first.Body.String(), link) || resolve(peer, true).Code != 403 || resolve(a, false).Code != 403 {
 		t.Fatal("Switch profile binding")
