@@ -83,25 +83,33 @@ export async function opSwitchLogin(ctx) {
     getLogger().warn({stage}, 'Community console sign-in refused');
     return ctx.body(null, 403);
   };
+  let stage = 'directory';
   try {
     const {value:sub} = await opRPC('/switch-login', {peer:data.proof});
     if (typeof sub !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(sub)) return refused('subject');
+    stage = 'configuration';
     const sso = ctx.get('ssoService');
     const config = await sso.requireReadyConfig();
     if (config.providerId !== opIssuer || config.allowedEmailDomains.length) return refused('configuration');
+    stage = 'identity';
     const id = await sso.ssoIdentityRepository.findUserId(opIssuer, sub);
     if (!id || await opSubject(id) !== sub) return refused('identity');
+    stage = 'access';
     if (!await opSessionAllowed(id)) return refused('access');
+    stage = 'membership';
     const guild = await sso.singleCommunityService.getStockCommunityId();
     if (!guild || !await sso.guildRepository.getMember(guild,id)) return refused('membership');
+    stage = 'account';
     const user = await ctx.get('userRepository').findUnique(id);
     if (!user || user.id !== id || user.isBot || isSignInRefused(user)) return refused('account');
+    stage = 'second-factor';
     if (await sso.hasSecondFactor(user)) return refused('second-factor');
+    stage = 'session';
     const [token] = await createAuthSession(sso.apiContext, {
       user, origin:resolveSessionOrigin(sso.apiContext, ctx.req.raw), authMethod:'sso',
     });
     return ctx.json({user_id:String(id),token});
   } catch (error) {
-    return error?.status === 403 ? refused('directory') : ctx.body(null, 503);
+    return error?.status === 403 ? refused(stage) : ctx.body(null, 503);
   }
 }

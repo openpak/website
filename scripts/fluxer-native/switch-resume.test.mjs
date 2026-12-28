@@ -107,6 +107,11 @@ test('device sign-in derives the player and requires a live enrolled member', as
   vars.ssoService.guildRepository.getMember=async()=>true;
   scope.opSubject=async()=>'other';assert.equal(await call(),403);
   scope.opSubject=async()=>sub;scope.opSessionAllowed=async()=>false;assert.equal(await call(),403);
+  scope.opSessionAllowed=async()=>true;
+  scope.createAuthSession=async()=>{throw {status:403}};
+  assert.equal(await call(),403);assert.equal(stages.at(-1),'session');
+  scope.opRPC=async()=>{throw {status:403}};
+  assert.equal(await call(),403);assert.equal(stages.at(-1),'directory');
   scope.opRPC=async()=>{throw Error()};assert.equal(await call(),503);
   scope.opLoginEnabled=false;assert.equal(await call(),404);assert.equal(issued,1);
 });

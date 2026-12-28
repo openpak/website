@@ -569,3 +569,14 @@ expired directory snapshot. `enrollment` means the verified account and
 directory entry did not match. `audience` and `eligibility` indicate policy
 restrictions. `policy-unavailable` means the live check failed. All branches
 return the same empty 403. Check service health before asking a player to retry.
+
+For a refused Switch sign-in, correlate the fixed stage with the website
+verification log. The Community handler records the active step even when
+a service throws a 403. A session creation refusal is distinct from a
+directory failure. No rejection starts a new session through a fallback.
+
+With Node.js installed, run `go test -race ./internal/sso -run TestSwitchTransport -v`.
+This exercises the JS sign-in handler, private Unix socket, Go directory and
+HTTP adapter with a synthetic profile verifier and Fluxer account. Check
+that the selected player succeeds, an unknown proof fails and a missing
+guild membership prevents login. Hardware verification is still necessary.
