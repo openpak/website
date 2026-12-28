@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+let opCompanionEnabled = false;
 async function opSync(service) {
   if (!opSock || !opFile) return;
   const snap = await opRPC('/directory');
   if (!Array.isArray(snap.members) || !Array.isArray(snap.edges)) throw Error('invalid directory');
+  opCompanionEnabled = snap.companionAlerts === true;
   await opRun(opLoad);
   const ids = new Map();
   let failed = 0;

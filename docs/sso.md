@@ -605,3 +605,20 @@ This exercises the JS sign-in handler, private Unix socket, Go directory and
 HTTP adapter with a synthetic profile verifier and Fluxer account. Check
 that the selected player succeeds, an unknown proof fails and a missing
 guild membership prevents login. Hardware verification is still necessary.
+
+### Companion alerts for Community DMs
+
+Configure the website FCM sender and a compatible Companion build with
+phone notifications enabled. The private directory response advertises
+`companionAlerts` only when a sender exists. The server adapter checks
+new one-to-one sends against the same friend, unread, block and mute rules
+as Switch. It checks recipient eligibility again after loading the message.
+Concurrent alerts for the same recipient coalesce, with 32 in flight at
+most. Delivery is best effort. A failure does not interrupt sending a DM.
+
+Only the private Unix socket accepts POST `/companion-alert` with the
+recipient's OpenPak subject in `actor`. The bridge resolves a fresh
+directory entry, checks eligibility, then sends a generic `community_dm`
+notification to that account's registered devices. No peer, chat ID, link
+or message text travels to the phone provider. Switch alert registration
+and Companion push registration remain independent.

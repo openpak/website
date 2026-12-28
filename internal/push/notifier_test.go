@@ -256,3 +256,29 @@ func TestPrivateCallNotification(t *testing.T) {
 		t.Fatal("chat delivery changed")
 	}
 }
+
+type communityCapture struct {
+	t     *testing.T
+	count int
+}
+
+func (s *communityCapture) Send(_ context.Context, token, title, body string, data map[string]string) error {
+	s.count++
+	if token != "device-recipient" || title != "OpenPak Community" || body != "You have a new message" || len(data) != 1 || data["type"] != "community_dm" {
+		s.t.Fatal("incorrect Community recipient or payload")
+	}
+	return nil
+}
+func TestCommunityDM(t *testing.T) {
+	ctx := context.Background()
+	sender := &communityCapture{t: t}
+	n, db := newNotifier(t, &fakeEvents{}, &fakeInvites{}, sender)
+	for _, user := range []string{"recipient", "other"} {
+		if err := db.SavePushToken(ctx, user, "device-"+user, "fcm"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := n.CommunityDM(ctx, "recipient"); err != nil || sender.count != 1 {
+		t.Fatal("DM alert missing")
+	}
+}

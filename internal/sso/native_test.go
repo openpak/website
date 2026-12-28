@@ -38,6 +38,29 @@ func TestNativeBridge(t *testing.T) {
 	}
 	a := p.claims(Profile{ID: "privateA"})["sub"].(string)
 	peer := p.claims(Profile{ID: "privateB"})["sub"].(string)
+	alert := func(sub string, local bool) int {
+		return call("/companion-alert", `{"actor":"`+sub+`"}`, local).Code
+	}
+	if alert(a, true) != 403 {
+		t.Fatal("missing sender")
+	}
+	count := 0
+	b.CompanionAlert = func(_ context.Context, id string) error {
+		if id != "privateA" {
+			t.Fatal("wrong account")
+		}
+		count++
+		return nil
+	}
+	if alert(a, false) != 403 || alert("privateA", true) != 403 || alert(a, true) != 200 ||
+		call("/companion-alert", `{"actor":"`+a+`","action":"text"}`, true).Code != 403 {
+		t.Fatal("companion alert boundary")
+	}
+	denied = "privateA"
+	if alert(a, true) != 403 || count != 1 {
+		t.Fatal("revoked member")
+	}
+	denied = ""
 	picture := func() *httptest.ResponseRecorder {
 		return call("/picture", `{"actor":"`+a+`"}`, true)
 	}

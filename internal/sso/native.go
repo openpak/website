@@ -18,6 +18,7 @@ import (
 // NativeBridge is private to the Fluxer server process. Never mount it on
 // the website router. Only verified issuer subjects are valid addresses.
 type NativeBridge struct {
+	CompanionAlert    func(context.Context, string) error
 	PresetPNG         func(string) ([]byte, error)
 	SetPicture        func(context.Context, string, string) error
 	SwitchEligibility func(context.Context, string) (handle, stage string, err error)
@@ -231,7 +232,32 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(503)
 			return
 		}
-		json.NewEncoder(w).Encode(d)
+		json.NewEncoder(w).Encode(struct {
+			*Directory
+			CompanionAlerts bool `json:"companionAlerts,omitempty"`
+		}{d, b.CompanionAlert != nil})
+	case "/companion-alert":
+		// The adapter decides whether the latest DM is unread and unmuted.
+		// Never accept text, links, device tokens or an OpenPak account ID.
+		b.mu.RLock()
+		recipient := b.index[q.Actor]
+		fresh := time.Now().Before(b.until)
+		b.mu.RUnlock()
+		if b.CompanionAlert == nil || !fresh || recipient == "" || q.Peer != "" || q.Action != "" || !b.Provider.included(recipient) {
+			w.WriteHeader(403)
+			return
+		}
+		ctx, stop := context.WithTimeout(ctx, 6*time.Second)
+		defer stop()
+		if handle, err := b.Eligible(ctx, recipient); err != nil || handle == "" {
+			w.WriteHeader(403)
+			return
+		}
+		if err := b.CompanionAlert(ctx, recipient); err != nil {
+			w.WriteHeader(503)
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]bool{"ok": true})
 	case "/picture", "/set-picture":
 		// Serve one eligible member's public picture, never a caller-supplied URL.
 		b.mu.RLock()

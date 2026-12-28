@@ -171,3 +171,31 @@ function opStartSwitchAlerts() {
   });
   opBindSwitchAlerts(server, dir + '/alerts.sock');
 }
+
+// Companion and Switch share unread policy, never device credentials.
+// Bound in-flight work and coalesce concurrent sends to the same recipient.
+const opCompanionPending = new Set();
+async function opCompanionDM(channel, sender, message) {
+  if (!opCompanionEnabled || channel.type !== ChannelTypes.DM || channel.guildId != null ||
+      channel.recipientIds?.size !== 2 || !channel.recipientIds.has(sender) ||
+      !message?.id || message.authorId !== sender || message.channelId !== channel.id) return;
+  const id = [...channel.recipientIds].find(x => x !== sender);
+  if (!id || opCompanionPending.size >= 32 || opCompanionPending.has(id)) return;
+  opCompanionPending.add(id);
+  try {
+    const context = createApiContext({requestId:crypto6.randomUUID(),clientIp:'127.0.0.1',
+      userAgent:null,locale:null,blockedNetworkSignIn:null});
+    const services = new RequestServices(context,null,createRequestCache());
+    const sub = await opSubject(id);
+    if (!sub || !await opSessionAllowed(id)) return;
+    const user = await services.userRepository.findUnique(id);
+    if (!user || user.isBot || isSignInRefused(user)) return;
+    const settings = await services.userRepository.findGuildSettings(id,null);
+    const dm = {id:channel.id,recipientIds:channel.recipientIds,lastMessageId:message.id};
+    if (!await opSwitchUnread(services,id,dm,settings)) return;
+    if (await opSubject(id) !== sub || !await opSessionAllowed(id)) return;
+    await opRPC('/companion-alert',{actor:sub});
+  } finally {
+    opCompanionPending.delete(id);
+  }
+}

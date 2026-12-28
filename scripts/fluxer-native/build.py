@@ -114,6 +114,17 @@ patch_avatar(needle, """      if (params.openpakSelf && data.avatar !== void 0 &
         }
       }
 """ + needle)
+# Only hook the authenticated send path, after persistence and response shaping.
+needle = """    const [shaped] = maskThreadArtifactsFor(params.viewer, authChannel.channel.guildId, [response]);
+    return shaped ?? response;
+  }
+  async crosspostMessage(params) {"""
+if s.count(needle) != 1:
+    raise SystemExit("unexpected Fluxer DM send path")
+s = s.replace(needle, needle.replace("    return shaped", """    if (shaped ?? response) {
+      void opCompanionDM(authChannel.channel, params.user.id, message).catch(() => {});
+    }
+    return shaped"""))
 for module in ["transport.js", "provider.js", "access.js", "enrollment.js", "reconcile.js", "reviewer.js", "switch-alerts.js", "switch-resume.js", "community-ingress.js"]:
     s += "\n" + Path(__file__).with_name(module).read_text()
 # The entry point validates attachment tokens, OAuth and administrative keys

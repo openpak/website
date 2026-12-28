@@ -117,6 +117,11 @@ func (n *Notifier) Chat(ctx context.Context, recipient string) error {
 	return n.deliver(ctx, recipient, "OpenPak", "You have a new message", map[string]string{"type": "message"})
 }
 
+// CommunityDM opens the fixed Community inbox without exposing either player.
+func (n *Notifier) CommunityDM(ctx context.Context, recipient string) error {
+	return n.deliver(ctx, recipient, "OpenPak Community", "You have a new message", map[string]string{"type": "community_dm"})
+}
+
 func (n *Notifier) deliver(ctx context.Context, account, title, body string, data map[string]string) error {
 	tokens, err := n.DB.PushTokensForAccount(ctx, account)
 	if err != nil {

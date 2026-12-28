@@ -102,3 +102,43 @@ for (const kind of ['file','symlink']) {
     else assert.ok(lstatSync(b.path).isSymbolicLink());
   });
 }
+
+test('Companion receives only the eligible unread friend DM recipient', async () => {
+  const calls = [];
+  const channel = {type:1,id:10n,recipientIds:new Set([1n,2n])};
+  const message = {id:100n,channelId:10n,authorId:1n};
+  let blocked = false, settings = {}, friend = true, read = 99n;
+  const services = {
+    userRepository:{
+      findUnique: async id => ({id}),
+      findGuildSettings: async () => settings,
+      getRelationship: async (id,peer,type) => type === 'friend' ? friend : blocked && id === 1n,
+    },
+    readStateService:{getReadState:async () => ({lastMessageId:read})},
+    channelRepository:{messages:{getMessage:async () => message}},
+  };
+  const ctx = vm.createContext({
+    opCompanionEnabled:true, ChannelTypes:{DM:1}, RelationshipTypes:{BLOCKED:'blocked',FRIEND:'friend'},
+    createApiContext:()=>({}),crypto6:{randomUUID:()=>''},createRequestCache:()=>({}),
+    RequestServices:class {constructor(){return services;}},
+    opSubject:async id => id===2n?'second':null, opSessionAllowed:async () => true,
+    isSignInRefused:()=>false,opRPC:async (path,body) => calls.push([path,JSON.stringify(body)]),
+  });
+  vm.runInContext(source,ctx);
+  const send = (change={}) => ctx.opCompanionDM({...channel,...change},1n,message);
+  await Promise.all([send(),send()]);
+  await send({type:2});
+  await send({guildId:5n});
+  await send({recipientIds:new Set([1n,2n,3n])});
+  blocked=true; await send(); blocked=false;
+  friend=false; await send(); friend=true;
+  read=100n; await send(); read=99n;
+  settings={channelOverrides:new Map([[10n,{muted:true}]])}; await send();
+  settings={messageNotifications:2}; await send(); settings={};
+  ctx.opCompanionEnabled=false; await send(); ctx.opCompanionEnabled=true;
+  let checks=0;
+  ctx.opSessionAllowed=async () => ++checks === 1;
+  await send();
+  assert.equal(checks,2);
+  assert.deepEqual(calls,[['/companion-alert','{"actor":"second"}']]);
+});

@@ -17,7 +17,7 @@ import (
 
 // Serve only on a dedicated, owner-only directory shared with the trusted
 // Fluxer API. No TCP listener and no registration on the web router.
-func serveFluxer(ctx context.Context, log *slog.Logger, s *pages.Server, home sso.HomeDirectory) error {
+func serveFluxer(ctx context.Context, log *slog.Logger, s *pages.Server, home sso.HomeDirectory, alert func(context.Context, string) error) error {
 	dir := os.Getenv("COMMUNITY_FLUXER_SOCKET_DIR")
 	if dir == "" {
 		return nil
@@ -52,6 +52,7 @@ func serveFluxer(ctx context.Context, log *slog.Logger, s *pages.Server, home ss
 		return err
 	}
 	bridge := s.FluxerBridge(home)
+	bridge.CompanionAlert = alert
 	srv := &http.Server{Handler: bridge, ReadTimeout: 5 * time.Second, WriteTimeout: 100 * time.Second, IdleTimeout: 15 * time.Second, MaxHeaderBytes: 4096}
 	go func() { <-ctx.Done(); srv.Close() }()
 	// Do not wait for the next Fluxer reconciliation after a website restart.

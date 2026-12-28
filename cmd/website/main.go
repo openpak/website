@@ -357,6 +357,7 @@ func run(log *slog.Logger) error {
 	// app can still register a token, and nothing is delivered until a service
 	// account exists.
 	pushOn := false
+	var companionAlert func(context.Context, string) error
 	var pushSender push.Sender // nil unless FCM is configured; a typed nil must not reach it
 	if fcm, err := push.NewFCM(cfg.FCMCredentialsFile); err != nil {
 		return err
@@ -364,6 +365,7 @@ func run(log *slog.Logger) error {
 		log.Info("push: no FCM credentials configured; notifications are disabled")
 	} else {
 		notifier := push.NewNotifier(coreGRPC, coreGRPC, coreGRPC, db, fcm, log)
+		companionAlert = notifier.CommunityDM
 		go notifier.Run(ctx)
 		apiSrv.StartCallPush(ctx, notifier.Call)
 		if chatCli != nil {
@@ -603,7 +605,7 @@ func run(log *slog.Logger) error {
 		log.Info("news: NEWS_GRPC_ADDR/NEWS_OPERATOR_KEY not set; /admin/news says so")
 	}
 
-	if err := serveFluxer(ctx, log, pageSrv, coreGRPC); err != nil {
+	if err := serveFluxer(ctx, log, pageSrv, coreGRPC, companionAlert); err != nil {
 		return fmt.Errorf("Community directory unavailable: %w", err)
 	}
 
