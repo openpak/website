@@ -29,9 +29,30 @@ type NativeBridge struct {
 	refresh           sync.Mutex
 }
 
+// WarmDirectory builds the same verified index as a private directory read.
+// It does not enroll anyone in Fluxer or restore any previous snapshot.
+func (b *NativeBridge) WarmDirectory(ctx context.Context) error {
+	b.refresh.Lock()
+	defer b.refresh.Unlock()
+	// A normal sync may have reached the socket first.
+	b.mu.RLock()
+	fresh := time.Now().Before(b.until)
+	b.mu.RUnlock()
+	if fresh {
+		return nil
+	}
+	_, err := b.readDirectory(ctx)
+	return err
+}
+
 func (b *NativeBridge) directory(ctx context.Context) (*Directory, error) {
 	b.refresh.Lock()
 	defer b.refresh.Unlock()
+	return b.readDirectory(ctx)
+}
+
+// Caller holds refresh until publication.
+func (b *NativeBridge) readDirectory(ctx context.Context) (*Directory, error) {
 	next := map[string]string{}
 	d, err := b.Provider.snapshot(ctx, b.Home, false, func(ctx context.Context, id string) (string, error) {
 		if !b.Provider.included(id) {
@@ -53,6 +74,9 @@ func (b *NativeBridge) directory(ctx context.Context) (*Directory, error) {
 	}
 	for i, m := range d.Members {
 		d.Members[i].Reference = b64(box.Seal(nil, nil, []byte(next[m.Subject]), []byte(m.Subject)))
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	b.mu.Lock()
 	b.index = next

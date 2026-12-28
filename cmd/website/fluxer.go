@@ -51,8 +51,19 @@ func serveFluxer(ctx context.Context, log *slog.Logger, s *pages.Server, home ss
 		ln.Close()
 		return err
 	}
-	srv := &http.Server{Handler: s.FluxerBridge(home), ReadTimeout: 5 * time.Second, WriteTimeout: 100 * time.Second, IdleTimeout: 15 * time.Second, MaxHeaderBytes: 4096}
+	bridge := s.FluxerBridge(home)
+	srv := &http.Server{Handler: bridge, ReadTimeout: 5 * time.Second, WriteTimeout: 100 * time.Second, IdleTimeout: 15 * time.Second, MaxHeaderBytes: 4096}
 	go func() { <-ctx.Done(); srv.Close() }()
+	// Do not wait for the next Fluxer reconciliation after a website restart.
+	go func() {
+		warm, cancel := context.WithTimeout(ctx, 90*time.Second)
+		defer cancel()
+		if err := bridge.WarmDirectory(warm); err != nil {
+			log.Warn("Community directory startup check failed, waiting for regular sync")
+			return
+		}
+		log.Info("Community directory ready")
+	}()
 	go func() {
 		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Error("Fluxer directory stopped")

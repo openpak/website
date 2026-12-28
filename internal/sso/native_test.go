@@ -180,3 +180,48 @@ func TestStagingAudience(t *testing.T) {
 		t.Fatal("bad full audience")
 	}
 }
+
+func TestWarmDirectoryBeforeFirstSync(t *testing.T) {
+	p := &Provider{client: Client{ID: "fluxer"}, subjectKey: []byte(strings.Repeat("x", 32))}
+	calls := 0
+	b := &NativeBridge{Provider: p, Home: syntheticDirectory{}, Eligible: func(_ context.Context, id string) (string, error) {
+		calls++
+		if id == "privateB" {
+			return "", nil
+		}
+		return "player" + id[7:], nil
+	}, SwitchProfile: func(_ context.Context, proof string) (string, string) { return proof, "link" }}
+	login := func(id string) int {
+		req := httptest.NewRequest("POST", "/switch-login", strings.NewReader(`{"peer":"`+id+`"}`))
+		req = req.WithContext(context.WithValue(req.Context(), http.LocalAddrContextKey, &net.UnixAddr{Net: "unix"}))
+		w := httptest.NewRecorder()
+		b.ServeHTTP(w, req)
+		return w.Code
+	}
+	ctx := context.Background()
+	if login("privateA") != 403 {
+		t.Fatal("cold directory accepted login")
+	}
+	b.Home = syntheticDirectory{loop: true}
+	if b.WarmDirectory(ctx) == nil || login("privateA") != 403 {
+		t.Fatal("partial directory accepted")
+	}
+	b.Home = syntheticDirectory{}
+	if err := b.WarmDirectory(ctx); err != nil {
+		t.Fatal(err)
+	}
+	before := calls
+	if b.WarmDirectory(ctx) != nil || calls != before {
+		t.Fatal("repeated startup read")
+	}
+	if login("privateA") != 200 || login("privateB") != 403 {
+		t.Fatal("startup policy")
+	}
+	b.Eligible = func(context.Context, string) (string, error) { return "", nil }
+	if login("privateA") != 403 {
+		t.Fatal("live denial ignored")
+	}
+	if _, err := b.directory(ctx); err != nil || len(b.index) != 0 {
+		t.Fatal("regular sync must replace startup snapshot")
+	}
+}

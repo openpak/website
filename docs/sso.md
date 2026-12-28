@@ -545,6 +545,13 @@ available for shared devices.
 
 ### Linked Switch sign-in
 
+When the private directory socket is enabled, website startup runs a
+single background directory check with a 90-second deadline. Look for
+`Community directory ready` before testing a linked player. A failed
+check publishes no partial index. The regular Fluxer sync retries the
+read and remains responsible for creating memberships. The website
+does not restore membership from disk or skip live policy checks.
+
 After deploying the scoped Switch device-login issuer and the website,
 set `"switchLogin": true` in the mounted native JSON and restart Fluxer.
 Keep this off with an older identity resolver. The applet posts a current
