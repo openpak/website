@@ -92,6 +92,7 @@ type Server struct {
 	SaveTitle      func(ctx context.Context, platform, id string) (name string, icon bool)
 	Chat           *chat.Client
 	FluxerReviewer func(context.Context, string) bool
+	FluxerHandle   func(context.Context, string) (string, error)
 	// Voice is the voice-chat hub (rooms and signaling); Gatherings finds the
 	// game room of an account, nil when no title server is configured.
 	Voice      *voice.Hub
@@ -151,9 +152,9 @@ type Server struct {
 	rosterAt       time.Time
 	rosterEntries  []rosterEntry
 	// StatusCacheTTL caches the serialized JSON response of GET /api/v1/status. Zero disables caching.
-	StatusCacheTTL  time.Duration
-	statusMu        sync.Mutex
-	statusRefreshMu sync.Mutex
+	StatusCacheTTL      time.Duration
+	statusMu            sync.Mutex
+	statusRefreshMu     sync.Mutex
 	statusAt            time.Time
 	statusBody          []byte
 	switchHomeMu        sync.Mutex

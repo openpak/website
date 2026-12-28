@@ -357,15 +357,23 @@ func run(log *slog.Logger) error {
 	// app can still register a token, and nothing is delivered until a service
 	// account exists.
 	pushOn := false
-	var companionAlert func(context.Context, string) error
+	apiSrv.FluxerHandle = pageSrv.FluxerHandle
+	var companionPush func(context.Context, string) error
+	companionAlert := func(ctx context.Context, recipient string) error {
+		apiSrv.CommunityDM(recipient)
+		if companionPush != nil {
+			return companionPush(ctx, recipient)
+		}
+		return nil
+	}
 	var pushSender push.Sender // nil unless FCM is configured; a typed nil must not reach it
 	if fcm, err := push.NewFCM(cfg.FCMCredentialsFile); err != nil {
 		return err
 	} else if fcm == nil {
-		log.Info("push: no FCM credentials configured; notifications are disabled")
+		log.Info("push: no FCM credentials configured; phone push is disabled")
 	} else {
 		notifier := push.NewNotifier(coreGRPC, coreGRPC, coreGRPC, db, fcm, log)
-		companionAlert = notifier.CommunityDM
+		companionPush = notifier.CommunityDM
 		go notifier.Run(ctx)
 		apiSrv.StartCallPush(ctx, notifier.Call)
 		if chatCli != nil {

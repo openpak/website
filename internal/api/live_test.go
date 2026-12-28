@@ -177,3 +177,54 @@ func TestLiveSubprotocolAuth(t *testing.T) {
 		t.Fatalf("expected prompt revocation on subprotocol connection: %v", err)
 	}
 }
+
+func TestLiveCommunityDM(t *testing.T) {
+	for _, tc := range []struct {
+		name, query, handle string
+		want                bool
+	}{
+		{"enabled", "?community_alerts=1", "player", true},
+		{"legacy", "", "player", false},
+		{"denied", "?community_alerts=1", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _, _ := newTestAPI(t)
+			token := mintFor(t, s, "a@x.test", "password-A-1")
+			const owner = "acct-a@x.test"
+			s.FluxerHandle = func(ctx context.Context, id string) (string, error) {
+				if id != owner {
+					t.Error("unexpected account")
+				}
+				return tc.handle, nil
+			}
+			mux := http.NewServeMux()
+			s.RegisterRoutes(mux)
+			server := httptest.NewServer(mux)
+			defer server.Close()
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			url := "ws" + strings.TrimPrefix(server.URL, "http") + "/api/v1/me/live" + tc.query
+			ws, _, err := websocket.Dial(ctx, url, &websocket.DialOptions{Subprotocols: []string{"openpak-live", "bearer." + token}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer ws.CloseNow()
+			read := func(want string) {
+				t.Helper()
+				_, data, err := ws.Read(ctx)
+				if err != nil || string(data) != want {
+					t.Fatalf("expected %q got %q %v", want, data, err)
+				}
+			}
+			read("ready")
+			s.CommunityDM("unrelated")
+			s.CommunityDM(owner)
+			// An ordered marker proves suppression without depending on a read timeout.
+			s.live.account(owner, "friends")
+			if tc.want {
+				read("community-dm")
+			}
+			read("friends")
+		})
+	}
+}

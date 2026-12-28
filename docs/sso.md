@@ -608,9 +608,9 @@ guild membership prevents login. Hardware verification is still necessary.
 
 ### Companion alerts for Community DMs
 
-Configure the website FCM sender and a compatible Companion build with
-phone notifications enabled. The private directory response advertises
-`companionAlerts` only when a sender exists. The server adapter checks
+The private directory response advertises `companionAlerts` when the
+Companion bridge is connected. Foreground alerts work without FCM.
+The server adapter checks
 new one-to-one sends against the same friend, unread, block and mute rules
 as Switch. It checks recipient eligibility again after loading the message.
 Concurrent alerts for the same recipient coalesce, with 32 in flight at
@@ -618,7 +618,11 @@ most. Delivery is best effort. A failure does not interrupt sending a DM.
 
 Only the private Unix socket accepts POST `/companion-alert` with the
 recipient's OpenPak subject in `actor`. The bridge resolves a fresh
-directory entry, checks eligibility, then sends a generic `community_dm`
-notification to that account's registered devices. No peer, chat ID, link
+directory entry, checks eligibility, then signals the recipient's live sessions.
+Only sockets opened with `?community_alerts=1` receive `community-dm`
+after a fresh session and Community eligibility check. This event carries
+no message data and is never replayed. With the website FCM sender
+configured, registered devices can also get a generic `community_dm`
+notification. No peer, chat ID, link
 or message text travels to the phone provider. Switch alert registration
 and Companion push registration remain independent.

@@ -122,6 +122,14 @@ func (h *liveHub) account(accountID, kind string) {
 	}
 }
 
+// CommunityDM is a recipient-only invalidation. The native bridge already
+// checked the sender, mute settings and unread state. Never forward a DM payload.
+func (s *Server) CommunityDM(recipient string) {
+	if recipient != "" {
+		s.live.account(recipient, "community-dm")
+	}
+}
+
 // MessageStored also covers sends from the website using the shared chat client.
 func (s *Server) MessageStored(from, to string) { s.live.direct(from, to, false) }
 
@@ -134,6 +142,7 @@ func (s *Server) handleTyping(w http.ResponseWriter, r *http.Request, tok store.
 }
 
 func (s *Server) handleLive(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
+	community := r.URL.Query().Get("community_alerts") == "1"
 	c := s.live.add(tok)
 	if c == nil {
 		writeError(w, 429, "too many connections")
@@ -187,6 +196,12 @@ func (s *Server) handleLive(w http.ResponseWriter, r *http.Request, tok store.AP
 		switch e.kind {
 		case "":
 			err = ws.Ping(check)
+		case "community-dm":
+			allow = false
+			if community && s.FluxerHandle != nil {
+				handle, checkErr := s.FluxerHandle(check, tok.AccountID)
+				allow = checkErr == nil && handle != ""
+			}
 		case "channel":
 			allow = s.Chat.CanReadChannel(check, tok.AccountID, e.target)
 		case "verse":
