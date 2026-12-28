@@ -7,6 +7,7 @@ async function opSync(service) {
   opCompanionEnabled = snap.companionAlerts === true;
   await opRun(opLoad);
   const ids = new Map();
+  const joined = new Set();
   let failed = 0;
   const current = new Set(snap.members.map((m) => m.sub));
   for (const [sub, entry] of Object.entries(opState.enrolled ?? {})) {
@@ -21,14 +22,14 @@ async function opSync(service) {
     try {
       if ((await opRelation(m.sub, '', 'member')) !== m.handle) throw Error('eligibility changed');
       const id = await opJoin(service, m.sub, m.handle);
-      await opRun(() => opRemember(m, id));
+      if (await opRun(() => opRemember(m, id))) joined.add(m.sub);
       ids.set(m.sub, id);
     } catch {
       failed++;
     }
   }
   getLogger().info({ members: ids.size, failed }, 'OpenPak member directory checked');
-  await opSyncPictures(service, ids);
+  await opSyncPictures(service, ids, joined);
 }
 let opStarted = false;
 export function opStart() {

@@ -15,18 +15,18 @@ test('enrolls eligible subjects only, preserves history and rechecks missing acc
     opRPC: async () => ({members: ['current', 'new', 'stale'].map(sub => ({sub, handle: sub})), edges: []}),
     opRelation: async sub => sub === 'stale' ? '' : sub,
     opJoin: async (_, sub) => sub,
-    opSyncPictures: async () => {},
-    opRemember: async (_, id) => calls.push('enroll ' + id),
+    opSyncPictures: async (_, ids, joined) => calls.push([...joined]),
+    opRemember: async (_, id) => { calls.push('enroll ' + id); return id === 'new'; },
     opSuspend: async (_, sub) => calls.push('check ' + sub),
     getLogger: () => ({info: ({members, failed}) => calls.push([members, failed])}),
   });
   vm.runInContext(source, ctx);
   await ctx.opSync({});
-  assert.deepEqual(calls, ['check old', 'enroll current', 'enroll new', [2, 1]]);
+  assert.deepEqual(calls, ['check old', 'enroll current', 'enroll new', [2, 1], ['new']]);
   assert.deepEqual(ctx.opState.managed, {oldPair: {}});
   ctx.opRPC = async () => { throw Error('offline'); };
   await assert.rejects(() => ctx.opSync({}), /offline/);
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, 5);
 });
 
 test('starts without an interactive request and retries with a fresh context', async () => {

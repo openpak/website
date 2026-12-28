@@ -86,7 +86,7 @@ async function opSavePicture(id, avatar) {
 
 // Sample a bounded rotating batch after each directory refresh. Record
 // only the source digest and the resulting Fluxer asset hash.
-async function opSyncPictures(service, ids) {
+async function opSyncPictures(service, ids, joined = new Set()) {
   if (!ids.size) return;
   // A new directory snapshot may be reordered or missing the previous member.
   // Resume by subject, never by position or by a cached authorization decision.
@@ -94,12 +94,20 @@ async function opSyncPictures(service, ids) {
   const after = opState.pictureAfter;
   let offset = typeof after === 'string' ? members.findIndex(([sub]) => sub > after) : 0;
   if (offset < 0) offset = 0;
+  // Visit one regular member first so even slow first imports cannot
+  // starve the rotation. Priority visits never advance its saved position.
+  const priority = [...joined].filter(sub => ids.has(sub)).slice(0, 8);
+  const seen = new Set();
   let last = after;
   const done = [];
   const deadline = Date.now() + 15000;
-  for (let n = 0; n < members.length && n < 128 && Date.now() < deadline; n++) {
-    const [sub, id] = members[offset++ % members.length];
-    last = sub;
+  while (seen.size < Math.min(128, members.length) && Date.now() < deadline) {
+    const urgent = seen.size > 0 && priority.length > 0;
+    const sub = urgent ? priority.shift() : members[offset++ % members.length][0];
+    if (!urgent) last = sub;
+    if (seen.has(sub)) continue;
+    seen.add(sub);
+    const id = ids.get(sub);
     const entry = opState.enrolled?.[sub];
     if (!entry || entry.denied || entry.id !== String(id)) continue;
     try {

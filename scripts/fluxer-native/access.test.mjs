@@ -102,3 +102,14 @@ test('staging exclusion denies access without removing pilot membership', async 
   assert.deepEqual(calls, []);
   assert.equal(entry.denied, undefined);
 });
+
+test('only new or restored members need an initial picture check', async () => {
+  const {ctx, entry} = fixture();
+  const member = {sub:'sub', ref:'current'};
+  assert.equal(await ctx.opRemember(member, 42n), false);
+  entry.denied = true;
+  assert.equal(await ctx.opRemember(member, 42n), true);
+  assert.equal(await ctx.opRemember(member, 42n), false);
+  assert.equal(await ctx.opRemember({sub:'new', ref:'new'}, 43n), true);
+  await assert.rejects(ctx.opRemember(member, 43n), /identity changed/);
+});

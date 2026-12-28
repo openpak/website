@@ -343,7 +343,10 @@ use the same picture. UserInfo can include `openpak_avatar_png` (up to
 The ID token never carries image data.
 
 After each directory refresh the adapter checks a rotating batch of up to
-128 eligible members, starting no new checks after 15 seconds. The adapter
+128 eligible members, starting no new checks after 15 seconds. After
+one regular check, up to eight places in the same batch go to newly
+enrolled or reinstated members. Each subject is checked at most once
+per batch. Priority checks do not advance the regular rotation. The adapter
 saves the last checked subject as `pictureAfter` in its existing private
 state alongside the image hashes. A restart resumes at the next subject in
 sort order, wrapping at the end. Failed imports are revisited on the next

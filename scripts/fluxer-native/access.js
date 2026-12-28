@@ -18,9 +18,10 @@ async function opRemember(m, id) {
   opState.enrolled ??= {};
   const prior = opState.enrolled[m.sub];
   if (prior && prior.id !== key) throw Error('identity changed');
-  if (prior && !prior.denied) return;
+  if (prior && !prior.denied) return false;
   opState.enrolled[m.sub] = { id: key, ref: m.ref };
   await opSave();
+  return true;
 }
 
 async function opSuspend(service, sub, entry) {
