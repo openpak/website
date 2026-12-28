@@ -91,6 +91,7 @@ the provider. A configured provider refuses to start with invalid key material.
 | `FLUXER_OIDC_CALLBACK` | Exact HTTPS URL of the Fluxer web app ending in `/auth/sso/callback` |
 | `FLUXER_OIDC_SECRET` | Dedicated random client secret, at least 32 characters |
 | `FLUXER_OIDC_SUBJECT_KEY` | Separate random key of at least 32 characters. Keep it stable and backed up to preserve account links |
+| `FLUXER_OIDC_AVATAR` | Set to `1` with the OpenPak Community adapter to offer a picture import at approval |
 | `FLUXER_OIDC_KEY_FILE` | Path to a private PEM-encoded PKCS8 RSA signing key of at least 2048 bits readable only by the service |
 
 Use the issuer `https://openpak.org`, client ID `fluxer`, scope `openid profile`
@@ -319,6 +320,22 @@ When upgrading Fluxer, recheck the filenames against its module map and
 verify the integrity chain before enabling the new image. Run
 `node check-mobile.mjs api.mjs` to verify the generated API accepts the
 dedicated callback and rejects the shared scheme.
+
+### Community profile pictures
+
+Directory enrollment never transfers pictures. At sign-in an approved
+OpenPak UserInfo response can include `openpak_avatar_png` (256 px PNG,
+up to 300 KiB before encoding). The adapter requires the OpenPak issuer,
+provider and UserInfo endpoint and matching verified ID token and UserInfo
+subjects. It checks the linked owner and empty profile again after Fluxer
+prepares the upload. A declined or unavailable picture leaves sign-in
+usable. No ongoing synchronization runs. Existing pictures stay in place.
+A saved session does not repeat the consent exchange.
+
+Run `node --test provider.test.mjs` in `scripts/fluxer-native` and test
+with a disposable account on the packaged service. Verify opt-out first,
+then import at approval, retrieve the WebP avatar and repeat with a
+different picture to check preservation.
 
 ### Community message report evidence
 

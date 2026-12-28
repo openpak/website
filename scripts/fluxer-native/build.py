@@ -49,6 +49,38 @@ s = s.replace(
 if s.count("await sendProviderRequest({") != 3:
     raise SystemExit("unexpected OIDC provider calls")
 s = s.replace("await sendProviderRequest({", "await opProvider({")
+
+
+# Use the same post-verification hook for direct and second-factor logins.
+def patch_avatar(old, new):
+    global s
+    if s.count(old) != 1:
+        raise SystemExit("unexpected Fluxer avatar integration point")
+    s = s.replace(old, new)
+
+
+needle = '      preferredUsername: readTrimmedClaim(claims, "preferred_username")'
+patch_avatar(needle, "      openpakAvatar: opAvatarClaim(config, idTokenSub, userInfo),\n" + needle)
+needle = """      this.guildService.members,
+      {
+        userCacheService: getUserCacheService(),"""
+patch_avatar(needle, needle + "\n        openpakAccount: () => this.userService.accountService,")
+needle = """      await this.syncProviderUsername(user, claims);
+    }"""
+patch_avatar(needle, needle + "\n    await opImportAvatar(this, user, claims, config);")
+# Recheck ownership and the empty slot after media processing. Avoid
+# resubmitting the old banner alongside an avatar-only change.
+needle = "    const profileResult = await this.profileService.processProfileUpdates({ user, data });"
+patch_avatar(needle, needle + """
+    if (params.openpakEmptyProfile) {
+      try {
+        if (!await params.openpakEmptyProfile()) throw Error("Profile changed");
+        delete profileResult.updates.banner_hash;
+      } catch (error) {
+        await this.profileService.rollbackAssetUploads(profileResult);
+        throw error;
+      }
+    }""")
 for module in ["transport.js", "provider.js", "access.js", "enrollment.js", "reconcile.js", "reviewer.js", "switch-alerts.js", "community-ingress.js"]:
     s += "\n" + Path(__file__).with_name(module).read_text()
 # The entry point validates attachment tokens, OAuth and administrative keys

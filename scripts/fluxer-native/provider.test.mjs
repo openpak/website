@@ -38,3 +38,41 @@ test('only canonical OpenPak exchanges reach the private socket', async t => {
   }
   assert.equal(calls.length, 0);
 });
+
+test('only verified OpenPak UserInfo can populate an empty profile', async () => {
+  const source = readFileSync(new URL('./provider.js', import.meta.url), 'utf8');
+  const {opAvatarClaim, opImportAvatar} = await import('data:text/javascript,' + encodeURIComponent(
+    source + '\nconst getLogger=()=>({warn(){}}); export {opAvatarClaim,opImportAvatar};'));
+  const config = {providerId:'https://openpak.org',issuerForVerification:'https://openpak.org',
+    userInfoUrl:'https://openpak.org/oidc/userinfo'};
+  const avatar = 'data:image/png;base64,iVBORw0KGgo=';
+  const info = {sub:'a',openpak_avatar_png:avatar};
+  assert.equal(opAvatarClaim(config, 'a', info), avatar);
+  for (const key of Object.keys(config)) {
+    assert.equal(opAvatarClaim({...config,[key]:'https://other.invalid'}, 'a', info), null);
+  }
+  for (const sub of [null,undefined,'','b']) assert.equal(opAvatarClaim(config,sub,info),null);
+  for (const value of [undefined,42,'https://other.invalid',avatar+'!',avatar+'A'.repeat(409600)]) {
+    assert.equal(opAvatarClaim(config,'a',{sub:'a',openpak_avatar_png:value}),null);
+  }
+  const user = {id:123n};
+  const claims = {sub:'a',openpakAvatar:avatar};
+  let current = user, owner = user.id, calls = 0;
+  const service = {
+    ssoIdentityRepository:{findUserId:async()=>owner},
+    apiContext:{services:{users:{findUniqueAssert:async()=>current}}},
+    userUpdateDeps:{openpakAccount:()=>({update:async()=>{calls++;throw Error('upload failed');}})},
+  };
+  const run = () => opImportAvatar(service,user,claims,config);
+  current = {...user,avatarHash:'already set'};
+  await run();
+  current = {...user,isBot:true};
+  await run();
+  current = user;
+  owner = 456n;
+  await run();
+  assert.equal(calls,0);
+  owner = user.id;
+  await run();
+  assert.equal(calls,1);
+});
