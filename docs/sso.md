@@ -345,12 +345,15 @@ The ID token never carries image data.
 After each directory refresh the adapter checks a rotating batch of up to
 128 eligible members, starting no new checks after 15 seconds. After
 one regular check, up to eight places in the same batch go to newly
-enrolled or reinstated members. Each subject is checked at most once
+enrolled or reinstated members. Spare places in those eight go to
+eligible members missing either picture hash. A separate
+`pictureRetryAfter` cursor resumes after the last attempted retry, including
+after a restart. Each subject is checked at most once
 per batch. Priority checks do not advance the regular rotation. The adapter
 saves the last checked subject as `pictureAfter` in its existing private
 state alongside the image hashes. A restart resumes at the next subject in
-sort order, wrapping at the end. Failed imports are revisited on the next
-rotation. Only current directory members are considered. The private
+sort order, wrapping at the end. Failed refreshes of previously imported
+pictures remain on the regular rotation. Only current directory members are considered. The private
 `/picture` route supplies the OpenPak picture or the player's existing
 OpenPak preset. For a reset the adapter requests the account preset before
 preparing the replacement asset, so the profile never falls back to a blank

@@ -97,6 +97,17 @@ async function opSyncPictures(service, ids, joined = new Set()) {
   // Visit one regular member first so even slow first imports cannot
   // starve the rotation. Priority visits never advance its saved position.
   const priority = [...joined].filter(sub => ids.has(sub)).slice(0, 8);
+  // Fill spare priority slots from incomplete imports, including enrollment
+  // interrupted by a restart. Rotate independently past persistent failures.
+  const retryAfter = opState.pictureRetryAfter;
+  const retryStart = typeof retryAfter === 'string' ? members.findIndex(([sub]) => sub > retryAfter) : 0;
+  let retryLast = retryAfter;
+  for (let i = 0; i < members.length && priority.length < 8; i++) {
+    const [sub, id] = members[(Math.max(0, retryStart) + i) % members.length];
+    const entry = opState.enrolled?.[sub];
+    if (!entry || entry.denied || entry.id !== String(id) || (entry.pictureDigest && entry.pictureHash)) continue;
+    if (sub !== members[offset][0] && !priority.includes(sub)) priority.push(sub);
+  }
   const seen = new Set();
   let last = after;
   const done = [];
@@ -105,6 +116,7 @@ async function opSyncPictures(service, ids, joined = new Set()) {
     const urgent = seen.size > 0 && priority.length > 0;
     const sub = urgent ? priority.shift() : members[offset++ % members.length][0];
     if (!urgent) last = sub;
+    else if (!joined.has(sub)) retryLast = sub;
     if (seen.has(sub)) continue;
     seen.add(sub);
     const id = ids.get(sub);
@@ -124,8 +136,9 @@ async function opSyncPictures(service, ids, joined = new Set()) {
       // Retry on a subsequent pass without blocking sign-in or enrollment.
     }
   }
-  if (done.length || last !== after) await opRun(async () => {
+  if (done.length || last !== after || retryLast !== retryAfter) await opRun(async () => {
     opState.pictureAfter = last;
+    if (retryLast !== retryAfter) opState.pictureRetryAfter = retryLast;
     for (const {entry,digest,hash} of done) {
       entry.pictureDigest = digest;
       entry.pictureHash = hash;

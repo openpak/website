@@ -148,7 +148,7 @@ test('picture scan resumes across restarts, reordered snapshots and removed memb
       export {opSyncPictures,opState,disk};
     `) + "#" + ++restart);
     const seen = [];
-    opState.enrolled = Object.fromEntries(keys.map(id => [id, {id}]));
+    opState.enrolled = Object.fromEntries(keys.map(id => [id, {id, pictureDigest:"source", pictureHash:"dest"}]));
     const users = {findUniqueAssert: async id => { seen.push(id); throw Error('temporary'); }};
     await opSyncPictures({apiContext:{services:{users}}},new Map(keys.map(id => [id,id])), joined);
     saved = {...disk};
@@ -166,4 +166,37 @@ test('picture scan resumes across restarts, reordered snapshots and removed memb
   assert.deepEqual(await pass([]),[]);
   assert.deepEqual(await pass(keys.filter((_,i) => i !== 127).reverse()),keys.slice(128,256));
   assert.deepEqual(await pass(keys),[...keys.slice(256),...keys.slice(0,124)]);
+});
+
+test('missing first pictures retry across restarts without displacing new members or starving regular checks', async () => {
+  const source = readFileSync(new URL('./provider.js', import.meta.url), 'utf8');
+  const keys = Array.from({length:600}, (_,i) => String(i+1000));
+  const pending = keys.slice(480,500);
+  let disk = {enrolled:Object.fromEntries(keys.map(id => [id, {id, pictureDigest:'source', pictureHash:'dest'}]))};
+  for (const id of pending) delete disk.enrolled[id].pictureHash;
+  disk.enrolled[keys[470]].denied = true;
+  delete disk.enrolled[keys[470]].pictureDigest;
+  disk.enrolled[keys[471]] = {id:'mismatch'};
+  async function run(joined) {
+    const {opSyncPictures,opState} = await import('data:text/javascript,' + encodeURIComponent(source + `
+      const opState = ${JSON.stringify(disk)};
+      const opRun = fn => fn(), opSave = async () => {};
+      export {opSyncPictures,opState};
+    `));
+    const seen = [];
+    const users = {findUniqueAssert: async id => { seen.push(id); throw Error('temporary'); }};
+    await opSyncPictures({apiContext:{services:{users}}}, new Map(keys.map(id => [id,id])), joined);
+    disk = JSON.parse(JSON.stringify(opState));
+    assert.equal(new Set(seen).size,128);
+    assert.equal(seen.length,128);
+    return seen;
+  }
+  const first = await run(new Set([keys[599]]));
+  assert.deepEqual(first.slice(0,9), [keys[0],keys[599],...pending.slice(0,7)]);
+  assert.equal(disk.pictureAfter,keys[119]);
+  const second = await run();
+  assert.deepEqual(second.slice(0,9), [keys[120],...pending.slice(7,15)]);
+  const third = await run();
+  assert.deepEqual(third.slice(1,6),pending.slice(15));
+  assert.equal(disk.pictureAfter,keys[359]);
 });
