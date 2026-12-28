@@ -88,7 +88,8 @@ test('device sign-in derives the player and requires a live enrolled member', as
     userRepository:{findUnique:async()=>({id:3n})}};
   const payload={proof:'sample.selected.profile'};
   let issued=0;
-  const scope=vm.createContext({opStarted:true,opLoginEnabled:true,opIssuer:'openpak',
+  const stages=[];
+  const scope=vm.createContext({getLogger:()=>({warn(o){assert.deepEqual(Object.keys(o),["stage"]);stages.push(o.stage)}}),opStarted:true,opLoginEnabled:true,opIssuer:'openpak',
     opSubject:async()=>sub,opSessionAllowed:async()=>true,isSignInRefused:()=>false,
     opRPC:async(path,q)=>path==='/switch-login'&&q.peer===payload.proof?{value:sub}:{},
     resolveSessionOrigin:()=>({}),createAuthSession:async(_,params)=>{
@@ -100,6 +101,7 @@ test('device sign-in derives the player and requires a live enrolled member', as
   assert.equal(await call(),'3');
   payload.actor=sub; assert.equal(await call(),400);delete payload.actor;
   vars.ssoService.hasSecondFactor=async()=>true;assert.equal(await call(),403);
+  assert.equal(stages.at(-1),'second-factor');
   vars.ssoService.hasSecondFactor=async()=>false;
   vars.ssoService.guildRepository.getMember=async()=>null;assert.equal(await call(),403);
   vars.ssoService.guildRepository.getMember=async()=>true;

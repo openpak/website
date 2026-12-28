@@ -542,3 +542,9 @@ membership and no pending second factor. A valid device login gets a
 normal SSO session. The applet closes that session on exit. Never record
 proofs, request bodies or session tokens. Test an unlinked player, a
 revoked link and a different player on the same console.
+
+Community console sign-in logs a fixed refusal stage on the server while
+keeping the public 403 response empty. Directory covers profile verification
+and eligibility. Identity, access, membership and account name subsequent
+checks. Second-factor requires interactive sign-in. Never log player proofs,
+subjects, account IDs, response bodies or codes when diagnosing a refusal.
