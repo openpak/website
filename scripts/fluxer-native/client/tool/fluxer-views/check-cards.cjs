@@ -9,8 +9,10 @@ async function check() {
 		stdin: {
 			contents: `
  import {createRoot} from 'react-dom/client';
- import {Games,Views} from './Views';
- createRoot(document.querySelector('main')).render(<Views name="Games" View={Games}>Discussions</Views>);
+ import {Games,Views,HelpVideos} from './Views';
+ const root = createRoot(document.querySelector('main'));
+ root.render(<Views name="Games" View={Games}><p>Posts</p></Views>);
+ window.showGuides = () => root.render(<Views name="Help videos" View={HelpVideos}><p>Posts</p></Views>);
  `,
 			resolveDir: process.cwd(),
 			loader: 'tsx',
@@ -22,7 +24,7 @@ async function check() {
 	});
 	const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/usr/bin/chromium' });
 	try {
-		const page = await browser.newPage();
+		const page = await browser.newPage({locale: 'pt-BR'});
 		page.setDefaultTimeout(5000);
 		const games = Array.from({ length: 29 }, (_, id) => ({
 			id,
@@ -75,6 +77,29 @@ async function check() {
 			assert.equal(await measure(), before);
 			console.log('PASS', width, before);
 		}
+		await page.evaluate(() => window.showGuides());
+		const languages = page.getByLabel('Video language');
+		await languages.waitFor();
+		assert.equal(await languages.inputValue(), 'pt');
+		const links = page.locator('a');
+		const options = await languages.locator('option').evaluateAll(nodes => nodes.map(n => n.value));
+		assert.equal(options.length, 10);
+		for (const language of options) {
+			await languages.selectOption(language);
+			const urls = await links.evaluateAll(nodes => nodes.map(n => n.href));
+			assert.equal(new Set(urls).size, 15);
+			assert(urls.every(url => url.startsWith('https://openpak.org/media/guides/videos/' + language + '/')));
+		}
+		await page.setViewportSize({width:320,height:640});
+		assert(await page.evaluate(() => document.documentElement.scrollWidth <= 320));
+		await page.getByLabel('Search guides').fill('zzznomatch');
+		await page.getByRole('status').waitFor();
+		await languages.selectOption('en');
+		await links.first().waitFor();
+		assert.equal(await links.count(), 15);
+		await page.getByRole('button', {name:'Discussions'}).click();
+		await page.getByText('Posts',{exact:true}).waitFor();
+		console.log('PASS Help videos locale, links, narrow layout, search and discussions');
 	} finally {
 		await browser.close();
 	}

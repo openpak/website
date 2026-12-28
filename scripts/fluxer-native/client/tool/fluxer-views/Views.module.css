@@ -205,3 +205,24 @@
 .details form {
 	float: right;
 }
+.guides {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+	gap: 0.6rem;
+}
+.guides a {
+	display: flex;
+	align-items: center;
+	gap: 0.8rem;
+	padding: 1rem;
+	border-radius: var(--radius-md);
+	background: var(--background-secondary);
+	color: var(--text-primary);
+	overflow-wrap: anywhere;
+}
+.guides a:is(:hover, :focus-visible) {
+	background: var(--background-modifier-hover);
+}
+.guides span {
+	color: var(--text-link);
+}

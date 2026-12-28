@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useRef, useEffect, useState, type ReactNode } from 'react';
 
+import { guides } from './guides';
 import css from './Views.module.css';
 
 type Game = {
@@ -285,6 +286,50 @@ export function Views({
 					<View />
 				</section>
 			)}
+		</>
+	);
+}
+
+const languages = {
+	en: 'English', es: 'Español', pt: 'Português', fr: 'Français', de: 'Deutsch',
+	it: 'Italiano', ja: '日本語', ko: '한국어', pl: 'Polski', nl: 'Nederlands',
+};
+type Language = keyof typeof languages;
+
+export function HelpVideos() {
+	const [language, choose] = useState<Language>(() => {
+		const preferred = navigator.language.toLowerCase().split('-')[0];
+		return preferred && Object.hasOwn(languages, preferred) ? preferred as Language : 'en';
+	});
+	const [term, search] = useState('');
+	const query = term.trim().toLocaleLowerCase(language);
+	const matches = Object.entries(guides).filter(([, titles]) =>
+		titles[language].toLocaleLowerCase(language).includes(query),
+	);
+	return (
+		<>
+			<div className={css.controls}>
+				<strong>Guides by Pakka</strong>
+				<select aria-label="Video language" value={language} onChange={(e) => {
+					choose(e.target.value as Language);
+					search('');
+				}}>
+					{Object.entries(languages).map(([code, label]) => (
+						<option key={code} value={code} lang={code}>{label}</option>
+					))}
+				</select>
+				<input type="search" aria-label="Search guides" placeholder="Search guides"
+					value={term} onChange={(e) => search(e.target.value)} />
+			</div>
+			{!matches.length && <p role="status">No matching guides.</p>}
+			<div className={css.guides} lang={language}>
+				{matches.map(([slug, titles]) => (
+					<a key={slug} href={host + '/media/guides/videos/' + language + '/' + slug + '.mp4'}
+						target="_blank" rel="noopener noreferrer" hrefLang={language}>
+						<span aria-hidden="true">▶</span>{titles[language]}
+					</a>
+				))}
+			</div>
 		</>
 	);
 }

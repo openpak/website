@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { CalendarBlankIcon, GameControllerIcon } from '@phosphor-icons/react';
-import { Calendar, Games } from './Views';
+import { CalendarBlankIcon, GameControllerIcon, VideoCameraIcon } from '@phosphor-icons/react';
+import { Calendar, Games, HelpVideos } from './Views';
 
 const guild = '1582520607717720065';
 // Keep saved markers stable across display name changes. Negative values are picker-only.
@@ -22,6 +22,15 @@ const choices = [
 		original: '1582597187882188815',
 		icon: GameControllerIcon,
 		View: Games,
+	},
+	{
+		value: -103,
+		marker: '[OpenPak: Help videos]',
+		name: 'Help videos',
+		desc: 'Watch OpenPak guides from Pakka in your language',
+		original: '1587110978913304576',
+		icon: VideoCameraIcon,
+		View: HelpVideos,
 	},
 ] as const;
 

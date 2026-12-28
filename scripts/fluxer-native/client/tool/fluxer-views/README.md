@@ -23,7 +23,9 @@ and restored runtime settings. The stock client remains independent.
 Only the OpenPak guild offers the extra choices when forums are enabled.
 The picker values are local. Creation submits a standard forum with a
 first-line topic marker, preserving parent and access settings. Keep the
-marker when editing guidelines. Existing Calendar and Games use their IDs.
+marker when editing guidelines. The existing Calendar, Games and Help videos channels use their IDs.
+Help videos keeps the original media channel and its discussion list.
+New Help videos channels use forums with the same access checks.
 Each view reads the same public OpenPak feeds across channels of its kind.
 Access to a private discussion does not make the public feeds private.
 
@@ -35,10 +37,19 @@ reserves a square cover and two title lines. Details open in a dialog.
 ## Grid regression check
 
 In a scratch directory with React, react-dom, esbuild and playwright-core
-installed, copy Views.tsx, Views.module.css and check-cards.cjs there and run
+installed, copy Views.tsx, Views.module.css, guides.ts and check-cards.cjs there and run
 `node check-cards.cjs`. Set CHROMIUM if Chromium is outside /usr/bin.
 The test supplies synthetic games, intercepts every request and compares
 all card dimensions before, during and after opening a dialog at five widths.
+
+## Help videos
+
+Run `python3 -B guides.py /path/to/pakka/internal/helpforum/catalog_data.json`
+to refresh the ten complete language sets shared with Android. Commit
+the generated guides.ts. Verify the localized MP4 links under
+`https://openpak.org/media/guides/videos/{language}/{slug}.mp4` before
+release. The browser test checks locale matching, all language choices,
+title search, a narrow viewport and returning to Discussions.
 
 ## Build identity
 
@@ -54,7 +65,7 @@ Verify the browser title, install manifest, launcher,
 tray icon and OpenPak account handoff before distributing a new build.
 
 Run `node check-creation.cjs "$export_dir"` with esbuild available after
-installing dependencies in the export. This checks both picker choices,
+installing dependencies in the export. This checks all picker choices,
 the existing forum fallback, access overrides and instance restrictions.
 It intercepts the channel command before it reaches the network.
 

@@ -14,7 +14,7 @@ const mocks = {
 	ThreadGuilds: {isActive: id => id === guild},
 	ForumChannelTypeOptions: {},
 	macro: {msg: value => value},
-	Views: {Games() {}, Calendar() {}},
+	Views: {Games() {}, Calendar() {}, HelpVideos() {}},
 	react: {},
 };
 const result = esbuild.buildSync({
@@ -40,7 +40,7 @@ new Function('module', 'require', result.outputFiles[0].text)(api, name => {
 async function check() {
 	const {options, board, createChannel, buildPrivateChannelOverwrites, ChannelTypes, checkInput, checkInstance} = api.exports;
 	const items = options(guild, true);
-	assert.deepEqual(items.map(item => item.name), ['Calendar', 'Games']);
+	assert.deepEqual(items.map(item => item.name), ['Calendar', 'Games', 'Help videos']);
 	assert.deepEqual(options('other', true), []);
 	assert.deepEqual(options(guild, false), []);
 	const access = buildPrivateChannelOverwrites(guild, ChannelTypes.GUILD_FORUM, [{id: '123', type: 1}]);

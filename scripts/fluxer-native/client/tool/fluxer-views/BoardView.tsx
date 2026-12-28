@@ -9,9 +9,12 @@ import { board } from './boards';
 import { Views } from './Views';
 
 export const BoardView = observer(({ forum, children }: { forum: Channel; children: ReactNode }) => {
-	const kind = forum.type === ChannelTypes.GUILD_FORUM && board(forum);
+	const kind = board(forum);
+	const supported = forum.type === ChannelTypes.GUILD_FORUM ||
+		(forum.type === ChannelTypes.GUILD_MEDIA && forum.id === kind?.original);
 	if (
 		!kind ||
+		!supported ||
 		!canRequestForumPosts(forum) ||
 		new URL(RuntimeConfig.getSnapshot().apiEndpoint).origin !== 'https://community.openpak.org'
 	) {
