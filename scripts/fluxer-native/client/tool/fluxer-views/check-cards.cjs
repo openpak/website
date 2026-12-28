@@ -9,9 +9,10 @@ async function check() {
 		stdin: {
 			contents: `
  import {createRoot} from 'react-dom/client';
- import {Games,Views,HelpVideos} from './Views';
+ import {Games,Views,HelpVideos,Calendar} from './Views';
  const root = createRoot(document.querySelector('main'));
  root.render(<Views name="Games" View={Games}><p>Posts</p></Views>);
+ window.showCalendar = () => root.render(<Calendar/>);
  window.showGuides = () => root.render(<Views name="Help videos" View={HelpVideos}><p>Posts</p></Views>);
  `,
 			resolveDir: process.cwd(),
@@ -100,6 +101,30 @@ async function check() {
 		await page.getByRole('button', {name:'Discussions'}).click();
 		await page.getByText('Posts',{exact:true}).waitFor();
 		console.log('PASS Help videos locale, links, narrow layout, search and discussions');
+		await page.setViewportSize({width:1024,height:768});
+		await page.clock.install({time: new Date('2026-03-10T12:00:00Z')});
+		let checked = '2026-03-10T11:44:00Z';
+		const event = {id:'one', game:'ARMS', title:'Tournament', start:'2026-03-10T12:00:00Z', end:'2026-03-10T13:00:00Z'};
+		await page.route('**/calendar.json', route => route.fulfill({json:{checked, events:[event]}}));
+		await page.evaluate(() => window.showCalendar());
+		const retry = page.getByRole('button', {name:/out of date/});
+		await retry.waitFor();
+		assert.equal(await page.getByText('Tournament').count(), 0);
+		checked = '2026-03-10T11:46:00Z';
+		await retry.click();
+		await page.getByText('Tournament').waitFor();
+		await retry.waitFor({state:'hidden'});
+		await page.getByLabel('Next month').click();
+		await page.clock.fastForward(61000);
+		await retry.waitFor();
+		checked = '2026-03-10T12:01:00Z';
+		await retry.click();
+		await retry.waitFor({state:'hidden'});
+		assert.equal(await page.getByText('Tournament').count(), 0);
+		await page.getByText('Today', {exact:true}).click();
+		await page.getByText('Tournament').waitFor();
+		console.log('PASS Calendar stale response, expiry, retry and month selection');
+
 	} finally {
 		await browser.close();
 	}

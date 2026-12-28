@@ -18,7 +18,7 @@ type Count = { namespace: string; title_id: string; players: number };
 type Event = { id: string; start: string; end: string; game: string; title: string; detail?: string };
 const host = 'https://openpak.org';
 
-function useFeed<T>(path: string, key: string, interval: number) {
+function useFeed<T>(path: string, key: string, interval: number, maxAge?: number) {
 	const [rows, setRows] = useState<T[]>();
 	const [failed, setFailed] = useState(false);
 	const [attempt, retry] = useState(0);
@@ -26,6 +26,7 @@ function useFeed<T>(path: string, key: string, interval: number) {
 		const controller = new AbortController();
 		const { signal } = controller;
 		let timer: number;
+		let expiry: number;
 		async function refresh() {
 			try {
 				const response = await fetch(host + path, {
@@ -34,9 +35,17 @@ function useFeed<T>(path: string, key: string, interval: number) {
 					signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
 				});
 				if (!response.ok) throw Error();
-				const data = (await response.json())[key];
+				const body = await response.json();
+				const data = body[key];
 				if (!Array.isArray(data)) throw Error();
 				if (!signal.aborted) {
+					if (maxAge !== undefined) {
+						const checked = typeof body.checked === 'string' ? Date.parse(body.checked) : NaN;
+						const remaining = checked + maxAge - Date.now();
+						if (!Number.isFinite(remaining) || remaining <= 0) throw Error();
+						window.clearTimeout(expiry);
+						expiry = window.setTimeout(() => setFailed(true), Math.min(remaining, maxAge));
+					}
 					setRows(data);
 					setFailed(false);
 				}
@@ -49,8 +58,9 @@ function useFeed<T>(path: string, key: string, interval: number) {
 		return () => {
 			controller.abort();
 			window.clearTimeout(timer);
+			window.clearTimeout(expiry);
 		};
-	}, [path, key, interval, attempt]);
+	}, [path, key, interval, attempt, maxAge]);
 	return { rows, failed, reload: () => retry((x) => x + 1) };
 }
 
@@ -183,7 +193,7 @@ function occurs(event: Event, day: Date) {
 const dateLabel = new Intl.DateTimeFormat(undefined, { dateStyle: 'full' });
 const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 export function Calendar() {
-	const feed = useFeed<Event>('/static/announce/community/calendar.json', 'events', 300000);
+	const feed = useFeed<Event>('/static/announce/community/calendar.json', 'events', 300000, 15 * 60 * 1000);
 	const today = midnight(new Date());
 	const [selected, select] = useState(today);
 	const [game, filter] = useState('');
@@ -212,7 +222,7 @@ export function Calendar() {
 					))}
 				</select>
 			</div>
-			{feed.failed && <button onClick={feed.reload}>Schedule unavailable · Retry</button>}
+			{feed.failed && <button onClick={feed.reload}>Schedule unavailable or out of date · Retry</button>}
 			<div className={css.calendar}>
 				<div className={css.grid}>
 					{Array.from({ length: 7 }, (_, i) => (
