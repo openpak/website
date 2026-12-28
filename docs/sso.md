@@ -420,7 +420,10 @@ The Fluxer adapter defaults to disabled. To test, set the boolean
 Share only this directory with the console server using the same mapped
 UID. Give the console server read-only mount access to `alerts.sock`.
 Do not expose the socket to the website router, browsers or a public proxy.
-Use a fresh runtime directory on restart.
+Use a dedicated directory and a single Fluxer writer. After an abrupt stop,
+the API can reclaim an unchanged socket owned by its UID if the connection
+is refused. An active listener, a symlink, a regular file or an ambiguous
+probe failure leaves alerts disabled. Stop the old API before restarting.
 
 After explicit opt-in, POST to `/api/v1/users/@me/openpak/switch-alerts`
 with a current user session, `X-OpenPak-Alerts: enable` and

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {randomBytes as opRandomBytes} from 'node:crypto';
 
+import {createConnection as opSwitchConnect} from 'node:net';
+import {unlinkSync as opSwitchUnlink} from 'node:fs';
+
 let opSwitchReady = false;
 const opSwitchDigest = /^[0-9a-f]{64}$/;
 const opSwitchHeads = new Map();
@@ -108,6 +111,37 @@ async function opSwitchSnapshot(services, account, digest) {
   return grant + ':' + head.toString(16).padStart(16,'0') + ':' + (notify ? '1' : '0');
 }
 
+// A killed API process can leave its socket in the shared runtime directory.
+// Only reclaim an unchanged, owned socket after a definitive connection refusal.
+function opBindSwitchAlerts(server, path) {
+  const bind = () => server.listen(path, () => {opSwitchReady = true;});
+  const unavailable = () => {
+    opSwitchReady = false;
+    getLogger().warn('Switch alert socket unavailable');
+  };
+  server.on('error', unavailable);
+  server.on('close', () => {opSwitchReady = false;});
+  try {
+    const old = opStat(path, {throwIfNoEntry:false});
+    if (!old) return bind();
+    if (!old.isSocket() || old.uid !== process.getuid()) return unavailable();
+    const probe = opSwitchConnect({path});
+    probe.setTimeout(500);
+    probe.once('connect', () => {probe.destroy(); unavailable();});
+    probe.once('timeout', () => {probe.destroy(); unavailable();});
+    probe.once('error', error => {
+      if (error.code !== 'ECONNREFUSED') return unavailable();
+      try {
+        const current = opStat(path);
+        if (!current.isSocket() || current.uid !== old.uid || current.dev !== old.dev ||
+            current.ino !== old.ino || current.ctimeMs !== old.ctimeMs) return unavailable();
+        opSwitchUnlink(path);
+        bind();
+      } catch { unavailable(); }
+    });
+  } catch { unavailable(); }
+}
+
 function opStartSwitchAlerts() {
   if (JSON.parse(opReadConfig('/etc/fluxer/openpak-native.json','utf8')).switchAlerts !== true) return;
   const dir = '/run/openpak-switch';
@@ -131,6 +165,5 @@ function opStartSwitchAlerts() {
     } catch { res.statusCode = 503; }
     finally { res.end(); }
   });
-  server.on('error', () => {opSwitchReady = false; getLogger().warn('Switch alert socket unavailable');});
-  server.listen(dir + '/alerts.sock', () => {opSwitchReady = true;});
+  opBindSwitchAlerts(server, dir + '/alerts.sock');
 }
