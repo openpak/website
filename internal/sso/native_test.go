@@ -62,6 +62,17 @@ func TestNativeBridge(t *testing.T) {
 		t.Fatal("stale enrollment must refuse without disclosing the stage")
 	}
 	b.until = until
+	delete(b.index, a)
+	checked := false
+	b.SwitchEligibility = func(context.Context, string) (string, string, error) {
+		checked = true
+		return "eligible", "", nil
+	}
+	if out := login(); !checked || out.Code != 403 || out.Body.Len() != 0 {
+		t.Fatal("live eligibility cannot replace directory enrollment")
+	}
+	b.SwitchEligibility = nil
+	b.index[a] = "privateA"
 	first := resolve(a, true)
 	if first.Code != 200 || strings.Contains(first.Body.String(), "privateA") || strings.Contains(first.Body.String(), link) || resolve(peer, true).Code != 403 || resolve(a, false).Code != 403 {
 		t.Fatal("Switch profile binding")

@@ -565,9 +565,12 @@ subjects, account IDs, response bodies or codes when diagnosing a refusal.
 
 The website records a fixed stage for refused Switch checks. `profile`
 means the adapter did not return both identifiers. `stale` indicates an
-expired directory snapshot. `enrollment` means the verified account and
-directory entry did not match. `audience` and `eligibility` indicate policy
-restrictions. `policy-unavailable` means the live check failed. All branches
+expired directory snapshot. `binding` indicates a saved session mismatch.
+For an absent login entry, check `audience`, `account`, `handle`, `birthday`
+(missing), `age` (invalid or below minimum) and `supervision` before
+investigating directory sync. Only an eligible account missing from the
+snapshot reports `enrollment`. A later policy denial reports `eligibility`.
+The live check never grants access without enrollment. `policy-unavailable` means the live check failed. All branches
 return the same empty 403. Check service health before asking a player to retry.
 
 For a refused Switch sign-in, correlate the fixed stage with the website

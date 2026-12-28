@@ -17,15 +17,16 @@ import (
 // NativeBridge is private to the Fluxer server process. Never mount it on
 // the website router. Only verified issuer subjects are valid addresses.
 type NativeBridge struct {
-	SwitchProfile func(context.Context, string) (string, string)
-	exchange      http.Handler
-	Provider      *Provider
-	Home          HomeDirectory
-	Eligible      func(context.Context, string) (string, error)
-	mu            sync.RWMutex
-	index         map[string]string
-	until         time.Time
-	refresh       sync.Mutex
+	SwitchEligibility func(context.Context, string) (handle, stage string, err error)
+	SwitchProfile     func(context.Context, string) (string, string)
+	exchange          http.Handler
+	Provider          *Provider
+	Home              HomeDirectory
+	Eligible          func(context.Context, string) (string, error)
+	mu                sync.RWMutex
+	index             map[string]string
+	until             time.Time
+	refresh           sync.Mutex
 }
 
 func (b *NativeBridge) directory(ctx context.Context) (*Directory, error) {
@@ -150,20 +151,37 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case !fresh:
 			refuse("stale")
 			return
-		case !match:
-			refuse("enrollment")
+		case !match && !login:
+			refuse("binding")
 			return
 		case !b.Provider.included(account):
 			refuse("audience")
 			return
 		}
-		handle, err := b.Eligible(ctx, account)
+		// A first login may be absent from the snapshot because policy
+		// excluded it. Check live policy before attributing a miss to sync.
+		var handle, stage string
+		var err error
+		if !match && b.SwitchEligibility != nil {
+			handle, stage, err = b.SwitchEligibility(ctx, account)
+		} else {
+			handle, err = b.Eligible(ctx, account)
+		}
 		if err != nil {
 			refuse("policy-unavailable")
 			return
 		}
 		if handle == "" {
-			refuse("eligibility")
+			switch stage {
+			case "audience", "account", "handle", "birthday", "age", "supervision":
+				refuse(stage)
+			default:
+				refuse("eligibility")
+			}
+			return
+		}
+		if !match {
+			refuse("enrollment")
 			return
 		}
 		if login {
