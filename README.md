@@ -345,3 +345,11 @@ Authorized ticket staff use `personal_reply` to send with a verified public hand
 ### SD Tool downloads
 
 The OpenPak section of `/downloads` links to the latest stable SD Tool release. The card links to the player setup guide. The light and dark screenshots at `/static/clients/sd-light.png` and `/static/clients/sd-dark.png` show the version 1.0 desktop interface.
+
+### Community channel views
+
+The OpenPak web and desktop clients can read the public catalogue, player
+counts and schedule with credential-free GET requests to `/api/v1/titles`,
+`/api/v1/status` and `/static/announce/community/calendar.json`. These paths
+vary by Origin and accept `https://community.openpak.org` and
+`fluxer-app://app` without query strings. Account routes are unchanged.
