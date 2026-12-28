@@ -154,8 +154,18 @@ type Server struct {
 	StatusCacheTTL  time.Duration
 	statusMu        sync.Mutex
 	statusRefreshMu sync.Mutex
-	statusAt        time.Time
-	statusBody      []byte
+	statusAt            time.Time
+	statusBody          []byte
+	switchHomeMu        sync.Mutex
+	switchHomeRefreshMu sync.Mutex
+	switchHomeAt        time.Time
+	switchHomeBody      []byte
+	switchHomeSnap      *switchHomeSnapshot
+
+	// Optional data feeds for /api/v1/switch/home (nil = omitted cleanly).
+	SwitchHomeEvents        func(context.Context) ([]SwitchHomeEvent, error)
+	SwitchHomeShopVersions  func(context.Context) ([]SwitchShopVersion, error)
+	SwitchHomeTitleVersions func(context.Context) (map[string]uint32, error)
 }
 
 // New builds the API server.
@@ -251,6 +261,8 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	// everything else so the contract test sees it; a route added straight on
 	// the mux would slip past that check unnoticed.
 	g("/status", s.handleStatus)
+	g("/switch/home", s.handleSwitchHome)
+	h("/switch/home", s.handleSwitchHomePost)
 	// The network profile: what OpenPak is and what a client should send it,
 	// generated from the live Traefik routing. One conditional GET per launch,
 	// the same conditional GET the console itself already does for BCAT.

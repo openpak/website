@@ -326,6 +326,9 @@ func run(log *slog.Logger) error {
 	ceiling.Current() // log the state at startup
 	apiSrv.Ceiling = ceiling
 	apiSrv.ClientUpdates = api.NewClientUpdates()
+	apiSrv.SwitchHomeEvents = api.NewSwitchHomeEventsFetcher(os.Getenv("PAKKA_URL"), os.Getenv("PAKKA_PUBLISH_ADMIN_KEY"))
+	apiSrv.SwitchHomeShopVersions = api.NewSwitchHomeShopVersionsFetcher(os.Getenv("SHOP_CORE_URL"), os.Getenv("SHOP_CORE_API_KEY"), apiSrv.ClientUpdates)
+	apiSrv.SwitchHomeTitleVersions = api.NewSwitchHomeTitleDBFetcher(os.Getenv("SWITCH_TITLEDB_VERSIONS_URL"))
 	if cfg.NetProfileTraefikFile != "" {
 		np, err := netprofile.New(netprofile.Options{
 			Ceiling:     ceiling,

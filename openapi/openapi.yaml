@@ -521,6 +521,89 @@ paths:
         '502':
           description: The account core could not be reached.
       operationId: getStatus
+  /switch/home:
+    get:
+      tags:
+      - Network and clients
+      summary: Get Switch HOME Live Snapshot
+      security: []
+      description: |-
+        Public, 30s-cached snapshot used by `openpak-fetchd` to power live Switch
+        HOME tiles: per-title online counts, supported Switch titles, active live
+        events, and latest OpenPak eShop homebrew versions.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  players_online:
+                    type: integer
+                  titles:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        title_id:
+                          type: string
+                        players:
+                          type: integer
+                        supported:
+                          type: boolean
+                        event:
+                          type: boolean
+                        update:
+                          type: boolean
+                        ver:
+                          type: string
+                        patch_ver:
+                          type: integer
+                  events:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        title_id:
+                          type: string
+                        title:
+                          type: string
+        '502':
+          description: The account core could not be reached.
+      operationId: getSwitchHome
+    post:
+      tags:
+      - Network and clients
+      summary: Query Switch HOME Snapshot with Installed Versions
+      security: []
+      description: |-
+        Accepts a map of installed Switch base title IDs to installed u32 patch versions
+        and returns the cached Switch HOME snapshot with `update: true` set on any
+        outdated retail Switch game (checked against TitleDB).
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                installed:
+                  type: object
+                  additionalProperties:
+                    type: integer
+      responses:
+        '200':
+          description: Switch HOME live snapshot with per-title update flags.
+          content:
+            application/json:
+              schema:
+                type: object
+        '502':
+          description: The account core could not be reached.
+      operationId: postSwitchHome
   /me:
     get:
       tags:

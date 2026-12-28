@@ -71,6 +71,10 @@ snapshot in memory for 30 seconds (with serialized refreshes on expiry) and
 emits `Cache-Control: public, max-age=30` so periodic polling from consoles and
 frontends does not fan out to the account core and database on every request.
 
+`GET /api/v1/switch/home` and `POST /api/v1/switch/home` share the same 30s cache
+and serve live Switch HOME counts, supported titles, active Pakka events, Switch
+eShop app versions, and 24h-cached TitleDB retail patch versions (`SWITCH_TITLEDB_VERSIONS_URL`).
+
 ## Push notifications
 
 Set `FCM_CREDENTIALS_FILE` to a Firebase service-account JSON and the notifier
