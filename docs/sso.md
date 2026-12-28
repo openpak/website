@@ -258,6 +258,9 @@ available for existing tabs. Reload the installed web app to receive an update.
 The source changes under `client/tool/fluxer-views` match the Community
 desktop export. Review them together on every rebase. Calendar and Games
 use permission-checked forum channels and keep Discussions available.
+The image sets `FLUXER_CSP_EXTRA_CONNECT_SRC` for the public titles, status
+and calendar feeds. Keep the three exact HTTPS paths when overriding this
+setting. Check the served `connect-src` directive after deployment.
 
 The example Quadlet in `scripts/fluxer-native/deploy` has no port publishing
 or automatic startup. Prepare the named staging volume from a verified
