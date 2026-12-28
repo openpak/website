@@ -56,6 +56,19 @@ func TestNativeBridge(t *testing.T) {
 	if call("/picture", `{"actor":"`+a+`","peer":"other"}`, true).Code != 403 {
 		t.Fatal("caller-supplied owner")
 	}
+	preset := func() int { return call("/picture", `{"actor":"`+a+`","action":"preset"}`, true).Code }
+	if preset() != 403 {
+		t.Fatal("missing preset provider")
+	}
+	b.PresetPNG = func(id string) ([]byte, error) {
+		if id != "privateA" {
+			t.Fatal("wrong preset owner")
+		}
+		return []byte("\x89PNG\r\n\x1a\npreset"), nil
+	}
+	if preset() != 200 || call("/picture", `{"actor":"`+a+`","action":"other"}`, true).Code != 403 {
+		t.Fatal("preset action")
+	}
 	writes := 0
 	b.SetPicture = func(_ context.Context, id, action string) error {
 		if id != "privateA" || action != "reset" {
@@ -74,7 +87,7 @@ func TestNativeBridge(t *testing.T) {
 	if save("") != 403 || writes != 1 {
 		t.Fatal("denied write")
 	}
-	if picture().Code != 403 {
+	if picture().Code != 403 || preset() != 403 {
 		t.Fatal("ineligible member")
 	}
 	denied = ""

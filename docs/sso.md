@@ -345,7 +345,9 @@ The ID token never carries image data.
 After each directory refresh the adapter checks a rotating batch of up to
 128 eligible members, starting no new checks after 15 seconds. The private
 `/picture` route supplies the OpenPak picture or the player's existing
-OpenPak preset. OpenPak is authoritative on initial sync, including for
+OpenPak preset. For a reset the adapter requests the account preset before
+preparing the replacement asset, so the profile never falls back to a blank
+Community avatar. OpenPak is authoritative on initial sync, including for
 members with an existing Community avatar. Back up existing assets and
 profile references before enabling synchronization. The adapter tracks
 the source digest and destination hash to avoid repeated writes.

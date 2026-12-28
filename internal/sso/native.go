@@ -18,6 +18,7 @@ import (
 // NativeBridge is private to the Fluxer server process. Never mount it on
 // the website router. Only verified issuer subjects are valid addresses.
 type NativeBridge struct {
+	PresetPNG         func(string) ([]byte, error)
 	SetPicture        func(context.Context, string, string) error
 	SwitchEligibility func(context.Context, string) (handle, stage string, err error)
 	SwitchProfile     func(context.Context, string) (string, string)
@@ -237,7 +238,7 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		id := b.index[q.Actor]
 		fresh := time.Now().Before(b.until)
 		b.mu.RUnlock()
-		if q.Peer != "" || (r.URL.Path == "/picture" && q.Action != "") || !fresh || !b.Provider.included(id) || b.Provider.AvatarPNG == nil {
+		if q.Peer != "" || (r.URL.Path == "/picture" && q.Action != "" && (q.Action != "preset" || b.PresetPNG == nil)) || !fresh || !b.Provider.included(id) || b.Provider.AvatarPNG == nil {
 			w.WriteHeader(403)
 			return
 		}
@@ -259,7 +260,13 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			json.NewEncoder(w).Encode(map[string]bool{"saved": true})
 			return
 		}
-		data, err := b.Provider.AvatarPNG(ctx, id)
+		var data []byte
+		var err error
+		if q.Action == "preset" {
+			data, err = b.PresetPNG(id)
+		} else {
+			data, err = b.Provider.AvatarPNG(ctx, id)
+		}
 		if err != nil || len(data) > 300*1024 || http.DetectContentType(data) != "image/png" {
 			w.WriteHeader(503)
 			return

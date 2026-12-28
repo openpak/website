@@ -66,6 +66,15 @@ async function opImportAvatar(service, user, claims, config, mirror = false) {
 
 import {createHash as opPictureHash} from 'node:crypto';
 
+async function opPresetPicture(id) {
+  const sub = await opSubject(id);
+  if (!sub || !await opSessionAllowed(id)) throw Error('Profile unavailable');
+  const reply = await opRPC('/picture', {actor:sub, action:'preset'});
+  const picture = reply.sub === sub && opPng(reply.openpak_avatar_png);
+  if (!picture) throw Error('Preset unavailable');
+  return picture;
+}
+
 async function opSavePicture(id, avatar) {
   const sub = await opSubject(id);
   if (!sub || !await opSessionAllowed(id)) throw Error('Profile unavailable');

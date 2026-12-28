@@ -78,6 +78,10 @@ patch_avatar(needle, """  async update(params) {
         const user = await this.apiContext.services.users.findUniqueAssert(params.user.id);
         if (user.id !== params.user.id || user.isBot) throw Error("Profile unavailable");
         if (params.openpakEmptyProfile && !await params.openpakEmptyProfile()) throw Error("Profile changed");
+        if (params.openpakSelf && params.data.avatar === null) {
+          const avatar = await opPresetPicture(user.id);
+          return this.openpakUpdate({ ...params, user, data: { ...params.data, avatar }, openpakReset: true });
+        }
         return this.openpakUpdate({ ...params, user });
       });
     }
@@ -103,7 +107,7 @@ patch_avatar(needle, needle + "\n      openpakSelf: authSession?.userId === user
 needle = "      updatedUser = await this.userAccountRepository.patchUpsert(user.id, updates, user.toRow());"
 patch_avatar(needle, """      if (params.openpakSelf && data.avatar !== void 0 && !user.isBot) {
         try {
-          await opSavePicture(user.id, data.avatar);
+          await opSavePicture(user.id, params.openpakReset ? null : data.avatar);
         } catch {
           await this.profileService.rollbackAssetUploads(profileResult);
           throw InputValidationError.fromCode("avatar", ValidationErrorCodes.INVALID_FORMAT);

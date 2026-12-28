@@ -12,6 +12,10 @@ import (
 	"github.com/openpak/website/internal/store"
 )
 
+func communityPreset(id string) ([]byte, error) {
+	return media.PresetImage(media.PresetForAccount(id), media.SizeSmall)
+}
+
 // Only the private Community bridge supplies the verified account ID.
 func (s *Server) setCommunityPicture(ctx context.Context, id, action string) error {
 	if s.Media == nil || s.MediaLimit == nil || s.DB == nil || !s.MediaLimit.Allow(id) {
