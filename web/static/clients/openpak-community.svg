@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
-  <title>OpenPak Community</title>
-  <defs><linearGradient id="tint" x2="0" y2="1"><stop stop-color="white" stop-opacity=".16"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient></defs><path fill="#505789" d="M64 5C110 5 123 18 123 64S110 123 64 123 5 110 5 64 18 5 64 5Z"/><path fill="url(#tint)" d="M64 5C110 5 123 18 123 64S110 123 64 123 5 110 5 64 18 5 64 5Z"/>
-  <path transform="translate(6 -4)" stroke="white" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" d="M70 41H47Q27 41 27 61V70Q27 82 39 86V100L58 88H70Q89 88 89 69V60Q89 41 70 41ZM46 65H46.2M59 65H59.2M72 65H72.2"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="1024" height="1024">
+  <rect width="108" height="108" rx="23" fill="#142938" />
+  <path d="M43 28H58C68 28 75 35 75 45V48C75 58 68 65 58 65H48L35 73V63C29 60 26 55 26 48V45C26 35 33 28 43 28Z M38 46a4 4 0 1 0 8 0a4 4 0 1 0 -8 0Z M55 46a4 4 0 1 0 8 0a4 4 0 1 0 -8 0Z" fill="#53D3C4" fill-rule="evenodd" />
+  <path d="M80 46C86 50 87 59 83 66Q81 70 76 73V81L64 74H54Q49 74 46 72L50 70H58C71 70 80 61 80 48Z" fill="#FFFFFF" fill-rule="evenodd" />
 </svg>

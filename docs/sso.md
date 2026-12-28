@@ -265,8 +265,8 @@ name, icon, favicon, theme and sign-in requirement, preserving other fields.
 Restart the isolated instance. Verify the web manifest at `/manifest.json`
 and Apple home screen metadata both report OpenPak Community. Check that
 `/app` opens in standalone mode and that the icon loads before inviting
-testers. Render the icon from the included SVG with
-`rsvg-convert -b '#505789' -w 512 -h 512 web/static/clients/openpak-community.svg >web/static/clients/openpak-community.png`.
+testers. The navy and teal icon matches the Android Community launcher. Render it with
+`rsvg-convert -w 512 -h 512 web/static/clients/openpak-community.svg >web/static/clients/openpak-community.png`.
 
 ### Community launch destination
 
