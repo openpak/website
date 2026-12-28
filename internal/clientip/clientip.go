@@ -44,6 +44,16 @@ const DefaultCloudflare = "173.245.48.0/20,103.21.244.0/22,103.22.200.0/22,103.3
 // Cloudflare ranges.
 func Of(r *http.Request) string { return FromCloudflare(r, trusted(), cloudflare()) }
 
+// TrustedPeer checks the immediate connection independently of forwarded headers.
+func TrustedPeer(r *http.Request) bool {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return false
+	}
+	a, err := netip.ParseAddr(host)
+	return err == nil && inAny(a.Unmap(), trusted())
+}
+
 var trusted = sync.OnceValue(func() []netip.Prefix {
 	v := strings.TrimSpace(os.Getenv("WEBSITE_TRUSTED_PROXIES"))
 	if v == "" {

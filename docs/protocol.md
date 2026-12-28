@@ -160,4 +160,4 @@ The Xbox 360 DNS service owns the exact records `notice.xbox.com` and `nexus.pas
 
 ### Retired Community host
 
-Set `RETIRED_COMMUNITY_ADDR` only when replacing an older Community frontend. Point the old hostname at that separate listener. GET and HEAD on the root lead to current sign-in instructions. All other paths and methods return 410. The listener never relays credentials or query parameters to another service.
+Use `RETIRED_COMMUNITY_ADDR` for the separate Community listener. By default GET and HEAD on the root lead to sign-in instructions and other requests return 410 without forwarding credentials or query parameters. Explicit [Community routing](sso.md#persistent-community-routing) enables HTTP and WebSocket forwarding to the dedicated Fluxer socket.

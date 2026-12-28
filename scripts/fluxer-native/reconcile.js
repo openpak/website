@@ -33,6 +33,7 @@ export function opStart() {
   opStarted = true;
   opStartReviewers();
   opStartSwitchAlerts();
+  opStartCommunityIngress();
   async function tick() {
     try {
       // Never retain an interactive request or its cache between directory passes.

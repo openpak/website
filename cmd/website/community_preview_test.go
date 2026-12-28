@@ -8,11 +8,18 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
 
 func TestCommunityPreview(t *testing.T) {
+	for _, mode := range []string{"preview", "private", "public"} {
+		t.Run(mode, func(t *testing.T) { checkCommunityTransport(t, mode) })
+	}
+}
+
+func checkCommunityTransport(t *testing.T, mode string) {
 	const ip = "203.0.113.12"
 	expiry := time.Now().Add(time.Hour).Format(time.RFC3339)
 	socket := filepath.Join(t.TempDir(), "p")
@@ -21,7 +28,7 @@ func TestCommunityPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	backend := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Host != "community.openpak.org" || r.Header.Get("X-Forwarded-Proto") != "https" || r.Header.Get("X-Forwarded-For") != ip || r.Header.Get("CF-Connecting-IP") != "" {
+		if r.Host != "community.openpak.org" || r.Header.Get("X-Forwarded-Proto") != "https" || (r.Header.Get("X-Forwarded-For") != ip && r.Header.Get("X-Forwarded-For") != "2001:db8::1") || r.Header.Get("CF-Connecting-IP") != "" {
 			t.Error("wrong upstream routing")
 		}
 		if r.URL.Path == "/gateway" {
@@ -42,6 +49,13 @@ func TestCommunityPreview(t *testing.T) {
 	go backend.Serve(ln)
 	defer backend.Close()
 	h := communityPreview(ip, expiry, socket)
+	if mode != "preview" {
+		allowed := ip
+		if mode == "public" {
+			allowed = ""
+		}
+		h = communityRoute(mode, allowed, "", "", socket)
+	}
 	req := func() *http.Request {
 		r := httptest.NewRequest("GET", "/api/v1/instance", nil)
 		r.Host = "community.openpak.org"
@@ -62,6 +76,27 @@ func TestCommunityPreview(t *testing.T) {
 		}
 	}
 	check(h, req(), 200)
+	for _, cfg := range [][4]string{
+		{"", "", "", ""}, {"private", "", "", ""}, {"private", "127.0.0.1", "", ""},
+		{"public", ip, "", ""}, {"private", ip, ip, expiry}, {"public", "", ip, ""},
+		{"public", "", "", expiry}, {"PUBLIC", "", "", ""}, {"", ip, "", ""},
+	} {
+		check(communityRoute(cfg[0], cfg[1], cfg[2], cfg[3], socket), req(), 410)
+	}
+	duplicate := req()
+	duplicate.Header.Add("CF-Connecting-IP", ip)
+	check(h, duplicate, 410)
+	direct := req()
+	direct.RemoteAddr = ip + ":1234"
+	check(h, direct, 410)
+	second := req()
+	second.Header.Set("CF-Connecting-IP", "2001:db8::1")
+	second.Header.Set("X-Forwarded-For", "2001:db8::1")
+	if mode == "public" {
+		check(h, second, 200)
+	} else {
+		check(h, second, 410)
+	}
 	for _, bad := range []string{"", "10.0.0.1", "0.0.0.0/0", "::1"} {
 		check(communityPreview(bad, expiry, socket), req(), 410)
 	}
@@ -105,5 +140,44 @@ func TestCommunityPreview(t *testing.T) {
 	b := make([]byte, 4)
 	if _, err = io.ReadFull(br, b); err != nil || string(b) != "ping" {
 		t.Fatal("gateway traffic failed", err)
+	}
+}
+
+func TestPersistentCommunityRecovery(t *testing.T) {
+	const ip = "203.0.113.12"
+	socket := filepath.Join(t.TempDir(), "http.sock")
+	route := communityRoute("private", ip, "", "", socket)
+	call := func(h http.Handler, want int) {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodPost, "/api/v1/test", strings.NewReader("sample"))
+		r.RemoteAddr = "127.0.0.1:1234"
+		r.Host = "community.openpak.org"
+		r.Header.Set("X-Forwarded-For", ip)
+		r.Header.Set("CF-Connecting-IP", ip)
+		r.Header.Set("Authorization", "Bearer fixture")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != want || !strings.Contains(w.Header().Get("Cache-Control"), "no-store") {
+			t.Fatalf("got %d, want non-cacheable %d", w.Code, want)
+		}
+	}
+	call(route, 503)
+	for i := 0; i < 2; i++ {
+		ln, err := net.Listen("unix", socket)
+		if err != nil {
+			t.Fatal(err)
+		}
+		backend := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			b, err := io.ReadAll(r.Body)
+			if err != nil || r.Method != http.MethodPost || string(b) != "sample" || r.Header.Get("Authorization") != "Bearer fixture" {
+				t.Error("request changed")
+			}
+			w.WriteHeader(http.StatusNoContent)
+		})}
+		go backend.Serve(ln)
+		call(route, 204)
+		call(communityRoute("", "", "", "", socket), 410)
+		backend.Close()
+		call(route, 503)
 	}
 }

@@ -38,6 +38,7 @@ test('starts without an interactive request and retries with a fresh context', a
     createRequestCache: () => ({}),
     opStartReviewers() {},
     opStartSwitchAlerts() {},
+    opStartCommunityIngress() {},
     RequestServices: class {
       constructor(context, _, cache) {
         this.ssoService = {context, cache};

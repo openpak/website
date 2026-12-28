@@ -379,6 +379,42 @@ Verify positive and negative access using isolated accounts. Repeat after
 revoking each grant and after disconnecting the socket. No report contents
 or reporter identities should be visible in either staff feed.
 
+### Persistent Community routing
+
+The dedicated website listener still uses `RETIRED_COMMUNITY_ADDR`.
+Leave all route and test variables unset to keep the documentation
+redirect and HTTP 410 responses. Persistent mode is separate from the
+two-hour device preview. Never mount the preview socket for this mode.
+
+1. Require OpenPak SSO on the restored instance. Verify enrollment,
+   restricted accounts, backups and private channel permissions before
+   routing traffic. Keep the listener accessible only through a trusted
+   edge that overwrites visitor headers. Set `WEBSITE_TRUSTED_PROXIES`
+   to the actual peer ranges and disable shared caching.
+2. Share a dedicated empty directory at `/run/openpak-community`.
+   Use mode 0700 with the Fluxer UID as owner. Map the website to the
+   same UID and mount the directory read-only there. Never expose the
+   database, directory service, staff sockets or Switch alert socket.
+3. Set `"communityIngress": true` in the mounted native JSON and restart
+   Fluxer. At startup the adapter binds `http.sock` and relays to the
+   bundled frontend at 127.0.0.1 port 8080. Verify discovery over the
+   socket before enabling a website route. A permission error, live
+   listener or unexpected file must be investigated before proceeding.
+4. Clear `COMMUNITY_TEST_IP` and `COMMUNITY_TEST_UNTIL`. Set
+   `COMMUNITY_ROUTE=private` and `COMMUNITY_ROUTE_IP` to one canonical
+   public IPv4 or IPv6 address. Restart the website. Every device behind
+   that address shares access until rollback. Verify discovery returns
+   200 there and 410 from elsewhere. Verify the gateway, consent return,
+   DM privacy, revocation and reconnection after restarting each service.
+5. For an approved public launch only, remove `COMMUNITY_ROUTE_IP` and
+   change `COMMUNITY_ROUTE` to `public`. Restart the website and repeat
+   the authenticated checks. Omitted or conflicting settings keep the
+   route retired. A configured route without its socket returns 503.
+6. To roll back, clear both route and both test settings and restart the
+   website to disconnect upgraded sessions. Confirm discovery returns
+   410 from both networks. Disable `communityIngress` and restart Fluxer
+   before removing the socket mounts. Leave account and message data intact.
+
 ### Temporary Community device tests
 
 The retired listener (`RETIRED_COMMUNITY_ADDR`) normally redirects the

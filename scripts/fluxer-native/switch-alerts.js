@@ -114,13 +114,17 @@ async function opSwitchSnapshot(services, account, digest) {
 // A killed API process can leave its socket in the shared runtime directory.
 // Only reclaim an unchanged, owned socket after a definitive connection refusal.
 function opBindSwitchAlerts(server, path) {
-  const bind = () => server.listen(path, () => {opSwitchReady = true;});
+  opBindRuntimeSocket(server, path, 'Switch alert', ready => {opSwitchReady = ready;});
+}
+
+function opBindRuntimeSocket(server, path, label, setReady) {
+  const bind = () => server.listen(path, () => setReady(true));
   const unavailable = () => {
-    opSwitchReady = false;
-    getLogger().warn('Switch alert socket unavailable');
+    setReady(false);
+    getLogger().warn(label + ' socket unavailable');
   };
   server.on('error', unavailable);
-  server.on('close', () => {opSwitchReady = false;});
+  server.on('close', () => setReady(false));
   try {
     const old = opStat(path, {throwIfNoEntry:false});
     if (!old) return bind();

@@ -49,7 +49,7 @@ s = s.replace(
 if s.count("await sendProviderRequest({") != 3:
     raise SystemExit("unexpected OIDC provider calls")
 s = s.replace("await sendProviderRequest({", "await opProvider({")
-for module in ["transport.js", "provider.js", "access.js", "enrollment.js", "reconcile.js", "reviewer.js", "switch-alerts.js"]:
+for module in ["transport.js", "provider.js", "access.js", "enrollment.js", "reconcile.js", "reviewer.js", "switch-alerts.js", "community-ingress.js"]:
     s += "\n" + Path(__file__).with_name(module).read_text()
 # The entry point validates attachment tokens, OAuth and administrative keys
 # separately from the normal user session and gateway authentication path.
