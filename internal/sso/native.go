@@ -126,6 +126,21 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		json.NewEncoder(w).Encode(d)
+	case "/switch-match":
+		// Never translate account IDs to subjects for callers. Confirm only
+		// a known pair from the current eligible directory.
+		b.mu.RLock()
+		match := q.Actor != "" && q.Peer != "" && q.Action == "" && b.index[q.Actor] == q.Peer && time.Now().Before(b.until)
+		b.mu.RUnlock()
+		if !match || !b.Provider.included(q.Peer) {
+			w.WriteHeader(403)
+			return
+		}
+		if handle, err := b.Eligible(ctx, q.Peer); err != nil || handle == "" {
+			w.WriteHeader(403)
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]string{"value": "allow"})
 	case "/access":
 		if q.Action != "" {
 			w.WriteHeader(400)

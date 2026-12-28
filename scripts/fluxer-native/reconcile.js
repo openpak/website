@@ -32,6 +32,7 @@ export function opStart() {
   if (opStarted || !opSock || !opFile) return;
   opStarted = true;
   opStartReviewers();
+  opStartSwitchAlerts();
   async function tick() {
     try {
       // Never retain an interactive request or its cache between directory passes.

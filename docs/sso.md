@@ -411,3 +411,36 @@ confirm 410 on discovery from a different network. Remove both variables,
 the temporary mount and the relay after testing. Recheck discovery and
 the root documentation redirect. Do not enable a shared cache or publish
 the restored instance during testing.
+
+### Optional Switch DM alerts
+
+The Fluxer adapter defaults to disabled. To test, set the boolean
+`switchAlerts` in the native configuration and provide an empty
+`/run/openpak-switch` directory owned by the Fluxer UID with mode 0700.
+Share only this directory with the console server using the same mapped
+UID. Give the console server read-only mount access to `alerts.sock`.
+Do not expose the socket to the website router, browsers or a public proxy.
+Use a fresh runtime directory on restart.
+
+After explicit opt-in, POST to `/api/v1/users/@me/openpak/switch-alerts`
+with a current user session, `X-OpenPak-Alerts: enable` and
+`X-OpenPak-Installation-SHA256` containing the lowercase hex SHA-256 digest
+of the installation secret's ASCII hex representation. Use `disable`
+with the same digest for revocation. Success returns 204. Limit eight
+active registrations per player. Enabling again rotates the grant and
+cleans up obsolete session registrations. Store only digests, the issuer
+subject and the grant ID in the adapter state.
+
+The private console lookup posts `account` and `installation_sha256` as
+JSON to `/v1/switch/snapshot`. The bridge checks the pair against the
+fresh directory and current eligibility over the private `/switch-match`
+route. The adapter checks membership and the approving session on each
+poll. Successful responses use a 32-digit hex grant ID, 16-digit hex DM
+high-water mark and one notification bit separated by colons. Omit alerts
+on errors or absent grants. No message text or sender leaves Fluxer.
+
+This is a best-effort alert for new unread one-to-one messages from
+friends. It samples the newest message in each open DM. A reply before
+the next poll can supersede an incoming alert. Muting, blocking or reading
+before the poll suppresses alerts. A new grant or server restart seeds
+silently. Clients must use the conversation history for reliable catch-up.

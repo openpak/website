@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import {randomBytes as opRandomBytes} from 'node:crypto';
+
+let opSwitchReady = false;
+const opSwitchDigest = /^[0-9a-f]{64}$/;
+const opSwitchHeads = new Map();
+
+export async function opSwitchConsent(ctx) {
+  const session = ctx.get('authSession');
+  const user = ctx.get('user');
+  const digest = ctx.req.header('X-OpenPak-Installation-SHA256');
+  const action = ctx.req.header('X-OpenPak-Alerts');
+  if (!opSwitchReady || !session || session.userId !== user.id || session.isExpiredSsoSession() ||
+      !opSwitchDigest.test(digest) || !['enable','disable'].includes(action)) return ctx.body(null, 403);
+  const sub = await opSubject(user.id);
+  if (!sub || !await opSessionAllowed(user.id)) return ctx.body(null, 403);
+  const sid = session.sessionIdHash.toString('base64url');
+  return opRun(async () => {
+    await opLoad();
+    const grants = opState.switchAlerts ?? {};
+    const old = grants[digest];
+    if (old && old.sub !== sub) return ctx.body(null, 403);
+    const next = {...grants};
+    delete next[digest];
+    if (action === 'enable') {
+      const sessions = await ctx.get('apiContext').services.users.listAuthSessions(user.id);
+      const live = new Set(sessions.filter(s => s.userId === user.id && !s.isExpiredSsoSession())
+        .map(s => s.sessionIdHash.toString('base64url')));
+      if (!live.has(sid)) return ctx.body(null, 403);
+      let active = 0;
+      for (const [key, record] of Object.entries(next)) {
+        if (record.sub !== sub) continue;
+        if (!live.has(record.sid)) delete next[key];
+        else active++;
+      }
+      if (active >= 8) return ctx.body(null, 409);
+      next[digest] = {sub, sid, grant:opRandomBytes(16).toString('hex')};
+    }
+    opState.switchAlerts = next;
+    try {
+      await opSave();
+    } catch (error) {
+      opState.switchAlerts = grants;
+      throw error;
+    }
+    for (const [key, record] of Object.entries(grants)) {
+      if (next[key] !== record) opSwitchHeads.delete(record.grant);
+    }
+    return ctx.body(null, 204);
+  });
+}
+
+async function opSwitchUnread(services, id, channel, settings) {
+  const users = services.userRepository;
+  const override = settings?.channelOverrides?.get(channel.id);
+  if (settings?.muted || override?.muted || override?.messageNotifications === 2 ||
+      settings?.messageNotifications === 2 || channel.recipientIds?.size !== 2 ||
+      !channel.recipientIds.has(id)) return false;
+  const peer = [...channel.recipientIds].find(x => x !== id);
+  const [read, message, blocked, reverse, friend] = await Promise.all([
+    services.readStateService.getReadState(id, channel.id),
+    services.channelRepository.messages.getMessage(channel.id, channel.lastMessageId),
+    users.getRelationship(id, peer, RelationshipTypes.BLOCKED),
+    users.getRelationship(peer, id, RelationshipTypes.BLOCKED),
+    users.getRelationship(id, peer, RelationshipTypes.FRIEND),
+  ]);
+  return !!friend && !blocked && !reverse && message?.authorId === peer &&
+    message.channelId === channel.id && message.id === channel.lastMessageId &&
+    (read?.lastMessageId ?? 0n) < channel.lastMessageId;
+}
+
+async function opSwitchSnapshot(services, account, digest) {
+  if (typeof digest !== 'string' || !opSwitchDigest.test(digest) ||
+      typeof account !== 'string' || !account.length || account.length > 128) return null;
+  await opRun(opLoad);
+  const record = opState.switchAlerts?.[digest];
+  if (!record) return null;
+  const {sub, sid, grant} = record;
+  const sso = services.ssoService;
+  const id = await sso.ssoIdentityRepository.findUserId(opIssuer, sub);
+  const entry = opState.enrolled?.[sub];
+  if (!id || !entry || entry.denied || entry.id !== String(id) || await opSubject(id) !== sub ||
+      (await opRPC('/switch-match',{actor:sub,peer:account})).value !== 'allow') return null;
+  const guild = await sso.singleCommunityService.getStockCommunityId();
+  if (!guild || !await sso.guildRepository.getMember(guild,id)) return null;
+  const users = services.userRepository;
+  const user = await users.findUnique(id);
+  if (!user || isSignInRefused(user)) return null;
+  const previous = opSwitchHeads.get(grant);
+  const [channels, settings] = await Promise.all([users.listPrivateChannels(id), users.findGuildSettings(id,null)]);
+  let head = previous ?? 0n;
+  const fresh = [];
+  for (const channel of channels) {
+    if (channel.type !== ChannelTypes.DM || channel.guildId != null || !channel.lastMessageId) continue;
+    if (channel.lastMessageId > head) head = channel.lastMessageId;
+    if (previous !== undefined && channel.lastMessageId > previous) fresh.push(channel);
+  }
+  let notify = false;
+  for (const channel of fresh) {
+    if (await opSwitchUnread(services,id,channel,settings)) { notify = true; break; }
+  }
+  const sessions = await users.listAuthSessions(id);
+  if (!sessions.some(s => s.userId === id && s.sessionIdHash.toString('base64url') === sid &&
+      !s.isExpiredSsoSession())) return null;
+  if (opState.switchAlerts?.[digest] !== record || entry.denied ||
+      opSwitchHeads.get(grant) !== previous) return null;
+  opSwitchHeads.set(grant, head);
+  return grant + ':' + head.toString(16).padStart(16,'0') + ':' + (notify ? '1' : '0');
+}
+
+function opStartSwitchAlerts() {
+  if (JSON.parse(opReadConfig('/etc/fluxer/openpak-native.json','utf8')).switchAlerts !== true) return;
+  const dir = '/run/openpak-switch';
+  const info = opStat(dir);
+  if (!info.isDirectory() || info.uid !== process.getuid() || (info.mode & 0o777) !== 0o700)
+    throw Error('Invalid Switch socket directory');
+  const server = opReviewerServer({maxHeaderSize:1024,requestTimeout:3000}, async (req,res) => {
+    res.setHeader('Cache-Control','no-store');
+    res.statusCode = 204;
+    try {
+      if (req.method !== 'POST' || req.url !== '/v1/switch/snapshot' ||
+          !(Number(req.headers['content-length']) <= 512)) return;
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      const data = JSON.parse(body);
+      const context = createApiContext({requestId:crypto6.randomUUID(),clientIp:'127.0.0.1',
+        userAgent:null,locale:null,blockedNetworkSignIn:null});
+      const services = new RequestServices(context,null,createRequestCache());
+      const value = await opSwitchSnapshot(services,data.account,data.installation_sha256);
+      if (value) {res.statusCode = 200; res.write(value);}
+    } catch { res.statusCode = 503; }
+    finally { res.end(); }
+  });
+  server.on('error', () => {opSwitchReady = false; getLogger().warn('Switch alert socket unavailable');});
+  server.listen(dir + '/alerts.sock', () => {opSwitchReady = true;});
+}

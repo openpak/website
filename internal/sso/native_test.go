@@ -44,13 +44,19 @@ func TestNativeBridge(t *testing.T) {
 	if member() != 200 || call("/relationship", `{"actor":"`+a+`","peer":"`+peer+`","action":"request"}`, true).Code != 403 || !strings.Contains(rec.Body.String(), `"edges":[]`) {
 		t.Fatal("unexpected member or friendship access")
 	}
+	match := func(account string, unix bool) int {
+		return call("/switch-match", `{"actor":"`+a+`","peer":"`+account+`"}`, unix).Code
+	}
+	if match("privateA", true) != 200 || match("privateA", false) != 403 || match("privateB", true) != 403 || match("", true) != 403 {
+		t.Fatal("Switch account binding")
+	}
 	denied = "privateA"
-	if member() != 403 {
+	if member() != 403 || match("privateA", true) != 403 {
 		t.Fatal("stale eligibility accepted")
 	}
 	denied = ""
 	b.until = time.Now().Add(-time.Second)
-	if member() != 403 {
+	if member() != 403 || match("privateA", true) != 403 {
 		t.Fatal("stale snapshot accepted")
 	}
 }

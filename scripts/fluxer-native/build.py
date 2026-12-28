@@ -49,7 +49,7 @@ s = s.replace(
 if s.count("await sendProviderRequest({") != 3:
     raise SystemExit("unexpected OIDC provider calls")
 s = s.replace("await sendProviderRequest({", "await opProvider({")
-for module in ["transport.js", "provider.js", "access.js", "enrollment.js", "reconcile.js", "reviewer.js"]:
+for module in ["transport.js", "provider.js", "access.js", "enrollment.js", "reconcile.js", "reviewer.js", "switch-alerts.js"]:
     s += "\n" + Path(__file__).with_name(module).read_text()
 # The entry point validates attachment tokens, OAuth and administrative keys
 # separately from the normal user session and gateway authentication path.
@@ -69,7 +69,16 @@ def inject(old, new):
     entry = entry.replace(old, new)
 
 
-inject("  getAuthSessionByToken,", "  getAuthSessionByToken, opCredentialAllowed, opStart,")
+inject("  getAuthSessionByToken,", "  getAuthSessionByToken, opCredentialAllowed, opStart, opSwitchConsent,")
+subscribe = '  app.post(\n    "/users/@me/push/subscribe",'
+inject(subscribe, """  app.post(
+    "/users/@me/openpak/switch-alerts",
+    RateLimitMiddleware(RateLimitConfigs.USER_PUSH_SUBSCRIBE),
+    LoginRequired,
+    DefaultUserOnly,
+    opSwitchConsent
+  );
+""" + subscribe)
 ready = '      logger3.info("API service initialization complete");'
 inject(ready, ready + "\n      opStart();")
 inject(
