@@ -587,6 +587,9 @@ paths:
         required: false
         content:
           application/json:
+            example:
+              installed:
+                '0100152000022000': 1376256
             schema:
               type: object
               properties:
