@@ -131,7 +131,7 @@ export function Games() {
 								{g.console} · {g.status === 'live' ? 'Live' : 'Beta'}
 							</small>
 							<h3>{g.name}</h3>
-							<strong>{g.players === null ? 'Count unavailable' : g.players + ' playing'}</strong>
+							<strong>{(g.players ?? 0) + ' playing'}</strong>
 							<button
 								aria-label={'Details for ' + g.name}
 								onClick={() => {

@@ -52,6 +52,8 @@ async function check() {
 		await page.addScriptTag({ content: outputFiles.find((f) => f.path.endsWith('.js')).text });
 		const cards = page.locator('article');
 		await cards.last().waitFor();
+		await page.getByText('7 playing', { exact: true }).waitFor();
+		assert.equal(await page.getByText('0 playing', { exact: true }).count(), games.length - 1);
 		async function measure() {
 			const sizes = await cards.evaluateAll((nodes) =>
 				nodes.map((node) => {

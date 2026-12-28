@@ -1,5 +1,8 @@
 # OpenPak views for Fluxer
 
+Games cards show `0 playing` when no count is reported for a title.
+A failed status request still offers a retry.
+
 The React desktop and web integration is based on the Fluxer submodule
 at a53b8328. Work in a disposable export to keep the submodule clean.
 From the Community root, set a scratch directory with ample free space.
