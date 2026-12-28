@@ -81,7 +81,7 @@ patch_avatar(needle, needle + """
         throw error;
       }
     }""")
-for module in ["transport.js", "provider.js", "access.js", "enrollment.js", "reconcile.js", "reviewer.js", "switch-alerts.js", "community-ingress.js"]:
+for module in ["transport.js", "provider.js", "access.js", "enrollment.js", "reconcile.js", "reviewer.js", "switch-alerts.js", "switch-resume.js", "community-ingress.js"]:
     s += "\n" + Path(__file__).with_name(module).read_text()
 # The entry point validates attachment tokens, OAuth and administrative keys
 # separately from the normal user session and gateway authentication path.
@@ -101,9 +101,21 @@ def inject(old, new):
     entry = entry.replace(old, new)
 
 
-inject("  getAuthSessionByToken,", "  getAuthSessionByToken, opCredentialAllowed, opStart, opSwitchConsent,")
+inject("  getAuthSessionByToken,", "  getAuthSessionByToken, opCredentialAllowed, opStart, opSwitchConsent, opBindSwitchProfile, opResumeSwitchProfile,")
 subscribe = '  app.post(\n    "/users/@me/push/subscribe",'
 inject(subscribe, """  app.post(
+    "/auth/openpak/switch-resume",
+    RateLimitMiddleware(RateLimitConfigs.AUTH_HANDOFF_INITIATE),
+    opResumeSwitchProfile
+  );
+  app.post(
+    "/users/@me/openpak/switch-resume",
+    RateLimitMiddleware(RateLimitConfigs.USER_PUSH_SUBSCRIBE),
+    LoginRequired,
+    DefaultUserOnly,
+    opBindSwitchProfile
+  );
+  app.post(
     "/users/@me/openpak/switch-alerts",
     RateLimitMiddleware(RateLimitConfigs.USER_PUSH_SUBSCRIBE),
     LoginRequired,

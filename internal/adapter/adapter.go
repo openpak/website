@@ -278,3 +278,30 @@ func (c *Client) SetConsolePassword(ctx context.Context, accountID, password, mo
 	}
 	return "", "", fmt.Errorf("nn-account: %s", resp.Status)
 }
+
+// CommunityProfile sends only to the configured Switch service. Never put
+// a console credential in a request URL or follow a redirect with it.
+func (c *Client) CommunityProfile(ctx context.Context, proof string) (string, string) {
+	if c == nil || c.HTTP == nil || c.Key == "" || len(proof) == 0 || len(proof) > 16384 {
+		return "", ""
+	}
+	req, err := http.NewRequestWithContext(ctx, "POST", c.BaseURL+"/internal/switch/community-profile", bytes.NewBufferString(proof))
+	if err != nil {
+		return "", ""
+	}
+	req.Header.Set("X-Internal-Key", c.Key)
+	req.Header.Set("Content-Type", "application/octet-stream")
+	client := *c.HTTP
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", ""
+	}
+	defer resp.Body.Close()
+	var v struct{ Account, Link string }
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 1025))
+	if err != nil || len(data) > 1024 || resp.StatusCode != 200 || json.Unmarshal(data, &v) != nil {
+		return "", ""
+	}
+	return v.Account, v.Link
+}

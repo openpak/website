@@ -510,3 +510,21 @@ friends. It samples the newest message in each open DM. A reply before
 the next poll can supersede an incoming alert. Muting, blocking or reading
 before the poll suppresses alerts. A new grant or server restart seeds
 silently. Clients must use the conversation history for reliable catch-up.
+
+### Switch profile resume
+
+Deploy the Switch account service and website before enabling
+`"switchResume": true` in the mounted Fluxer native JSON. Restart Fluxer.
+Keep native state and backups private. Never log request bodies, session
+credentials or the returned key. With the option off, resume returns 404.
+
+After OpenPak sign-in, POST /api/v1/users/@me/openpak/switch-resume binds
+the approved session to a random installation secret and a current Switch
+profile. POST /api/v1/auth/openpak/switch-resume releases the same key only
+for that installation, live session, eligible member and unchanged link.
+Both take JSON with installation (64 lowercase hex characters) and proof
+(a current console ID token). The private /switch-profile socket request
+checks the actor against the Switch service. No new session is issued.
+Verify another player cannot resume it, then revoke the original session
+and check that the same installation is refused. Keep passphrase saves
+available for shared devices.

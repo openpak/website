@@ -38,6 +38,29 @@ func TestNativeBridge(t *testing.T) {
 	}
 	a := p.claims(Profile{ID: "privateA"})["sub"].(string)
 	peer := p.claims(Profile{ID: "privateB"})["sub"].(string)
+	link := "current"
+	b.SwitchProfile = func(ctx context.Context, proof string) (string, string) {
+		if proof == strings.Repeat("x", 2048) {
+			return "privateA", link
+		}
+		return "", ""
+	}
+	resolve := func(actor string, local bool) *httptest.ResponseRecorder {
+		return call("/switch-profile", `{"actor":"`+actor+`","peer":"`+strings.Repeat("x", 2048)+`"}`, local)
+	}
+	first := resolve(a, true)
+	if first.Code != 200 || strings.Contains(first.Body.String(), "privateA") || strings.Contains(first.Body.String(), link) || resolve(peer, true).Code != 403 || resolve(a, false).Code != 403 {
+		t.Fatal("Switch profile binding")
+	}
+	link = "new"
+	if next := resolve(a, true); next.Code != 200 || next.Body.String() == first.Body.String() {
+		t.Fatal("relinked profile reused prior binding")
+	}
+	denied = "privateA"
+	if resolve(a, true).Code != 403 {
+		t.Fatal("denied member")
+	}
+	denied = ""
 	member := func() int {
 		return call("/relationship", `{"actor":"`+a+`","action":"member"}`, true).Code
 	}

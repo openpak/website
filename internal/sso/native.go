@@ -2,6 +2,8 @@ package sso
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -14,14 +16,15 @@ import (
 // NativeBridge is private to the Fluxer server process. Never mount it on
 // the website router. Only verified issuer subjects are valid addresses.
 type NativeBridge struct {
-	exchange http.Handler
-	Provider *Provider
-	Home     HomeDirectory
-	Eligible func(context.Context, string) (string, error)
-	mu       sync.RWMutex
-	index    map[string]string
-	until    time.Time
-	refresh  sync.Mutex
+	SwitchProfile func(context.Context, string) (string, string)
+	exchange      http.Handler
+	Provider      *Provider
+	Home          HomeDirectory
+	Eligible      func(context.Context, string) (string, error)
+	mu            sync.RWMutex
+	index         map[string]string
+	until         time.Time
+	refresh       sync.Mutex
 }
 
 func (b *NativeBridge) directory(ctx context.Context) (*Directory, error) {
@@ -106,7 +109,11 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var q nativeRequest
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
+	limit := int64(1024)
+	if r.URL.Path == "/switch-profile" {
+		limit = 17408
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	dec.DisallowUnknownFields()
 	if dec.Decode(&q) != nil || dec.Decode(new(any)) != io.EOF {
 		w.WriteHeader(400)
@@ -115,6 +122,26 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 	defer cancel()
 	switch r.URL.Path {
+	case "/switch-profile":
+		if b.SwitchProfile == nil || q.Actor == "" || q.Action != "" || len(q.Peer) == 0 || len(q.Peer) > 16384 {
+			w.WriteHeader(403)
+			return
+		}
+		account, link := b.SwitchProfile(ctx, q.Peer)
+		b.mu.RLock()
+		match := account != "" && link != "" && b.index[q.Actor] == account && time.Now().Before(b.until)
+		b.mu.RUnlock()
+		if !match || !b.Provider.included(account) {
+			w.WriteHeader(403)
+			return
+		}
+		if handle, err := b.Eligible(ctx, account); err != nil || handle == "" {
+			w.WriteHeader(403)
+			return
+		}
+		// Keep the account and link identifiers out of the community database.
+		digest := sha256.Sum256([]byte("switch-profile-v1\x00" + q.Actor + "\x00" + link))
+		json.NewEncoder(w).Encode(map[string]string{"value": hex.EncodeToString(digest[:])})
 	case "/directory":
 		if q != (nativeRequest{}) {
 			w.WriteHeader(400)

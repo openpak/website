@@ -6,7 +6,7 @@ const opIssuer = 'https://openpak.org';
 // The bundled supervisor filters custom environment variables. A missing
 // mount must fail startup rather than silently disable session checks.
 import { readFileSync as opReadConfig } from 'node:fs';
-const { FLUXER_NATIVE_SOCKET: opSock, FLUXER_NATIVE_STATE: opFile } =
+const { FLUXER_NATIVE_SOCKET: opSock, FLUXER_NATIVE_STATE: opFile, switchResume: opResumeEnabled = false } =
   JSON.parse(opReadConfig('/etc/fluxer/openpak-native.json', 'utf8'));
 if (![opSock, opFile].every(p => typeof p === 'string' && p.startsWith('/') && !p.split('/').includes('..')) || opSock === opFile)
   throw Error('Invalid OpenPak directory configuration');
