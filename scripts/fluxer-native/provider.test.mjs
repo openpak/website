@@ -105,10 +105,10 @@ test('shared pictures follow the linked player in both directions', async () => 
   };
   await opSyncPictures(service,members);
   await opSyncPictures(service,members);
-  assert.deepEqual(applied,['new','existing']);
+  assert.deepEqual(applied,['existing','new']);
   opState.image='data:image/png;base64,iVBORw0KGgoA';
   await opSyncPictures(service,members);
-  assert.deepEqual(applied,['new','existing','new','existing']);
+  assert.deepEqual(applied,['existing','new','existing','new']);
   assert.deepEqual(writes,[]);
   await opSavePicture('existing',opState.image);
   await opSavePicture('new',null);
@@ -135,4 +135,28 @@ test('picture writes serialize per player, recheck stale imports and recover fro
   await assert.rejects(failure, /failed upload/);
   assert.equal(await retry, 'saved');
   assert.equal(opPictureWrites.size, 0);
+});
+
+test('picture scan resumes across restarts, reordered snapshots and removed members', async () => {
+  const source = readFileSync(new URL('./provider.js', import.meta.url), 'utf8');
+  let saved = {};
+  async function pass(keys) {
+    const {opSyncPictures,opState,disk} = await import('data:text/javascript,' + encodeURIComponent(source + `
+      const disk = ${JSON.stringify(saved)}, opState = {...disk};
+      const opRun = fn => fn(), opSave = async () => { disk.pictureAfter = opState.pictureAfter; };
+      export {opSyncPictures,opState,disk};
+    `));
+    const seen = [];
+    opState.enrolled = Object.fromEntries(keys.map(id => [id, {id}]));
+    const users = {findUniqueAssert: async id => { seen.push(id); throw Error('temporary'); }};
+    await opSyncPictures({apiContext:{services:{users}}},new Map(keys.map(id => [id,id])));
+    saved = {...disk};
+    return seen;
+  }
+  const keys = Array.from({length:260}, (_,i) => String(i+1000));
+  assert.deepEqual(await pass(keys),keys.slice(0,128));
+  assert.equal(saved.pictureAfter,keys[127]);
+  assert.deepEqual(await pass([]),[]);
+  assert.deepEqual(await pass(keys.filter((_,i) => i !== 127).reverse()),keys.slice(128,256));
+  assert.deepEqual(await pass(keys),[...keys.slice(256),...keys.slice(0,124)]);
 });

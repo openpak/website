@@ -86,13 +86,20 @@ async function opSavePicture(id, avatar) {
 
 // Sample a bounded rotating batch after each directory refresh. Record
 // only the source digest and the resulting Fluxer asset hash.
-let opPictureOffset = 0;
 async function opSyncPictures(service, ids) {
-  const members = [...ids];
+  if (!ids.size) return;
+  // A new directory snapshot may be reordered or missing the previous member.
+  // Resume by subject, never by position or by a cached authorization decision.
+  const members = [...ids].sort(([a],[b]) => a < b ? -1 : a > b ? 1 : 0);
+  const after = opState.pictureAfter;
+  let offset = typeof after === 'string' ? members.findIndex(([sub]) => sub > after) : 0;
+  if (offset < 0) offset = 0;
+  let last = after;
   const done = [];
   const deadline = Date.now() + 15000;
   for (let n = 0; n < members.length && n < 128 && Date.now() < deadline; n++) {
-    const [sub, id] = members[opPictureOffset++ % members.length];
+    const [sub, id] = members[offset++ % members.length];
+    last = sub;
     const entry = opState.enrolled?.[sub];
     if (!entry || entry.denied || entry.id !== String(id)) continue;
     try {
@@ -109,7 +116,8 @@ async function opSyncPictures(service, ids) {
       // Retry on a subsequent pass without blocking sign-in or enrollment.
     }
   }
-  if (done.length) await opRun(async () => {
+  if (done.length || last !== after) await opRun(async () => {
+    opState.pictureAfter = last;
     for (const {entry,digest,hash} of done) {
       entry.pictureDigest = digest;
       entry.pictureHash = hash;

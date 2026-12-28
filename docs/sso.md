@@ -343,7 +343,11 @@ use the same picture. UserInfo can include `openpak_avatar_png` (up to
 The ID token never carries image data.
 
 After each directory refresh the adapter checks a rotating batch of up to
-128 eligible members, starting no new checks after 15 seconds. The private
+128 eligible members, starting no new checks after 15 seconds. The adapter
+saves the last checked subject as `pictureAfter` in its existing private
+state alongside the image hashes. A restart resumes at the next subject in
+sort order, wrapping at the end. Failed imports are revisited on the next
+rotation. Only current directory members are considered. The private
 `/picture` route supplies the OpenPak picture or the player's existing
 OpenPak preset. For a reset the adapter requests the account preset before
 preparing the replacement asset, so the profile never falls back to a blank
