@@ -419,7 +419,22 @@ func NewSwitchHomeTitleDBFetcher(url string) func(context.Context) (map[string]u
 	}
 }
 
-// NewSwitchHomeEventsFetcher polls Pakka's /v1/events/status endpoint for active Switch live events.
+// SwitchSplatfestGameTitleIDs maps Pakka Splatfest game codes to Switch 16-hex title IDs.
+var SwitchSplatfestGameTitleIDs = map[string][]string{
+	"s2": {"01003bc0000a0000", "0100f8f0000a2000", "01003c700009c000"},
+	"s3": {"0100c2500fc20000"},
+}
+
+func isSwitchEventActivePhase(phase string) bool {
+	switch strings.ToLower(strings.TrimSpace(phase)) {
+	case "active", "live", "open", "running", "in_progress":
+		return true
+	}
+	return false
+}
+
+// NewSwitchHomeEventsFetcher polls Pakka's /v1/events/status and /v1/splatfest/status
+// endpoints for active Switch live events and Splatfests.
 // Returns nil when pakkaURL or pakkaKey is empty.
 func NewSwitchHomeEventsFetcher(pakkaURL, pakkaKey string) func(context.Context) ([]SwitchHomeEvent, error) {
 	base := strings.TrimRight(strings.TrimSpace(pakkaURL), "/")
@@ -429,55 +444,96 @@ func NewSwitchHomeEventsFetcher(pakkaURL, pakkaKey string) func(context.Context)
 	}
 	hc := &http.Client{Timeout: 5 * time.Second}
 	return func(ctx context.Context) ([]SwitchHomeEvent, error) {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/v1/events/status", nil)
-		if err != nil {
-			return nil, err
-		}
-		req.Header.Set("Authorization", "Bearer "+key)
-		req.Header.Set("X-OpenPak-Actor", "website:switch-home")
-		resp, err := hc.Do(req)
-		if err != nil {
-			return nil, err
-		}
-		defer resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			return nil, nil
-		}
-		var snap struct {
-			Kinds map[string]struct {
-				Label   string `json:"label"`
-				Current *struct {
-					ID    string `json:"id"`
-					Title string `json:"title"`
-					Phase string `json:"phase"`
-				} `json:"current"`
-			} `json:"kinds"`
-		}
-		if err := json.NewDecoder(io.LimitReader(resp.Body, 512<<10)).Decode(&snap); err != nil {
-			return nil, err
-		}
 		out := make([]SwitchHomeEvent, 0)
-		for kind, st := range snap.Kinds {
-			if st.Current == nil {
-				continue
-			}
-			phase := strings.ToLower(strings.TrimSpace(st.Current.Phase))
-			if phase != "active" && phase != "live" && phase != "open" {
-				continue
-			}
-			tids := SwitchEventKindTitleIDs[kind]
-			title := strings.TrimSpace(st.Current.Title)
-			if title == "" {
-				title = st.Label
-			}
-			for _, tid := range tids {
-				out = append(out, SwitchHomeEvent{
-					ID:      st.Current.ID,
-					TitleID: tid,
-					Title:   title,
-				})
+
+		// 1. Live events & tournaments (/v1/events/status).
+		if req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/v1/events/status", nil); err == nil {
+			req.Header.Set("X-Admin-Key", key)
+			req.Header.Set("X-OpenPak-Actor", "website:switch-home")
+			if resp, err := hc.Do(req); err == nil {
+				func() {
+					defer resp.Body.Close()
+					if resp.StatusCode != http.StatusOK {
+						return
+					}
+					var snap struct {
+						Kinds map[string]struct {
+							Label   string `json:"label"`
+							Current *struct {
+								ID    string `json:"id"`
+								Title string `json:"title"`
+								Phase string `json:"phase"`
+							} `json:"current"`
+						} `json:"kinds"`
+					}
+					if json.NewDecoder(io.LimitReader(resp.Body, 512<<10)).Decode(&snap) != nil {
+						return
+					}
+					for kind, st := range snap.Kinds {
+						if st.Current == nil || !isSwitchEventActivePhase(st.Current.Phase) {
+							continue
+						}
+						tids := SwitchEventKindTitleIDs[kind]
+						title := strings.TrimSpace(st.Current.Title)
+						if title == "" {
+							title = st.Label
+						}
+						for _, tid := range tids {
+							out = append(out, SwitchHomeEvent{
+								ID:      st.Current.ID,
+								TitleID: tid,
+								Title:   title,
+							})
+						}
+					}
+				}()
 			}
 		}
+
+		// 2. Active Switch Splatfests (/v1/splatfest/status).
+		if req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/v1/splatfest/status", nil); err == nil {
+			req.Header.Set("X-Admin-Key", key)
+			req.Header.Set("X-OpenPak-Actor", "website:switch-home")
+			if resp, err := hc.Do(req); err == nil {
+				func() {
+					defer resp.Body.Close()
+					if resp.StatusCode != http.StatusOK {
+						return
+					}
+					var snap struct {
+						Games map[string]struct {
+							Label   string `json:"label"`
+							Current *struct {
+								ID    string `json:"id"`
+								Title string `json:"title"`
+								Phase string `json:"phase"`
+							} `json:"current"`
+						} `json:"games"`
+					}
+					if json.NewDecoder(io.LimitReader(resp.Body, 512<<10)).Decode(&snap) != nil {
+						return
+					}
+					for game, st := range snap.Games {
+						if st.Current == nil || !isSwitchEventActivePhase(st.Current.Phase) {
+							continue
+						}
+						tids := SwitchSplatfestGameTitleIDs[game]
+						title := strings.TrimSpace(st.Current.Title)
+						if title == "" {
+							title = st.Label
+						}
+						for _, tid := range tids {
+							out = append(out, SwitchHomeEvent{
+								ID:      "sf-" + game + "-" + st.Current.ID,
+								TitleID: tid,
+								Title:   title,
+							})
+						}
+					}
+				}()
+			}
+		}
+
 		return out, nil
 	}
 }

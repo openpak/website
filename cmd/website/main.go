@@ -327,7 +327,11 @@ func run(log *slog.Logger) error {
 	apiSrv.Ceiling = ceiling
 	apiSrv.ClientUpdates = api.NewClientUpdates()
 	apiSrv.SwitchHomeEvents = api.NewSwitchHomeEventsFetcher(os.Getenv("PAKKA_URL"), os.Getenv("PAKKA_PUBLISH_ADMIN_KEY"))
-	apiSrv.SwitchHomeShopVersions = api.NewSwitchHomeShopVersionsFetcher(os.Getenv("SHOP_CORE_URL"), os.Getenv("SHOP_CORE_API_KEY"), apiSrv.ClientUpdates)
+	shopKey := os.Getenv("SHOP_CORE_INTERNAL_KEY")
+	if shopKey == "" {
+		shopKey = os.Getenv("SHOP_CORE_API_KEY")
+	}
+	apiSrv.SwitchHomeShopVersions = api.NewSwitchHomeShopVersionsFetcher(os.Getenv("SHOP_CORE_URL"), shopKey, apiSrv.ClientUpdates)
 	apiSrv.SwitchHomeTitleVersions = api.NewSwitchHomeTitleDBFetcher(os.Getenv("SWITCH_TITLEDB_VERSIONS_URL"))
 	if cfg.NetProfileTraefikFile != "" {
 		np, err := netprofile.New(netprofile.Options{
