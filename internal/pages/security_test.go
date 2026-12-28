@@ -221,3 +221,15 @@ func TestFriendRequestConflict(t *testing.T) {
 		t.Fatalf("status %d", rec.Code)
 	}
 }
+
+func TestSecondFactorRestartRejectsExternalDestinations(t *testing.T) {
+	s, fc, _ := newTestServer(t)
+	email, _ := seedTwoAccounts(fc)
+	fc.twoFactor[email] = true
+	for _, next := range []string{"", "https://example.org/account/oidc/authorize", "//example.org/", "/other"} {
+		rec := loginNext(s, email, "password-A-1", next)
+		if rec.Code != 200 || !strings.Contains(rec.Body.String(), `href="/login">Start again</a>`) {
+			t.Fatal("unexpected restart destination")
+		}
+	}
+}

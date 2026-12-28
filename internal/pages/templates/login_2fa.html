@@ -11,6 +11,6 @@
     <p class="hint">{{t .Lang "auth.2fa.recovery"}}</p>
     <button type="submit" class="btn primary">{{t .Lang "auth.2fa.submit"}}</button>
   </form>
-  <p class="mt-6 text-sm text-muted"><a href="/login">{{t .Lang "auth.2fa.restart"}}</a></p>
+  <p class="mt-6 text-sm text-muted"><a href="/login{{with .Next}}?next={{.}}{{end}}">{{t .Lang "auth.2fa.restart"}}</a></p>
 </div>
 {{template "footer" .}}

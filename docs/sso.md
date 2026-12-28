@@ -219,6 +219,16 @@ Mobile and web requests must return the client binding from the matching
 sign-in start. Both enforce a linked account’s second factor if configured.
 Older mobile builds that omit the binding must be updated.
 
+The website second-factor form carries the validated return destination
+through **Start again**. The login form applies the same destination checks
+again. Neither the challenge nor the submitted authenticator or recovery
+code is part of the restart link. Restarting repeats password verification
+and keeps the original authorization request, including state and PKCE.
+It does not extend the lifetime of the client request or invalidate a prior
+challenge. If the client request expires, restart in Community.
+Run `GOWORK=off go test ./internal/pages -run 'TestOIDCSessionAndEligibility|TestSecondFactorRestart'`
+to check recovery through consent and token exchange with a simulated account service.
+
 The same filter applies to consent, token exchange, profile resolution,
 directory results, enrollment checks and session access. The private
 `/access` response `excluded` blocks access but does not remove a membership.

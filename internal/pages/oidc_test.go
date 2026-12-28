@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/pem"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -30,6 +31,11 @@ func (h handleCore) Whoami(ctx context.Context, sid string) (core.Account, error
 }
 
 func TestOIDCSessionAndEligibility(t *testing.T) {
+	t.Run("password", func(t *testing.T) { checkOIDCSession(t, false) })
+	t.Run("recovery", func(t *testing.T) { checkOIDCSession(t, true) })
+}
+
+func checkOIDCSession(t *testing.T, withRecovery bool) {
 	s, fc, _ := newTestServer(t)
 	if got := getPath(s, "/.well-known/openid-configuration"); got.Code == 200 {
 		t.Fatal("provider enabled by default")
@@ -66,7 +72,13 @@ func TestOIDCSessionAndEligibility(t *testing.T) {
 	if got := getPath(s, target); got.Code != 303 || got.Header().Get("Location") != "/login?next="+url.QueryEscape(target) {
 		t.Fatalf("login redirect %d", got.Code)
 	}
-	rec := login(t, s, email, "password-A-1")
+	var rec *httptest.ResponseRecorder
+	if withRecovery {
+		fc.twoFactor[email] = true
+		rec = restartCommunityLogin(t, s, email, target)
+	} else {
+		rec = login(t, s, email, "password-A-1")
+	}
 	getConsent := func() *httptest.ResponseRecorder { return authedRequest(s, rec, "GET", target, nil) }
 	enabled = false
 	if got := getConsent(); got.Code != 403 {
@@ -113,4 +125,48 @@ func TestOIDCSessionAndEligibility(t *testing.T) {
 	code = approve()
 	clear(fc.sessions)
 	exchangeCode(code, http.StatusBadRequest)
+}
+
+func restartCommunityLogin(t *testing.T, s *Server, email, target string) *httptest.ResponseRecorder {
+	// A stale challenge must not grant access. Restart through the actual
+	// link and retain the original authorization parameters through recovery.
+	t.Helper()
+	start := loginNext(s, email, "password-A-1", target)
+	if start.Code != 200 || len(start.Result().Cookies()) != 0 {
+		t.Fatal("password alone must not establish a session")
+	}
+	complete := func(challenge string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		s.Handler().ServeHTTP(rec, post("/login/2fa", url.Values{"challenge": {challenge}, "code": {fakeRecovery}, "next": {target}}))
+		return rec
+	}
+	stale := complete("expired")
+	if stale.Code != 401 || len(stale.Result().Cookies()) != 0 || getPath(s, target).Code != 303 {
+		t.Fatal("stale challenge must leave consent protected")
+	}
+	restart := regexp.MustCompile(`href="(/login[^"]*)">Start again</a>`)
+	for _, step := range []*httptest.ResponseRecorder{start, stale} {
+		link := restart.FindStringSubmatch(step.Body.String())
+		if len(link) != 2 {
+			t.Fatal("missing restart link")
+		}
+		u, err := url.Parse(html.UnescapeString(link[1]))
+		if err != nil || u.Path != "/login" || len(u.Query()) != 1 || u.Query().Get("next") != target {
+			t.Fatal("restart lost authorization parameters or included challenge data")
+		}
+		form := getPath(s, u.RequestURI())
+		if form.Code != 200 || !strings.Contains(html.UnescapeString(form.Body.String()), `name="next" value="`+target+`"`) {
+			t.Fatal("restart lost the Community destination")
+		}
+	}
+	fresh := loginNext(s, email, "password-A-1", target)
+	proof := regexp.MustCompile(`name="challenge" value="([^"]+)"`).FindStringSubmatch(fresh.Body.String())
+	if len(proof) != 2 {
+		t.Fatal("missing new challenge")
+	}
+	rec := complete(proof[1])
+	if rec.Code != 303 || rec.Header().Get("Location") != target {
+		t.Fatal("recovery lost consent destination")
+	}
+	return rec
 }
