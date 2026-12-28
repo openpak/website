@@ -65,3 +65,37 @@ async function opSwitchUnlock(ctx, bind) {
 }
 export async function opBindSwitchProfile(ctx) { return opSwitchUnlock(ctx, true); }
 export async function opResumeSwitchProfile(ctx) { return opSwitchUnlock(ctx, false); }
+
+// A Switch player is selected locally. Only the private identity provider
+// decides which enrolled subject the signed console proof represents.
+export async function opSwitchLogin(ctx) {
+  ctx.header('Cache-Control', 'private, no-store');
+  if (!opStarted || opLoginEnabled !== true) return ctx.body(null, 404);
+  const size = Number(ctx.req.header('content-length'));
+  if (!Number.isInteger(size) || size <= 0 || size > 17408 ||
+      ctx.req.header('content-type') !== 'application/json') return ctx.body(null, 400);
+  const data = await ctx.req.json().catch(() => null);
+  if (!data || Object.keys(data).length !== 1 || typeof data.proof !== 'string' ||
+      data.proof.length > 16384 || !/^[\w-]+\.[\w-]+\.[\w-]+$/.test(data.proof))
+    return ctx.body(null, 400);
+  try {
+    const {value:sub} = await opRPC('/switch-login', {peer:data.proof});
+    if (typeof sub !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(sub)) return ctx.body(null, 403);
+    const sso = ctx.get('ssoService');
+    const config = await sso.requireReadyConfig();
+    if (config.providerId !== opIssuer || config.allowedEmailDomains.length) return ctx.body(null, 403);
+    const id = await sso.ssoIdentityRepository.findUserId(opIssuer, sub);
+    if (!id || await opSubject(id) !== sub || !await opSessionAllowed(id)) return ctx.body(null, 403);
+    const guild = await sso.singleCommunityService.getStockCommunityId();
+    if (!guild || !await sso.guildRepository.getMember(guild,id)) return ctx.body(null, 403);
+    const user = await ctx.get('userRepository').findUnique(id);
+    if (!user || user.id !== id || user.isBot || isSignInRefused(user) || await sso.hasSecondFactor(user))
+      return ctx.body(null, 403);
+    const [token] = await createAuthSession(sso.apiContext, {
+      user, origin:resolveSessionOrigin(sso.apiContext, ctx.req.raw), authMethod:'sso',
+    });
+    return ctx.json({user_id:String(id),token});
+  } catch (error) {
+    return ctx.body(null, error?.status === 403 ? 403 : 503);
+  }
+}

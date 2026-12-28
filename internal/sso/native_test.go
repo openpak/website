@@ -48,6 +48,14 @@ func TestNativeBridge(t *testing.T) {
 	resolve := func(actor string, local bool) *httptest.ResponseRecorder {
 		return call("/switch-profile", `{"actor":"`+actor+`","peer":"`+strings.Repeat("x", 2048)+`"}`, local)
 	}
+	login := func() *httptest.ResponseRecorder {
+		return call("/switch-login", `{"peer":"`+strings.Repeat("x", 2048)+`"}`, true)
+	}
+	if got := login(); got.Code != 200 || !strings.Contains(got.Body.String(), a) || strings.Contains(got.Body.String(), "privateA") ||
+		call("/switch-login", `{"peer":"invalid"}`, true).Code != 403 ||
+		call("/switch-login", `{"actor":"`+peer+`","peer":"`+strings.Repeat("x", 2048)+`"}`, true).Code != 403 {
+		t.Fatal("Switch login must derive its own subject")
+	}
 	first := resolve(a, true)
 	if first.Code != 200 || strings.Contains(first.Body.String(), "privateA") || strings.Contains(first.Body.String(), link) || resolve(peer, true).Code != 403 || resolve(a, false).Code != 403 {
 		t.Fatal("Switch profile binding")
@@ -57,7 +65,7 @@ func TestNativeBridge(t *testing.T) {
 		t.Fatal("relinked profile reused prior binding")
 	}
 	denied = "privateA"
-	if resolve(a, true).Code != 403 {
+	if resolve(a, true).Code != 403 || login().Code != 403 {
 		t.Fatal("denied member")
 	}
 	denied = ""

@@ -110,7 +110,7 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	var q nativeRequest
 	limit := int64(1024)
-	if r.URL.Path == "/switch-profile" {
+	if r.URL.Path == "/switch-profile" || r.URL.Path == "/switch-login" {
 		limit = 17408
 	}
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
@@ -122,12 +122,17 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 	defer cancel()
 	switch r.URL.Path {
-	case "/switch-profile":
-		if b.SwitchProfile == nil || q.Actor == "" || q.Action != "" || len(q.Peer) == 0 || len(q.Peer) > 16384 {
+	case "/switch-profile", "/switch-login":
+		login := r.URL.Path == "/switch-login"
+		if b.SwitchProfile == nil || (q.Actor == "") != login || q.Action != "" || len(q.Peer) == 0 || len(q.Peer) > 16384 {
 			w.WriteHeader(403)
 			return
 		}
 		account, link := b.SwitchProfile(ctx, q.Peer)
+		if login && account != "" && link != "" {
+			// Derive the pairwise subject exclusively from the verified profile.
+			q.Actor = b.Provider.claims(Profile{ID: account})["sub"].(string)
+		}
 		b.mu.RLock()
 		match := account != "" && link != "" && b.index[q.Actor] == account && time.Now().Before(b.until)
 		b.mu.RUnlock()
@@ -137,6 +142,10 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if handle, err := b.Eligible(ctx, account); err != nil || handle == "" {
 			w.WriteHeader(403)
+			return
+		}
+		if login {
+			json.NewEncoder(w).Encode(map[string]string{"value": q.Actor})
 			return
 		}
 		// Keep the account and link identifiers out of the community database.

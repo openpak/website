@@ -528,3 +528,17 @@ checks the actor against the Switch service. No new session is issued.
 Verify another player cannot resume it, then revoke the original session
 and check that the same installation is refused. Keep passphrase saves
 available for shared devices.
+
+### Linked Switch sign-in
+
+After deploying the scoped Switch device-login issuer and the website,
+set `"switchLogin": true` in the mounted native JSON and restart Fluxer.
+Keep this off with an older identity resolver. The applet posts a current
+signed console proof to /api/v1/auth/openpak/switch-login. The private
+/switch-login request derives the pairwise subject from the live link.
+Never accept a player name, account number or caller-selected subject.
+The server requires an enrolled, eligible OpenPak identity, active guild
+membership and no pending second factor. A valid device login gets a
+normal SSO session. The applet closes that session on exit. Never record
+proofs, request bodies or session tokens. Test an unlinked player, a
+revoked link and a different player on the same console.

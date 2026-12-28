@@ -79,3 +79,32 @@ test('disabled configuration, failed write and unauthenticated enrollment never 
   f.vars.authSession=null;
   assert.equal(await f.call(true),403);
 });
+
+test('device sign-in derives the player and requires a live enrolled member', async () => {
+  const sub='x'.repeat(43);
+  const vars={ssoService:{apiContext:{},requireReadyConfig:async()=>({providerId:'openpak',allowedEmailDomains:[]}),
+    ssoIdentityRepository:{findUserId:async()=>3n},singleCommunityService:{getStockCommunityId:async()=>4n},
+    guildRepository:{getMember:async()=>true},hasSecondFactor:async()=>false},
+    userRepository:{findUnique:async()=>({id:3n})}};
+  const payload={proof:'sample.selected.profile'};
+  let issued=0;
+  const scope=vm.createContext({opStarted:true,opLoginEnabled:true,opIssuer:'openpak',
+    opSubject:async()=>sub,opSessionAllowed:async()=>true,isSignInRefused:()=>false,
+    opRPC:async(path,q)=>path==='/switch-login'&&q.peer===payload.proof?{value:sub}:{},
+    resolveSessionOrigin:()=>({}),createAuthSession:async(_,params)=>{
+      assert.equal(params.authMethod,'sso');assert.equal(params.user.id,3n);issued++;return ['test'];}});
+  vm.runInContext(source,scope);
+  const call=()=>scope.opSwitchLogin({header:(_,v)=>assert.match(v,/no-store/),get:k=>vars[k],
+    req:{header:name=>name==='content-length'?'50':'application/json',json:async()=>payload},
+    json:data=>data.user_id,body:(_,code)=>code});
+  assert.equal(await call(),'3');
+  payload.actor=sub; assert.equal(await call(),400);delete payload.actor;
+  vars.ssoService.hasSecondFactor=async()=>true;assert.equal(await call(),403);
+  vars.ssoService.hasSecondFactor=async()=>false;
+  vars.ssoService.guildRepository.getMember=async()=>null;assert.equal(await call(),403);
+  vars.ssoService.guildRepository.getMember=async()=>true;
+  scope.opSubject=async()=>'other';assert.equal(await call(),403);
+  scope.opSubject=async()=>sub;scope.opSessionAllowed=async()=>false;assert.equal(await call(),403);
+  scope.opRPC=async()=>{throw Error()};assert.equal(await call(),503);
+  scope.opLoginEnabled=false;assert.equal(await call(),404);assert.equal(issued,1);
+});
