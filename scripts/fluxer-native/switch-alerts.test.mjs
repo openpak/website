@@ -142,3 +142,47 @@ test('Companion receives only the eligible unread friend DM recipient', async ()
   assert.equal(checks,2);
   assert.deepEqual(calls,[['/companion-alert','{"actor":"second"}']]);
 });
+
+test('a muted, read or failed DM cannot swallow a simultaneous eligible Companion alert', async () => {
+  const calls = [], checked = [];
+  const services = {
+    userRepository:{
+      findUnique:async id => ({id}),
+      findGuildSettings:async () => ({channelOverrides:new Map([[10n,{muted:true}]])}),
+      getRelationship:async (_,peer,type) => type === 'friend' && peer !== 2n,
+    },
+    readStateService:{getReadState:async () => ({lastMessageId:100n})},
+    channelRepository:{messages:{getMessage:async (channelId,id) => {
+      checked.push(id);
+      if (id === 102n) throw Error('temporary');
+      return {id,channelId,authorId:channelId / 10n};
+    }}},
+  };
+  const ctx = vm.createContext({
+    opCompanionEnabled:true, ChannelTypes:{DM:1}, RelationshipTypes:{BLOCKED:'blocked',FRIEND:'friend'},
+    createApiContext:()=>({}),crypto6:{randomUUID:()=>''},createRequestCache:()=>({}),
+    RequestServices:class {constructor(){return services;}},
+    opSubject:async id => id===2n?'second':null, opSessionAllowed:async () => true,
+    isSignInRefused:()=>false,opRPC:async (path,body) => calls.push([path,JSON.stringify(body)]),
+  });
+  vm.runInContext(source,ctx);
+  const send = (sender,id) => ctx.opCompanionDM(
+    {type:1,id:sender*10n,recipientIds:new Set([sender,2n])},sender,
+    {id,channelId:sender*10n,authorId:sender});
+  await Promise.all([send(1n,101n),send(3n,103n),send(3n,104n),send(4n,105n)]);
+  assert.deepEqual(checked,[104n]);
+  await Promise.all([send(3n,100n),send(3n,101n)]);
+  await Promise.all([send(3n,102n),send(4n,106n)]);
+  assert.deepEqual(checked,[104n,100n,101n,102n,106n]);
+  assert.deepEqual(calls,Array(3).fill(['/companion-alert','{"actor":"second"}']));
+  checked.length=0;
+  await Promise.all(Array.from({length:25},(_,i) => send(BigInt(i+3),BigInt(i+1))));
+  assert.deepEqual(checked,[1n,2n,3n,4n,5n,6n,7n,8n,9n]);
+  assert.equal(calls.length,3);
+  let attempts=0;
+  ctx.opRPC=async () => { attempts++; throw Error('lost response'); };
+  await assert.rejects(Promise.all([send(3n,107n),send(4n,108n)]),/lost response/);
+  assert.equal(attempts,1);
+  await assert.rejects(send(3n,109n),/lost response/);
+  assert.equal(attempts,2);
+});

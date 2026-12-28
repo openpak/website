@@ -619,8 +619,16 @@ Companion bridge is connected. Foreground alerts work without FCM.
 The server adapter checks
 new one-to-one sends against the same friend, unread, block and mute rules
 as Switch. It checks recipient eligibility again after loading the message.
-Concurrent alerts for the same recipient coalesce, with 32 in flight at
-most. Delivery is best effort. A failure does not interrupt sending a DM.
+The adapter checks up to 32 recipients concurrently. For each recipient it
+checks one send and holds up to eight pending conversations in memory by
+ID, keeping the latest message ID per pending conversation. It checks at
+most nine candidates per burst. If a chat is muted, read, blocked or
+unavailable, the next candidate gets fresh settings and eligibility checks.
+The first eligible message triggers one generic signal. A lost response
+does not repeat the signal. Excess work is dropped. Delivery is best effort
+and a failure does not interrupt sending a DM. Run
+`node --test scripts/fluxer-native/switch-alerts.test.mjs` to exercise
+simultaneous sends, deduplication and recovery.
 
 Only the private Unix socket accepts POST `/companion-alert` with the
 recipient's OpenPak subject in `actor`. The bridge resolves a fresh

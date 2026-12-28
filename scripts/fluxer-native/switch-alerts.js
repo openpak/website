@@ -174,28 +174,60 @@ function opStartSwitchAlerts() {
 
 // Companion and Switch share unread policy, never device credentials.
 // Bound in-flight work and coalesce concurrent sends to the same recipient.
-const opCompanionPending = new Set();
+const opCompanionPending = new Map();
 async function opCompanionDM(channel, sender, message) {
   if (!opCompanionEnabled || channel.type !== ChannelTypes.DM || channel.guildId != null ||
       channel.recipientIds?.size !== 2 || !channel.recipientIds.has(sender) ||
       !message?.id || message.authorId !== sender || message.channelId !== channel.id) return;
   const id = [...channel.recipientIds].find(x => x !== sender);
-  if (!id || opCompanionPending.size >= 32 || opCompanionPending.has(id)) return;
-  opCompanionPending.add(id);
+  if (!id) return;
+  // Retain only identifiers. A muted or already-read first DM must not
+  // suppress an unread message from a different conversation.
+  const dm = {id:channel.id,recipientIds:new Set([id,sender]),lastMessageId:message.id};
+  const pending = opCompanionPending.get(id);
+  if (pending) {
+    const prior = pending.queue.get(dm.id) ?? (pending.current.id === dm.id ? pending.current : null);
+    if (prior && prior.lastMessageId >= dm.lastMessageId) return;
+    if (pending.queue.has(dm.id) || pending.queue.size < 8) pending.queue.set(dm.id,dm);
+    return;
+  }
+  if (opCompanionPending.size >= 32) return;
+  const batch = {current:dm,queue:new Map()};
+  opCompanionPending.set(id,batch);
   try {
-    const context = createApiContext({requestId:crypto6.randomUUID(),clientIp:'127.0.0.1',
-      userAgent:null,locale:null,blockedNetworkSignIn:null});
-    const services = new RequestServices(context,null,createRequestCache());
-    const sub = await opSubject(id);
-    if (!sub || !await opSessionAllowed(id)) return;
-    const user = await services.userRepository.findUnique(id);
-    if (!user || user.isBot || isSignInRefused(user)) return;
-    const settings = await services.userRepository.findGuildSettings(id,null);
-    const dm = {id:channel.id,recipientIds:channel.recipientIds,lastMessageId:message.id};
-    if (!await opSwitchUnread(services,id,dm,settings)) return;
-    if (await opSubject(id) !== sub || !await opSessionAllowed(id)) return;
-    await opRPC('/companion-alert',{actor:sub});
+    // Limit both memory and work, even during a continuous stream of sends.
+    for (let count = 0; count < 9 && opCompanionEnabled; count++) {
+      let actor;
+      try {
+        actor = await opCompanionRecipient(id,batch.current);
+      } catch {
+        // A failed lookup must not block other conversations in this burst.
+      }
+      if (actor && opCompanionEnabled) {
+        // Never repeat the signal if the bridge accepted it but lost its reply.
+        await opRPC('/companion-alert',{actor});
+        break;
+      }
+      const next = batch.queue.values().next().value;
+      if (!next) break;
+      batch.queue.delete(next.id);
+      batch.current = next;
+    }
   } finally {
     opCompanionPending.delete(id);
   }
+}
+
+async function opCompanionRecipient(id, dm) {
+  const context = createApiContext({requestId:crypto6.randomUUID(),clientIp:'127.0.0.1',
+    userAgent:null,locale:null,blockedNetworkSignIn:null});
+  const services = new RequestServices(context,null,createRequestCache());
+  const sub = await opSubject(id);
+  if (!sub || !await opSessionAllowed(id)) return;
+  const user = await services.userRepository.findUnique(id);
+  if (!user || user.isBot || isSignInRefused(user)) return;
+  const settings = await services.userRepository.findGuildSettings(id,null);
+  if (!await opSwitchUnread(services,id,dm,settings)) return;
+  if (await opSubject(id) !== sub || !await opSessionAllowed(id)) return;
+  return sub;
 }
