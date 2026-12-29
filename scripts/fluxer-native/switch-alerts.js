@@ -79,9 +79,30 @@ async function opSwitchUnread(services, id, channel, settings) {
     users.getRelationship(peer, id, RelationshipTypes.BLOCKED),
     users.getRelationship(id, peer, RelationshipTypes.FRIEND),
   ]);
-  return !!friend && !blocked && !reverse && message?.authorId === peer &&
-    message.channelId === channel.id && message.id === channel.lastMessageId &&
-    (read?.lastMessageId ?? 0n) < channel.lastMessageId;
+  if (!friend || blocked || reverse || message?.authorId !== peer ||
+      message.channelId !== channel.id || message.id !== channel.lastMessageId ||
+      (read?.lastMessageId ?? 0n) >= channel.lastMessageId) return false;
+
+  // A Community friendship can outlive an OpenPak block or removal.
+  // Check only otherwise deliverable messages. A failed check must not
+  // delay another conversation or replay this message after an unblock.
+  try {
+    const sso = services.ssoService;
+    const guild = await sso.singleCommunityService.getStockCommunityId();
+    if (!guild) return false;
+    const [recipient, sender, user, actor, subject] = await Promise.all([
+      sso.guildRepository.getMember(guild,id),
+      sso.guildRepository.getMember(guild,peer),
+      users.findUnique(peer), opSubject(id), opSubject(peer),
+    ]);
+    if (!recipient || !sender || !user || user.isBot || isSignInRefused(user) ||
+        !actor || !subject || actor === subject) return false;
+    // The existing pair bridge checks both accounts and both block directions.
+    const decision = await opRPC('/squad-pair',{actor,peer:subject});
+    return decision.value === 'allow';
+  } catch {
+    return false;
+  }
 }
 
 async function opSwitchSnapshot(services, account, digest) {

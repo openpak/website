@@ -441,3 +441,14 @@ room does not require the schedule. The module serializes decisions per
 rotation within one process, limits rooms to 32 per slot and bounds pending
 operations at 64. Room state is volatile and swept on access. Do not mount
 across replicas without shared transactional membership and expiry.
+
+### Community DM alerts
+
+Switch polling and Companion push share the unread friend DM check in
+`scripts/fluxer-native/switch-alerts.js`. After checking Community blocks,
+read state and mutes, verify both guild memberships, sender eligibility and
+distinct linked subjects. Reuse the private website socket’s `/squad-pair`
+decision to check both OpenPak accounts and both block directions. Deploy
+the pair bridge before enabling alerts. A missing link, denial or lookup
+error suppresses that alert. Switch polling advances past skipped messages
+so unblocking does not replay them. This check does not change chat history.

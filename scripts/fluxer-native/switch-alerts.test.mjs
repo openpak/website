@@ -103,12 +103,20 @@ for (const kind of ['file','symlink']) {
   });
 }
 
+function alertGuild() {
+  return {
+    singleCommunityService:{getStockCommunityId:async () => 3n},
+    guildRepository:{getMember:async () => true},
+  };
+}
+
 test('Companion receives only the eligible unread friend DM recipient', async () => {
   const calls = [];
   const channel = {type:1,id:10n,recipientIds:new Set([1n,2n])};
   const message = {id:100n,channelId:10n,authorId:1n};
   let blocked = false, settings = {}, friend = true, read = 99n;
   const services = {
+    ssoService:alertGuild(),
     userRepository:{
       findUnique: async id => ({id}),
       findGuildSettings: async () => settings,
@@ -121,8 +129,8 @@ test('Companion receives only the eligible unread friend DM recipient', async ()
     opCompanionEnabled:true, ChannelTypes:{DM:1}, RelationshipTypes:{BLOCKED:'blocked',FRIEND:'friend'},
     createApiContext:()=>({}),crypto6:{randomUUID:()=>''},createRequestCache:()=>({}),
     RequestServices:class {constructor(){return services;}},
-    opSubject:async id => id===2n?'second':null, opSessionAllowed:async () => true,
-    isSignInRefused:()=>false,opRPC:async (path,body) => calls.push([path,JSON.stringify(body)]),
+    opSubject:async id => id===2n?'second':'peer', opSessionAllowed:async () => true,
+    isSignInRefused:()=>false,opRPC:async (path,body) => path==='/squad-pair'?{value:'allow'}:calls.push([path,JSON.stringify(body)]),
   });
   vm.runInContext(source,ctx);
   const send = (change={}) => ctx.opCompanionDM({...channel,...change},1n,message);
@@ -146,6 +154,7 @@ test('Companion receives only the eligible unread friend DM recipient', async ()
 test('a muted, read or failed DM cannot swallow a simultaneous eligible Companion alert', async () => {
   const calls = [], checked = [];
   const services = {
+    ssoService:alertGuild(),
     userRepository:{
       findUnique:async id => ({id}),
       findGuildSettings:async () => ({channelOverrides:new Map([[10n,{muted:true}]])}),
@@ -162,8 +171,8 @@ test('a muted, read or failed DM cannot swallow a simultaneous eligible Companio
     opCompanionEnabled:true, ChannelTypes:{DM:1}, RelationshipTypes:{BLOCKED:'blocked',FRIEND:'friend'},
     createApiContext:()=>({}),crypto6:{randomUUID:()=>''},createRequestCache:()=>({}),
     RequestServices:class {constructor(){return services;}},
-    opSubject:async id => id===2n?'second':null, opSessionAllowed:async () => true,
-    isSignInRefused:()=>false,opRPC:async (path,body) => calls.push([path,JSON.stringify(body)]),
+    opSubject:async id => id===2n?'second':'peer', opSessionAllowed:async () => true,
+    isSignInRefused:()=>false,opRPC:async (path,body) => path==='/squad-pair'?{value:'allow'}:calls.push([path,JSON.stringify(body)]),
   });
   vm.runInContext(source,ctx);
   const send = (sender,id) => ctx.opCompanionDM(
@@ -180,7 +189,7 @@ test('a muted, read or failed DM cannot swallow a simultaneous eligible Companio
   assert.deepEqual(checked,[1n,2n,3n,4n,5n,6n,7n,8n,9n]);
   assert.equal(calls.length,3);
   let attempts=0;
-  ctx.opRPC=async () => { attempts++; throw Error('lost response'); };
+  ctx.opRPC=async path => { if(path==='/squad-pair')return {value:'allow'}; attempts++; throw Error('lost response'); };
   await assert.rejects(Promise.all([send(3n,107n),send(4n,108n)]),/lost response/);
   assert.equal(attempts,1);
   await assert.rejects(send(3n,109n),/lost response/);
@@ -191,7 +200,8 @@ test('Switch and Companion respect timed DM mutes at send time and poll time', a
   const grant = 'b'.repeat(32), digest = 'a'.repeat(64);
   const channel = {type:1,id:10n,recipientIds:new Set([1n,2n]),lastMessageId:100n};
   const calls = [];
-  let settings = {}, now = 100;
+  let settings = {}, now = 100, decision = 'allow';
+  const pairs = [];
   const services = {
     ssoService:{
       ssoIdentityRepository:{findUserId:async () => 2n},
@@ -216,8 +226,13 @@ test('Switch and Companion respect timed DM mutes at send time and poll time', a
     opCompanionEnabled:true,ChannelTypes:{DM:1},RelationshipTypes:{BLOCKED:'blocked',FRIEND:'friend'},
     createApiContext:()=>({}),crypto6:{randomUUID:()=>''},createRequestCache:()=>({}),
     RequestServices:class {constructor(){return services;}},
-    opSubject:async ()=>'second',opSessionAllowed:async ()=>true,isSignInRefused:()=>false,
-    opRPC:async path=>{
+    opSubject:async id=>id===2n?'second':'first',opSessionAllowed:async ()=>true,isSignInRefused:()=>false,
+    opRPC:async (path,body)=>{
+      if(path==='/squad-pair') {
+        pairs.push(JSON.stringify(body));
+        if(decision==='offline')throw Error('offline');
+        return {value:decision};
+      }
       if(path==='/switch-match') return {value:'allow'};
       calls.push(path);
     },
@@ -226,13 +241,13 @@ test('Switch and Companion respect timed DM mutes at send time and poll time', a
   const poll=()=>ctx.opSwitchSnapshot(services,'linked',digest);
   assert.equal(await poll(),grant+':0000000000000064:0');
   const mute=endTime=>({muted:true,muteConfig:{endTime}});
-  async function check(time,sent,policy,notify) {
+  async function check(time,sent,policy,notify,revoked=false) {
     now=time;
     channel.lastMessageId=BigInt(sent);
     settings=policy;
     await ctx.opCompanionDM(channel,1n,{id:channel.lastMessageId,channelId:10n,authorId:1n});
     assert.deepEqual(calls.splice(0),notify?['/companion-alert']:[]);
-    assert.equal(await poll(),grant+':'+sent.toString(16).padStart(16,'0')+':'+Number(notify));
+    assert.equal(await poll(),revoked ? null : grant+':'+sent.toString(16).padStart(16,'0')+':'+Number(notify));
   }
   const global=mute(new Date(200));
   const local={channelOverrides:new Map([[10n,mute(new Date(300))]])};
@@ -247,4 +262,23 @@ test('Switch and Companion respect timed DM mutes at send time and poll time', a
   await check(340,340,mute(new Date('invalid')),false);
   await check(350,350,mute('invalid'),false);
   await check(360,360,{...mute(new Date(400)),muted:false},true);
+  assert.equal(pairs.length,6);
+  assert.ok(pairs.every(pair=>pair==='{"actor":"second","peer":"first"}'));
+  for (const result of ['deny','unknown','offline']) {
+    decision=result;
+    await check(now+1,now+1,{},false);
+  }
+  decision='allow';
+  assert.ok((await poll()).endsWith(':0'));
+  await check(370,370,{},true);
+  for (const removed of [1n,2n]) {
+    services.ssoService.guildRepository.getMember=async (_,id)=>id!==removed;
+    await check(now+1,now+1,{},false,removed===2n);
+  }
+  services.ssoService.guildRepository.getMember=async () => true;
+  ctx.opSubject=async id=>id===2n?'second':null;
+  await check(380,380,{},false);
+  ctx.opSubject=async id=>id===2n?'second':'first';
+  ctx.isSignInRefused=user=>user.id===1n;
+  await check(390,390,{},false);
 });
