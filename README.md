@@ -348,6 +348,16 @@ Authorized ticket staff use `personal_reply` to send with a verified public hand
 
 The OpenPak section of `/downloads` links to the latest stable SD Tool release. The card links to the player setup guide. The light and dark screenshots at `/static/clients/sd-light.png` and `/static/clients/sd-dark.png` show the version 1.0 desktop interface.
 
+### Community lobby totals
+
+Pakka reads `GET /internal/community/lobby-board` with website internal
+authorization. Keep the route private. It polls named games configured in
+`COMMUNITY_LOBBY_URLS` using `NX_INTERNAL_KEY`, with ten concurrent
+requests and an eleven-second overall deadline. The response includes
+`Total`, `Responding` and `Games` with title, occupied public room count,
+players and capacity only. Unmapped or invalid responses reduce coverage.
+A zero response count means availability is unknown.
+
 ### Community channel views
 
 The OpenPak web and desktop clients can read the public catalogue, player

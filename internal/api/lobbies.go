@@ -69,7 +69,7 @@ func restrictedCounts(account string) bool {
 	return account != "" && (os.Getenv("COMMUNITY_RESTRICTED_COUNTS") == "1" || pilotCounts(account))
 }
 
-func fetchGame(ctx context.Context, slug, base, key string, counts bool, inspect ...bool) ([]lobbyRoom, bool) {
+func readLobbyRooms(ctx context.Context, slug, base, key string, counts, staff bool) ([]lobbyRoom, bool) {
 	if key == "" || base == "" {
 		return nil, false
 	}
@@ -78,7 +78,6 @@ func fetchGame(ctx context.Context, slug, base, key string, counts bool, inspect
 		return nil, false
 	}
 	req.Header.Set("X-Internal-Key", key)
-	staff := len(inspect) == 1 && inspect[0]
 	if staff {
 		req.Header.Set("X-Community-Scope", "staff-inspect")
 	} else if counts {
@@ -94,11 +93,17 @@ func fetchGame(ctx context.Context, slug, base, key string, counts bool, inspect
 	if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&games) != nil || games[slug] == nil {
 		return nil, false
 	}
-	if staff {
-		return games[slug], true
+	return games[slug], true
+}
+
+func fetchGame(ctx context.Context, slug, base, key string, counts bool, inspect ...bool) ([]lobbyRoom, bool) {
+	staff := len(inspect) == 1 && inspect[0]
+	rows, ok := readLobbyRooms(ctx, slug, base, key, counts, staff)
+	if !ok || staff {
+		return rows, ok
 	}
-	rooms := games[slug][:0]
-	for _, room := range games[slug] {
+	rooms := rows[:0]
+	for _, room := range rows {
 		if room.Private {
 			if !counts || len(room.Players) == 0 || len(room.Players) > room.Capacity {
 				continue

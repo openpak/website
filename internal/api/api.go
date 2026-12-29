@@ -290,6 +290,7 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	h("/me/community/staff/logs", s.auth(s.handleStaffLogs))
 	h("/me/community/staff/reports", s.auth(s.handleFluxerReports))
 	s.registerInternalTickets(mux)
+	mux.HandleFunc("GET /internal/community/lobby-board", handleLobbyBoard)
 	s.registerRewards(mux)
 	s.registerOperator(mux)
 	s.registerPakka(mux)
