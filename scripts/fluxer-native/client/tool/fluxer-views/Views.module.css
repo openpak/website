@@ -98,7 +98,7 @@
 }
 .calendar {
 	display: grid;
-	grid-template-columns: minmax(0, 1.8fr) minmax(14rem, 1fr);
+	grid-template-columns: minmax(0, 1fr);
 	gap: 1.5rem;
 	align-items: start;
 }
@@ -112,7 +112,12 @@
 	padding: 0.5rem 0;
 }
 .grid button {
-	padding: 0.7rem 0;
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	text-align: left;
+	padding: .4rem;
+	min-height: 7rem;
 	min-width: 0;
 }
 .grid button[data-outside='true'] {
@@ -123,11 +128,23 @@
 	box-shadow: inset 0 0 0 2px var(--brand-primary);
 }
 .grid span {
-	display: block;
-	font-size: 0.55rem;
-	letter-spacing: 0.1em;
-	margin-top: 0.35rem;
-	color: var(--text-link);
+	display: flex;
+	align-items: center;
+	gap: .3rem;
+	font-size: .78rem;
+	margin-top: .2rem;
+	background: #2ac4b224;
+	border-radius: .3rem;
+	padding: .15rem;
+}
+.grid span img, .grid span b { width: 1.25rem; height: 1.25rem; object-fit: cover; border-radius: .25rem; text-align: center; flex: none; }
+.grid span em { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-style: normal; }
+.calendar summary strong { display: block; font-size: 1.15rem; margin: .35rem 0; }
+.calendar aside { min-width: 0; }
+@container (max-width: 36rem) {
+	.grid span em { display: none; }
+	.grid span { justify-content: center; }
+	.grid button { padding: .2rem; min-height: 5rem; }
 }
 .grid button[aria-pressed='true'] span {
 	color: inherit;

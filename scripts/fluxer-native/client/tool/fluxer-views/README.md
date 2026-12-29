@@ -1,9 +1,8 @@
 # OpenPak views for Fluxer
 
-The existing read-only #lobbies channel (1582521326030028819) opens a dashboard in place of chat. The official
-Pakka summary supplies server totals, game search, an open-seat filter and seat meters. Normal message
-edits refresh the grid. Unknown formats, previews and unofficial posts retain
-standard rendering. No separate lobby endpoint or roster is involved.
+The official #lobbies channel opens a session dashboard. POST /users/@me/openpak/lobbies
+refreshes every 15 seconds while mounted. Private sessions remain marked private,
+including those with visible friends. Switching accounts discards the entire view.
 
 Games cards show `0 playing` when no count is reported for a title.
 A failed status request still offers a retry.
@@ -189,3 +188,7 @@ It requires the OpenPak origin, guild and forum IDs, forum type, View Channel
 and the existing Fluxer forum history check. No thread details are included.
 Run `node check-help.cjs "$export_dir"` with the account check dependencies
 to exercise the wrapper with stub permissions and channel data.
+
+Calendar opens on the month grid. Select a day for its agenda, then expand
+an event for the full description and calendar actions. Missing artwork
+uses a game initial. Back to month retains the date and game filter.

@@ -73,6 +73,9 @@ func readLobbyRooms(ctx context.Context, slug, base, key string, counts, staff b
 	if key == "" || base == "" {
 		return nil, false
 	}
+	return readDirectoryRooms(ctx, slug, base, key, counts, staff, "")
+}
+func readDirectoryRooms(ctx context.Context, slug, base, key string, counts, staff bool, challenge string) ([]lobbyRoom, bool) {
 	req, e := http.NewRequestWithContext(ctx, "GET", strings.TrimRight(base, "/")+"/internal/community/lobbies", nil)
 	if e != nil {
 		return nil, false
@@ -82,6 +85,9 @@ func readLobbyRooms(ctx context.Context, slug, base, key string, counts, staff b
 		req.Header.Set("X-Community-Scope", "staff-inspect")
 	} else if counts {
 		req.Header.Set("X-Community-Scope", "pilot-counts")
+		if challenge != "" {
+			req.Header.Set("X-Room-Challenge", challenge)
+		}
 	}
 	client := http.Client{Timeout: 2500 * time.Millisecond, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	res, e := client.Do(req)

@@ -185,7 +185,8 @@ async function check() {
 		await page.evaluate(() => window.showGuides());
 		await page.getByLabel('Search guides').waitFor();
 		await page.evaluate(() => window.showCalendar());
-		await page.getByText('Event details', {exact:true}).click();
+		await page.getByText('Today', {exact:true}).click();
+		await page.locator('aside summary').first().click();
 		const details = page.locator('details[open]');
 		await details.locator('img[alt=Race]').waitFor({state:'attached'});
 		assert.equal(await details.locator('img').getAttribute('src'), 'https://openpak.org/static/art/titles/race.png');
@@ -225,7 +226,8 @@ async function check() {
 			await page.evaluate(() => window.showGuides());
 			await page.getByLabel('Search guides').waitFor();
 			await page.evaluate(() => window.showCalendar());
-			await page.getByText('Event details', {exact:true}).click();
+			await page.getByText('Today', {exact:true}).click();
+			await page.locator('aside summary').first().click();
 		};
 		await page.evaluate(() => Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copiedURL=text;}}}));
 		async function checkDraft(community, ref, game) {
@@ -256,7 +258,7 @@ async function check() {
 		const rows = ['Regular Battle · Turf War · Wahoo World / Inkblot Art Academy',
 			'Anarchy (Open) · Rainmaker · Crableg Capital / Um’ami Ruins'];
 		await preview('Splatoon 3','s3/'+Date.parse(event.start)/1000,rows.join('\n'));
-		assert.deepEqual(await page.locator('aside article > p').allTextContents(), rows);
+		assert.deepEqual(await page.locator('aside [data-event-description] > p').allTextContents(), rows);
 		assert.equal(await details.locator('a').getAttribute('href'),'https://splat.openpak.org/splatoon3');
 		let current = null, actionCount = 0;
 		await page.exposeFunction('squadPost',async (path,body) => {

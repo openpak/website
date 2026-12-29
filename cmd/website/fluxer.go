@@ -17,7 +17,7 @@ import (
 
 // Serve only on a dedicated, owner-only directory shared with the trusted
 // Fluxer API. No TCP listener and no registration on the web router.
-func serveFluxer(ctx context.Context, log *slog.Logger, s *pages.Server, home sso.HomeDirectory, alert func(context.Context, string) error) error {
+func serveFluxer(ctx context.Context, log *slog.Logger, s *pages.Server, home sso.HomeDirectory, alert func(context.Context, string) error, lobbies func(context.Context, string, func(string) string) (any, error)) error {
 	dir := os.Getenv("COMMUNITY_FLUXER_SOCKET_DIR")
 	if dir == "" {
 		return nil
@@ -53,6 +53,7 @@ func serveFluxer(ctx context.Context, log *slog.Logger, s *pages.Server, home ss
 	}
 	bridge := s.FluxerBridge(home)
 	bridge.CompanionAlert = alert
+	bridge.Lobbies = lobbies
 	bridge.Calendar = os.DirFS("web/static/announce/community")
 	srv := &http.Server{Handler: bridge, ReadTimeout: 5 * time.Second, WriteTimeout: 100 * time.Second, IdleTimeout: 15 * time.Second, MaxHeaderBytes: 4096}
 	go func() { <-ctx.Done(); srv.Close() }()

@@ -470,3 +470,18 @@ during Do Not Disturb. Once the client replaces the schedule, only the
 current status is available. The Switch cursor advances silently even
 when the status check fails. Run `node --test scripts/fluxer-native/*.test.mjs`
 to check both paths, including status expiry and recovery.
+
+### Community session dashboard
+
+The official Lobbies channel requests POST /users/@me/openpak/lobbies every
+15 seconds. The Fluxer API authenticates the session and guild membership
+and derives the actor for the private /lobbies socket request. Deploy the
+website first. The website caches game snapshots for ten seconds and counts
+distinct accounts in the active console feed. Unavailable counts stay null.
+The public Pakka summary is independent.
+
+COMMUNITY_RESTRICTED_COUNTS controls private counts. The website matches
+request-scoped friend proofs only on supporting servers and checks current
+friendship, game visibility and eligibility. Fluxer filters blocks in both
+directions before returning handles. The client never receives account IDs,
+room proofs, codes, passwords, inspection metadata or stranger rosters.

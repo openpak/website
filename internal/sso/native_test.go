@@ -39,6 +39,15 @@ func TestNativeBridge(t *testing.T) {
 	}
 	a := p.claims(Profile{ID: "privateA"})["sub"].(string)
 	peer := p.claims(Profile{ID: "privateB"})["sub"].(string)
+	b.Lobbies = func(ctx context.Context, id string, subject func(string) string) (any, error) {
+		if id != "privateA" || subject("privateB") != peer {
+			t.Fatal("wrong lobby actor")
+		}
+		return []string{}, nil
+	}
+	if call("/lobbies", `{"actor":"`+a+`"}`, true).Code != 200 || call("/lobbies", `{"actor":"`+a+`","peer":"other"}`, true).Code != 403 || call("/lobbies", `{"actor":"invalid"}`, true).Code != 403 {
+		t.Fatal("lobby access")
+	}
 	feed := fstest.MapFS{}
 	b.Calendar = feed
 	const path = "/squad-calendar"

@@ -21,6 +21,7 @@ import (
 // NativeBridge is private to the Fluxer server process. Never mount it on
 // the website router. Only verified issuer subjects are valid addresses.
 type NativeBridge struct {
+	Lobbies           func(context.Context, string, func(string) string) (any, error)
 	Calendar          fs.FS
 	CompanionAlert    func(context.Context, string) error
 	PresetPNG         func(string) ([]byte, error)
@@ -329,6 +330,35 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		json.NewEncoder(w).Encode(map[string]string{"value": value})
+	case "/lobbies":
+		b.mu.RLock()
+		actor := b.index[q.Actor]
+		fresh := time.Now().Before(b.until)
+		b.mu.RUnlock()
+		if b.Lobbies == nil || !fresh || actor == "" || q.Peer != "" || q.Action != "" || !b.Provider.included(actor) {
+			w.WriteHeader(403)
+			return
+		}
+		if handle, err := b.Eligible(ctx, actor); err != nil || handle == "" {
+			w.WriteHeader(403)
+			return
+		}
+		ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
+		defer cancel()
+		result, err := b.Lobbies(ctx, actor, func(id string) string {
+			if !b.Provider.included(id) {
+				return ""
+			}
+			if handle, e := b.Eligible(ctx, id); e != nil || handle == "" {
+				return ""
+			}
+			return b.Provider.claims(Profile{ID: id})["sub"].(string)
+		})
+		if err != nil {
+			w.WriteHeader(503)
+			return
+		}
+		json.NewEncoder(w).Encode(result)
 	case "/squad-calendar":
 		if b.Calendar == nil || q != (nativeRequest{}) {
 			w.WriteHeader(403)

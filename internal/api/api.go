@@ -57,6 +57,7 @@ const TokenTTL = 30 * 24 * time.Hour
 type Server struct {
 	StaffPilot                                            bool
 	staffDesk                                             staffDesk
+	lobbyCache                                            dashboardCache
 	DiscordBridgeKey, DiscordGuildID, DiscordRewardsActor string
 
 	live     liveHub

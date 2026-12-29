@@ -394,16 +394,25 @@ function EventSource({event}: {event: Event}) {
 	);
 }
 
-function EventDetails({event, games, stale}: {event: Event; games: Game[]; stale: boolean}) {
-	const [remind, setRemind] = useState(false);
+function eventGame(event: Event, games: Game[]) {
 	const [name, platform] = event.game.split(' · ');
 	const matches = games.filter(g => g.name === name && (!platform || g.console === platform));
-	const game = matches.length === 1 ? matches[0] : undefined;
+	return matches.length === 1 ? matches[0] : undefined;
+}
+
+function EventDetails({event, games, stale}: {event: Event; games: Game[]; stale: boolean}) {
+	const [remind, setRemind] = useState(false);
+	const game = eventGame(event, games);
 	const now = Date.now();
 	const canRemind = Date.parse(event.start) > now + 15 * 60000;
 	return (
 		<details className={css.eventDetails}>
-			<summary>Event details</summary>
+			<summary>
+				<small>{event.game}</small>
+				<strong>{event.title}</strong>
+				<span>{time.format(new Date(event.start))} · Event details</span>
+			</summary>
+			<div data-event-description>{event.detail?.split('\n').map((line, index) => line && <p key={index}>{line}</p>)}</div>
 			{game && isCover(game.art_url) && (
 				<img key={game.art_url} loading="lazy" src={host + game.art_url} alt={game.name}
 					referrerPolicy="no-referrer" onError={e => (e.currentTarget.hidden = true)} />
@@ -471,6 +480,8 @@ export function Calendar() {
 	const feed = useFeed<Event>('/static/announce/community/calendar.json', 'events', 300000, 15 * 60 * 1000);
 	const today = midnight(new Date());
 	const [selected, select] = useState(today);
+	const [daily, openDay] = useState(false);
+	function chooseDay(day: Date) {select(day); openDay(true);}
 	const [game, filter] = useState('');
 	const events = (feed.rows ?? [])
 		.filter((e) => (!game || game === e.game) && Date.parse(e.start) < Date.parse(e.end))
@@ -482,14 +493,14 @@ export function Calendar() {
 	return (
 		<>
 			<div className={css.controls}>
-				<button aria-label="Previous month" onClick={() => select(month(selected, -1))}>
+				<button aria-label="Previous month" onClick={() => {openDay(false); select(month(selected, -1));}}>
 					‹
 				</button>
 				<h3>{first.toLocaleString(undefined, { month: 'long', year: 'numeric' })}</h3>
-				<button aria-label="Next month" onClick={() => select(month(selected, 1))}>
+				<button aria-label="Next month" onClick={() => {openDay(false); select(month(selected, 1));}}>
 					›
 				</button>
-				<button onClick={() => select(today)}>Today</button>
+				<button onClick={() => chooseDay(today)}>Today</button>
 				<a href="https://kart.openpak.org/cups" target="_blank" rel="noopener noreferrer">Cup results</a>
 				<select aria-label="Game" onChange={(e) => filter(e.target.value)} value={game}>
 					<option value="">All games</option>
@@ -501,7 +512,7 @@ export function Calendar() {
 			<ScheduleSubscription key={game} game={game} />
 			{feed.failed && <button onClick={feed.reload}>Schedule unavailable or out of date · Retry</button>}
 			<div className={css.calendar}>
-				<div className={css.grid}>
+				{!daily ? <div className={css.grid}>
 					{Array.from({ length: 7 }, (_, i) => (
 						<small key={i}>{midnight(start, i).toLocaleString(undefined, { weekday: 'short' })}</small>
 					))}
@@ -515,32 +526,33 @@ export function Calendar() {
 								aria-pressed={+day === +selected}
 								aria-current={+day === +today ? 'date' : undefined}
 								data-outside={day.getMonth() !== first.getMonth()}
-								onClick={() => select(day)}
+								onClick={() => chooseDay(day)}
 							>
 								{day.getDate()}
-								<span>{items.length ? '●'.repeat(Math.min(3, items.length)) : '\u00a0'}</span>
+								{items.slice(0, 2).map(event => {
+									const art = eventGame(event, catalogue.rows ?? [])?.art_url;
+									return <span key={event.id} title={event.game + ' · ' + event.title}>
+										{isCover(art) ? <img alt="" src={host+art} referrerPolicy="no-referrer"
+											onError={e => {e.currentTarget.hidden = true;}}/> : <b>{event.game.slice(0,1)}</b>}
+										<em>{event.title}</em>
+									</span>;
+								})}
+								{items.length > 2 && <small>+{items.length-2}</small>}
 							</button>
 						);
 					})}
-				</div>
-				<aside>
+				</div> : <aside key={+selected}>
+					<button onClick={() => openDay(false)}>← Back to month</button>
 					<h3>{dateLabel.format(selected)}</h3>
 					{!feed.rows && !feed.failed && 'Loading events…'}
 					{feed.rows && !agenda.length && <p>No events on this day.</p>}
 					{agenda.map((e) => (
 						<article key={e.id}>
-							<small>{e.game}</small>
-							<h3>{e.title}</h3>
-							<strong>
-								{Date.parse(e.start) < +selected ? 'Ongoing' : time.format(new Date(e.start))} –{' '}
-								{Date.parse(e.end) >= +midnight(selected, 1) ? 'end of day' : time.format(new Date(e.end))}
-							</strong>
-							{e.detail?.split('\n').map((line, index) => line && <p key={index}>{line}</p>)}
 							<EventDetails key={+selected} event={e} games={catalogue.rows ?? []} stale={feed.failed} />
 						</article>
 					))}
-					{next && <button onClick={() => select(midnight(new Date(next.start)))}>Next event →</button>}
-				</aside>
+					{next && <button onClick={() => chooseDay(midnight(new Date(next.start)))}>Next event →</button>}
+				</aside>}
 			</div>
 		</>
 	);

@@ -1,59 +1,78 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {GameControllerIcon, UsersThreeIcon, BroadcastIcon, ArmchairIcon} from '@phosphor-icons/react';
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 import type {Channel} from '@app/features/channel/models/Channel';
-import Messages from '@app/features/messaging/state/MessagingMessages';
-import {lobbies, official, parseLobbies} from './community';
+import Users from '@app/features/user/state/Users';
+import {http} from '@app/features/platform/transport/RestTransport';
+import {guild} from './community';
 import styles from './Views.module.css';
 
-// Called inside the observed guild view after its access and content gates.
+type Room = {title:string; private:boolean; players:number; capacity:number; friends:string[]};
+type Snapshot = {online:number|null; checked:string; rooms:Room[]; responding:number; total:number};
+
 export function lobbyDashboard(channel: Channel) {
-	if (channel.id !== lobbies) return null;
-	const feed = Messages.getMessages(channel.id);
-	const post = feed.ready && !feed.hasMoreAfter ? feed.last() : undefined;
-	if (!post || post.blocked || !official(post, post.author, channel.guildId ?? undefined, false, lobbies)) return null;
-	const data = parseLobbies(post.content);
-	return data ? <Lobbies data={data}/> : null;
+	if (channel.id !== '1582521326030028819' || channel.guildId !== guild || !Users.currentUserId) return null;
+	return <Lobbies key={Users.currentUserId}/>;
 }
 
-export function Lobbies({data}: {data: NonNullable<ReturnType<typeof parseLobbies>>}) {
+function Lobbies() {
 	const [query, search] = useState('');
 	const [open, toggle] = useState(false);
-	const games = data.games ?? [];
-	const shown = games.filter(g => (!open || g.used < g.capacity) && g.title.toLowerCase().includes(query.trim().toLowerCase()));
-	const occupied = games.reduce((sum,g) => sum + g.used, 0);
-	const seats = games.reduce((sum,g) => sum + g.capacity, 0);
-	return <section className={styles.body} aria-label="Public lobby dashboard">
+	const [friends, onlyFriends] = useState(false);
+	const [data, show] = useState<Snapshot>();
+	const [error, fail] = useState(false);
+	useEffect(() => {
+		let stopped = false;
+		let timer: number;
+		async function refresh() {
+			try {
+				const {body} = await http.post<Snapshot>('/users/@me/openpak/lobbies', {body:{}});
+				if (!body || !Array.isArray(body.rooms) || !body.total) throw Error();
+				if (!stopped) {show(body); fail(false);}
+			} catch {
+				if (!stopped) {show(undefined); fail(true);}
+			}
+			if (!stopped) timer = window.setTimeout(refresh, 15000);
+		}
+		void refresh();
+		return () => {stopped = true; window.clearTimeout(timer);};
+	}, []);
+	const rooms = data?.rooms ?? [];
+	const shown = rooms.filter(r => (!open || r.players < r.capacity) && (!friends || r.friends.length) &&
+		r.title.toLowerCase().includes(query.trim().toLowerCase()));
+	return <section className={styles.body} aria-label="Game sessions">
 		<div className={styles.lobbies}>
-			<header><h2>Game lobbies</h2><small>{data.checked}</small></header>
-			{data.unavailable ? <p role="status">Lobby data unavailable. Try again shortly.</p> : <>
+			<header><h2>Game lobbies</h2>{data && <small>Checked {new Date(data.checked).toLocaleTimeString()}</small>}</header>
+			{!data ? <p role="status">{error ? 'Sessions unavailable. Retrying shortly…' : 'Checking game sessions…'}</p> : <>
 				<div className={styles.metrics}>
-					<div><GameControllerIcon/><b>{data.rooms}</b>Public rooms</div>
-					<div><UsersThreeIcon/><b>{occupied}{data.more && '+'}</b>Seats taken</div>
-					<div><ArmchairIcon/><b>{seats - occupied}{data.more && '+'}</b>Open seats</div>
-					<div><BroadcastIcon/><b>{data.online}/{data.total}</b>Servers responding</div>
+					<div><UsersThreeIcon/><b>{data.online ?? '—'}</b>Connected players</div>
+					<div><GameControllerIcon/><b>{data.responding ? rooms.length : '—'}</b>Game sessions</div>
+					<div><ArmchairIcon/><b>{data.responding ? rooms.reduce((sum,r) => sum+r.players,0) : '—'}</b>Seats taken</div>
+					<div><BroadcastIcon/><b>{data.responding}/{data.total}</b>Servers responding</div>
 				</div>
-				{data.online < data.total && <p>Some servers haven’t reported yet. More rooms may be available.</p>}
-				{games.length > 0 && <div className={styles.controls}>
+				{data.responding < data.total && <p>Some servers haven’t reported yet. More sessions may be available.</p>}
+				<div className={styles.controls}>
 					<input type="search" aria-label="Find a game" placeholder="Find a game" value={query} onChange={e => search(e.target.value)}/>
 					<button type="button" aria-pressed={open} onClick={() => toggle(!open)}>Open seats only</button>
-				</div>}
+					<button type="button" aria-pressed={friends} onClick={() => onlyFriends(!friends)}>With friends</button>
+				</div>
 				{!shown.length && <div className={styles.lobbyEmpty}>
 					<GameControllerIcon weight="duotone" size={76}/>
-					<strong>{games.length ? 'No matching games' : 'No occupied public rooms reported'}</strong>
-					{games.length ? <button type="button" onClick={() => {search(''); toggle(false);}}>Clear filters</button>
-						: <span>Start a public room in a supported game. This dashboard updates automatically.</span>}
+					<strong>{rooms.length ? 'No matching sessions' : data.responding ? 'No sessions reported' : 'Sessions unavailable'}</strong>
+					{rooms.length ? <button type="button" onClick={() => {search(''); toggle(false); onlyFriends(false);}}>Clear filters</button>
+						: <span>This dashboard updates automatically.</span>}
 				</div>}
 				<div className={styles.lobbyGrid}>
-					{shown.map(({title,count,used,capacity}, index) =>
-						<article key={index}>
-							<header><span>{count} {count === 1 ? 'room' : 'rooms'}</span><b>{used < capacity ? (capacity-used) + ' open' : 'Full'}</b></header>
-							<strong>{title}</strong>
-							<progress aria-label={title + ' seats occupied'} value={used} max={capacity}/>
-							<span>{used} of {capacity} seats occupied</span>
+					{shown.map((r,index) =>
+						<article key={JSON.stringify([r,index])}>
+							<header><span>{r.private ? 'Private' : 'Public'}</span><b>{r.players < r.capacity ? (r.capacity-r.players) + ' open' : 'Full'}</b></header>
+							<strong>{r.title}</strong>
+							<progress aria-label={r.title + ' seats occupied'} value={r.players} max={r.capacity}/>
+							<span>{r.players} of {r.capacity} players</span>
+							{r.friends.length > 0 && <details><summary>Friends playing ({r.friends.length})</summary>
+								{r.friends.map(name => <p key={name}>@{name}</p>)}</details>}
 						</article>)}
 				</div>
-				{data.more && <p>{data.more} more games omitted. Seat totals cover listed games only.</p>}
 			</>}
 		</div>
 	</section>;
