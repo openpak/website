@@ -211,7 +211,11 @@ cannot admit a suspended, supervised or otherwise ineligible player.
 
 The adapter starts reconciliation at API initialization. Each pass uses a
 fresh service context and cache. The next pass begins 60 seconds after
-the previous pass finishes, including after a directory outage. Check the
+the previous pass finishes, including after a directory outage. Each pass
+checks missing accounts for revocation first. Newly eligible and reinstated
+members are checked before routine membership refreshes. Both groups retain
+directory order and use the same live eligibility, identity and ban checks.
+A failed join is retried on the next pass if still eligible. Check the
 aggregate member and failure counts after a cold start without opening
 the login page. Compare the active subjects against a current directory
 snapshot before enabling ingress.

@@ -18,7 +18,15 @@ async function opSync(service) {
       failed++;
     }
   }
+  // Finish removals first. Do not make a new player wait for thousands of
+  // routine membership checks. Snapshot the order before opRemember mutates it.
+  const pending = [], existing = [];
   for (const m of snap.members) {
+    const prior = opState.enrolled?.[m.sub];
+    if (!prior || prior.denied) pending.push(m);
+    else existing.push(m);
+  }
+  for (const m of pending.concat(existing)) {
     try {
       if ((await opRelation(m.sub, '', 'member')) !== m.handle) throw Error('eligibility changed');
       const id = await opJoin(service, m.sub, m.handle);
