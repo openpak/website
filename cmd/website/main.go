@@ -626,6 +626,7 @@ func run(log *slog.Logger) error {
 	apiSrv.RegisterRoutes(mux)
 	go apiSrv.FollowFriends(ctx, coreGRPC)
 	adminSrv.RegisterRoutes(mux)
+	mux.Handle("GET /calendar.ics", communityCalendar(os.DirFS("web/static/announce/community"), time.Now))
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServer(http.Dir("web/static"))))
 	if cfg.GuidesDir != "" {
 		mux.Handle("GET /media/guides/", newGuidesHandler(cfg.GuidesDir))

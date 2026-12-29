@@ -356,6 +356,13 @@ counts and schedule with credential-free GET requests to `/api/v1/titles`,
 vary by Origin and accept `https://community.openpak.org` and
 `fluxer-app://app` without query strings. Account routes are unchanged.
 
+Public calendar subscriptions use `GET /calendar.ics` or
+`GET /calendar.ics?reminder=15` for display alarms on events starting
+more than 15 minutes from now. The website reads Pakka’s complete snapshot
+at `web/static/announce/community/calendar.json`. It exports event IDs,
+games, titles and UTC times only. Missing, incomplete or stale snapshots
+return 503 so subscribers can retry without losing their current schedule.
+
 ### Switch app catalogue
 
 With `STORE_ADMIN_URL` and `STORE_ADMIN_KEY` (fallback `NX_INTERNAL_KEY`),
