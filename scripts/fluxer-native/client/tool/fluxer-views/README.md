@@ -90,6 +90,10 @@ adapter still needs its pinned checks until the source build is deployed.
 
 ## Calendar details and export
 
+Calendar preserves the separate lines in Pakka's public event details.
+Each Splatoon 3 battle type, rule and stage pair gets its own paragraph.
+The rotation link and public draft still use the slot start time.
+
 Expand an agenda item for both local dates and the matching Games cover.
 A game name must identify a unique catalogue entry after filtering by the
 optional console suffix. Cover failures leave the schedule available.

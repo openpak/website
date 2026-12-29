@@ -225,7 +225,10 @@ async function check() {
 		assert.equal(await details.locator('a').count(),0);
 		await preview('Splatoon 3','s3/42','');
 		assert.equal(await details.locator('a').count(),0);
-		await preview('Splatoon 3','s3/'+Date.parse(event.start)/1000,'');
+		const rows = ['Regular Battle · Turf War · Wahoo World / Inkblot Art Academy',
+			'Anarchy (Open) · Rainmaker · Crableg Capital / Um’ami Ruins'];
+		await preview('Splatoon 3','s3/'+Date.parse(event.start)/1000,rows.join('\n'));
+		assert.deepEqual(await page.locator('aside article > p').allTextContents(), rows);
 		assert.equal(await details.locator('a').getAttribute('href'),'https://splat.openpak.org/splatoon3');
 		await checkDraft('16400792646994346638','s3-'+Date.parse(event.start)/1000,'Splatoon 3');
 		checked = '2026-03-10T11:00:00Z';

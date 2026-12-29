@@ -443,7 +443,7 @@ export function Calendar() {
 								{Date.parse(e.start) < +selected ? 'Ongoing' : time.format(new Date(e.start))} –{' '}
 								{Date.parse(e.end) >= +midnight(selected, 1) ? 'end of day' : time.format(new Date(e.end))}
 							</strong>
-							<p>{e.detail}</p>
+							{e.detail?.split('\n').map((line, index) => line && <p key={index}>{line}</p>)}
 							<EventDetails key={+selected} event={e} games={catalogue.rows ?? []} stale={feed.failed} />
 						</article>
 					))}
