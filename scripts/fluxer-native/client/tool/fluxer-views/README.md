@@ -175,3 +175,12 @@ with esbuild and playwright-core on NODE_PATH and Chromium available.
 The test renders the patched rows and search index at 320 and 1280 pixels
 with stub buttons and English descriptors. It checks callbacks, not the
 contents of the downstream dialogs. Test an authenticated session separately.
+
+### Private support
+
+The official Help forum keeps its thread list. Its notice opens the fixed
+OpenPak Help URL in a separate browser tab or window without a referrer.
+It requires the OpenPak origin, guild and forum IDs, forum type, View Channel
+and the existing Fluxer forum history check. No thread details are included.
+Run `node check-help.cjs "$export_dir"` with the account check dependencies
+to exercise the wrapper with stub permissions and channel data.
