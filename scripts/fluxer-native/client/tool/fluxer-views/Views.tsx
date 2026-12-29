@@ -279,6 +279,40 @@ function EventDetails({event, games, stale}: {event: Event; games: Game[]; stale
 	);
 }
 
+function ScheduleSubscription() {
+	const [remind, setRemind] = useState(false);
+	const [feedback, setFeedback] = useState('');
+	const link = host + '/calendar.ics' + (remind ? '?reminder=15' : '');
+	const field = useRef<HTMLInputElement>(null);
+	async function copy() {
+		try {
+			await navigator.clipboard.writeText(link);
+			if (field.current?.value === link) setFeedback('Link copied');
+		} catch {
+			if (field.current?.value !== link) return;
+			field.current.select();
+			setFeedback('Copy the selected link manually.');
+		}
+	}
+	return (
+		<details className={css.subscription} onToggle={() => setFeedback('')}>
+			<summary>Subscribe to all games</summary>
+			<p>Paste this link into Subscribe by URL in your calendar app. Changes appear when your app refreshes.</p>
+			<div className={css.controls}>
+				<label>
+					<input type="checkbox" checked={remind} onChange={(e) => {
+						setRemind(e.target.checked);
+						setFeedback('');
+					}} /> 15-minute reminders
+				</label>
+				<input ref={field} readOnly aria-label="Subscription URL" value={link} onFocus={(e) => e.target.select()} />
+				<button onClick={copy}>Copy link</button>
+				<span role="status">{feedback}</span>
+			</div>
+		</details>
+	);
+}
+
 export function Calendar() {
 	const catalogue = useFeed<Game>('/api/v1/titles', 'titles', 300000);
 	const feed = useFeed<Event>('/static/announce/community/calendar.json', 'events', 300000, 15 * 60 * 1000);
@@ -310,6 +344,7 @@ export function Calendar() {
 					))}
 				</select>
 			</div>
+			<ScheduleSubscription />
 			{feed.failed && <button onClick={feed.reload}>Schedule unavailable or out of date · Retry</button>}
 			<div className={css.calendar}>
 				<div className={css.grid}>

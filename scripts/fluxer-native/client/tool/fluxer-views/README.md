@@ -93,6 +93,11 @@ adapter still needs its pinned checks until the source build is deployed.
 Expand an agenda item for both local dates and the matching Games cover.
 A game name must identify a unique catalogue entry after filtering by the
 optional console suffix. Cover failures leave the schedule available.
+**Subscribe to all games** offers a copyable public calendar URL with
+optional 15-minute alarms. The link always covers all games. The client
+doesn't read or write the player's calendar. Users paste the link into
+their calendar app, which controls refresh and alarm delivery.
+
 A calendar download is a local iCalendar snapshot of one event. The file
 contains its public event ID, title, game and UTC times. The 15-minute
 display alarm is opt-in and only offered before its trigger time.

@@ -356,6 +356,11 @@ counts and schedule with credential-free GET requests to `/api/v1/titles`,
 vary by Origin and accept `https://community.openpak.org` and
 `fluxer-app://app` without query strings. Account routes are unchanged.
 
+**Subscribe to all games** offers a copyable public calendar URL with
+optional 15-minute alarms. The link always covers all games. The client
+doesn't read or write the player's calendar. Users paste the link into
+their calendar app, which controls refresh and alarm delivery.
+
 Public calendar subscriptions use `GET /calendar.ics` or
 `GET /calendar.ics?reminder=15` for display alarms on events starting
 more than 15 minutes from now. The website reads Pakka’s complete snapshot

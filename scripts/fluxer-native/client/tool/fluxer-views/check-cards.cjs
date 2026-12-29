@@ -107,6 +107,25 @@ async function check() {
 		const event = {id:'one', game:'ARMS', title:'Tournament', start:'2026-03-10T12:00:00Z', end:'2026-03-10T13:00:00Z'};
 		await page.route('**/calendar.json', route => route.fulfill({json:{checked, events:[event]}}));
 		await page.evaluate(() => window.showCalendar());
+		await page.getByText('Subscribe to all games').click();
+		await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+			value: { writeText: async value => { window.copiedURL = value; } }, configurable: true
+		}));
+		const copy = page.getByRole('button', {name:'Copy link'});
+		await copy.click();
+		await page.getByText('Link copied').waitFor();
+		assert.equal(await page.evaluate(() => window.copiedURL), 'https://openpak.org/calendar.ics');
+		await page.getByLabel('15-minute reminders').check();
+		await page.getByText('Link copied').waitFor({state:'hidden'});
+		await copy.click();
+		await page.getByText('Link copied').waitFor();
+		assert.equal(await page.evaluate(() => window.copiedURL), 'https://openpak.org/calendar.ics?reminder=15');
+		await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {value: undefined}));
+		await copy.click();
+		await page.getByText('Copy the selected link manually.').waitFor();
+		assert.equal(await page.getByLabel('Subscription URL').evaluate(e => e.value.slice(e.selectionStart,e.selectionEnd)), 'https://openpak.org/calendar.ics?reminder=15');
+		await page.getByText('Subscribe to all games').click();
+		console.log('PASS subscription links, reminders and clipboard fallback');
 		const retry = page.getByRole('button', {name:/out of date/});
 		await retry.waitFor();
 		assert.equal(await page.getByText('Tournament').count(), 0);

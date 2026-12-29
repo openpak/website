@@ -254,3 +254,23 @@
 	height: 1.1rem;
 	appearance: auto;
 }
+
+.subscription {
+	margin-bottom: 1rem;
+}
+.subscription summary {
+	width: fit-content;
+	font-weight: 600;
+}
+.subscription p {
+	margin: 0.75rem 0;
+	line-height: 1.4;
+}
+.subscription label input {
+	min-width: 0;
+	accent-color: var(--brand-primary);
+}
+.subscription input[readonly] {
+	flex-basis: 21rem;
+	box-sizing: border-box;
+}
