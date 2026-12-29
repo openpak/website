@@ -69,6 +69,30 @@ function isCover(path?: string): path is string {
 	return !!path && /^\/(?:static\/art\/titles\/[\w.-]+|titles\/icon\/[a-f0-9]+)(?:\?v=\w+)?$/i.test(path);
 }
 
+function Courses({game}: {game: Game}) {
+	const [query, setQuery] = useState('');
+	const edition = game.id === 10 && game.console === 'Switch' ? 'smm2'
+		: game.id === 1014 && game.console === 'Wii U' ? 'smm1' : null;
+	if (!edition) return null;
+	const url = new URL('https://maker.openpak.org/browse');
+	url.searchParams.set('game', edition);
+	if (query.trim()) url.searchParams.set('q', query.trim());
+	return (
+		<div className={css.controls}>
+			<input type="search" maxLength={100} value={query} aria-label="Course, maker, tag or ID"
+				placeholder="Course, maker, tag or ID" onChange={(e) => setQuery(e.target.value)} />
+			<a href={url.href} target="_blank" rel="noopener noreferrer">
+				{query.trim() ? 'Search OpenMaker' : 'Browse OpenMaker'}
+			</a>
+			{edition === 'smm1' && (
+				<a href="https://maker.openpak.org/history" target="_blank" rel="noopener noreferrer">
+					Course history (browse only)
+				</a>
+			)}
+		</div>
+	);
+}
+
 export function Games() {
 	const dialog = useRef<HTMLDialogElement>(null);
 	const [selected, select] = useState<Game>();
@@ -162,7 +186,7 @@ export function Games() {
 					);
 				})}
 			</div>
-			<dialog ref={dialog} className={css.details} aria-label="Game details">
+			<dialog ref={dialog} className={css.details} aria-label="Game details" onClose={() => select(undefined)}>
 				<form method="dialog">
 					<button>Close</button>
 				</form>
@@ -172,6 +196,7 @@ export function Games() {
 							{selected.console} · {selected.status === 'live' ? 'Live' : 'Beta'}
 						</small>
 						<h3>{selected.name}</h3>
+						<Courses key={selected.id} game={selected} />
 						{selected.features
 							?.filter((f) => f.supported)
 							.map((f) => (

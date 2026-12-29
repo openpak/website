@@ -48,6 +48,8 @@ feature('openpak/community.ts', /1582532041214263297/);
 feature('channel/components/MessageUsername.tsx', /data-openpak-publisher/);
 const scripts = Object.keys(map.assets).filter(name => name.endsWith('.js'));
 assert(scripts.some(name => text(name).includes('org.openpak.community://auth/sso/callback')));
+assert(scripts.some(name => text(name).includes('maker.openpak.org/browse') &&
+  text(name).includes('Browse OpenMaker') && text(name).includes('Course history (browse only)')));
 const integrity = name => 'sha384-' + digest(name, 'sha384', 'base64');
 for (const page of ['index.html', 'auth-index.html']) {
   const html = text(page);

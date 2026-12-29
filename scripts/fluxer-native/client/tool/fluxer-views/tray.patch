@@ -1,0 +1,84 @@
+--- a/fluxer_desktop/src/main/DesktopTray.ts
++++ b/fluxer_desktop/src/main/DesktopTray.ts
+@@ -2,7 +2,7 @@
+|
+|import fs from 'node:fs';
+|import path from 'node:path';
+-import {isolateBidiText} from '@electron/common/BidiIsolation';
++import {APP_PROTOCOL} from '@electron/common/Constants';
+|import {BUILD_CHANNEL, type BuildChannel} from '@electron/common/BuildChannel';
+|import {getDesktopWindowBehaviorSettings} from '@electron/common/DesktopConfig';
+|import {DESKTOP_APP_NAME} from '@electron/common/DesktopIdentity';
+@@ -30,7 +30,7 @@
+|import {getLinuxDesktop} from '@electron/main/LinuxSession';
+|import {onLocaleChange, t} from '@electron/main/MainI18n';
+|import {renderTrayIcon, resolveTrayIconAppearance, trayIconFollowsSystemTheme} from '@electron/main/TrayIconImage';
+-import {describeUnreadBadge} from '@electron/main/UnreadBadge';
++import {describeUnreadBadge, UNREAD_BADGE_DOT} from '@electron/main/UnreadBadge';
+|import {app, type BrowserWindow, clipboard, Menu, nativeImage, nativeTheme, Tray} from 'electron';
+|
+|const logger = createChildLogger('DesktopTray');
+@@ -49,6 +49,7 @@
+|const TRAY_POSITION_GUID = TRAY_POSITION_GUIDS[BUILD_CHANNEL];
+|
+|interface DesktopTrayController {
++	handleOpenUrl: (url: string) => void;
+|	createWindow: () => BrowserWindow;
+|	getMainWindow: () => BrowserWindow | null;
+|	hideWindow: () => void;
+@@ -214,7 +215,7 @@
+|
+|export function buildAccountSwitchMenuItems(): Array<Electron.MenuItemConstructorOptions> {
+|	const entries = buildAccountMenuEntries(getAccountEngineLabels(), getAccountEngineSummaries(), t, {
+-		hidePersonalInformation: trayState.hidePersonalInformation,
++		hidePersonalInformation: true,
+|	});
+|	return buildAccountMenuItems(
+|		entries,
+@@ -348,7 +349,7 @@
+|}
+|
+|function getTrayToolTip(): string {
+-	const description = describeUnreadBadge(trayUnreadBadge);
++	const description = describeUnreadBadge(trayUnreadBadge ? UNREAD_BADGE_DOT : 0);
+|	return description ? t('desktop.tray.toolTipWithUnread', {appName: APP_NAME, description}) : APP_NAME;
+|}
+|
+@@ -472,6 +473,16 @@
+|					}
+|				});
+|			},
++		},
++		{
++			label: 'Updates',
++			click: () => runTrayMenuAction(() => controller?.handleOpenUrl(
++				`${APP_PROTOCOL}://channels/1582520607717720065/1582536474367098880`,
++			)),
++		},
++		{
++			label: 'Direct Messages',
++			click: () => runTrayMenuAction(() => controller?.handleOpenUrl(`${APP_PROTOCOL}://channels/@me`)),
+|		},
+|		{
+|			label: t('desktop.tray.openSettings'),
+@@ -517,9 +528,7 @@
+|			click: () => runTrayMenuAction(() => dispatchTrayAction({action: 'toggle-deafen'})),
+|		});
+|		menuTemplate.push({
+-			label: trayState.voiceChannelLabel
+-				? t('desktop.tray.disconnectFrom', {channel: isolateBidiText(trayState.voiceChannelLabel)})
+-				: t('desktop.tray.disconnectVoice'),
++			label: t('desktop.tray.disconnectVoice'),
+|			click: () => runTrayMenuAction(() => dispatchTrayAction({action: 'disconnect-voice'})),
+|		});
+|	}
+--- a/fluxer_desktop/src/main/index.ts
++++ b/fluxer_desktop/src/main/index.ts
+@@ -855,6 +855,7 @@
+|	}
+|	runStartupPhase('desktop-tray', () => {
+|		initializeDesktopTray({
++			handleOpenUrl,
+|			createWindow,
+|			getMainWindow,
+|			hideWindow,

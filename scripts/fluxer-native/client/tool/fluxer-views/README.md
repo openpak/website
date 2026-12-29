@@ -34,6 +34,11 @@ and name in boards.ts. Preserve earlier markers. The wrapper keeps the
 Fluxer header and can return to the original thread list. The Games grid
 reserves a square cover and two title lines. Details open in a dialog.
 
+The Games dialog maps catalogue IDs 10 (Switch) and 1014 (Wii U) to
+OpenMaker's smm2 and smm1 browse filters. Search text stays local until
+the player opens the link. Only the Wii U dialog offers browse-only history.
+The card grid does not contain search controls.
+
 ## Grid regression check
 
 In a scratch directory with React, react-dom, esbuild and playwright-core
@@ -141,3 +146,18 @@ schedule, available modes and roster visibility. Refresh is manual.
 No automatic recruitment, messages, game launch or console handoff.
 Run `node check-cards.cjs` to exercise the controls with a simulated transport.
 The server must also pass its native squad tests before rollout.
+
+### Desktop tray
+
+Apply tray.patch with the other overlays to a clean export. The tray uses
+the existing handleOpenUrl controller path for the official Updates channel
+and /channels/@me. Keep both IDs in sync with community.ts. The renderer
+still handles login and channel access. Account entries use numbered labels,
+the voice disconnect command omits the channel name and unread badges use
+the translated dot tooltip regardless of count. The Windows ICO fallback
+and macOS tray templates come from the same Community assets as the native
+client. Verify packaged builds separately on each OS.
+
+On Linux, use a temporary profile with a StatusNotifier host. Hide the
+window, change the unread badge and check the tooltip, then open Updates
+and Direct Messages from the menu. Confirm that Quit releases the tray.

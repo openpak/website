@@ -89,3 +89,6 @@ icons = desktop / "build_resources/icons-stable"
 for file in [*icons.glob("*x*.png"), icons / "icon.png"]:
     shutil.copyfile(assets / "tray/stable/openpak-community.png", file)
 shutil.copyfile(assets / "tray/stable/openpak-community.png", app.parent / "openpak-community.png")
+for scale in ("", "@2x"):
+    shutil.copyfile(assets / f"tray/stable/CommunityTrayTemplate{scale}.png", icons / f"FluxerTrayTemplate{scale}.png")
+shutil.copyfile(assets / "tray/stable/icon.ico", icons / "icon.ico")

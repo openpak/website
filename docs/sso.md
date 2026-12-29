@@ -258,6 +258,10 @@ available for existing tabs. Reload the installed web app to receive an update.
 The source changes under `client/tool/fluxer-views` match the Community
 desktop export. Review them together on every rebase. Calendar and Games
 use permission-checked forum channels and keep Discussions available.
+The Games detail dialog opens OpenMaker browse and search links only for
+the matching platform and catalogue ID. Switch 10 maps to smm2 and Wii U
+1014 to smm1. Only Wii U offers a separate browse-only archive.
+Search parameters are encoded locally before opening a link.
 The image sets `FLUXER_CSP_EXTRA_CONNECT_SRC` for the public titles, status
 and calendar feeds. Keep the three exact HTTPS paths when overriding this
 setting. Check the served `connect-src` directive after deployment.

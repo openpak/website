@@ -40,6 +40,8 @@ async function check() {
 			features: Array.from({ length: id }, (_, i) => ({ label: 'Feature ' + i, supported: true })),
 			art_url: id % 3 ? null : '/static/art/titles/missing.jpg',
 		}));
+		games[10].name = 'Super Mario Maker 2';
+		Object.assign(games[11], {id: 1014, console: 'Wii U', name: 'Super Mario Maker'});
 		await page.route('**/*', (route) => {
 			const path = new URL(route.request().url()).pathname;
 			if (path === '/')
@@ -81,6 +83,20 @@ async function check() {
 			await page.keyboard.press('Escape');
 			assert.equal(await measure(), before);
 			console.log('PASS', width, before);
+		}
+		await page.setViewportSize({width:320,height:740});
+		for (const [title, edition] of [['Super Mario Maker 2','smm2'], ['Super Mario Maker','smm1']]) {
+			await page.getByRole('button', {name:'Details for ' + title, exact:true}).click();
+			const dialog = page.getByRole('dialog');
+			assert.equal(await dialog.getByText('Browse OpenMaker').getAttribute('href'),
+				'https://maker.openpak.org/browse?game=' + edition);
+			assert.equal(await dialog.getByText('Course history (browse only)').count(), edition === 'smm1' ? 1 : 0);
+			await dialog.getByLabel('Course, maker, tag or ID').fill(' 星 &game=other#x ');
+			const result = new URL(await dialog.getByText('Search OpenMaker').getAttribute('href'));
+			assert.deepEqual([...result.searchParams], [['game',edition],['q','星 &game=other#x']]);
+			assert.equal(result.hash, '');
+			assert(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+			await dialog.getByRole('button', {name:'Close'}).click();
 		}
 		await page.evaluate(() => window.showGuides());
 		const languages = page.getByLabel('Video language');
