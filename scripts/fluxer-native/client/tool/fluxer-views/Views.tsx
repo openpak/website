@@ -398,6 +398,7 @@ export function Calendar() {
 					›
 				</button>
 				<button onClick={() => select(today)}>Today</button>
+				<a href="https://kart.openpak.org/cups" target="_blank" rel="noopener noreferrer">Cup results</a>
 				<select aria-label="Game" onChange={(e) => filter(e.target.value)} value={game}>
 					<option value="">All games</option>
 					{[...new Set(feed.rows?.map((e) => e.game))].map((x) => (

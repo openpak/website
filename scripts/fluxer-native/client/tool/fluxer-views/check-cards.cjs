@@ -140,6 +140,9 @@ async function check() {
 		await retry.click();
 		await retry.waitFor({state:'hidden'});
 		assert.equal(await page.getByText('Tournament').count(), 0);
+		const results = page.getByRole('link',{name:'Cup results'});
+		assert.equal(await results.getAttribute('href'),'https://kart.openpak.org/cups');
+		assert.equal(await results.getAttribute('rel'),'noopener noreferrer');
 		await page.getByText('Today', {exact:true}).click();
 		await page.getByText('Tournament').waitFor();
 		console.log('PASS Calendar stale response, expiry, retry and month selection');

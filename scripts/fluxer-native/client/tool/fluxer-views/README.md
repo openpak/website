@@ -123,3 +123,7 @@ review. Only the matching OpenVerse game ID and a validated mk8, mk8d or
 s3 event reference leave the client. Keep these decimal IDs as strings,
 verify each against the public communities API with `include_members=1`,
 and check both editions and rotation times with `node check-cards.cjs`.
+
+The Calendar toolbar keeps **Cup results** available even with an empty
+or stale feed. It opens the public OpenKart Weekend Cups page without
+passing account data, event text or tournament codes.

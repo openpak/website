@@ -275,6 +275,7 @@
 	box-sizing: border-box;
 }
 
+.controls a,
 .eventDetails a {
 	display: inline-block;
 	margin: 0.5rem 0;
