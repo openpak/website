@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -141,9 +142,28 @@ func (s *Server) helpTicket(w http.ResponseWriter, r *http.Request, v *viewer, s
 	s.render(w, status, "help_ticket.html", d)
 }
 
+// Keep only the list or a canonical ticket number. Never carry message
+// text, attachment links or actions through sign-in.
+func helpDestination(path string) bool {
+	if path == "/help" {
+		return true
+	}
+	raw, ok := strings.CutPrefix(path, "/help/")
+	if !ok {
+		return false
+	}
+	id, err := strconv.ParseInt(raw, 10, 64)
+	return err == nil && id > 0 && strconv.FormatInt(id, 10) == raw
+}
+
 func (s *Server) handleHelpTicket(w http.ResponseWriter, r *http.Request) {
-	v := s.requireViewer(w, r)
+	v := s.viewerOf(w, r)
 	if v == nil {
+		next := r.URL.EscapedPath()
+		if !helpDestination(next) {
+			next = "/help"
+		}
+		http.Redirect(w, r, "/login?next="+url.QueryEscape(next), http.StatusSeeOther)
 		return
 	}
 	if !s.helpOn() {

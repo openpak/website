@@ -72,7 +72,7 @@
         {{if .User}}<form method="post" action="/logout">
           <input type="hidden" name="csrf" value="{{.CSRF}}">
           <button type="submit">{{t .Lang "nav.signout"}}</button>
-        </form>{{else}}<a href="/login">{{t .Lang "nav.signin"}}</a>{{end}}
+        </form>{{else}}<a href="{{.SignInHref}}">{{t .Lang "nav.signin"}}</a>{{end}}
       </nav>
     </details>
     <div class="ml-auto flex items-center gap-2">
@@ -84,7 +84,7 @@
         {{$n := .User.DisplayName}}{{if not $n}}{{$n = .User.Email}}{{end}}
         <a class="avatar-btn" href="/account" aria-label="{{t .Lang "nav.account"}}" title="{{$n}}">{{if .User.AvatarURL}}<img src="{{.User.AvatarURL}}" alt="" width="40" height="40">{{else}}{{printf "%.1s" $n}}{{end}}</a>
       {{else}}
-        <a class="btn ghost hidden sm:inline-flex" href="/login">{{t .Lang "nav.signin"}}</a>
+        <a class="btn ghost hidden sm:inline-flex" href="{{.SignInHref}}">{{t .Lang "nav.signin"}}</a>
         <a class="btn primary" href="/register">{{t .Lang "nav.register"}}</a>
       {{end}}
     </div>
@@ -125,7 +125,7 @@
       <li><a href="/downloads">{{t .Lang "nav.downloads"}}</a></li>
       {{if .User}}<li><a href="/account">{{t .Lang "nav.account"}}</a></li>
       {{else}}<li><a href="/register">{{t .Lang "nav.register"}}</a></li>
-      <li><a href="/login">{{t .Lang "nav.signin"}}</a></li>{{end}}
+      <li><a href="{{.SignInHref}}">{{t .Lang "nav.signin"}}</a></li>{{end}}
       <li><a href="/help">{{t .Lang "nav.help"}}</a></li>
     </ul></nav>
     <nav aria-labelledby="foot-proj"><h2 id="foot-proj">{{t .Lang "footer.project"}}</h2><ul>
@@ -163,7 +163,7 @@
   <a href="/status" {{if eq .Path "/status"}}aria-current="page"{{end}}><svg class="ico" aria-hidden="true"><use href="#i-pulse"/></svg>{{t .Lang "nav.status"}}</a>
   <a href="/downloads" {{if eq .Path "/downloads"}}aria-current="page"{{end}}><svg class="ico" aria-hidden="true"><use href="#i-dl"/></svg>{{t .Lang "nav.getstarted"}}</a>
   {{if .User}}<a href="/account" {{if or (hasPrefix .Path "/account") (hasPrefix .Path "/admin")}}aria-current="page"{{end}}><svg class="ico" aria-hidden="true"><use href="#i-user"/></svg>{{t .Lang "nav.account"}}</a>
-  {{else}}<a href="/login" {{if or (eq .Path "/login") (eq .Path "/register")}}aria-current="page"{{end}}><svg class="ico" aria-hidden="true"><use href="#i-user"/></svg>{{t .Lang "nav.signin"}}</a>{{end}}
+  {{else}}<a href="{{.SignInHref}}" {{if or (eq .Path "/login") (eq .Path "/register")}}aria-current="page"{{end}}><svg class="ico" aria-hidden="true"><use href="#i-user"/></svg>{{t .Lang "nav.signin"}}</a>{{end}}
 </nav>
 
 {{/* The theme preview bar: shown by themepreview.js while a theme is being tried on. */}}

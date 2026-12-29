@@ -109,6 +109,9 @@ func New(tpl *template.Template, coreEvents core.Events, db store.Store, session
 	return &Server{Core: coreEvents, DB: db, Sessions: sessions, AdminIDs: adminIDs, tmpl: tpl, log: log}
 }
 
+// Shared layout and error pages use the ordinary sign-in route for admin requests.
+func (base) SignInHref() string { return "/login" }
+
 type base struct {
 	// The optional sections this deployment configures, so the overview can
 	// leave the others' cards out too.

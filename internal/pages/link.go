@@ -69,9 +69,11 @@ func linkCode(raw string) string {
 	return c
 }
 
-// linkNext is the only return address the sign-in pages accept: /link with an
-// optional, well-formed code. Anything else (other paths, hosts) is dropped.
+// linkNext accepts only explicitly supported local sign-in destinations.
 func linkNext(raw string) string {
+	if helpDestination(raw) {
+		return raw
+	}
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "" || u.Host != "" {
 		return ""

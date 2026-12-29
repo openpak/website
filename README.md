@@ -322,6 +322,11 @@ For a compatible self-hosted Fluxer server, set `FLUXER_OIDC_AVATAR=1` to offer 
 
 ### Support and Pakka review
 
+Community links to `/help`. Signed-out players return there or to the
+requested `/help/{id}` after sign-in, including a second factor. Only positive
+canonical decimal ticket numbers are carried. Query text and attachments
+stay out of the return address. Each request still checks ticket ownership.
+
 The authenticated app route `POST /api/v1/me/tickets/suggest` and CSRF-checked
 `POST /help/suggest` ask for a draft suggestion without saving a ticket.
 Only the text fields go to Pakka. Players can keep editing and send normally.

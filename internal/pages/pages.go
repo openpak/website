@@ -174,8 +174,16 @@ type viewer struct {
 	Email, DisplayName string
 }
 
+func (d baseData) SignInHref() string {
+	if d.SignInNext == "" {
+		return "/login"
+	}
+	return "/login?next=" + url.QueryEscape(d.SignInNext)
+}
+
 // baseData feeds the layout template.
 type baseData struct {
+	SignInNext string
 	// Asset is a fingerprint of the static files, appended to their URLs. Without it a CDN
 	// keeps serving the previous deploy's stylesheet for as long as its TTL says it may —
 	// which is exactly what happened: a cached 2.6 KB site.css against a 16 KB one on disk.
@@ -204,6 +212,9 @@ type viewUser struct {
 // data builds baseData for a request.
 func (s *Server) data(r *http.Request, v *viewer, title string) baseData {
 	d := baseData{Asset: assetVersion(), Lang: i18n.FromRequest(r), Title: title, Path: r.URL.Path}
+	if r.URL.Path == "/help" {
+		d.SignInNext = "/help"
+	}
 	if cfg, err := s.DB.GetSiteConfig(r.Context()); err == nil {
 		d.Banner = cfg.BannerMessage
 		d.RegOpen = cfg.RegistrationsOpen
@@ -1111,10 +1122,14 @@ func (s *Server) handleLogin2FASubmit(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) loginFailed(w http.ResponseWriter, r *http.Request, status int, key string) {
+	d := s.data(r, nil, i18n.T(i18n.FromRequest(r), "auth.login.title"))
+	if next := r.PostFormValue("next"); helpDestination(next) {
+		d.SignInNext = next
+	}
 	s.render(w, status, "message.html", struct {
 		baseData
 		Message string
-	}{s.data(r, nil, i18n.T(i18n.FromRequest(r), "auth.login.title")), i18n.T(i18n.FromRequest(r), key)})
+	}{d, i18n.T(d.Lang, key)})
 }
 
 // finishLogin turns a fresh core session into a website session. Whoami

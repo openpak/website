@@ -6,6 +6,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -115,7 +116,10 @@ func TestHelpTickets(t *testing.T) {
 	}
 
 	// Someone else: no thread, no file, no reply.
-	lb := login(t, s, b, "password-B-1")
+	lb := loginNext(s, b, "password-B-1", "/help/1")
+	if lb.Header().Get("Location") != "/help/1" {
+		t.Fatal("lost ticket destination")
+	}
 	if rec := authedRequest(s, lb, http.MethodGet, "/help/1", nil); rec.Code != http.StatusNotFound {
 		t.Fatalf("other's thread: %d", rec.Code)
 	}
@@ -163,6 +167,55 @@ func TestHelpPrefillFromLink(t *testing.T) {
 	for _, c := range store.TicketCategories {
 		if strings.Contains(page, `value="`+c+`" selected`) {
 			t.Errorf("an unknown category preselected %q", c)
+		}
+	}
+}
+
+func TestHelpReturnAfterLogin(t *testing.T) {
+	s, fc, db := newTestServer(t)
+	s.Support = &support.Service{DB: db}
+	a, _ := seedTwoAccounts(fc)
+	body := get(t, s, "/help?message=private").Body.String()
+	if !strings.Contains(body, `href="/login?next=%2Fhelp"`) || strings.Contains(body, `href="/login"`) {
+		t.Fatal("Help sign-in must return to the list")
+	}
+	if loc := loginNext(s, a, "password-A-1", "/help").Header().Get("Location"); loc != "/help" {
+		t.Fatalf("login returned to %q", loc)
+	}
+	const ticket = "/help/42"
+	const start = "/login?next=%2Fhelp%2F42"
+	rec := get(t, s, ticket+"?m=ticket-opened")
+	if rec.Code != 303 || rec.Header().Get("Location") != start {
+		t.Fatalf("ticket redirect %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+	const hidden = `name="next" value="/help/42"`
+	if !strings.Contains(get(t, s, start).Body.String(), hidden) {
+		t.Fatal("missing ticket on login form")
+	}
+	if !strings.Contains(loginNext(s, a, "incorrect", ticket).Body.String(), `href="`+start+`"`) {
+		t.Fatal("retry lost ticket")
+	}
+	fc.twoFactor[a] = true
+	if !strings.Contains(loginNext(s, a, "password-A-1", ticket).Body.String(), hidden) {
+		t.Fatal("second factor lost ticket")
+	}
+	for _, code := range []string{"000000", fakeRecovery} {
+		rec = httptest.NewRecorder()
+		s.Handler().ServeHTTP(rec, post("/login/2fa", url.Values{"challenge": {"ch-" + a}, "code": {code}, "next": {ticket}}))
+		if code == "000000" {
+			if rec.Code != 401 || !strings.Contains(rec.Body.String(), hidden) {
+				t.Fatal("wrong code lost ticket")
+			}
+		} else if rec.Code != 303 || rec.Header().Get("Location") != ticket {
+			t.Fatalf("recovery returned %d %q", rec.Code, rec.Header().Get("Location"))
+		}
+	}
+}
+
+func TestHelpRejectUnsafeNext(t *testing.T) {
+	for _, raw := range []string{"//host/help", "https://host/help", "/help/", "/help/0", "/help/-1", "/help/+1", "/help/01", "/help/9223372036854775808", "/help/1/reply", "/help/attachments/1", "/help/../account", "/help/%31", "/help?message=private", "/help/1#fragment", "/help/1\r\n"} {
+		if got := linkNext(raw); got != "" {
+			t.Errorf("accepted %q as %q", raw, got)
 		}
 	}
 }
