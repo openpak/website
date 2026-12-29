@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" fill="none">
+  <title>OpenPak 3DS Patcher</title>
+  <rect x="3" y="3" width="102" height="102" rx="26" fill="#142938"/>
+  <rect x="3.75" y="3.75" width="100.5" height="100.5" rx="25.25" stroke="#FFFFFF" stroke-opacity="0.09" stroke-width="1.5"/>
+  <!-- Top clamshell lid (widescreen 3DS ratio) -->
+  <rect x="20" y="19" width="68" height="34" rx="6" fill="#F45B69"/>
+  <rect x="26" y="23.5" width="56" height="25" rx="3" fill="#142938"/>
+  <!-- Signal arcs on top screen -->
+  <circle cx="54" cy="43" r="2.6" fill="#FFFFFF"/>
+  <path d="M48.5 37.5A8 8 0 0 1 59.5 37.5" stroke="#53D3C4" stroke-width="3" stroke-linecap="round"/>
+  <path d="M44.2 32.2A14 14 0 0 1 63.8 32.2" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
+  <!-- Hinge -->
+  <rect x="23" y="54.5" width="62" height="3" rx="1.5" fill="#FFFFFF" fill-opacity="0.85"/>
+  <!-- Bottom deck with narrower 4:3 touch screen -->
+  <rect x="20" y="59" width="68" height="30" rx="6" fill="#F45B69"/>
+  <rect x="37" y="63.5" width="34" height="21" rx="2.5" fill="#142938"/>
+  <!-- Circle pad left -->
+  <circle cx="28.5" cy="69" r="4" fill="#FFFFFF"/>
+  <path d="M28.5 76.5V82.5M25.5 79.5H31.5" stroke="#142938" stroke-width="2.4" stroke-linecap="round"/>
+  <!-- Face buttons right -->
+  <circle cx="79.5" cy="68" r="1.9" fill="#FFFFFF"/>
+  <circle cx="79.5" cy="76" r="1.9" fill="#FFFFFF"/>
+  <circle cx="75.5" cy="72" r="1.9" fill="#FFFFFF"/>
+  <circle cx="83.5" cy="72" r="1.9" fill="#FFFFFF"/>
+</svg>

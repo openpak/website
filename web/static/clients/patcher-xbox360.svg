@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" fill="none">
+  <title>OpenPak Xbox 360 Patcher</title>
+  <rect x="3" y="3" width="102" height="102" rx="26" fill="#142938"/>
+  <rect x="3.75" y="3.75" width="100.5" height="100.5" rx="25.25" stroke="#FFFFFF" stroke-opacity="0.09" stroke-width="1.5"/>
+  <!-- Outer subtle bezel -->
+  <circle cx="54" cy="54" r="35" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="2.5"/>
+  <!-- 4-quadrant Xbox 360 Ring of Light -->
+  <!-- Top-left Player 1 quadrant (OpenPak mint highlight) -->
+  <path d="M26 48A28.5 28.5 0 0 1 48 26" stroke="#53D3C4" stroke-width="8.5" stroke-linecap="round"/>
+  <!-- Remaining three quadrants (Xbox 360 lime green) -->
+  <path d="M60 26A28.5 28.5 0 0 1 82 48" stroke="#65D643" stroke-width="8.5" stroke-linecap="round"/>
+  <path d="M82 60A28.5 28.5 0 0 1 60 82" stroke="#65D643" stroke-width="8.5" stroke-linecap="round"/>
+  <path d="M48 82A28.5 28.5 0 0 1 26 60" stroke="#65D643" stroke-width="8.5" stroke-linecap="round"/>
+  <!-- Center power button symbol -->
+  <path d="M46 46.5A11.5 11.5 0 1 0 62 46.5" stroke="#FFFFFF" stroke-width="4.4" stroke-linecap="round"/>
+  <path d="M54 40V51.5" stroke="#FFFFFF" stroke-width="4.4" stroke-linecap="round"/>
+</svg>

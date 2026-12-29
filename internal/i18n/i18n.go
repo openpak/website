@@ -1244,7 +1244,7 @@ var languages = map[string]Catalogue{
 		"help.contact":              "Can't sign in, or not a member? Write to",
 
 		"downloads.app":                   "Phone app",
-		"downloads.app.sub":               "Your account, friends, chat, saves and voice chat on your phone.",
+		"downloads.app.sub":               "Tools and apps built by OpenPak for your account, SD cards, community and team.",
 		"downloads.kind.app":              "App",
 		"downloads.kind.homebrew":         "Homebrew",
 		"downloads.project":               "Project page",
@@ -1255,6 +1255,10 @@ var languages = map[string]Catalogue{
 		"downloads.community.ryujinx":     "Nintendo Switch emulator for Windows, Linux and macOS with built-in OpenPak online support.",
 		"downloads.community.edenharbor":  "Nintendo Switch emulator for Android with OpenPak online play and dual-screen companion support.",
 		"downloads.sdtool":                "For x86-64 and ARM64. Check, prepare and back up your console SD card.",
+		"downloads.companion":             "Your account, friends, lobbies, cloud saves and invitations in one place.",
+		"downloads.communityapp":          "Standalone chat, channels and direct messages for the OpenPak community.",
+		"downloads.staffapp":              "Dedicated workspace for the OpenPak team to handle support tickets and moderation.",
+		"downloads.comingsoon":            "Coming soon",
 		"downloads.community.openpakhome": "Switch 2 style HOME menu theme installer with OpenPak eShop, Community and Rewards icons.",
 	},
 }

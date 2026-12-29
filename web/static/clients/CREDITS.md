@@ -26,3 +26,8 @@ Harbor's existing SVG matches the supplied harbor-icon.svg byte for byte.
 - `ryujinx-openpak.png`: project icon from `KKiiya/Ryujinx-OpenPak` (`distribution/misc/Logo.png`, MIT), credited to KKiiya and upstream Ryujinx.
 - `openpak-home.jpg`: project icon from `tiderunner/OpenPak-Home` (`icon.jpg`, MIT), credited to tiderunner.
 - `eden-harbor.png`: project icon from `shulinbao/eden-harbor` (`src/android/app/src/duo/res/drawable/ic_yuzu.png`, GPL-3.0-or-later), credited to shulinbao.
+
+## OpenPak tool, app, and console patcher marks added on 29 December 2026
+
+- `sd-tool.svg`, `companion.svg`, `community-app.svg`, `staff-app.svg`: original OpenPak app icons on the shared OpenPak navy squircle tile (`community-app.svg` matches `clients/community` and `staff-app.svg` matches `clients/staff`).
+- `patcher-switch.svg`, `patcher-wiiu.svg`, `patcher-3ds.svg`, `patcher-wii.svg`, `patcher-ds.svg`, `patcher-ps3.svg`, `patcher-xbox360.svg`, `patcher-xbox.svg`: original clean-room OpenPak console patcher icons.

@@ -30,10 +30,12 @@ var consoleLabels = map[string]string{"Xbox": "Original Xbox", "Vita": "PS Vita"
 // dlCard is a client with the console as a heading names it.
 type dlCard struct {
 	download
-	Label   string
-	Guide   string
-	DescKey string
-	Author  string
+	Label      string
+	Guide      string
+	NoGuide    bool
+	DescKey    string
+	Author     string
+	ComingSoon bool
 }
 
 type dlGroup struct {
@@ -96,13 +98,21 @@ func (s *Server) downloadFamilies(ctx context.Context, stages map[string]string)
 			}
 		}
 	}
-	// OpenPak's own clients: the phone app, and any desktop client that gets a release.
+	// OpenPak's own tools and apps (including coming-soon placeholders).
 	var oc []dlCard
 	for _, d := range apps {
 		if s.releaseExists(ctx, d.URL) {
-			card := dlCard{download: d, Label: d.Console}
-			if d.URL == sdToolReleases {
+			card := dlCard{download: d, Label: d.Console, ComingSoon: d.URL == ""}
+			switch d.Name {
+			case "OpenPak SD Tool":
 				card.DescKey = "downloads.sdtool"
+			case "OpenPak Companion":
+				card.DescKey = "downloads.companion"
+			case "OpenPak Community":
+				card.DescKey = "downloads.communityapp"
+			case "OpenPak Staff":
+				card.DescKey = "downloads.staffapp"
+				card.NoGuide = true
 			}
 			oc = append(oc, card)
 		}
@@ -210,12 +220,18 @@ func (s *Server) handleDownloads(w http.ResponseWriter, r *http.Request) {
 // GuideURL keeps emulator instructions separate from the corresponding hardware guide,
 // and honors explicit external project links on community-built cards.
 func (d dlCard) GuideURL() string {
+	if d.NoGuide {
+		return ""
+	}
 	if d.Guide != "" {
 		return d.Guide
 	}
 	const players = "https://docs.openpak.org/players/"
 	if d.URL == sdToolReleases {
 		return players + "setup/sd-tool/"
+	}
+	if d.Name == "OpenPak Community" {
+		return CommunityURL
 	}
 	switch d.Kind {
 	case "downloads.kind.app":

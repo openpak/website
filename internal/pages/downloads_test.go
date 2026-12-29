@@ -38,8 +38,27 @@ func TestDownloadsByFamilyAndGeneration(t *testing.T) {
 			t.Errorf("%q should be left out: nothing to download", gone)
 		}
 	}
-	if strings.Count(body, `src="/static/icon.svg?v=`) < 5 || !strings.Contains(body, "· OpenPak Switch Patcher · Switch") {
-		t.Error("expected branded patchers and a distinct accessible download name")
+	for _, icon := range []string{
+		`/static/clients/patcher-switch.svg`,
+		`/static/clients/patcher-wiiu.svg`,
+		`/static/clients/patcher-3ds.svg`,
+		`/static/clients/patcher-wii.svg`,
+		`/static/clients/sd-tool.svg`,
+		`/static/clients/companion.svg`,
+		`/static/clients/community-app.svg`,
+		`/static/clients/staff-app.svg`,
+	} {
+		if !strings.Contains(body, `src="`+icon+`?v=`) {
+			t.Errorf("custom icon %s missing", icon)
+		}
+	}
+	if !strings.Contains(body, "· OpenPak Switch Patcher · Switch") {
+		t.Error("expected a distinct accessible download name for patchers")
+	}
+	for _, want := range []string{"OpenPak Companion", "OpenPak Community", "OpenPak Staff", "Coming soon"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("app card %q missing", want)
+		}
 	}
 	for _, link := range []string{"OpenPak SD Tool", "openpak/sd-tool/releases/latest\"", "https://docs.openpak.org/players/setup/sd-tool/", "Windows · macOS · Linux", "harbor/releases/latest", "quay/releases/latest", "marina/releases/latest", "switch-patcher/releases/latest", "openpak/app/releases/latest"} {
 		if !strings.Contains(body, link) {

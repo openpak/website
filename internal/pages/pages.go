@@ -770,22 +770,27 @@ var emulators = []download{
 }
 
 var downloads = []download{
-	{"OpenPak Switch Patcher", "Switch", "downloads.kind.patch", "", "https://github.com/openpak/switch-patcher/releases/latest", ""},
-	{"OpenPak Wii U Patcher", "Wii U", "downloads.kind.patch", "", "https://github.com/openpak/wiiu-patcher/releases/latest", ""},
-	{"OpenPak 3DS Patcher", "3DS", "downloads.kind.patch", "", "https://github.com/openpak/3ds-patcher/releases/latest", ""},
-	{"OpenPak Wii Patcher", "Wii", "downloads.kind.patch", "", "https://github.com/openpak/wii-patcher/releases/latest", ""},
-	{"OpenPak DS Patcher", "DS", "downloads.kind.patch", "", "https://github.com/openpak/ds-patcher/releases/latest", ""},
-	{"OpenPak patch", "Xbox", "downloads.kind.patch", "", "", ""},
-	{"OpenPak patch", "Xbox 360", "downloads.kind.patch", "", "", ""},
-	{"OpenPak PS3 Patcher", "PS3", "downloads.kind.patch", "", "https://github.com/openpak/ps3-patcher/releases/latest", ""},
+	{"OpenPak Switch Patcher", "Switch", "downloads.kind.patch", "", "https://github.com/openpak/switch-patcher/releases/latest", "/static/clients/patcher-switch.svg"},
+	{"OpenPak Wii U Patcher", "Wii U", "downloads.kind.patch", "", "https://github.com/openpak/wiiu-patcher/releases/latest", "/static/clients/patcher-wiiu.svg"},
+	{"OpenPak 3DS Patcher", "3DS", "downloads.kind.patch", "", "https://github.com/openpak/3ds-patcher/releases/latest", "/static/clients/patcher-3ds.svg"},
+	{"OpenPak Wii Patcher", "Wii", "downloads.kind.patch", "", "https://github.com/openpak/wii-patcher/releases/latest", "/static/clients/patcher-wii.svg"},
+	{"OpenPak DS Patcher", "DS", "downloads.kind.patch", "", "https://github.com/openpak/ds-patcher/releases/latest", "/static/clients/patcher-ds.svg"},
+	{"OpenPak patch", "Xbox", "downloads.kind.patch", "", "", "/static/clients/patcher-xbox.svg"},
+	{"OpenPak patch", "Xbox 360", "downloads.kind.patch", "", "", "/static/clients/patcher-xbox360.svg"},
+	{"OpenPak PS3 Patcher", "PS3", "downloads.kind.patch", "", "https://github.com/openpak/ps3-patcher/releases/latest", "/static/clients/patcher-ps3.svg"},
 }
 
 // Official OpenPak apps.
-const sdToolReleases = "https://github.com/openpak/sd-tool/releases/latest"
+const (
+	sdToolReleases    = "https://github.com/openpak/sd-tool/releases/latest"
+	companionReleases = "https://github.com/openpak/app/releases/latest"
+)
 
 var apps = []download{
-	{"OpenPak SD Tool", "Windows · macOS · Linux", "downloads.kind.app", "", sdToolReleases, "/static/press/openpak-icon-512.png"},
-	{"OpenPak", "Android", "downloads.kind.app", "", "https://github.com/openpak/app/releases/latest", "/static/icon.svg"},
+	{"OpenPak SD Tool", "Windows · macOS · Linux", "downloads.kind.app", "", sdToolReleases, "/static/clients/sd-tool.svg"},
+	{"OpenPak Companion", "Android · iOS", "downloads.kind.app", "", companionReleases, "/static/clients/companion.svg"},
+	{"OpenPak Community", "Android · Desktop", "downloads.kind.app", "", "", "/static/clients/community-app.svg"},
+	{"OpenPak Staff", "Android · iOS · Desktop", "downloads.kind.app", "", "", "/static/clients/staff-app.svg"},
 }
 
 // communityDownload is an independent, community-built client or tool for OpenPak.

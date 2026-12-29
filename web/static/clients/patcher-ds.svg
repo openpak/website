@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" fill="none">
+  <title>OpenPak DS Patcher</title>
+  <rect x="3" y="3" width="102" height="102" rx="26" fill="#142938"/>
+  <rect x="3.75" y="3.75" width="100.5" height="100.5" rx="25.25" stroke="#FFFFFF" stroke-opacity="0.09" stroke-width="1.5"/>
+  <!-- Top lid (classic symmetric 4:3 DS) -->
+  <rect x="21" y="19" width="66" height="33" rx="6" fill="#60A5FA"/>
+  <rect x="36" y="23.5" width="36" height="24" rx="2.5" fill="#142938"/>
+  <!-- Speaker dots on top lid -->
+  <circle cx="28.5" cy="33" r="1.6" fill="#142938"/>
+  <circle cx="28.5" cy="38" r="1.6" fill="#142938"/>
+  <circle cx="79.5" cy="33" r="1.6" fill="#142938"/>
+  <circle cx="79.5" cy="38" r="1.6" fill="#142938"/>
+  <!-- Wi-Fi signal inside top screen -->
+  <circle cx="54" cy="42.5" r="2.5" fill="#FFFFFF"/>
+  <path d="M48.5 37A7.8 7.8 0 0 1 59.5 37" stroke="#53D3C4" stroke-width="2.9" stroke-linecap="round"/>
+  <path d="M44.5 31.8A13.5 13.5 0 0 1 63.5 31.8" stroke="#FFFFFF" stroke-width="2.9" stroke-linecap="round"/>
+  <!-- Hinge -->
+  <rect x="24" y="53.5" width="60" height="3" rx="1.5" fill="#FFFFFF" fill-opacity="0.88"/>
+  <!-- Bottom deck (symmetric 4:3 touch screen) -->
+  <rect x="21" y="58" width="66" height="31" rx="6" fill="#60A5FA"/>
+  <rect x="36" y="62.5" width="36" height="22" rx="2.5" fill="#142938"/>
+  <!-- D-pad left -->
+  <path d="M28.5 68.5V78.5M23.5 73.5H33.5" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
+  <!-- Face buttons right -->
+  <circle cx="79.5" cy="69" r="1.9" fill="#FFFFFF"/>
+  <circle cx="79.5" cy="78" r="1.9" fill="#FFFFFF"/>
+  <circle cx="75" cy="73.5" r="1.9" fill="#FFFFFF"/>
+  <circle cx="84" cy="73.5" r="1.9" fill="#FFFFFF"/>
+</svg>

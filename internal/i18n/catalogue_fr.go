@@ -757,7 +757,7 @@ var catalogueFR = Catalogue{
 	"help.contact":              "Impossible de vous connecter, ou pas de compte ? Écrivez à",
 
 	"downloads.app":                   "Application mobile",
-	"downloads.app.sub":               "Votre compte, vos amis, le chat, les sauvegardes et le chat vocal sur votre téléphone.",
+	"downloads.app.sub":               "Outils et applications créés par OpenPak pour votre compte, vos cartes SD, la communauté et l’équipe.",
 	"downloads.kind.app":              "Application",
 	"downloads.kind.homebrew":         "Homebrew",
 	"downloads.project":               "Page du projet",
@@ -768,5 +768,9 @@ var catalogueFR = Catalogue{
 	"downloads.community.ryujinx":     "Émulateur Nintendo Switch pour Windows, Linux et macOS avec prise en charge en ligne d’OpenPak intégrée.",
 	"downloads.community.edenharbor":  "Émulateur Nintendo Switch pour Android avec jeu en ligne OpenPak et prise en charge du double écran.",
 	"downloads.sdtool":                "Pour x86-64 et ARM64. Vérifiez, préparez et sauvegardez la carte SD de votre console.",
+	"downloads.companion":             "Votre compte, vos amis, vos salons, vos sauvegardes cloud et vos invitations au même endroit.",
+	"downloads.communityapp":          "Application autonome de chat, salons et messages privés pour la communauté OpenPak.",
+	"downloads.staffapp":              "Espace dédié à l’équipe OpenPak pour gérer les tickets de support et la modération.",
+	"downloads.comingsoon":            "Bientôt disponible",
 	"downloads.community.openpakhome": "Installateur de thème du menu HOME style Switch 2 avec les icônes OpenPak eShop, Community et Rewards.",
 }

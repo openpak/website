@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" fill="none">
+  <title>OpenPak Xbox Patcher</title>
+  <rect x="3" y="3" width="102" height="102" rx="26" fill="#142938"/>
+  <rect x="3.75" y="3.75" width="100.5" height="100.5" rx="25.25" stroke="#FFFFFF" stroke-opacity="0.09" stroke-width="1.5"/>
+  <!-- Original Xbox console top silhouette -->
+  <rect x="20" y="25" width="68" height="58" rx="11" fill="#1B4332" stroke="#22C55E" stroke-width="3.2"/>
+  <!-- Iconic diagonal X ridges cleanly inset inside the shell -->
+  <path d="M27.5 32.5L80.5 75.5M80.5 32.5L27.5 75.5" stroke="#22C55E" stroke-width="9" stroke-linecap="round"/>
+  <!-- Central emerald jewel dome -->
+  <circle cx="54" cy="54" r="15.5" fill="#142938" stroke="#53D3C4" stroke-width="3.2"/>
+  <circle cx="54" cy="54" r="8.2" fill="#FFFFFF"/>
+</svg>

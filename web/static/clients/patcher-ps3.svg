@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" fill="none">
+  <title>OpenPak PS3 Patcher</title>
+  <rect x="3" y="3" width="102" height="102" rx="26" fill="#142938"/>
+  <rect x="3.75" y="3.75" width="100.5" height="100.5" rx="25.25" stroke="#FFFFFF" stroke-opacity="0.09" stroke-width="1.5"/>
+  <!-- Wireless network signal above controller -->
+  <path d="M46 31A11.5 11.5 0 0 1 62 31" stroke="#53D3C4" stroke-width="3.6" stroke-linecap="round"/>
+  <path d="M40 24A20 20 0 0 1 68 24" stroke="#FFFFFF" stroke-width="3.6" stroke-linecap="round"/>
+  <!-- Iconic DualShock 3 / Sixaxis twin-grip silhouette -->
+  <path fill="#4F8BFF" d="M31 41C23.5 41 18 46.8 17 54.5L14.5 72.5C13.8 78 18 83 23.5 83C27.5 83 31 80.5 32.8 76.8L37 68H71L75.2 76.8C77 80.5 80.5 83 84.5 83C90 83 94.2 78 93.5 72.5L91 54.5C90 46.8 84.5 41 77 41H31Z"/>
+  <!-- Left D-pad -->
+  <path d="M31 49V60M25.5 54.5H36.5" stroke="#FFFFFF" stroke-width="3.4" stroke-linecap="round"/>
+  <!-- Right 4 action buttons -->
+  <circle cx="77" cy="49.2" r="2.3" fill="#53D3C4"/>
+  <circle cx="77" cy="59.8" r="2.3" fill="#FFFFFF"/>
+  <circle cx="71.7" cy="54.5" r="2.3" fill="#FFFFFF"/>
+  <circle cx="82.3" cy="54.5" r="2.3" fill="#FFFFFF"/>
+  <!-- Twin symmetric analog sticks -->
+  <circle cx="44" cy="64.5" r="5" fill="#142938"/>
+  <circle cx="64" cy="64.5" r="5" fill="#142938"/>
+  <!-- Center PS home LED -->
+  <circle cx="54" cy="52" r="2.6" fill="#142938"/>
+  <circle cx="54" cy="52" r="1.4" fill="#53D3C4"/>
+</svg>

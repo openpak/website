@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" fill="none">
+  <title>OpenPak Switch Patcher</title>
+  <rect x="3" y="3" width="102" height="102" rx="26" fill="#142938"/>
+  <rect x="3.75" y="3.75" width="100.5" height="100.5" rx="25.25" stroke="#FFFFFF" stroke-opacity="0.09" stroke-width="1.5"/>
+  <!-- Left Joy-Con (coral) -->
+  <path fill="#FF5A67" d="M29 31H34V77H29C22.4 77 17 71.6 17 65V43C17 36.4 22.4 31 29 31Z"/>
+  <circle cx="25.5" cy="44" r="3.4" fill="#142938"/>
+  <circle cx="25.5" cy="59" r="2.2" fill="#142938"/>
+  <circle cx="25.5" cy="65.5" r="2.2" fill="#142938"/>
+  <!-- Right Joy-Con (OpenPak mint) -->
+  <path fill="#53D3C4" d="M74 31H79C85.6 31 91 36.4 91 43V65C91 71.6 85.6 77 79 77H74V31Z"/>
+  <circle cx="82.5" cy="43" r="2.2" fill="#142938"/>
+  <circle cx="82.5" cy="49.5" r="2.2" fill="#142938"/>
+  <circle cx="82.5" cy="62" r="3.4" fill="#142938"/>
+  <!-- Center console frame and screen -->
+  <rect x="37" y="31" width="34" height="46" rx="4" fill="#FFFFFF"/>
+  <rect x="40.5" y="35" width="27" height="38" rx="2.5" fill="#142938"/>
+  <!-- Network link signal on screen -->
+  <circle cx="54" cy="63" r="3.2" fill="#FFFFFF"/>
+  <path d="M47.5 56.5A9.5 9.5 0 0 1 60.5 56.5" stroke="#53D3C4" stroke-width="3.4" stroke-linecap="round"/>
+  <path d="M43.5 50.5A15.5 15.5 0 0 1 64.5 50.5" stroke="#FFFFFF" stroke-width="3.4" stroke-linecap="round"/>
+</svg>

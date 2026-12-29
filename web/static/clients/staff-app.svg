@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" fill="none">
+  <title>OpenPak Staff</title>
+  <rect x="3" y="3" width="102" height="102" rx="26" fill="#142938"/>
+  <rect x="3.75" y="3.75" width="100.5" height="100.5" rx="25.25" stroke="#FFFFFF" stroke-opacity="0.09" stroke-width="1.5"/>
+  <g transform="translate(54 54) scale(1.19) translate(-54 -54)">
+    <path fill="#FFB547" fill-rule="evenodd" d="M54 23L80 33V49Q80 72 54 85Q28 72 28 49V33Z M54 34L48 46L35 48L45 58L43 71L54 65L65 71L63 58L73 48L60 46Z"/>
+    <path fill="#FFFFFF" d="M54 43L57.3 49.6L64.8 50.7L59.4 56L60.6 63.4L54 59.9L47.4 63.4L48.6 56L43.2 50.7L50.7 49.6Z"/>
+  </g>
+</svg>

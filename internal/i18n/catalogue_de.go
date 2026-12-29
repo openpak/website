@@ -757,7 +757,7 @@ var catalogueDE = Catalogue{
 	"help.contact":              "Du kannst dich nicht anmelden oder hast kein Konto? Schreib an",
 
 	"downloads.app":                   "Handy-App",
-	"downloads.app.sub":               "Dein Konto, Freunde, Chat, Spielstände und Sprachchat auf dem Handy.",
+	"downloads.app.sub":               "Tools und Apps von OpenPak für dein Konto, SD-Karten, Community und Team.",
 	"downloads.kind.app":              "App",
 	"downloads.kind.homebrew":         "Homebrew",
 	"downloads.project":               "Projektseite",
@@ -768,5 +768,9 @@ var catalogueDE = Catalogue{
 	"downloads.community.ryujinx":     "Nintendo-Switch-Emulator für Windows, Linux und macOS mit integrierter OpenPak-Online-Unterstützung.",
 	"downloads.community.edenharbor":  "Nintendo-Switch-Emulator für Android mit OpenPak-Online-Spiel und Dual-Screen-Begleitfunktion.",
 	"downloads.sdtool":                "Für x86-64 und ARM64. Prüfe, sichere und richte die SD-Karte deiner Konsole ein.",
+	"downloads.companion":             "Dein Konto, Freunde, Lobbys, Cloud-Spielstände und Einladungen an einem Ort.",
+	"downloads.communityapp":          "Eigenständige App für Chat, Kanäle und Direktnachrichten der OpenPak-Community.",
+	"downloads.staffapp":              "Eigener Arbeitsbereich für das OpenPak-Team für Support-Tickets und Moderation.",
+	"downloads.comingsoon":            "Demnächst verfügbar",
 	"downloads.community.openpakhome": "HOME-Menü-Design im Switch-2-Look mit Icons für OpenPak eShop, Community und Rewards.",
 }
