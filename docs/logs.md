@@ -29,7 +29,13 @@ bloat encrypted backups.
   (NDJSON, `X-Internal-Key`) to the website's `/internal/logs/ingest`. The website owns the
   Postgres side because the host cannot reach Postgres. If the website is down, lines wait in
   memory (up to 50 000) and the day files carry on regardless.
-- Skipped: podman's health-check lines and other transient hash-named units, `init.scope`.
+- Skipped: podman's health-check lines and other transient hash-named units, transient
+  `*.scope` units (`init.scope`, `podman-*.scope`, `run-*.scope`), and `session-*` units.
+- Stall watchdog: if `journalctl` yields no lines for `LOGD_STALL_TIMEOUT` (default `10m`, `0`
+  disables), `openpak-logd` restarts the follower; after two consecutive stalls it exits
+  non-zero so systemd `OnFailure` alerts fire rather than sitting silently idle. On hosts where
+  the service user is in `adm`, set `LOGD_JOURNAL_ARGS=_UID=<uid>` so the collector keeps
+  receiving user logs even if `systemd-journald` falls back to volatile `/run/log/journal/system.journal`.
 - Redaction: passwords, tokens, cookies, `Authorization`, JWTs, PEM blocks and `key=value`
   secrets are masked before a line is written anywhere. This is a safety net; services must
   not log secrets, request bodies, or query strings on auth endpoints in the first place.
@@ -71,7 +77,8 @@ Postgres and 1 GB of files. Postgres connections: the logs pool holds at most 3.
 | `LOGD_DB_INFO_PER_SEC` | 30 | Max `INFO`/`DEBUG` lines/sec per service sent to Postgres (`0` disables). `WARN`/`ERROR`/`[ANOMALY]` bypass. |
 | `LOGD_FILE_MAX_MB` | 250 | Max uncompressed MiB/service/day for `INFO`/`DEBUG` day files (`0` disables). |
 | `LOGD_BACKFILL` | 48h | First start only: how far back to read the journal. |
-| `LOGD_JOURNAL_ARGS` | `--user` | Arguments for `journalctl` (select the units). |
+| `LOGD_STALL_TIMEOUT` | 10m | Restart `journalctl` (and exit non-zero after 2 consecutive stalls) if no lines arrive (`0` disables). |
+| `LOGD_JOURNAL_ARGS` | `--user` | Arguments for `journalctl` (select the units; use `_UID=<uid>` on `adm` hosts to survive journald volatile fallback). |
 
 Website: `LOGS_DATABASE_URL` (database `logs`; unset hides `/admin/logs`), `LOGS_INGEST_KEY`
 (unset refuses ingest), `LOGS_KEEP_DAYS` (default `14`), and `LOGS_MAX_MB` (default `5120` = 5 GiB;
@@ -119,11 +126,17 @@ Rules enforced by `internal/logstore` and `internal/api/staff_logs.go`:
 
 ## Freshness check
 
-The logs health endpoint uses the newest timestamp from successfully committed
-local batches. A cold process or one without a recent commit checks PostgreSQL
-directly so a second ingest replica can keep the pipeline healthy. Replaying
-old batches does not reset freshness. This check measures delivery within the
-configured window, independently of message volume.
+Freshness is tracked independently per log source so one host cannot mask a
+stalled collector on another:
+
+- `GET /healthz/logs` checks unprefixed (primary host) services (`service` without `/`).
+- `GET /healthz/logs-statusbox` checks secondary/status-box services (`statusbox/*`).
+
+Each endpoint uses the newest timestamp from successfully committed local
+batches for its source. A cold process or one without a recent commit checks
+PostgreSQL directly so a second ingest replica can keep the pipeline healthy.
+Replaying old batches does not reset freshness. This check measures delivery
+within the configured window, independently of message volume.
 
 A failed request whose context already ended is logged as `http interrupted`
 with its original status. Check the context before attributing these responses

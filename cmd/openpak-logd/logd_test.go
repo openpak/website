@@ -66,6 +66,36 @@ func TestParseJournal(t *testing.T) {
 	if e, _, _ := parseJournal([]byte(evil)); strings.Contains(e.Service, "/") {
 		t.Errorf("path in service %q", e.Service)
 	}
+	for _, scope := range []string{"init.scope", "podman-995322.scope", "run-p2788-i712.scope"} {
+		raw := `{"__CURSOR":"c4","_SYSTEMD_USER_UNIT":"` + scope + `","MESSAGE":"x"}`
+		if _, cur, ok := parseJournal([]byte(raw)); ok || cur != "c4" {
+			t.Errorf("scope unit %q should be skipped while preserving cursor (ok=%v cur=%q)", scope, ok, cur)
+		}
+	}
+}
+
+func TestStallTimeoutConfig(t *testing.T) {
+	if got := parseDurationAllowZero("", 10*time.Minute); got != 10*time.Minute {
+		t.Errorf("empty = %v", got)
+	}
+	if got := parseDurationAllowZero("0", 10*time.Minute); got != 0 {
+		t.Errorf("0 = %v", got)
+	}
+	if got := parseDurationAllowZero("0s", 10*time.Minute); got != 0 {
+		t.Errorf("0s = %v", got)
+	}
+	if got := parseDurationAllowZero("5m", 10*time.Minute); got != 5*time.Minute {
+		t.Errorf("5m = %v", got)
+	}
+	if got := parseDurationAllowZero("-1m", 10*time.Minute); got != 10*time.Minute {
+		t.Errorf("negative = %v", got)
+	}
+	if !usesUserJournalFlag([]string{"--user"}) {
+		t.Error("expected --user detected")
+	}
+	if usesUserJournalFlag([]string{"_UID=1001"}) {
+		t.Error("unexpected --user detection for _UID=1001")
+	}
 }
 
 func TestAppendAndPrune(t *testing.T) {

@@ -44,6 +44,53 @@ func TestRecentCommit(t *testing.T) {
 	}
 }
 
+func TestLineSource(t *testing.T) {
+	for in, want := range map[string]string{
+		"openpak-website":          "",
+		"statusbox/openpak-status": "statusbox",
+		"statusbox/a/b":            "statusbox",
+		"/leading":                 "",
+	} {
+		if got := lineSource(in); got != want {
+			t.Errorf("lineSource(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestRecentCommitSource(t *testing.T) {
+	var s Store
+	now := time.Now()
+	s.recordCommittedSources(map[string]time.Time{
+		"statusbox": now.Add(-time.Second),
+	})
+	if s.RecentCommitSource("", time.Minute) {
+		t.Fatal("statusbox commit must not mask missing primary logs")
+	}
+	if !s.RecentCommitSource("statusbox", time.Minute) || !s.RecentCommitSource("statusbox/", time.Minute) {
+		t.Fatal("expected statusbox source to be fresh")
+	}
+	// Future or stale primary commit must not mark primary fresh.
+	s.recordCommittedSources(map[string]time.Time{
+		"": now.Add(time.Hour),
+	})
+	if s.RecentCommitSource("", time.Minute) {
+		t.Fatal("future primary commit treated as recent")
+	}
+	s.recordCommittedSources(map[string]time.Time{
+		"": now.Add(-time.Second),
+	})
+	if !s.RecentCommitSource("", time.Minute) {
+		t.Fatal("expected primary source to be fresh")
+	}
+	// Older replay must not regress the per-source watermark.
+	s.recordCommittedSources(map[string]time.Time{
+		"": now.Add(-time.Hour),
+	})
+	if !s.RecentCommitSource("", time.Minute) {
+		t.Fatal("replay regressed primary watermark")
+	}
+}
+
 func TestPartitionsToDropForCap(t *testing.T) {
 	d := func(day int) time.Time { return time.Date(2026, 12, day, 0, 0, 0, 0, time.UTC) }
 	parts := []partitionSize{

@@ -13,6 +13,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -25,6 +26,8 @@ import (
 	"time"
 )
 
+var errJournalStalled = errors.New("journal follower stalled")
+
 type config struct {
 	Dir          string
 	IngestURL    string
@@ -36,6 +39,7 @@ type config struct {
 	DBInfoPerSec int
 	FileMaxBytes int64
 	Backfill     time.Duration
+	StallTimeout time.Duration
 	Journal      []string
 }
 
@@ -59,6 +63,29 @@ func envIntAllowZero(k string, d int) int {
 	return d
 }
 
+func parseDurationAllowZero(raw string, def time.Duration) time.Duration {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return def
+	}
+	if raw == "0" {
+		return 0
+	}
+	if d, err := time.ParseDuration(raw); err == nil && d >= 0 {
+		return d
+	}
+	return def
+}
+
+func usesUserJournalFlag(args []string) bool {
+	for _, a := range args {
+		if a == "--user" {
+			return true
+		}
+	}
+	return false
+}
+
 func loadConfig() config {
 	home, _ := os.UserHomeDir()
 	fileMaxMB := envIntAllowZero("LOGD_FILE_MAX_MB", 250)
@@ -72,6 +99,7 @@ func loadConfig() config {
 		DBInfoPerSec: envIntAllowZero("LOGD_DB_INFO_PER_SEC", 30),
 		FileMaxBytes: int64(fileMaxMB) << 20,
 		Backfill:     48 * time.Hour,
+		StallTimeout: parseDurationAllowZero(os.Getenv("LOGD_STALL_TIMEOUT"), 10*time.Minute),
 		Journal:      strings.Fields(envOr("LOGD_JOURNAL_ARGS", "--user")),
 	}
 	if d, err := time.ParseDuration(os.Getenv("LOGD_BACKFILL")); err == nil {
@@ -126,12 +154,25 @@ func run(ctx context.Context, cfg config) error {
 	}
 	db := newSink(cfg)
 	failures := 0
+	stalls := 0
 	for ctx.Err() == nil {
 		cursor := readCursor(cfg.Cursor)
 		start := time.Now()
 		err := follow(ctx, cfg, cursor, db)
 		if ctx.Err() != nil {
 			break
+		}
+		if errors.Is(err, errJournalStalled) {
+			stalls++
+			log.Printf("ERROR %v (consecutive stalls: %d)", err, stalls)
+			if stalls >= 2 {
+				// Exit non-zero so systemd OnFailure alerts fire instead of
+				// sitting silently forever when journald stops writing to the
+				// watched journal files.
+				return err
+			}
+		} else {
+			stalls = 0
 		}
 		// A cursor the journal no longer holds makes journalctl fail at once;
 		// start over from the backfill window rather than loop on it.
@@ -172,6 +213,8 @@ func saveCursor(path, c string) {
 }
 
 func follow(ctx context.Context, cfg config, cursor string, db *sink) error {
+	followCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	args := append([]string{}, cfg.Journal...)
 	args = append(args, "-o", "json", "--no-pager", "-f",
 		"--output-fields=MESSAGE,_SYSTEMD_USER_UNIT,_SYSTEMD_UNIT,SYSLOG_IDENTIFIER,CONTAINER_NAME")
@@ -180,7 +223,7 @@ func follow(ctx context.Context, cfg config, cursor string, db *sink) error {
 	} else {
 		args = append(args, "--since", time.Now().Add(-cfg.Backfill).UTC().Format("2006-01-02 15:04:05"))
 	}
-	cmd := exec.CommandContext(ctx, "journalctl", args...)
+	cmd := exec.CommandContext(followCtx, "journalctl", args...)
 	cmd.Stderr = os.Stderr
 	out, err := cmd.StdoutPipe()
 	if err != nil {
@@ -198,7 +241,7 @@ func follow(ctx context.Context, cfg config, cursor string, db *sink) error {
 			b := append([]byte(nil), sc.Bytes()...)
 			select {
 			case lines <- b:
-			case <-ctx.Done():
+			case <-followCtx.Done():
 				return
 			}
 		}
@@ -206,6 +249,7 @@ func follow(ctx context.Context, cfg config, cursor string, db *sink) error {
 
 	var batch []entry
 	var last string
+	lastEvent := time.Now()
 	limiter := newDBRateLimiter(cfg.DBInfoPerSec)
 	fileCap := &fileCapTracker{maxBytes: cfg.FileMaxBytes}
 	flush := func() {
@@ -233,6 +277,7 @@ func follow(ctx context.Context, cfg config, cursor string, db *sink) error {
 				flush()
 				return cmd.Wait()
 			}
+			lastEvent = time.Now()
 			e, cur, ok := parseJournal(b)
 			if cur != "" {
 				last = cur
@@ -251,8 +296,21 @@ func follow(ctx context.Context, cfg config, cursor string, db *sink) error {
 			if db != nil {
 				db.retry(ctx)
 			}
+			if cfg.StallTimeout > 0 && time.Since(lastEvent) >= cfg.StallTimeout {
+				idle := time.Since(lastEvent).Round(time.Second)
+				hint := ""
+				if usesUserJournalFlag(cfg.Journal) {
+					if _, statErr := os.Stat("/run/log/journal"); statErr == nil {
+						hint = " (systemd-journald may have fallen back to volatile /run/log/journal; run journalctl --flush or use LOGD_JOURNAL_ARGS=_UID=<uid>)"
+					}
+				}
+				cancel()
+				_ = cmd.Wait()
+				return fmt.Errorf("%w: no journal lines received for %s%s", errJournalStalled, idle, hint)
+			}
 		case <-ctx.Done():
 			flush()
+			cancel()
 			_ = cmd.Wait()
 			return ctx.Err()
 		}
@@ -278,7 +336,7 @@ func parseJournal(b []byte) (e entry, cursor string, ok bool) {
 		unit = str("SYSLOG_IDENTIFIER")
 	}
 	unit = cleanService(unit)
-	if unit == "" || unit == "init.scope" || isHashUnit(unit) || strings.HasPrefix(unit, "session-") {
+	if unit == "" || strings.HasSuffix(unit, ".scope") || isHashUnit(unit) || strings.HasPrefix(unit, "session-") {
 		return e, cursor, false
 	}
 	msg := ""

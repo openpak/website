@@ -686,10 +686,12 @@ func run(log *slog.Logger) error {
 			behind[name] = httpHealth{base}
 		}
 	}
-	// The log pipeline: the collector (openpak-logd) ships continuously, so a store whose newest
-	// line is old means the collector or the ingest route has stopped.
+	// The log pipeline: each host collector (openpak-logd) ships continuously.
+	// Check primary (unprefixed) and statusbox ("statusbox/*") independently so
+	// one host cannot mask a stalled collector on the other.
 	if logsStore != nil {
-		behind["logs"] = logsFresh{logsStore, 15 * time.Minute}
+		behind["logs"] = logsFresh{s: logsStore, source: "", max: 15 * time.Minute}
+		behind["logs-statusbox"] = logsFresh{s: logsStore, source: "statusbox", max: 15 * time.Minute}
 	}
 	mux.HandleFunc("GET /healthz/{service}", healthzBehind(behind))
 
@@ -790,22 +792,28 @@ func (h httpHealth) Healthy(ctx context.Context) error {
 	return nil
 }
 
-// logsFresh is unhealthy when the newest stored log line is older than max.
+// logsFresh is unhealthy when the newest stored log line for source is older than max.
+// An empty source checks unprefixed (primary host) services; a non-empty source
+// (e.g. "statusbox") checks services with that "<source>/" prefix.
 type logsFresh struct {
-	s   *logstore.Store
-	max time.Duration
+	s      *logstore.Store
+	source string
+	max    time.Duration
 }
 
 func (l logsFresh) Healthy(ctx context.Context) error {
-	if l.s.RecentCommit(l.max) {
+	if l.s.RecentCommitSource(l.source, l.max) {
 		return nil
 	}
-	t, err := l.s.Newest(ctx)
+	t, err := l.s.NewestSource(ctx, l.source)
 	if err != nil {
 		return err
 	}
 	if age := time.Since(t); age > l.max {
-		return fmt.Errorf("newest log line is %s old", age.Round(time.Second))
+		if l.source != "" {
+			return fmt.Errorf("newest %s log line is %s old", l.source, age.Round(time.Second))
+		}
+		return fmt.Errorf("newest primary log line is %s old", age.Round(time.Second))
 	}
 	return nil
 }

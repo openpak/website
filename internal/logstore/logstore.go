@@ -85,6 +85,7 @@ type Store struct {
 	mu             sync.Mutex
 	parts          map[string]bool
 	latest         time.Time
+	latestBySource map[string]time.Time
 	errors         []ServiceError
 	devAnomalies   []ServiceAnomaly
 	adminAnomalies []ServiceAnomaly
@@ -305,16 +306,22 @@ func (s *Store) Ingest(ctx context.Context, lines []Line) error {
 		}
 	}
 	var latest time.Time
+	bySource := make(map[string]time.Time, 2)
 	rows := make([][]any, len(lines))
 	for i, l := range lines {
 		if l.TS.After(latest) {
 			latest = l.TS
+		}
+		src := lineSource(l.Service)
+		if l.TS.After(bySource[src]) {
+			bySource[src] = l.TS
 		}
 		rows[i] = []any{l.TS, l.Service, int16(l.Level), l.Msg}
 	}
 	_, err := s.pool.CopyFrom(ctx, pgx.Identifier{"log_lines"}, []string{"ts", "service", "level", "msg"}, pgx.CopyFromRows(rows))
 	if err == nil {
 		s.recordCommitted(latest)
+		s.recordCommittedSources(bySource)
 		s.rememberErrors(lines)
 	}
 	return err
@@ -424,6 +431,19 @@ func (s *Store) Services(ctx context.Context, d time.Time) ([]ServiceCount, erro
 	})
 }
 
+// lineSource returns the source prefix before the first '/' (e.g. "statusbox"),
+// or "" for unprefixed (primary host) services.
+func lineSource(service string) string {
+	if i := strings.IndexByte(service, '/'); i > 0 {
+		return service[:i]
+	}
+	return ""
+}
+
+func normalizeSource(source string) string {
+	return strings.TrimSuffix(strings.TrimSpace(source), "/")
+}
+
 // Only successful COPY calls advance the local freshness watermark. Replays
 // of older batches and clock skew must not mask a stalled collector.
 func (s *Store) recordCommitted(ts time.Time) {
@@ -431,6 +451,23 @@ func (s *Store) recordCommitted(ts time.Time) {
 	defer s.mu.Unlock()
 	if ts.After(s.latest) && !ts.After(time.Now()) {
 		s.latest = ts
+	}
+}
+
+func (s *Store) recordCommittedSources(bySource map[string]time.Time) {
+	if len(bySource) == 0 {
+		return
+	}
+	now := time.Now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.latestBySource == nil {
+		s.latestBySource = make(map[string]time.Time, len(bySource))
+	}
+	for src, ts := range bySource {
+		if ts.After(s.latestBySource[src]) && !ts.After(now) {
+			s.latestBySource[src] = ts
+		}
 	}
 }
 
@@ -443,10 +480,43 @@ func (s *Store) RecentCommit(maxAge time.Duration) bool {
 	return !s.latest.IsZero() && age >= 0 && age <= maxAge
 }
 
+// RecentCommitSource reports whether a recent local batch was committed for the
+// named source prefix ("" for unprefixed primary services, "statusbox" for
+// "statusbox/*" services).
+func (s *Store) RecentCommitSource(source string, maxAge time.Duration) bool {
+	source = normalizeSource(source)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ts := s.latestBySource[source]
+	age := time.Since(ts)
+	return !ts.IsZero() && age >= 0 && age <= maxAge
+}
+
 // Newest is the timestamp of the newest stored line from the last day; zero when there is none.
 func (s *Store) Newest(ctx context.Context) (time.Time, error) {
 	var ts *time.Time
 	err := s.pool.QueryRow(ctx, "SELECT max(ts) FROM log_lines WHERE ts > now() - interval '1 day' AND ts <= now()").Scan(&ts)
+	if err != nil || ts == nil {
+		return time.Time{}, err
+	}
+	return *ts, nil
+}
+
+// NewestSource is the timestamp of the newest stored line from the last day for
+// the named source prefix ("" for unprefixed primary services, e.g. "statusbox"
+// for "statusbox/*" services); zero when there is none.
+func (s *Store) NewestSource(ctx context.Context, source string) (time.Time, error) {
+	source = normalizeSource(source)
+	var ts *time.Time
+	var err error
+	if source == "" {
+		err = s.pool.QueryRow(ctx,
+			"SELECT max(ts) FROM log_lines WHERE ts > now() - interval '1 day' AND ts <= now() AND position('/' in service) = 0").Scan(&ts)
+	} else {
+		err = s.pool.QueryRow(ctx,
+			"SELECT max(ts) FROM log_lines WHERE ts > now() - interval '1 day' AND ts <= now() AND service LIKE $1",
+			escapeLike(source)+"/%").Scan(&ts)
+	}
 	if err != nil || ts == nil {
 		return time.Time{}, err
 	}
