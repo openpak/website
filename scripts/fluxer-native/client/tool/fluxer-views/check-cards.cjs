@@ -18,6 +18,10 @@ async function check() {
 			resolveDir: process.cwd(),
 			loader: 'tsx',
 		},
+		plugins: [{name:'account',setup(api) {
+			api.onResolve({filter:/RestTransport$/},()=>({path:'mock',namespace:'test'}));
+			api.onLoad({filter:/.*/,namespace:'test'},()=>({contents:'export const http={post:(path,options)=>window.squadPost(path,options.body)}'}));
+		}}],
 		bundle: true,
 		jsx: 'automatic',
 		write: false,
@@ -230,6 +234,40 @@ async function check() {
 		await preview('Splatoon 3','s3/'+Date.parse(event.start)/1000,rows.join('\n'));
 		assert.deepEqual(await page.locator('aside article > p').allTextContents(), rows);
 		assert.equal(await details.locator('a').getAttribute('href'),'https://splat.openpak.org/splatoon3');
+		let current = null, actionCount = 0;
+		await page.exposeFunction('squadPost',async (path,body) => {
+			assert.equal(path,'/users/@me/openpak/squads');
+			assert.equal(body.slot,event.id);
+			actionCount++;
+			if (body.action === 'create') {
+				assert.equal(body.capacity,3);
+				assert.equal(body.mode,'open');
+				current={id:'hosted',host:'You',hosting:true,count:1,capacity:3,mode:'open',members:['You']};
+			} else if (body.action === 'leave') {
+				assert.equal(body.room,current.id);
+				current=null;
+				return {};
+			} else if (body.action === 'join') {
+				assert.equal(body.room,'open');
+				current={...current,members:['Pilot','You'],count:2};
+			} else assert.equal(body.action,'list');
+			return {body:{end:Date.parse(event.end),modes:['regular','open'],rooms:current?[current]:[]}};
+		});
+		const press = name => details.getByRole('button',{name,exact:true}).click();
+		assert.equal(actionCount,0);
+		await press('Find a squad');
+		await details.getByLabel('Squad size').selectOption('3');
+		await press('Host Anarchy (Open)');
+		await press('Close squad');
+		await details.getByText('Find a squad').waitFor();
+		current={id:'open',host:'Pilot',hosting:false,count:1,capacity:2,mode:'regular'};
+		await press('Find a squad');
+		await press('Join squad');
+		await details.getByText('Players · Pilot, You').waitFor();
+		await press('Leave squad');
+		await details.getByText('Find a squad').waitFor();
+		assert.equal(actionCount,6);
+		console.log('PASS squad discovery, size, host, close, join and leave');
 		await checkDraft('16400792646994346638','s3-'+Date.parse(event.start)/1000,'Splatoon 3');
 		checked = '2026-03-10T11:00:00Z';
 		await page.clock.fastForward(301000);

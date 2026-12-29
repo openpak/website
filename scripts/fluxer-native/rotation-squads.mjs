@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {randomUUID} from 'node:crypto';
+import {randomUUID as opSquadUUID} from 'node:crypto';
 
 // Resolve time and mode from Pakka's public schedule, never from a player.
 function rotation(schedule, id, now) {
@@ -31,7 +31,7 @@ export function rotationSquads({schedule, eligible, blocked, clock = Date.now}) 
     if (typeof verdict !== 'boolean') throw Error('Missing squad policy decision');
     return verdict;
   }
-  async function apply(actor, request) {
+  async function apply(actor, request, context) {
     const {slot, action, room, mode, capacity} = request;
     const rooms = slots.get(slot)?.rooms ?? [];
     const current = rooms.find(r => r.members.includes(actor));
@@ -47,7 +47,7 @@ export function rotationSquads({schedule, eligible, blocked, clock = Date.now}) 
     if (!event) return {status:410};
     const checks = new Map();
     function allowed(id) {
-      if (!checks.has(id)) checks.set(id, policy(eligible, id));
+      if (!checks.has(id)) checks.set(id, policy(eligible, id, context));
       return checks.get(id);
     }
     if (!await allowed(actor)) return {status:403};
@@ -83,7 +83,7 @@ export function rotationSquads({schedule, eligible, blocked, clock = Date.now}) 
           mine.capacity !== capacity)) return {status:409};
       if (!mine) {
         if (valid.length >= 32) return {status:429};
-        const created = {id:randomUUID(), members:[actor], capacity, mode};
+        const created = {id:opSquadUUID(), members:[actor], capacity, mode};
         valid.push(created);
         visible.push(created);
       }
@@ -97,14 +97,14 @@ export function rotationSquads({schedule, eligible, blocked, clock = Date.now}) 
       ...(r.members.includes(actor) ? {members:[...r.members]} : {}),
     }))};
   }
-  return async (actor, request) => {
+  return async (actor, request, context) => {
     const slot = request?.slot;
     if (typeof slot !== 'string' || !/^s3\/[1-9][0-9]{9}$/.test(slot)) return {status:400};
     if (typeof actor !== 'string' || !actor) return {status:403};
     if (queued >= 64) return {status:429};
     queued++;
     for (const [id, state] of slots) if (state.end <= clock()) slots.delete(id);
-    const task = (pending.get(slot) ?? Promise.resolve()).then(() => apply(actor, request))
+    const task = (pending.get(slot) ?? Promise.resolve()).then(() => apply(actor, request, context))
       .catch(() => ({status:503}));
     pending.set(slot, task);
     try { return await task; }

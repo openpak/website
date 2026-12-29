@@ -13,6 +13,8 @@ import (
 	"net/http"
 	"sync"
 	"time"
+
+	"github.com/openpak/website/internal/core"
 )
 
 // NativeBridge is private to the Fluxer server process. Never mount it on
@@ -323,6 +325,34 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			w.WriteHeader(403)
 			return
+		}
+		json.NewEncoder(w).Encode(map[string]string{"value": value})
+	case "/squad-pair":
+		// Never disclose the direction of a block or either account ID.
+		b.mu.RLock()
+		a, peer := b.index[q.Actor], b.index[q.Peer]
+		fresh := time.Now().Before(b.until)
+		b.mu.RUnlock()
+		if !fresh || q.Action != "" || a == "" || peer == "" || a == peer ||
+			!b.Provider.included(a) || !b.Provider.included(peer) {
+			w.WriteHeader(403)
+			return
+		}
+		for _, id := range []string{a, peer} {
+			if handle, err := b.Eligible(ctx, id); err != nil || handle == "" {
+				w.WriteHeader(403)
+				return
+			}
+		}
+		rel, err := b.Home.Relationship(ctx, a, peer)
+		if err != nil {
+			w.WriteHeader(503)
+			return
+		}
+		value := "deny"
+		switch rel {
+		case core.RelNone, core.RelPendingIncoming, core.RelPendingOutgoing, core.RelFriends:
+			value = "allow"
 		}
 		json.NewEncoder(w).Encode(map[string]string{"value": value})
 	case "/relationship":

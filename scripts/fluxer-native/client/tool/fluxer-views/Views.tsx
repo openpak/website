@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useRef, useEffect, useState, type ReactNode } from 'react';
 
+import {http} from '@app/features/platform/transport/RestTransport';
 import { guides } from './guides';
 import css from './Views.module.css';
 
@@ -269,6 +270,68 @@ function VerseDraft({kind, id, end}: {kind: keyof typeof verseGames; id: string;
 	</div>;
 }
 
+type Squad = {id: string; host: string; hosting: boolean; mode: string; count: number; capacity: number; members?: string[]};
+type SquadList = {rooms: Squad[]; modes: string[]; end: number};
+
+function RotationSquads({event}: {event: Event}) {
+	const [data, show] = useState<SquadList>();
+	const [busy, wait] = useState(false);
+	const [error, fail] = useState('');
+	const [capacity, size] = useState(4);
+	const [ended, expire] = useState(false);
+	const end = Date.parse(event.end);
+	useEffect(() => {
+		const timer = setTimeout(() => expire(true), Math.max(0, end - Date.now()));
+		return () => clearTimeout(timer);
+	}, [end]);
+	if (ended || !(end > Date.now())) return null;
+	const mine = data?.rooms.find(r => r.members);
+	async function act(action: 'list' | 'join' | 'create' | 'leave', extra = {}) {
+		if (busy || Date.now() >= end) return;
+		wait(true);
+		fail('');
+		try {
+			const {body} = await http.post<SquadList>('/users/@me/openpak/squads', {
+				body: {slot: event.id, action, ...extra},
+			});
+			if (action === 'leave') show(undefined);
+			else if (body && body.end === end && Array.isArray(body.rooms) && Array.isArray(body.modes)) show(body);
+			else throw Error();
+		} catch {
+			show(undefined);
+			fail('Couldn’t update squads. Check availability again.');
+		} finally {
+			wait(false);
+		}
+	}
+	return <section className={css.squads} aria-label="Rotation squads" aria-busy={busy}>
+		<button disabled={busy} onClick={() => act('list')}>{data ? 'Refresh squads' : 'Find a squad'}</button>
+		{error && <p role="alert">{error}</p>}
+		{data && <>
+			<p>Hosts are visible to Community members. Joining shares your name with the squad until you leave or this rotation ends. Start the game separately.</p>
+			{!data.rooms.length && <p>No squads yet.</p>}
+			{data.rooms.filter(r => !mine || r === mine).map(r => <div key={r.id}>
+				<strong>{r.mode === 'regular' ? 'Regular Battle' : 'Anarchy (Open)'} · {r.count}/{r.capacity}</strong>
+				<p>Host · {r.host}</p>
+				{r.members ? <>
+					<p>Players · {r.members.join(', ')}</p>
+					<button disabled={busy} onClick={() => act('leave', {room:r.id})}>{r.hosting ? 'Close squad' : 'Leave squad'}</button>
+				</> : <button disabled={busy || r.count >= r.capacity} onClick={() => act('join', {room:r.id})}>
+					{r.count >= r.capacity ? 'Squad full' : 'Join squad'}
+				</button>}
+			</div>)}
+			{!mine && data.modes.length > 0 && <>
+				<label>Squad size <select value={capacity} disabled={busy} onChange={e => size(Number(e.target.value))}>
+					{[2,3,4].map(n => <option key={n}>{n}</option>)}
+				</select></label>
+				{data.modes.map(mode => <button key={mode} disabled={busy} onClick={() => act('create',{mode,capacity})}>
+					Host {mode === 'regular' ? 'Regular Battle' : 'Anarchy (Open)'}
+				</button>)}
+			</>}
+		</>}
+	</section>;
+}
+
 function EventSource({event}: {event: Event}) {
 	const [feedback, show] = useState('');
 	const expired = () => !(Date.parse(event.end) > Date.now());
@@ -276,6 +339,7 @@ function EventSource({event}: {event: Event}) {
 	if (event.game === 'Splatoon 3' && event.id === 's3/' + Math.floor(Date.parse(event.start) / 1000)) {
 		return <><a href="https://splat.openpak.org/splatoon3" target="_blank" rel="noopener noreferrer"
 			onClick={e => { if (expired()) e.preventDefault(); }}>View OpenSplat schedule</a>
+			<RotationSquads event={event} />
 			<VerseDraft kind="s3" id={event.id.slice(3)} end={event.end} /></>;
 	}
 	const edition = event.game === 'Mario Kart 8 · Wii U' ? 'Wii U' :

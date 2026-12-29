@@ -285,3 +285,16 @@
 .eventDetails span[role='status'] {
 	user-select: text;
 }
+.squads {
+	display: grid;
+	gap: 0.5rem;
+	overflow-wrap: anywhere;
+}
+.squads > div {
+	border-inline-start: 2px solid var(--brand-primary);
+	padding-inline-start: 0.75rem;
+}
+.squads button:disabled {
+	opacity: 0.65;
+	cursor: default;
+}

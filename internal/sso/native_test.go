@@ -38,6 +38,23 @@ func TestNativeBridge(t *testing.T) {
 	}
 	a := p.claims(Profile{ID: "privateA"})["sub"].(string)
 	peer := p.claims(Profile{ID: "privateB"})["sub"].(string)
+	pair := func(x, y string, local bool) *httptest.ResponseRecorder {
+		return call("/squad-pair", `{"actor":"`+x+`","peer":"`+y+`"}`, local)
+	}
+	if pair(a, peer, false).Code != 403 || pair(a, a, true).Code != 403 ||
+		pair(a, "privateB", true).Code != 403 || strings.TrimSpace(pair(a, peer, true).Body.String()) != `{"value":"allow"}` {
+		t.Fatal("squad policy boundary")
+	}
+	denied = "privateB"
+	if pair(a, peer, true).Code != 403 || pair(peer, a, true).Code != 403 {
+		t.Fatal("revoked squad member")
+	}
+	denied = ""
+	b.Home = syntheticDirectory{blocked: true}
+	if strings.TrimSpace(pair(peer, a, true).Body.String()) != `{"value":"deny"}` {
+		t.Fatal("blocked squad")
+	}
+	b.Home = home
 	alert := func(sub string, local bool) int {
 		return call("/companion-alert", `{"actor":"`+sub+`"}`, local).Code
 	}

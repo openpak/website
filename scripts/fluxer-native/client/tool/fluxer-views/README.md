@@ -131,3 +131,13 @@ and check both editions and rotation times with `node check-cards.cjs`.
 The Calendar toolbar keeps **Cup results** available even with an empty
 or stale feed. It opens the public OpenKart Weekend Cups page without
 passing account data, event text or tournament codes.
+
+### Rotation squads
+
+Web and desktop use the signed-in Fluxer transport for
+`POST /users/@me/openpak/squads` after the player asks to find a squad on
+a current or upcoming Splatoon 3 rotation. The server chooses the actor,
+schedule, available modes and roster visibility. Refresh is manual.
+No automatic recruitment, messages, game launch or console handoff.
+Run `node check-cards.cjs` to exercise the controls with a simulated transport.
+The server must also pass its native squad tests before rollout.

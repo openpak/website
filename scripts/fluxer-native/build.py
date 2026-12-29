@@ -125,7 +125,7 @@ s = s.replace(needle, needle.replace("    return shaped", """    if (shaped ?? r
       void opCompanionDM(authChannel.channel, params.user.id, message).catch(() => {});
     }
     return shaped"""))
-for module in ["transport.js", "provider.js", "access.js", "enrollment.js", "reconcile.js", "reviewer.js", "switch-alerts.js", "switch-resume.js", "community-ingress.js"]:
+for module in ["transport.js", "provider.js", "access.js", "enrollment.js", "reconcile.js", "reviewer.js", "switch-alerts.js", "switch-resume.js", "community-ingress.js", "rotation-squads.mjs", "squad-api.js"]:
     s += "\n" + Path(__file__).with_name(module).read_text()
 # The entry point validates attachment tokens, OAuth and administrative keys
 # separately from the normal user session and gateway authentication path.
@@ -145,7 +145,7 @@ def inject(old, new):
     entry = entry.replace(old, new)
 
 
-inject("  getAuthSessionByToken,", "  getAuthSessionByToken, opCredentialAllowed, opStart, opWelcome, opSwitchConsent, opBindSwitchProfile, opResumeSwitchProfile, opSwitchLogin,")
+inject("  getAuthSessionByToken,", "  getAuthSessionByToken, opCredentialAllowed, opStart, opWelcome, opSquadRequest, opSwitchConsent, opBindSwitchProfile, opResumeSwitchProfile, opSwitchLogin,")
 subscribe = '  app.post(\n    "/users/@me/push/subscribe",'
 inject(subscribe, """  app.post(
     "/auth/openpak/switch-login",
@@ -156,6 +156,13 @@ inject(subscribe, """  app.post(
     "/auth/openpak/switch-resume",
     RateLimitMiddleware(RateLimitConfigs.AUTH_HANDOFF_INITIATE),
     opResumeSwitchProfile
+  );
+  app.post(
+    "/users/@me/openpak/squads",
+    RateLimitMiddleware(RateLimitConfigs.USER_PUSH_SUBSCRIBE),
+    LoginRequired,
+    DefaultUserOnly,
+    opSquadRequest
   );
   app.post(
     "/users/@me/openpak/welcome",
