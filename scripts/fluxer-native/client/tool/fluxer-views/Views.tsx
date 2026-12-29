@@ -42,7 +42,7 @@ function useFeed<T>(path: string, key: string, interval: number, maxAge?: number
 					if (maxAge !== undefined) {
 						const checked = typeof body.checked === 'string' ? Date.parse(body.checked) : NaN;
 						const remaining = checked + maxAge - Date.now();
-						if (!Number.isFinite(remaining) || remaining <= 0) throw Error();
+						if (!Number.isFinite(remaining) || remaining <= 0 || remaining > maxAge + 60000) throw Error();
 						window.clearTimeout(expiry);
 						expiry = window.setTimeout(() => setFailed(true), Math.min(remaining, maxAge));
 					}
@@ -245,6 +245,41 @@ function downloadEvent(event: Event, remind: boolean) {
 	window.setTimeout(() => URL.revokeObjectURL(link.href), 60000);
 }
 
+// Pakka namespaces cups by edition. Cup numbers alone are ambiguous.
+function EventSource({event}: {event: Event}) {
+	const [feedback, show] = useState('');
+	const expired = () => !(Date.parse(event.end) > Date.now());
+	if (expired()) return null;
+	if (event.game === 'Splatoon 3' && event.id === 's3/' + Math.floor(Date.parse(event.start) / 1000)) {
+		return <a href="https://splat.openpak.org/splatoon3" target="_blank" rel="noopener noreferrer"
+			onClick={e => { if (expired()) e.preventDefault(); }}>View OpenSplat schedule</a>;
+	}
+	const edition = event.game === 'Mario Kart 8 · Wii U' ? 'Wii U' :
+		event.game === 'Mario Kart 8 Deluxe · Switch' ? 'Switch' : null;
+	if (!edition || !event.id.startsWith(event.game + '/')) return null;
+	const id = event.id.slice(event.game.length + 1);
+	if (!/^[1-9][0-9]{0,9}$/.test(id) || Number(id) > 0xffffffff) return null;
+	const url = 'https://kart.openpak.org' + (edition === 'Switch' ? '/mk8d' : '') + '/tournaments/' + id;
+	const code = /^Tournament code ([0-9]{12})(?:\n|$)/.exec(event.detail ?? '')?.[1];
+	async function copy() {
+		if (!code || expired()) return;
+		try {
+			await navigator.clipboard.writeText(code);
+			show(edition + ' code copied');
+		} catch {
+			show('Copy the code manually · ' + code);
+		}
+	}
+	return (
+		<div className={css.controls}>
+			<a href={url} target="_blank" rel="noopener noreferrer"
+				onClick={e => { if (expired()) e.preventDefault(); }}>View {edition} cup on OpenKart</a>
+			{code && <button onClick={copy}>Copy {edition} code</button>}
+			<span role="status">{feedback}</span>
+		</div>
+	);
+}
+
 function EventDetails({event, games, stale}: {event: Event; games: Game[]; stale: boolean}) {
 	const [remind, setRemind] = useState(false);
 	const [name, platform] = event.game.split(' · ');
@@ -265,6 +300,7 @@ function EventDetails({event, games, stale}: {event: Event; games: Game[]; stale
 			<small>Local time</small>
 			{Date.parse(event.end) <= now ? <p>Event ended</p> : stale ? <p>Refresh the schedule before saving.</p> : (
 				<>
+					<EventSource key={event.detail} event={event} />
 					{canRemind && (
 						<label>
 							<input type="checkbox" checked={remind} onChange={e => setRemind(e.target.checked)} />

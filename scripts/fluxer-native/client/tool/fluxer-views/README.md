@@ -98,6 +98,13 @@ optional 15-minute alarms. The link always covers all games. The client
 doesn't read or write the player's calendar. Users paste the link into
 their calendar app, which controls refresh and alarm delivery.
 
+Event details derive OpenKart links from the matching game and numeric
+cup ID. Wii U uses `/tournaments/{id}` and Switch uses `/mk8d/tournaments/{id}`.
+Only a 12-digit code on the first tournament line can be copied. Splatoon 3
+rotations link to OpenSplat when the slot ID matches the start time.
+No destination is read from free text. Stale and ended entries omit these
+actions.
+
 A calendar download is a local iCalendar snapshot of one event. The file
 contains its public event ID, title, game and UTC times. The 15-minute
 display alarm is opt-in and only offered before its trigger time.

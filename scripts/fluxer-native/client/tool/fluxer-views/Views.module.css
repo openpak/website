@@ -274,3 +274,13 @@
 	flex-basis: 21rem;
 	box-sizing: border-box;
 }
+
+.eventDetails a {
+	display: inline-block;
+	margin: 0.5rem 0;
+	text-decoration: underline;
+	color: var(--text-link, currentColor);
+}
+.eventDetails span[role='status'] {
+	user-select: text;
+}

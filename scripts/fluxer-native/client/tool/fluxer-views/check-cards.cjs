@@ -187,6 +187,38 @@ async function check() {
 		await retry.click();
 		await page.getByText('Event ended').waitFor();
 		assert.equal(await save.count(),0);
+		const wii = 'Mario Kart 8 · Wii U';
+		const nx = 'Mario Kart 8 Deluxe · Switch';
+		const preview = async (game,id,detail='Tournament code 012345678901\nTeam scores') => {
+			Object.assign(event,{game,id,detail,title:'Sample',end:'2026-03-10T18:00:00Z'});
+			await page.evaluate(() => window.showGuides());
+			await page.getByLabel('Search guides').waitFor();
+			await page.evaluate(() => window.showCalendar());
+			await page.getByText('Event details', {exact:true}).click();
+		};
+		await page.evaluate(() => Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copiedURL=text;}}}));
+		for (const [game,consoleName,path] of [[wii,'Wii U',''],[nx,'Switch','/mk8d']]) {
+			await preview(game,game+'/42');
+			assert.equal(await details.locator('a').getAttribute('href'),'https://kart.openpak.org'+path+'/tournaments/42');
+			await page.getByText('Copy '+consoleName+' code').click();
+			await page.getByText(consoleName+' code copied').waitFor();
+			assert.equal(await page.evaluate(()=>window.copiedURL),'012345678901');
+		}
+		await preview(nx,nx+'/42','Tournament code 0123456789012');
+		assert.equal(await details.getByText('Copy Switch code').count(),0);
+		await preview(nx,wii+'/42');
+		assert.equal(await details.locator('a').count(),0);
+		await preview(nx,nx+'/42?x=3');
+		assert.equal(await details.locator('a').count(),0);
+		await preview('Splatoon 3','s3/42','');
+		assert.equal(await details.locator('a').count(),0);
+		await preview('Splatoon 3','s3/'+Date.parse(event.start)/1000,'');
+		assert.equal(await details.locator('a').getAttribute('href'),'https://splat.openpak.org/splatoon3');
+		checked = '2026-03-10T11:00:00Z';
+		await page.clock.fastForward(301000);
+		await retry.waitFor();
+		assert.equal(await details.locator('a').count(),0);
+		console.log('PASS edition-specific codes, cup pages, rotation timestamps and stale actions');
 		console.log('PASS event artwork, local dates, optional alarm, text escaping, stale and ended events');
 
 	} finally {
