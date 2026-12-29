@@ -19,26 +19,43 @@ function Lobbies() {
 	const [query, search] = useState('');
 	const [open, toggle] = useState(false);
 	const [friends, onlyFriends] = useState(false);
+	const [publicOnly, onlyPublic] = useState(false);
 	const [data, show] = useState<Snapshot>();
 	const [error, fail] = useState(false);
 	useEffect(() => {
-		let stopped = false;
-		let timer: number;
-		async function refresh() {
-			try {
-				const {body} = await http.post<Snapshot>('/users/@me/openpak/lobbies', {body:{}});
-				if (!body || !Array.isArray(body.rooms) || !body.total) throw Error();
-				if (!stopped) {show(body); fail(false);}
-			} catch {
-				if (!stopped) {show(undefined); fail(true);}
-			}
-			if (!stopped) timer = window.setTimeout(refresh, 15000);
+		let timer: number | undefined;
+		let request: AbortController | undefined;
+		function stop() {
+			window.clearTimeout(timer);
+			request?.abort();
 		}
-		void refresh();
-		return () => {stopped = true; window.clearTimeout(timer);};
+		async function refresh() {
+			request = new AbortController();
+			const {signal} = request;
+			try {
+				const {body} = await http.post<Snapshot>('/users/@me/openpak/lobbies', {body:{}, signal});
+				if (!body || !Array.isArray(body.rooms) || !body.total) throw Error();
+				if (!signal.aborted) {show(body); fail(false);}
+			} catch {
+				if (!signal.aborted) {show(undefined); fail(true);}
+			}
+			if (!signal.aborted) timer = window.setTimeout(refresh, 15000);
+		}
+		function visibilityChanged() {
+			stop();
+			show(undefined);
+			fail(false);
+			if (!document.hidden) void refresh();
+		}
+		document.addEventListener('visibilitychange', visibilityChanged);
+		visibilityChanged();
+		return () => {
+			document.removeEventListener('visibilitychange', visibilityChanged);
+			stop();
+		};
 	}, []);
 	const rooms = data?.rooms ?? [];
-	const shown = rooms.filter(r => (!open || r.players < r.capacity) && (!friends || r.friends.length) &&
+	const shown = rooms.filter(r => (!open || r.players < r.capacity) && (!friends || r.friends.length) && (!publicOnly || !r.private) &&
 		r.title.toLowerCase().includes(query.trim().toLowerCase()));
 	return <section className={styles.body} aria-label="Game sessions">
 		<div className={styles.lobbies}>
@@ -55,12 +72,15 @@ function Lobbies() {
 					<input type="search" aria-label="Find a game" placeholder="Find a game" value={query} onChange={e => search(e.target.value)}/>
 					<button type="button" aria-pressed={open} onClick={() => toggle(!open)}>Open seats only</button>
 					<button type="button" aria-pressed={friends} onClick={() => onlyFriends(!friends)}>With friends</button>
+					<button type="button" aria-pressed={publicOnly} onClick={() => onlyPublic(!publicOnly)}>Public only</button>
+					{(query || open || friends || publicOnly) && <button type="button" onClick={() => {
+						search(''); toggle(false); onlyFriends(false); onlyPublic(false);
+					}}>Clear filters</button>}
 				</div>
 				{!shown.length && <div className={styles.lobbyEmpty}>
 					<GameControllerIcon weight="duotone" size={76}/>
 					<strong>{rooms.length ? 'No matching sessions' : data.responding ? 'No sessions reported' : 'Sessions unavailable'}</strong>
-					{rooms.length ? <button type="button" onClick={() => {search(''); toggle(false); onlyFriends(false);}}>Clear filters</button>
-						: <span>This dashboard updates automatically.</span>}
+					{!rooms.length && <span>This dashboard updates automatically.</span>}
 				</div>}
 				<div className={styles.lobbyGrid}>
 					{shown.map((r,index) =>

@@ -1,7 +1,10 @@
 # OpenPak views for Fluxer
 
 The official #lobbies channel opens a session dashboard. POST /users/@me/openpak/lobbies
-refreshes every 15 seconds while mounted. Private sessions remain marked private,
+refreshes every 15 seconds while visible. Hiding the document cancels the request
+and clears all room data. Showing it refreshes immediately with the same search
+and filters. Public only excludes restricted sessions even when friends are present.
+Private sessions remain marked private,
 including those with visible friends. Switching accounts discards the entire view.
 
 Games cards show `0 playing` when no count is reported for a title.
