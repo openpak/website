@@ -195,3 +195,14 @@ to exercise the wrapper with stub permissions and channel data.
 Calendar opens on the month grid. Select a day for its agenda, then expand
 an event for the full description and calendar actions. Missing artwork
 uses a game initial. Back to month retains the date and game filter.
+
+### Shared account pictures
+
+The avatar patch uses Fluxer's animation check and prepares only global
+account pictures after crop, Skip or direct selection. Valid PNG/JPEG up
+to 4 MiB and 4096 pixels per side pass through. Other supported stills
+become PNG at up to 512 pixels on the longest side. Per-guild avatars
+and banners retain upstream behavior. An identity change discards pending
+picker results. With playwright-core, esbuild and Chromium available,
+run `node tool/fluxer-views/check-avatar.cjs "$export_dir"` after applying
+the patches. Set CHROMIUM to override /usr/bin/chromium.

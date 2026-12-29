@@ -1,0 +1,161 @@
+diff --git a/fluxer_app/src/features/user/components/modals/tabs/MyProfileTab.tsx b/fluxer_app/src/features/user/components/modals/tabs/MyProfileTab.tsx
+--- a/fluxer_app/src/features/user/components/modals/tabs/MyProfileTab.tsx
++++ b/fluxer_app/src/features/user/components/modals/tabs/MyProfileTab.tsx
+@@ -709,19 +709,27 @@
+|		},
+|		[form],
+|	);
++	const avatarIdentity = useRef(profileIdentityKey);
++	useEffect(() => {
++		avatarIdentity.current = profileIdentityKey;
++		return () => {
++			avatarIdentity.current = null;
++		};
++	}, [profileIdentityKey]);
+|	const handleAvatarChange = useCallback(
+|		(base64: string) => {
++			if (!profileIdentityKey || avatarIdentity.current !== profileIdentityKey) return;
+|			form.setValue('avatar', base64);
+|			transitionAvatarAsset({type: 'asset.uploaded', previewUrl: base64});
+|			form.clearErrors('avatar');
+|		},
+-		[form, transitionAvatarAsset],
++		[form, profileIdentityKey, transitionAvatarAsset],
+|	);
+|	const handleAvatarClear = useCallback(() => {
+|		form.setValue('avatar', null);
+|		transitionAvatarAsset({type: 'asset.cleared'});
+|	}, [form, transitionAvatarAsset]);
+-	const {openChangeAvatar} = useChangeAvatarAction({onAvatarChange: handleAvatarChange});
++	const {openChangeAvatar} = useChangeAvatarAction({onAvatarChange: handleAvatarChange, isPerGuildProfile});
+|	const handleBannerChange = useCallback(
+|		(base64: string) => {
+|			form.setValue('banner', base64);
+diff --git a/fluxer_app/src/features/user/components/modals/tabs/my_profile_tab/AvatarUploader.tsx b/fluxer_app/src/features/user/components/modals/tabs/my_profile_tab/AvatarUploader.tsx
+--- a/fluxer_app/src/features/user/components/modals/tabs/my_profile_tab/AvatarUploader.tsx
++++ b/fluxer_app/src/features/user/components/modals/tabs/my_profile_tab/AvatarUploader.tsx
+@@ -13,6 +13,7 @@
+|import {GlobalLimits} from '@app/features/app/utils/GlobalLimits';
+|import {LimitResolver} from '@app/features/app/utils/LimitResolverAdapter';
+|import {isLimitToggleEnabled} from '@app/features/app/utils/LimitUtils';
++import {prepareAccountAvatar} from '@app/features/openpak/avatar';
+|import type {Gif} from '@app/features/expressions/commands/GifCommands';
+|import {AssetCropModal, AssetType} from '@app/features/expressions/components/modals/AssetCropModal';
+|import {openAssetSourceModal} from '@app/features/expressions/components/modals/AssetSourceModal';
+@@ -122,11 +123,13 @@
+|}
+|
+|interface ChangeAvatarActionOptions {
++	isPerGuildProfile: boolean;
+|	onAvatarChange: (base64: string) => void;
+|	requireAnimatedAvatarEntitlement?: boolean;
+|}
+|
+|export function useChangeAvatarAction({
++	isPerGuildProfile,
+|	onAvatarChange,
+|	requireAnimatedAvatarEntitlement = true,
+|}: ChangeAvatarActionOptions) {
+@@ -136,7 +139,7 @@
+|		{feature_animated_avatar: LimitResolver.resolve({key: 'feature_animated_avatar', fallback: 0})},
+|		'feature_animated_avatar',
+|	);
+-	const canUploadAnimatedAvatar = !requireAnimatedAvatarEntitlement || hasAnimatedAvatarEntitlement;
++	const canUploadAnimatedAvatar = isPerGuildProfile && (!requireAnimatedAvatarEntitlement || hasAnimatedAvatarEntitlement);
+|	const processAvatarFile = useCallback(
+|		async (file: File) => {
+|			if (file.size > GlobalLimits.getAvatarMaxSize()) {
+@@ -161,7 +164,7 @@
+|			}
+|			const {format, animated} = svg ? {format: 'unknown', animated: false} : await inspectImageFile(file);
+|			if (animated && !canUploadAnimatedAvatar) {
+-				if (shouldShowPremiumFeatures()) {
++				if (isPerGuildProfile && shouldShowPremiumFeatures()) {
+|					ModalCommands.push(
+|						modal(() => (
+|							<ConfirmModal
+@@ -228,8 +231,20 @@
+|				return;
+|			}
+|			const base64 = svg ? await readImageFileAsUploadDataUrl(file) : await readBlobAsDataUrl(file);
++			const finish = async (value: string | Blob) => {
++				try {
++					const url = typeof value === 'string' ? value : await readBlobAsDataUrl(value);
++					onAvatarChange(isPerGuildProfile ? url : await prepareAccountAvatar(url));
++				} catch {
++					showGenericErrorModal({
++						title: i18n._(COULDN_T_UPLOAD_AVATAR_DESCRIPTOR),
++						message: i18n._(FAILED_TO_PROCESS_CROPPED_IMAGE_DESCRIPTOR),
++						dataFlx: 'user.user-error-modal-utils.show-user-error-modal.generic-error-modal',
++					});
++				}
++			};
+|			if (!croppable) {
+-				onAvatarChange(base64);
++				await finish(base64);
+|				return;
+|			}
+|			ModalCommands.push(
+@@ -237,33 +252,14 @@
+|					<AssetCropModal
+|						assetType={AssetType.AVATAR}
+|						imageUrl={base64}
+-						onCropComplete={(croppedBlob) => {
+-							void readBlobAsDataUrl(croppedBlob).then(
+-								(croppedBase64) => {
+-									onAvatarChange(croppedBase64);
+-								},
+-								() => {
+-									showGenericErrorModal({
+-										title: i18n._(COULDN_T_UPLOAD_AVATAR_DESCRIPTOR),
+-										message: i18n._(FAILED_TO_PROCESS_CROPPED_IMAGE_DESCRIPTOR),
+-										dataFlx: 'user.user-error-modal-utils.show-user-error-modal.generic-error-modal',
+-									});
+-								},
+-							);
+-						}}
+-						onSkip={
+-							isAnimatedAvif
+-								? undefined
+-								: () => {
+-										onAvatarChange(base64);
+-									}
+-						}
++						onCropComplete={(blob) => void finish(blob)}
++						onSkip={isAnimatedAvif ? undefined : () => void finish(base64)}
+|						data-flx="user.my-profile-tab.avatar-uploader.handle-avatar-upload.asset-crop-modal"
+|					/>
+|				)),
+|			);
+|		},
+-		[canUploadAnimatedAvatar, onAvatarChange, i18n],
++		[canUploadAnimatedAvatar, isPerGuildProfile, onAvatarChange, i18n],
+|	);
+|	const showAvatarUploadError = useCallback(() => {
+|		showGenericErrorModal({
+@@ -299,7 +295,7 @@
+|				maxSize: formatFileSize(getFormattingLocale(), GlobalLimits.getAvatarMaxSize()),
+|				recommendedSize: AVATAR_RECOMMENDED_SIZE_LABEL,
+|			});
+-		} else if (shouldShowPremiumFeatures()) {
++		} else if (isPerGuildProfile && shouldShowPremiumFeatures()) {
+|			uploadHint = formatImageUploadRecommendedHintWithNote(i18n, {
+|				formats: STATIC_IMAGE_FORMATS,
+|				maxSize: formatFileSize(getFormattingLocale(), GlobalLimits.getAvatarMaxSize()),
+@@ -322,7 +318,7 @@
+|			onPickUpload: handlePickAvatarFile,
+|			onSelectGif: (gif) => void handleSelectAvatarGif(gif),
+|		});
+-	}, [canUploadAnimatedAvatar, handlePickAvatarFile, handleSelectAvatarGif, i18n]);
++	}, [isPerGuildProfile, canUploadAnimatedAvatar, handlePickAvatarFile, handleSelectAvatarGif, i18n]);
+|	return {canUploadAnimatedAvatar, openChangeAvatar: handleAvatarUpload};
+|}
+|
+@@ -342,6 +338,7 @@
+|		const {i18n} = useLingui();
+|		const {canUploadAnimatedAvatar, openChangeAvatar: handleAvatarUpload} = useChangeAvatarAction({
+|			onAvatarChange,
++			isPerGuildProfile,
+|			requireAnimatedAvatarEntitlement,
+|		});
+|		const getAvatarModeOptions = useCallback(
