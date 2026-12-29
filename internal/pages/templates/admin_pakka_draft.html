@@ -20,6 +20,12 @@
 {{with .Row.Result}}<div class="card p-4 mb-4"><strong>Delivery receipts</strong>
 {{range $key,$value := .Refs}}<p class="break-anywhere">{{$key}} · {{$value}}</p>{{end}}
 {{if eq .Status "partial"}}<p>OpenVerse has received this post. Approving again retries News only.</p>{{end}}</div>{{end}}
+{{if and (eq .Row.Action.Tool "community.publish") .Row.Preview}}
+<section class="card mb-4 p-4 break-anywhere">
+  <h2 class="mb-2 font-semibold">Submitted bulletin</h2>
+  <p class="whitespace-pre-wrap">{{.Row.Preview}}</p>
+</section>
+{{end}}
 {{if .CanAct}}
 <form method="post" action="/admin/pakka/{{.Row.ID}}/approve" class="form-stack mb-6 max-w-2xl">
   <input type="hidden" name="csrf" value="{{.CSRF}}">

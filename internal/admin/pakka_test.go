@@ -586,3 +586,20 @@ func TestPrivateAdvice(t *testing.T) {
 		t.Fatalf("private response %d", rec.Code)
 	}
 }
+
+func TestCommunityReviewShowsSubmittedAudience(t *testing.T) {
+	s, mux, _, _ := pakkaAdmin(t)
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/publisher/drafts/abcd1234" || r.Method != "GET" {
+			t.Error("unexpected request")
+		}
+		w.Write([]byte(`{"draft":{"id":"abcd1234","status":"pending","action":{"tool":"community.publish","category":"announcement","bulletin":"cup","revision":1,"title":"Weekend","body":"Sunday"},"preview":"channels/42 · roles [Switch] <script>invalid()</script>"}}`))
+	}))
+	defer backend.Close()
+	s.Pakka = NewPakkaAPI(backend.URL, "pk-admin")
+	page := get(mux, "/admin/pakka/abcd1234").Body.String()
+	i := strings.Index(page, "channels/42 · roles [Switch] &lt;script&gt;")
+	if i < 0 || i >= strings.Index(page, `name="body"`) || strings.Contains(page, "<script>invalid()") {
+		t.Fatal("missing or unsafe preview before editor")
+	}
+}
