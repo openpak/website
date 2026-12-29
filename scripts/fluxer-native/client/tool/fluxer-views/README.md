@@ -161,3 +161,17 @@ client. Verify packaged builds separately on each OS.
 On Linux, use a temporary profile with a StatusNotifier host. Hide the
 window, change the unread badge and check the tooltip, then open Updates
 and Direct Messages from the menu. Confirm that Quit releases the tray.
+
+### Account security
+
+The account overlay keeps the Fluxer settings shell, section anchors,
+streamer privacy gate, authorized apps, devices and blocked users. Password,
+two-factor setup and deletion open the corresponding OpenPak account
+sections in an external browser. These links carry no profile or session
+parameters. Check the browser account before confirming a change.
+
+After applying the overlay, run `node check-account.cjs "$export_dir"`
+with esbuild and playwright-core on NODE_PATH and Chromium available.
+The test renders the patched rows and search index at 320 and 1280 pixels
+with stub buttons and English descriptors. It checks callbacks, not the
+contents of the downstream dialogs. Test an authenticated session separately.

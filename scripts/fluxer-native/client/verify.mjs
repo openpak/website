@@ -42,6 +42,7 @@ function feature(name, match) {
 }
 feature('openpak/Views.tsx', /openpak\.org/);
 feature('openpak/Views.tsx', /Share to OpenVerse/);
+feature('openpak/AccountSecurity.tsx', /openpak\.org\/account#/);
 feature('openpak/Welcome.tsx', /data-openpak-welcome/);
 feature('openpak/Welcome.tsx', /openpak\/welcome/);
 feature('openpak/community.ts', /1582532041214263297/);

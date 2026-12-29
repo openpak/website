@@ -1,0 +1,120 @@
+diff --git a/fluxer_app/src/features/user/components/modals/tabs/account_security_tab/AccountSecuritySections.tsx b/fluxer_app/src/features/user/components/modals/tabs/account_security_tab/AccountSecuritySections.tsx
+--- a/fluxer_app/src/features/user/components/modals/tabs/account_security_tab/AccountSecuritySections.tsx
++++ b/fluxer_app/src/features/user/components/modals/tabs/account_security_tab/AccountSecuritySections.tsx
+@@ -5,9 +5,7 @@
+|import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
+|import {modal} from '@app/features/ui/commands/ModalCommands';
+|import {AuthorizedAppsManagementModal} from '@app/features/user/components/modals/tabs/account_security_tab/AccountManagementModals';
+-import {AccountTabContent} from '@app/features/user/components/modals/tabs/account_security_tab/AccountTab';
+-import {DangerZoneTabContent} from '@app/features/user/components/modals/tabs/account_security_tab/DangerZoneTab';
+-import {SecurityTabContent} from '@app/features/user/components/modals/tabs/account_security_tab/SecurityTab';
++import {AccountTabContent, DangerZoneTabContent, SecurityTabContent} from '@app/features/openpak/AccountSecurity';
+|import {BlockedUsersContent} from '@app/features/user/components/modals/tabs/BlockedUsersTab';
+|import {LinkedDevicesManagementModal} from '@app/features/user/components/modals/tabs/DevicesTab';
+|import type {AccountSettingsManagementSectionId} from '@app/features/user/components/settings_utils/SettingsNavigationGroups';
+diff --git a/fluxer_app/src/features/user/components/settings_utils/search_index/AccountSecurityIndex.ts b/fluxer_app/src/features/user/components/settings_utils/search_index/AccountSecurityIndex.ts
+--- a/fluxer_app/src/features/user/components/settings_utils/search_index/AccountSecurityIndex.ts
++++ b/fluxer_app/src/features/user/components/settings_utils/search_index/AccountSecurityIndex.ts
+@@ -150,7 +150,7 @@
+|	message: 'Delete your account',
+|	comment: 'Settings search entry description. One-line summary of what the settings search entry controls.',
+|});
+-export const accountSecurityIndex: Array<SearchableSettingDescriptor> = [
++const localAccountSecurityIndex: Array<SearchableSettingDescriptor> = [
+|	{
+|		id: 'account-email',
+|		tabType: 'account_security',
+@@ -273,3 +273,7 @@
+|		description: DELETE_YOUR_ACCOUNT_DESCRIPTOR,
+|	},
+|];
++
++export const accountSecurityIndex = localAccountSecurityIndex.filter(({id}) =>
++	['account-password', 'account-2fa', 'account-delete'].includes(id),
++);
+diff --git a/fluxer_app/src/features/user/components/settings_utils/section_registry/AccountSecuritySections.ts b/fluxer_app/src/features/user/components/settings_utils/section_registry/AccountSecuritySections.ts
+--- a/fluxer_app/src/features/user/components/settings_utils/section_registry/AccountSecuritySections.ts
++++ b/fluxer_app/src/features/user/components/settings_utils/section_registry/AccountSecuritySections.ts
+@@ -1,36 +1,26 @@
+|// SPDX-License-Identifier: AGPL-3.0-or-later
+|
+-import {EMAIL_DESCRIPTOR, PASSWORD_DESCRIPTOR} from '@app/features/i18n/utils/CommonMessageDescriptors';
++import {PASSWORD_DESCRIPTOR} from '@app/features/i18n/utils/CommonMessageDescriptors';
+|import {shouldShowClaimedAccountSettings} from '@app/features/user/components/settings_utils/SettingsVisibility';
+|import type {SectionDefinition} from '@app/features/user/components/settings_utils/section_registry/SectionRegistryTypes';
+|import {
+|	ACCOUNT_DESCRIPTOR,
+-	ADDRESS_DESCRIPTOR,
+|	AUTHENTICATION_DESCRIPTOR,
+|	AUTHENTICATOR_DESCRIPTOR,
+|	AUTHORIZED_APPS_DESCRIPTOR,
+|	BACKUP_CODES_DESCRIPTOR,
+-	BIOMETRIC_DESCRIPTOR,
+-	BIOMETRICS_DESCRIPTOR,
+|	BLOCKED_USERS_DESCRIPTOR,
+|	CHANGE_PASSWORD_DESCRIPTOR,
+|	CLOSE_ACCOUNT_DESCRIPTOR,
+|	CODES_DESCRIPTOR,
+-	CONTACT_DESCRIPTOR,
+|	CREDENTIALS_DESCRIPTOR,
+|	DELETE_DESCRIPTOR,
+-	FINGERPRINT_DESCRIPTOR,
+|	LINKED_DEVICES_DESCRIPTOR,
+|	LOGIN_DESCRIPTOR,
+-	MAIL_DESCRIPTOR,
+|	TWO_FA_DESCRIPTOR as MESSAGE_2FA_DESCRIPTOR,
+-	PASSKEY_DESCRIPTOR,
+-	PASSKEYS_DESCRIPTOR,
+-	PASSWORDLESS_DESCRIPTOR,
+|	RECOVERY_DESCRIPTOR,
+|	REMOVE_DESCRIPTOR,
+|	SECURITY_DESCRIPTOR as SECURITY_2_DESCRIPTOR,
+-	SECURITY_KEY_DESCRIPTOR,
+|	TWO_FACTOR_DESCRIPTOR,
+|} from '@app/features/user/components/settings_utils/section_registry/SharedDescriptors';
+|import {msg} from '@lingui/core/macro';
+@@ -54,15 +44,7 @@
+|	comment: 'Settings search synonym. Used to match this term when the user types it in the settings search bar.',
+|});
+|
+-const WEBAUTHN_DESCRIPTOR = msg({
+-	message: 'WebAuthn',
+-	comment: 'Settings search synonym. Used to match this term when the user types it in the settings search bar.',
+-});
+|
+-const YUBIKEY_DESCRIPTOR = msg({
+-	message: 'YubiKey',
+-	comment: 'Settings search synonym. Used to match this term when the user types it in the settings search bar.',
+-});
+|
+|const ACCOUNT_REMOVAL_DESCRIPTOR = msg({
+|	message: 'Account removal',
+@@ -95,10 +77,6 @@
+|		label: SIGN_IN_DETAILS_DESCRIPTOR,
+|		keywords: [
+|			ACCOUNT_DESCRIPTOR,
+-			EMAIL_DESCRIPTOR,
+-			MAIL_DESCRIPTOR,
+-			ADDRESS_DESCRIPTOR,
+-			CONTACT_DESCRIPTOR,
+|			PASSWORD_DESCRIPTOR,
+|			CREDENTIALS_DESCRIPTOR,
+|			LOGIN_DESCRIPTOR,
+@@ -128,17 +106,6 @@
+|			RECOVERY_DESCRIPTOR,
+|			CODES_DESCRIPTOR,
+|			MESSAGE_2FA_BACKUP_DESCRIPTOR,
+-			PASSKEY_DESCRIPTOR,
+-			PASSKEYS_DESCRIPTOR,
+-			WEBAUTHN_DESCRIPTOR,
+-			PASSWORDLESS_DESCRIPTOR,
+-			'Face ID',
+-			'Touch ID',
+-			BIOMETRIC_DESCRIPTOR,
+-			BIOMETRICS_DESCRIPTOR,
+-			FINGERPRINT_DESCRIPTOR,
+-			SECURITY_KEY_DESCRIPTOR,
+-			YUBIKEY_DESCRIPTOR,
+|			AUTHORIZED_APPS_DESCRIPTOR,
+|			LINKED_DEVICES_DESCRIPTOR,
+|		],
