@@ -112,3 +112,8 @@ Expired feeds and ended events cannot be exported. No invitation is sent.
 
 Run the grid regression check for artwork selection, UTF-8 line folding,
 escaped event text, optional alarms, expired feeds and completed events.
+
+The Updates layout mounts Welcome.tsx only for the OpenPak guild and signed-in
+user. Copy Welcome.tsx and check-welcome.cjs to the same test directory as
+check-cards.cjs and run `node check-welcome.cjs`. Its mock replaces only the
+authenticated REST transport. The test uses no account or external links.

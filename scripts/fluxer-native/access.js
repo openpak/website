@@ -19,8 +19,17 @@ async function opRemember(m, id) {
   const prior = opState.enrolled[m.sub];
   if (prior && prior.id !== key) throw Error('identity changed');
   if (prior && !prior.denied) return false;
-  opState.enrolled[m.sub] = { id: key, ref: m.ref };
-  await opSave();
+  // Missing flags on legacy enrollments mean the greeting is already complete.
+  const next = { id: key, ref: m.ref };
+  if (!prior || prior.welcome === true) next.welcome = true;
+  opState.enrolled[m.sub] = next;
+  try {
+    await opSave();
+  } catch (error) {
+    if (prior) opState.enrolled[m.sub] = prior;
+    else delete opState.enrolled[m.sub];
+    throw error;
+  }
   return true;
 }
 
@@ -46,4 +55,32 @@ async function opSuspend(service, sub, entry) {
     entry.revoked = true;
     await opSave();
   }
+}
+
+export async function opWelcome(ctx) {
+  ctx.header('Cache-Control', 'private, no-store');
+  const user = ctx.get('user');
+  const session = ctx.get('authSession');
+  if (!user || !session || session.userId !== user.id || session.isExpiredSsoSession())
+    return ctx.body(null, 403);
+  const input = await ctx.req.json().catch(() => null);
+  if (!input || Object.keys(input).length !== 1 || !['read', 'dismiss'].includes(input.action))
+    return ctx.body(null, 400);
+  const sub = await opSubject(user.id);
+  if (!sub || !await opSessionAllowed(user.id)) return ctx.body(null, 403);
+  return opRun(async () => {
+    await opLoad();
+    const entry = opState.enrolled?.[sub];
+    if (!entry || entry.denied || entry.id !== String(user.id)) return ctx.body(null, 403);
+    if (input.action === 'dismiss' && entry.welcome === true) {
+      delete entry.welcome;
+      try {
+        await opSave();
+      } catch {
+        entry.welcome = true;
+        return ctx.body(null, 503);
+      }
+    }
+    return ctx.json({ welcome: entry.welcome === true });
+  });
 }

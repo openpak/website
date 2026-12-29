@@ -278,7 +278,15 @@ Permanent copy rules for the catalogue: `title_features` rows must be atomic (on
 
 ### Private welcome in Updates
 
-The first channel list that creates a new membership enables a private Pakka welcome with setup guides, rules and help. Existing memberships remain unchanged. Choosing **Got it** saves dismissal on the account across web and native clients. Visiting a guide leaves the card available. No greeting is posted to public channels or sent as a DM.
+Fluxer enrollment sets a pending welcome only on a new identity. A missing
+flag on an existing entry means complete. Preserve the enrollment state
+across upgrades and restores. The authenticated POST endpoint
+`/users/@me/openpak/welcome` accepts only `{"action":"read"}` or
+`{"action":"dismiss"}` and returns `{"welcome":true}` while pending.
+It checks the current session and access policy and accepts no target ID.
+Dismissal is idempotent and a failed write leaves the welcome pending.
+No greeting is posted to public channels or sent as a DM. Run
+`node --test access.test.mjs` in `scripts/fluxer-native` to check this.
 
 ### Support sender and creator
 

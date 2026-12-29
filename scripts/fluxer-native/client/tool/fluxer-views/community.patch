@@ -162,3 +162,36 @@ diff --git a/fluxer_app/src/features/channel/components/MessageAvatar.tsx b/flux
 |				</FocusRing>
 |			</PreloadableUserPopout>
 |		);
+diff --git a/fluxer_app/src/features/channel/components/ChannelLayout.tsx b/fluxer_app/src/features/channel/components/ChannelLayout.tsx
+--- a/fluxer_app/src/features/channel/components/ChannelLayout.tsx
++++ b/fluxer_app/src/features/channel/components/ChannelLayout.tsx
+@@ -1,5 +1,8 @@
+|// SPDX-License-Identifier: AGPL-3.0-or-later
+|
++import {guild as communityGuild, updates} from '@app/features/openpak/community';
++import {Welcome} from '@app/features/openpak/Welcome';
++import Users from '@app/features/user/state/Users';
+|import styles from '@app/features/channel/components/ChannelLayout.module.css';
+|import Channels from '@app/features/channel/state/Channels';
+|import Guilds from '@app/features/guild/state/Guilds';
+@@ -65,6 +68,9 @@
+|			aria-label={channel ? i18n._(CHANNEL_2_DESCRIPTOR, {channelName: channel.name}) : i18n._(CHANNEL_DESCRIPTOR)}
+|			data-flx="channel.channel-layout.channel-layout-container"
+|		>
++			{channel?.guildId === communityGuild && guild?.id === communityGuild && channelId === updates && Users.currentUser && (
++				<Welcome key={Users.currentUser.id} />
++			)}
+|			{children}
+|		</main>
+|	);
+diff --git a/fluxer_app/src/features/channel/components/ChannelLayout.module.css b/fluxer_app/src/features/channel/components/ChannelLayout.module.css
+--- a/fluxer_app/src/features/channel/components/ChannelLayout.module.css
++++ b/fluxer_app/src/features/channel/components/ChannelLayout.module.css
+@@ -49,3 +49,7 @@
+|.channelNotFoundDescription {
+|	color: var(--text-tertiary);
+|}
++
++.channelLayoutContainer:has(> [data-openpak-welcome]) {
++	grid-template-rows: auto minmax(0, 1fr);
++}

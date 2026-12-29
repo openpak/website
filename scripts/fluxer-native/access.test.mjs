@@ -22,7 +22,7 @@ function fixture() {
     AccountIdentityModes: { USERNAME: 'username' },
   });
   for (const file of ['access.js', 'enrollment.js'])
-    vm.runInContext(readFileSync(new URL(file, import.meta.url), 'utf8'), ctx);
+    vm.runInContext(readFileSync(new URL(file, import.meta.url), 'utf8').replace('export async function opWelcome', 'async function opWelcome'), ctx);
   let member = true;
   const service = {
     requireReadyConfig: async () => ({ providerId: 'issuer', autoProvision: true, allowedEmailDomains: [] }),
@@ -112,4 +112,72 @@ test('only new or restored members need an initial picture check', async () => {
   assert.equal(await ctx.opRemember(member, 42n), false);
   assert.equal(await ctx.opRemember({sub:'new', ref:'new'}, 43n), true);
   await assert.rejects(ctx.opRemember(member, 43n), /identity changed/);
+});
+
+function welcomeFixture() {
+  const { ctx, entry } = fixture();
+  ctx.opRPC = async () => ({ value: 'allow' });
+  const session = { userId: 42n, isExpiredSsoSession: () => false };
+  const request = (action, extra = {}) => ctx.opWelcome({
+    get: name => name === 'user' ? { id: 42n } : session,
+    req: { json: async () => ({ action, ...extra }) },
+    header: (k,v) => assert.deepEqual([k,v], ['Cache-Control','private, no-store']),
+    body: (_, status) => status,
+    json: body => JSON.parse(JSON.stringify(body)),
+  });
+  return { ctx, entry, session, request };
+}
+
+test('welcome is private to new enrollments and dismissal survives restart and restoration', async () => {
+  const { ctx, request } = welcomeFixture();
+  const member = { sub: 'sub', ref: 'ref' };
+  const remember = () => ctx.opRemember(member, 42n);
+  await remember();
+  assert.deepEqual(await request('read'), { welcome: false });
+  delete ctx.opState.enrolled.sub;
+  let disk;
+  ctx.opSave = async () => { disk = JSON.stringify(ctx.opState); };
+  await remember();
+  await remember();
+  assert.deepEqual(await request('read'), { welcome: true });
+  ctx.opState.enrolled.sub.denied = true;
+  await remember();
+  assert.deepEqual(await request('read'), { welcome: true });
+  assert.deepEqual(await request('dismiss'), { welcome: false });
+  const restarted = welcomeFixture();
+  restarted.ctx.opState = JSON.parse(disk);
+  restarted.ctx.opState.enrolled.sub.denied = true;
+  await restarted.ctx.opRemember(member, 42n);
+  restarted.ctx.opSave = assert.fail;
+  assert.deepEqual(await restarted.request('read'), { welcome: false });
+  assert.deepEqual(await restarted.request('dismiss'), { welcome: false });
+});
+
+test('welcome rejects other targets, inactive accounts and stale sessions', async () => {
+  const { ctx, entry, request, session } = welcomeFixture();
+  entry.welcome = true;
+  assert.equal(await request('dismiss', { user: 43 }), 400);
+  assert.equal(await request('reset'), 400);
+  session.userId = 43n;
+  assert.equal(await request('dismiss'), 403);
+  session.userId = 42n;
+  session.isExpiredSsoSession = () => true;
+  assert.equal(await request('read'), 403);
+  session.isExpiredSsoSession = () => false;
+  entry.denied = true;
+  assert.equal(await request('dismiss'), 403);
+  delete entry.denied;
+  ctx.opRPC = async () => ({ value: 'deny' });
+  assert.equal(await request('dismiss'), 403);
+  assert.equal(entry.welcome, true);
+});
+
+test('failed writes leave enrollment and welcome retryable', async () => {
+  const { ctx, entry, request } = welcomeFixture();
+  ctx.opSave = async () => { throw Error('disk'); };
+  await assert.rejects(ctx.opRemember({ sub: 'new', ref: 'ref' }, 43n), /disk/);
+  assert.equal(ctx.opState.enrolled.new, undefined);
+  entry.welcome = true;
+  assert.equal(await request('dismiss'), 503);
+  assert.deepEqual(await request('read'), { welcome: true });
 });

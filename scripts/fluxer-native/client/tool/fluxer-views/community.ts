@@ -2,7 +2,7 @@
 import type {Message} from '@app/features/messaging/models/MessagingMessage';
 import type {User} from '@app/features/user/models/User';
 
-const guild = '1582520607717720065';
+export const guild = '1582520607717720065';
 const pakka = '1582532041214263297';
 export const updates = '1582536474367098880';
 const landing = `/channels/${guild}/${updates}`;

@@ -37,6 +37,7 @@ function feature(name, match) {
   assert.match(entry.files.map(text).join(''), match, name);
 }
 feature('openpak/Views.tsx', /openpak\.org/);
+feature('openpak/Welcome.tsx', /openpak\/welcome/);
 feature('openpak/community.ts', /1582532041214263297/);
 feature('channel/components/MessageUsername.tsx', /data-openpak-publisher/);
 const scripts = Object.keys(map.assets).filter(name => name.endsWith('.js'));

@@ -145,7 +145,7 @@ def inject(old, new):
     entry = entry.replace(old, new)
 
 
-inject("  getAuthSessionByToken,", "  getAuthSessionByToken, opCredentialAllowed, opStart, opSwitchConsent, opBindSwitchProfile, opResumeSwitchProfile, opSwitchLogin,")
+inject("  getAuthSessionByToken,", "  getAuthSessionByToken, opCredentialAllowed, opStart, opWelcome, opSwitchConsent, opBindSwitchProfile, opResumeSwitchProfile, opSwitchLogin,")
 subscribe = '  app.post(\n    "/users/@me/push/subscribe",'
 inject(subscribe, """  app.post(
     "/auth/openpak/switch-login",
@@ -156,6 +156,13 @@ inject(subscribe, """  app.post(
     "/auth/openpak/switch-resume",
     RateLimitMiddleware(RateLimitConfigs.AUTH_HANDOFF_INITIATE),
     opResumeSwitchProfile
+  );
+  app.post(
+    "/users/@me/openpak/welcome",
+    RateLimitMiddleware(RateLimitConfigs.USER_PUSH_SUBSCRIBE),
+    LoginRequired,
+    DefaultUserOnly,
+    opWelcome
   );
   app.post(
     "/users/@me/openpak/switch-resume",
