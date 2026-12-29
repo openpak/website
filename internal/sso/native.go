@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"log"
 	"net"
 	"net/http"
@@ -20,6 +21,7 @@ import (
 // NativeBridge is private to the Fluxer server process. Never mount it on
 // the website router. Only verified issuer subjects are valid addresses.
 type NativeBridge struct {
+	Calendar          fs.FS
 	CompanionAlert    func(context.Context, string) error
 	PresetPNG         func(string) ([]byte, error)
 	SetPicture        func(context.Context, string, string) error
@@ -327,6 +329,24 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		json.NewEncoder(w).Encode(map[string]string{"value": value})
+	case "/squad-calendar":
+		if b.Calendar == nil || q != (nativeRequest{}) {
+			w.WriteHeader(403)
+			return
+		}
+		f, err := b.Calendar.Open("calendar.json")
+		if err != nil {
+			w.WriteHeader(503)
+			return
+		}
+		defer f.Close()
+		const limit = 2 << 20
+		data, err := io.ReadAll(io.LimitReader(f, limit))
+		if err != nil || len(data) >= limit || !json.Valid(data) {
+			w.WriteHeader(503)
+			return
+		}
+		w.Write(data)
 	case "/squad-pair":
 		// Never disclose the direction of a block or either account ID.
 		b.mu.RLock()

@@ -5,7 +5,7 @@ import {randomUUID as opSquadUUID} from 'node:crypto';
 function rotation(schedule, id, now) {
   const checked = Date.parse(schedule?.checked);
   if (schedule?.complete !== true || !Array.isArray(schedule.events) ||
-      !(checked <= now + 60000 && checked > now - 30 * 60000)) return null;
+      !(checked <= now + 60000 && checked > now - 15 * 60000)) return null;
   const matches = schedule.events.filter(e => e?.id === id);
   if (matches.length !== 1) return null;
   const event = matches[0];

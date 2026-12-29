@@ -2,13 +2,7 @@
 let opSquadFeed;
 async function opSquadCalendar() {
   if (opSquadFeed?.until > Date.now()) return opSquadFeed.data;
-  const data = (async () => {
-    const res = await fetch('https://openpak.org/static/announce/community/calendar.json', {
-      redirect:'error', signal:AbortSignal.timeout(4000), credentials:'omit',
-    });
-    if (!res.ok) throw Error('Calendar unavailable');
-    return res.json();
-  })();
+  const data = opRPC('/squad-calendar');
   opSquadFeed = {until:Date.now()+15000, data};
   return data;
 }

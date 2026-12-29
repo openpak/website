@@ -423,8 +423,9 @@ Pass the public calendar slot ID and action (list, create, join or leave).
 Create takes mode (regular or open) and capacity. Join and leave take the
 room UUID. Never send an account ID. The private website bridge resolves
 issuer subjects at `/squad-pair` on its Unix socket. It returns only allow
-or deny. Deploy that bridge first. The Fluxer service requires outbound
-HTTPS to the public OpenPak calendar. A lookup failure hides results.
+or deny. Deploy that bridge first. The private `/squad-calendar`
+operation reads only Pakka's calendar.json from the website's public calendar
+directory. Fluxer needs no outbound network access for this feed. A lookup failure hides results.
 Run `node --test scripts/fluxer-native/*.test.mjs` and
 `GOWORK=off go test -race ./internal/sso` before deployment.
 Each player may hold one place per rotation. The host chooses 2–4 places.
@@ -434,7 +435,7 @@ Only members see the roster. No chat, console codes or automatic game joins.
 The adapter must provide the authenticated Fluxer ID as a string, a trusted
 calendar snapshot, current membership eligibility and a bidirectional block
 check. Return booleans for decisions and throw on lookup failures. The
-schedule must be complete and less than 30 minutes old. Leaving an existing
+schedule must be complete and less than 15 minutes old. Leaving an existing
 room does not require the schedule. The module serializes decisions per
 rotation within one process, limits rooms to 32 per slot and bounds pending
 operations at 64. Room state is volatile and swept on access. Do not mount

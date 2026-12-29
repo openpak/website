@@ -18,15 +18,11 @@ test('native squad route enforces sessions, membership, both block sources and r
     userRepository:{findUnique:async id=>({username:id===1n?'host':'player'}),
       getRelationship:async(a,b,type)=>type===2 && block===String(a)+String(b)}};
   const scope=vm.createContext({rotationSquads, AbortSignal,
-    fetch:async(url,opts)=>{
-      assert.equal(url,'https://openpak.org/static/announce/community/calendar.json');
-      assert.equal(opts.redirect,'error');
-      return {ok:true,json:async()=>feed};
-    },
     opState:{enrolled:{s1:{id:'1',ref:'r1'},s2:{id:'2',ref:'r2'}}},
     opRun:f=>f(),opLoad:async()=>{},opSubject:async id=>'s'+id,opSessionAllowed:async()=>true,
     isSignInRefused:()=>false, RelationshipTypes:{BLOCKED:2},
     opRPC:async(path,q)=>{
+      if(path==='/squad-calendar') return feed;
       if(path==='/access') return {value:'allow'};
       assert.equal(path,'/squad-pair');
       assert.deepEqual([q.actor,q.peer].sort(),['s1','s2']);

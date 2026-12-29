@@ -53,6 +53,7 @@ func serveFluxer(ctx context.Context, log *slog.Logger, s *pages.Server, home ss
 	}
 	bridge := s.FluxerBridge(home)
 	bridge.CompanionAlert = alert
+	bridge.Calendar = os.DirFS("web/static/announce/community")
 	srv := &http.Server{Handler: bridge, ReadTimeout: 5 * time.Second, WriteTimeout: 100 * time.Second, IdleTimeout: 15 * time.Second, MaxHeaderBytes: 4096}
 	go func() { <-ctx.Done(); srv.Close() }()
 	// Do not wait for the next Fluxer reconciliation after a website restart.

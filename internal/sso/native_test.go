@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 )
 
@@ -38,6 +39,22 @@ func TestNativeBridge(t *testing.T) {
 	}
 	a := p.claims(Profile{ID: "privateA"})["sub"].(string)
 	peer := p.claims(Profile{ID: "privateB"})["sub"].(string)
+	feed := fstest.MapFS{}
+	b.Calendar = feed
+	const path = "/squad-calendar"
+	if call(path, "{}", false).Code != 403 || call(path, `{"action":"other"}`, true).Code != 403 || call(path, "{}", true).Code != 503 {
+		t.Fatal("schedule access")
+	}
+	for _, data := range []string{"{", strings.Repeat(" ", 2<<20) + "{}"} {
+		feed["calendar.json"] = &fstest.MapFile{Data: []byte(data)}
+		if call(path, "{}", true).Code != 503 {
+			t.Fatal("invalid schedule")
+		}
+	}
+	feed["calendar.json"] = &fstest.MapFile{Data: []byte(`{"complete":true}`)}
+	if call(path, "{}", true).Body.String() != `{"complete":true}` {
+		t.Fatal("schedule")
+	}
 	pair := func(x, y string, local bool) *httptest.ResponseRecorder {
 		return call("/squad-pair", `{"actor":"`+x+`","peer":"`+y+`"}`, local)
 	}
