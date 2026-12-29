@@ -49,11 +49,11 @@ func TestPlayabilityMerge(t *testing.T) {
 			patch: map[string]string{"Citron": ""},
 			want:  map[string]string{"Ryujinx": "playable", "Eden": "menus"}},
 		{name: "the header's lower-case name is the grid's client",
-			patch: map[string]string{"ryujinx": "boots"},
-			want:  map[string]string{"Ryujinx": "boots", "Eden": "menus"}},
+			patch: map[string]string{"ryujinx": "boots", "ryujinx-openpak": "playable", "lemonx": "ingame"},
+			want:  map[string]string{"Ryujinx": "boots", "Ryujinx-OpenPak": "playable", "LemoNX": "ingame", "Eden": "menus"}},
 		{name: "deleting what was never there changes nothing",
 			patch: map[string]string{"Cemu": ""},
-			want:  map[string]string{"Ryujinx": "boots", "Eden": "menus"}, noop: true},
+			want:  map[string]string{"Ryujinx": "boots", "Ryujinx-OpenPak": "playable", "LemoNX": "ingame", "Eden": "menus"}, noop: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			before, _ := m.UpdateRequest(ctx, r.ID, RequestPatch{}, "t")

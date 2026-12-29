@@ -723,8 +723,13 @@ func (c compatClient) State() string {
 	return ""
 }
 
-// clientIcons are the marks of the non-console rows: Harbor is OpenPak's own.
-var clientIcons = map[string]string{"Harbor": "/static/clients/harbor.svg"}
+// clientIcons are the marks of the non-console rows: Harbor and the community
+// Switch emulators that report their own client identity.
+var clientIcons = map[string]string{
+	"Harbor":          "/static/clients/harbor.svg",
+	"Ryujinx-OpenPak": "/static/clients/ryujinx-openpak.png",
+	"LemoNX":          "/static/clients/lemonx.png",
+}
 
 // Clients groups the title's cells by client, in the grid's order.
 func (t titleRow) Clients() []compatClient {
@@ -751,11 +756,16 @@ type playTarget struct {
 	OSes   []string
 }
 
-// playTargets lists, per console, every client a player can report on. OpenPak
-// is a real console or Harbor, OpenPak's own Switch HOME emulator, which ships on
-// every OS; the emulator forks are retired, so no other console has a software row.
+// playTargets lists, per console, every client a player can report on. Switch
+// includes real hardware, Harbor (OpenPak's own Switch HOME emulator), and the
+// community Switch emulators that report their own client identity and OS.
 var playTargets = map[string][]playTarget{
-	"Switch":        {{"Switch", onHardware}, {"Harbor", osColumns}},
+	"Switch": {
+		{"Switch", onHardware},
+		{"Harbor", osColumns},
+		{"Ryujinx-OpenPak", []string{"Windows", "macOS", "Linux"}},
+		{"LemoNX", []string{"macOS", "iOS"}},
+	},
 	"Wii U":         {{"Wii U", onHardware}},
 	"3DS":           {{"3DS", onHardware}},
 	"Wii":           {{"Wii", onHardware}, {"Wii U", onHardware}},
@@ -849,7 +859,11 @@ func titleRows(reqs []store.Request, tallies []store.CompatTally, plays []core.P
 // placed in a column, so it is left out ("" client).
 func playClient(client, os string) (string, string) {
 	consoles := map[string]string{"switch": "Switch", "wiiu": "Wii U", "3ds": "3DS"}
-	emulators := map[string]string{"harbor": "Harbor"}
+	emulators := map[string]string{
+		"harbor":          "Harbor",
+		"ryujinx-openpak": "Ryujinx-OpenPak",
+		"lemonx":          "LemoNX",
+	}
 	oses := map[string]string{"windows": "Windows", "macos": "macOS", "linux": "Linux", "android": "Android", "ios": "iOS"}
 	if c, ok := consoles[client]; ok && os == "" {
 		return c, hardware
