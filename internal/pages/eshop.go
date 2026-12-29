@@ -59,15 +59,31 @@ func shopText(s string) string {
 	return s
 }
 
+// Skip changelog preambles, version headings and configuration samples.
+// Stop at the next release rather than attributing older changes to this one.
+var releaseHeading = regexp.MustCompile(`(?i)^(?:version +)?v?\d+(?:\.\d+)+(?:[-+][\w.-]+)?(?:\s+[-(].*\d{4}.*)?$`)
+var releaseNoise = regexp.MustCompile(`(?i)^(?:all notable changes|the format is based on|this project adheres to|full changelog|[\w.-]+\s*=|(?:added|fixed|changed|removed|changes|changelog|what.s new|what.s changed|release notes|bug fixes):?$)`)
+
 func shopChanges(s string) string {
+	version := false
 	for _, line := range strings.Split(s, "\n") {
-		line = strings.TrimSpace(line)
+		line = strings.TrimSpace(strings.ReplaceAll(line, "**", ""))
+		if releaseHeading.MatchString(strings.Trim(line, "# []")) {
+			if version {
+				return ""
+			}
+			version = true
+			continue
+		}
 		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, "!") || strings.ContainsAny(line, "[]`") {
 			continue
 		}
-		line = shopText(strings.TrimLeft(line, "- •*= "))
-		if len(line) > 3 && !strings.HasPrefix(strings.ToLower(line), "full changelog") {
-			return line
+		line = strings.TrimLeft(line, "- •*= ")
+		if len(line) <= 3 || releaseNoise.MatchString(line) || strings.HasSuffix(line, ":") {
+			continue
+		}
+		if text := shopText(line); text != "" {
+			return text
 		}
 	}
 	return ""
