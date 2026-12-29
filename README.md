@@ -485,3 +485,15 @@ request-scoped friend proofs only on supporting servers and checks current
 friendship, game visibility and eligibility. Fluxer filters blocks in both
 directions before returning handles. The client never receives account IDs,
 room proofs, codes, passwords, inspection metadata or stranger rosters.
+
+### Lightweight Community chat
+
+The Community proxy serves the experimental /chat-lite/ after the same
+host and access checks as /install. The embedded HTML, CSS and JavaScript
+use the same-origin v1 handoff API with a short-lived code. Session state
+stays in memory. Users can read the latest 25 messages and send text in
+existing one-to-one conversations and the eight OpenPak chat channels.
+The list filter is for navigation only. The API must enforce permissions.
+The client polls the selected conversation every ten seconds and never
+downloads attachments. Run go test ./cmd/website -run TestCommunityPreview
+to check the asset routes and cache policy.

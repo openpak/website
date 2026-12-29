@@ -98,6 +98,9 @@ func communityProxy(ip string, until time.Time, socket string) http.Handler {
 			retiredCommunity(w, r)
 			return
 		}
+		if serveLite(w, r) {
+			return
+		}
 		if r.URL.Path == "/install" {
 			communityInstall(w, r)
 			return

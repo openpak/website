@@ -76,6 +76,19 @@ func checkCommunityTransport(t *testing.T, mode string) {
 		}
 	}
 	check(h, req(), 200)
+	for _, path := range []string{"/chat-lite/", "/chat-lite/chat.css", "/chat-lite/chat.js"} {
+		r := req()
+		r.URL.Path = path
+		r.Method = "GET"
+		check(h, r, 200)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Body.Len() == 0 || w.Body.Len() > 16000 || !strings.Contains(w.Header().Get("Content-Security-Policy"), "frame-ancestors") {
+			t.Fatal(path)
+		}
+		r.Method = "POST"
+		check(h, r, 405)
+	}
 	for _, method := range []string{"GET", "HEAD", "POST"} {
 		r := req()
 		r.Method = method
