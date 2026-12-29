@@ -14,10 +14,11 @@
           {{end}}
             <a class="btn lg" href="https://docs.openpak.org/players/setup/first-session/"><svg class="ico sm" aria-hidden="true"><use href="#i-dl"/></svg>{{t .Lang "landing.setup"}}</a>
         </div>
-        {{if .CountsOK}}<p class="live">
-          <span><span class="dot ok pulse" aria-hidden="true"></span><b>{{.Online}}</b> {{t .Lang "landing.live.online"}}</span>
-          <span><b>{{.InGame}}</b> {{t .Lang "landing.live.ingame"}}</span>
-          <a class="link-arrow" href="/status">{{t .Lang "nav.status"}}</a>
+        {{if or .CountsOK .AccountsOK}}<p class="live">
+          {{if .CountsOK}}<span><span class="dot ok pulse" aria-hidden="true"></span><b>{{formatInt .Online}}</b> {{t .Lang "landing.live.online"}}</span>
+          <span><b>{{formatInt .InGame}}</b> {{t .Lang "landing.live.ingame"}}</span>{{end}}
+          {{if .AccountsOK}}<span><b>{{formatInt .Accounts}}</b> {{t .Lang "landing.live.accounts"}}</span>{{end}}
+          {{if .CountsOK}}<a class="link-arrow" href="/status">{{t .Lang "nav.status"}}</a>{{end}}
         </p>{{end}}
       </div>
       <img class="hero-art" src="/static/handheld.webp?v={{.Asset}}" alt="" width="1536" height="1024" fetchpriority="high">

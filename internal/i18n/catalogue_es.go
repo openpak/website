@@ -465,6 +465,7 @@ var catalogueES = Catalogue{
 	"landing.live":                      "En directo en la red",
 	"landing.live.online":               "En línea ahora",
 	"landing.live.ingame":               "En partida",
+	"landing.live.accounts":             "Cuentas registradas",
 	"landing.live.titles":               "Juegos",
 	"landing.platforms":                 "Elige tu consola",
 	"landing.platforms.link":            "Guías de configuración",

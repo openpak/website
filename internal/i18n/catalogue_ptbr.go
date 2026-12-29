@@ -465,6 +465,7 @@ var cataloguePTBR = Catalogue{
 	"landing.live":                      "Ao vivo na rede",
 	"landing.live.online":               "Online agora",
 	"landing.live.ingame":               "Em jogo",
+	"landing.live.accounts":             "Contas registradas",
 	"landing.live.titles":               "Títulos",
 	"landing.platforms":                 "Escolha seu console",
 	"landing.platforms.link":            "Guias de configuração",

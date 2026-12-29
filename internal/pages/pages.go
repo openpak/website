@@ -65,6 +65,9 @@ type Server struct {
 	Links      core.Links
 	Events     core.Events
 	Invites    core.InvitationsView
+	// AccountCount reports the number of active registered accounts for the landing page; nil hides it.
+	AccountCount func(ctx context.Context) (int, error)
+	accountCount accountCountCache
 	// Rewards is the points, missions and shop service; nil renders the page as "not available".
 	Rewards *rewards.Client
 	// HKIAClaimCode mints one-time S1 Support Codes via hellokittyd for 1..20 owned Hello Kitty Island Adventure items.
@@ -619,10 +622,15 @@ func (s *Server) handleLanding(w http.ResponseWriter, r *http.Request) {
 		// than showing zeros that would read as an empty network.
 		CountsOK       bool
 		Online, InGame int
+		AccountsOK     bool
+		Accounts       int
 	}
 	// News is a nice-to-have on this page: unset or failing, the section is
 	// simply not drawn.
 	view := landing{baseData: d, TitlesTotal: len(titles), News: s.News.Latest(r.Context(), 3), Platforms: platformsAt(s.consoleStages(r.Context()))[:8]}
+	if n, ok := s.registeredAccounts(r.Context()); ok && n > 0 {
+		view.AccountsOK, view.Accounts = true, n
+	}
 	byID := map[string]store.Request{}
 	for _, t := range titles {
 		if t.Name == "" {

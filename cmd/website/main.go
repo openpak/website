@@ -149,6 +149,7 @@ func run(log *slog.Logger) error {
 	pageSrv.Operators = db
 	pageSrv.Events = coreGRPC
 	pageSrv.Invites = coreGRPC
+	pageSrv.AccountCount = coreGRPC.CountActiveAccounts
 	pageSrv.Playtime = coreGRPC
 	pageSrv.DB = db
 	pageSrv.Media = mediaSvc

@@ -61,6 +61,7 @@ func TestWritePreview(t *testing.T) {
 	}
 	fc.networkPlayers = map[string]int{"switch": 3}
 	fc.totalPlayers = 3
+	s.AccountCount = func(context.Context) (int, error) { return 1248, nil }
 	fc.invitations = []core.PendingInvitation{{
 		ID: "inv-1", FromName: "Leia", TitleID: "0100ED9024EB8000",
 		Namespace: "switch", ExpiresAt: time.Now().Add(4 * time.Minute),

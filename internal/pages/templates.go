@@ -52,5 +52,37 @@ func LoadTemplates() (*template.Template, error) {
 			default:
 				return "idle"
 			}
-		}, "contactEmail": func() string { return ContactEmail }, "takedownEmail": func() string { return TakedownEmail }, "communityURL": func() string { return CommunityURL }, "discordURL": func() string { return DiscordURL }}).ParseFS(templateFS, "templates/*.html")
+		}, "contactEmail": func() string { return ContactEmail }, "takedownEmail": func() string { return TakedownEmail }, "communityURL": func() string { return CommunityURL }, "discordURL": func() string { return DiscordURL }, "formatInt": formatInt}).ParseFS(templateFS, "templates/*.html")
+}
+
+// formatInt formats a non-negative integer with comma thousands separators (e.g. 1234 -> "1,234").
+func formatInt(n int) string {
+	s := fmt.Sprintf("%d", n)
+	neg := false
+	if strings.HasPrefix(s, "-") {
+		neg = true
+		s = s[1:]
+	}
+	if len(s) <= 3 {
+		if neg {
+			return "-" + s
+		}
+		return s
+	}
+	var b strings.Builder
+	if neg {
+		b.WriteByte('-')
+	}
+	rem := len(s) % 3
+	if rem > 0 {
+		b.WriteString(s[:rem])
+		b.WriteByte(',')
+	}
+	for i := rem; i < len(s); i += 3 {
+		if i > rem {
+			b.WriteByte(',')
+		}
+		b.WriteString(s[i : i+3])
+	}
+	return b.String()
 }

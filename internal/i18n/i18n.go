@@ -994,6 +994,7 @@ var languages = map[string]Catalogue{
 		"landing.live":                      "Live on the network",
 		"landing.live.online":               "Online now",
 		"landing.live.ingame":               "In a game",
+		"landing.live.accounts":             "Registered accounts",
 		"landing.live.titles":               "Titles",
 		"landing.platforms":                 "Pick your console",
 		"landing.platforms.link":            "Setup guides",
