@@ -133,7 +133,7 @@ func (n *Notifier) deliver(ctx context.Context, account, title, body string, dat
 		case err == nil:
 		case errors.Is(err, ErrGone):
 			// The install is gone; forget it rather than failing on it forever.
-			if err := n.DB.DeletePushToken(ctx, t.Token); err != nil {
+			if err := n.DB.DeletePushToken(ctx, account, t.Token); err != nil {
 				n.log.Error("push: forget token", "err", err)
 			}
 		default:

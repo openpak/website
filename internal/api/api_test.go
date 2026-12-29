@@ -661,6 +661,17 @@ func TestPushRegistration(t *testing.T) {
 		t.Errorf("the new account was not registered: %+v", toks)
 	}
 
+	// A delayed sign-out must be indistinguishable from an already removed
+	// device and must leave the new owner's registration intact.
+	late := do(t, s, http.MethodDelete, "/api/v1/me/push?token=device-1", a.Token, nil)
+	absent := do(t, s, http.MethodDelete, "/api/v1/me/push?token=absent", a.Token, nil)
+	if late.Code != http.StatusOK || absent.Code != late.Code || absent.Body.String() != late.Body.String() {
+		t.Fatal("forget revealed device ownership")
+	}
+	if toks, _ := db.PushTokensForAccount(context.Background(), "acct-b@x.test"); len(toks) != 1 {
+		t.Fatal("previous owner's delayed sign-out removed the current registration")
+	}
+
 	// A token is required, and sign-out forgets the install.
 	if rec := do(t, s, http.MethodPost, "/api/v1/me/push", b.Token, map[string]string{}); rec.Code != http.StatusBadRequest {
 		t.Errorf("empty token: %d", rec.Code)

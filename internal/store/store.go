@@ -116,7 +116,7 @@ type Store interface {
 	RequestVotes(ctx context.Context, requestID int64, accountID string) (votes int, voted bool, err error)
 
 	SavePushToken(ctx context.Context, accountID, token, platform string) error
-	DeletePushToken(ctx context.Context, token string) error
+	DeletePushToken(ctx context.Context, accountID, token string) error
 	DeleteMediaForAccount(ctx context.Context, accountID string) error
 	RevokePushTokensForAccount(ctx context.Context, accountID string) error
 	PushTokensForAccount(ctx context.Context, accountID string) ([]PushToken, error)

@@ -339,10 +339,10 @@ func (s *PG) SavePushToken(ctx context.Context, accountID, token, platform strin
 	return err
 }
 
-// DeletePushToken forgets an install: sign-out, or a token the transport told
-// us is dead.
-func (s *PG) DeletePushToken(ctx context.Context, token string) error {
-	_, err := s.pool.Exec(ctx, `DELETE FROM push_tokens WHERE token=$1`, token)
+// DeletePushToken only removes the registration if the account still owns it.
+// The phone can change accounts while a delivery or sign-out is in flight.
+func (s *PG) DeletePushToken(ctx context.Context, accountID, token string) error {
+	_, err := s.pool.Exec(ctx, `DELETE FROM push_tokens WHERE token=$1 AND account_id=$2`, token, accountID)
 	return err
 }
 

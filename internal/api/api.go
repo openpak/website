@@ -1137,7 +1137,7 @@ func (s *Server) handleForgetPush(w http.ResponseWriter, r *http.Request, tok st
 		writeError(w, http.StatusBadRequest, "token is required")
 		return
 	}
-	if err := s.DB.DeletePushToken(r.Context(), token); err != nil {
+	if err := s.DB.DeletePushToken(r.Context(), tok.AccountID, token); err != nil {
 		s.log.Error("delete push token", "err", err)
 		writeError(w, http.StatusInternalServerError, "internal error")
 		return

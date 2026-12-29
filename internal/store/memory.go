@@ -427,9 +427,12 @@ func (m *Memory) SavePushToken(_ context.Context, accountID, token, platform str
 	return nil
 }
 
-func (m *Memory) DeletePushToken(_ context.Context, token string) error {
+func (m *Memory) DeletePushToken(_ context.Context, accountID, token string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.pushOwner[token] != accountID {
+		return nil
+	}
 	delete(m.pushTokens, token)
 	delete(m.pushOwner, token)
 	return nil

@@ -282,3 +282,32 @@ func TestCommunityDM(t *testing.T) {
 		t.Fatal("DM alert missing")
 	}
 }
+
+type reassignDuringSend struct{ db store.Store }
+
+func (s reassignDuringSend) Send(ctx context.Context, token, title, body string, data map[string]string) error {
+	if err := s.db.SavePushToken(ctx, "second", token, "fcm"); err != nil {
+		return err
+	}
+	return ErrGone
+}
+
+func TestCommunityDMDelayedGone(t *testing.T) {
+	ctx := context.Background()
+	n, db := newNotifier(t, &fakeEvents{}, &fakeInvites{}, nil)
+	n.Sender = reassignDuringSend{db}
+	if err := db.SavePushToken(ctx, "first", "device-recipient", "fcm"); err != nil {
+		t.Fatal(err)
+	}
+	if err := n.CommunityDM(ctx, "first"); err != nil {
+		t.Fatal(err)
+	}
+	sender := &communityCapture{t: t}
+	n.Sender = sender
+	if err := n.CommunityDM(ctx, "first"); err != nil || sender.count != 0 {
+		t.Fatal("old owner still receives alerts")
+	}
+	if err := n.CommunityDM(ctx, "second"); err != nil || sender.count != 1 {
+		t.Fatal("new owner lost alerts after previous delivery failed")
+	}
+}
