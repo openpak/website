@@ -412,3 +412,21 @@ caches the public projection for one minute or errors for five seconds.
 A store failure returns 503. The page exposes no install action, binary,
 source URL or administrative credentials. Test with
 `GOWORK=off go test ./internal/pages -run TestSwitchCatalog`.
+
+### Community rotation squad prototype
+
+Run `node --test scripts/fluxer-native/rotation-squads.test.mjs` with Node 22.
+The module models voluntary, public Splatoon 3 squads for the Regular Battle
+and Anarchy (Open) slots in Pakka's calendar. It has no production route yet.
+Each player may hold one place per rotation. The host chooses 2–4 places.
+Leaving as host closes the room. Listings show host, mode and occupancy.
+Only members see the roster. No chat, console codes or automatic game joins.
+
+The adapter must provide the authenticated Fluxer ID as a string, a trusted
+calendar snapshot, current membership eligibility and a bidirectional block
+check. Return booleans for decisions and throw on lookup failures. The
+schedule must be complete and less than 30 minutes old. Leaving an existing
+room does not require the schedule. The module serializes decisions per
+rotation within one process, limits rooms to 32 per slot and bounds pending
+operations at 64. Room state is volatile and swept on access. Do not mount
+across replicas without shared transactional membership and expiry.

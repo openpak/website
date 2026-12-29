@@ -14,7 +14,7 @@ COPY client/assets/ client/assets/
 COPY community-web/ web/
 RUN node client/verify.mjs web "$(node -p "require('./web/version.json').version")"
 COPY --from=patch /patch/*.mjs ./
-COPY *.js *.test.mjs check-entry.mjs check-mobile.mjs check-report.mjs check-picture.mjs ./
+COPY *.js rotation-squads.mjs *.test.mjs check-entry.mjs check-mobile.mjs check-report.mjs check-picture.mjs ./
 RUN node --check api.mjs && node --check main.mjs && node check-entry.mjs main.mjs && node check-mobile.mjs api.mjs && node check-report.mjs api.mjs && node check-picture.mjs api.mjs && node --test *.test.mjs
 
 FROM stock
