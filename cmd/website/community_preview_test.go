@@ -79,6 +79,36 @@ func checkCommunityTransport(t *testing.T, mode string) {
 	for _, method := range []string{"GET", "HEAD", "POST"} {
 		r := req()
 		r.Method = method
+		r.URL.Path = "/install"
+		r.URL.RawQuery = "next=https://other.invalid"
+		if method == "POST" {
+			check(h, r, 405)
+			continue
+		}
+		check(h, r, 200)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		body := w.Body.String()
+		if method == "HEAD" && body != "" {
+			t.Fatal("HEAD returned content")
+		}
+		if method == "GET" {
+			for _, fragment := range []string{`href="/manifest.json"`, `href="/app"`, "apple-touch-icon", "OpenPak Community"} {
+				if !strings.Contains(body, fragment) {
+					t.Fatalf("missing %s", fragment)
+				}
+			}
+			if strings.Contains(body, "other.invalid") || w.Header().Get("Location") != "" {
+				t.Fatal("unexpected install redirect")
+			}
+		}
+		r.Host = "other.invalid"
+		check(h, r, 410)
+	}
+
+	for _, method := range []string{"GET", "HEAD", "POST"} {
+		r := req()
+		r.Method = method
 		r.URL.Path = "/.well-known/assetlinks.json"
 		if method == "POST" {
 			check(h, r, 405)

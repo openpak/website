@@ -277,6 +277,13 @@ sign-in checks on the internal service before configuring any test ingress.
 
 ### Web app on iPhone
 
+Use `https://community.openpak.org/install` to add Community before signing
+in. This GET/HEAD page runs behind the same Community host and access checks.
+It links the live manifest without starting SSO or carrying query parameters
+into the app. Check that the page remains on Community until the player
+chooses Open Community. The manifest still starts at `/app`.
+
+
 On an isolated restore of the documented version, run
 `psql -v isolated_restore=yes -f scripts/fluxer-native/deploy/prepare-staging.sql`
 with the private database connection. The transaction requires exactly one

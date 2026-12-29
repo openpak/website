@@ -98,6 +98,10 @@ func communityProxy(ip string, until time.Time, socket string) http.Handler {
 			retiredCommunity(w, r)
 			return
 		}
+		if r.URL.Path == "/install" {
+			communityInstall(w, r)
+			return
+		}
 		// Domain associations belong to OpenPak, independently of the bundled
 		// client. Publish no app grants until Community release signing is verified.
 		if r.URL.Path == "/.well-known/assetlinks.json" {
