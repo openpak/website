@@ -21,7 +21,7 @@ export const BoardView = observer(({ forum, children }: { forum: Channel; childr
 		return <>{children}</>;
 	}
 	return (
-		<Views name={kind.name} View={kind.View}>
+		<Views key={forum.id} name={kind.name} View={kind.View}>
 			{children}
 		</Views>
 	);

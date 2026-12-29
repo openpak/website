@@ -64,6 +64,10 @@ function useFeed<T>(path: string, key: string, interval: number, maxAge?: number
 	return { rows, failed, reload: () => retry((x) => x + 1) };
 }
 
+function isCover(path?: string): path is string {
+	return !!path && /^\/(?:static\/art\/titles\/[\w.-]+|titles\/icon\/[a-f0-9]+)(?:\?v=\w+)?$/i.test(path);
+}
+
 export function Games() {
 	const dialog = useRef<HTMLDialogElement>(null);
 	const [selected, select] = useState<Game>();
@@ -120,9 +124,7 @@ export function Games() {
 			{catalogue.rows && !visible.length && 'No games match these filters.'}
 			<div className={css.cards}>
 				{visible.map((g) => {
-					const art =
-						g.art_url &&
-						/^\/(?:static\/art\/titles\/[\w.-]+|titles\/icon\/[a-f0-9]+)(?:\?v=\w+)?$/i.test(g.art_url);
+					const art = isCover(g.art_url);
 					const features = g.features?.filter((f) => f.supported) ?? [];
 					return (
 						<article key={g.id}>
@@ -192,7 +194,93 @@ function occurs(event: Event, day: Date) {
 }
 const dateLabel = new Intl.DateTimeFormat(undefined, { dateStyle: 'full' });
 const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
+const eventDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
+function calendarText(value: string) {
+	return value.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/[\\;,]/g, '\\$&');
+}
+
+// Fold at UTF-8 character boundaries, counting the continuation space.
+function foldCalendarLine(line: string) {
+	const encoder = new TextEncoder();
+	let length = 0;
+	let result = '';
+	for (const character of line) {
+		const bytes = encoder.encode(character).length;
+		if (length + bytes > 75) {
+			result += '\r\n ';
+			length = 1;
+		}
+		result += character;
+		length += bytes;
+	}
+	return result;
+}
+
+function downloadEvent(event: Event, remind: boolean) {
+	const now = new Date();
+	if (Date.parse(event.end) <= +now) return;
+	const utc = (date: Date) => date.toISOString().slice(0, 19).replace(/[-:]/g, '') + 'Z';
+	const lines = [
+		'BEGIN:VCALENDAR',
+		'VERSION:2.0',
+		'PRODID:-//OpenPak//Community//EN',
+		'BEGIN:VEVENT',
+		'UID:' + calendarText(event.id) + '@community.openpak.org',
+		'DTSTAMP:' + utc(now),
+		'DTSTART:' + utc(new Date(event.start)),
+		'DTEND:' + utc(new Date(event.end)),
+		'SUMMARY:' + calendarText(event.title),
+		'DESCRIPTION:OpenPak Community · ' + calendarText(event.game),
+	];
+	if (remind && Date.parse(event.start) > +now + 15 * 60000) {
+		lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:-PT15M', 'DESCRIPTION:OpenPak event', 'END:VALARM');
+	}
+	lines.push('END:VEVENT', 'END:VCALENDAR', '');
+	const file = new Blob([lines.map(foldCalendarLine).join('\r\n')], {type: 'text/calendar;charset=utf-8'});
+	const link = document.createElement('a');
+	link.download = 'openpak-event.ics';
+	link.href = URL.createObjectURL(file);
+	link.click();
+	window.setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+}
+
+function EventDetails({event, games, stale}: {event: Event; games: Game[]; stale: boolean}) {
+	const [remind, setRemind] = useState(false);
+	const [name, platform] = event.game.split(' · ');
+	const matches = games.filter(g => g.name === name && (!platform || g.console === platform));
+	const game = matches.length === 1 ? matches[0] : undefined;
+	const now = Date.now();
+	const canRemind = Date.parse(event.start) > now + 15 * 60000;
+	return (
+		<details className={css.eventDetails}>
+			<summary>Event details</summary>
+			{game && isCover(game.art_url) && (
+				<img key={game.art_url} loading="lazy" src={host + game.art_url} alt={game.name}
+					referrerPolicy="no-referrer" onError={e => (e.currentTarget.hidden = true)} />
+			)}
+			{game && <p>{game.console}</p>}
+			<p>Starts · <time dateTime={event.start}>{eventDate.format(new Date(event.start))}</time></p>
+			<p>Ends · <time dateTime={event.end}>{eventDate.format(new Date(event.end))}</time></p>
+			<small>Local time</small>
+			{Date.parse(event.end) <= now ? <p>Event ended</p> : stale ? <p>Refresh the schedule before saving.</p> : (
+				<>
+					{canRemind && (
+						<label>
+							<input type="checkbox" checked={remind} onChange={e => setRemind(e.target.checked)} />
+							Remind me 15 minutes before
+						</label>
+					)}
+					<button onClick={() => downloadEvent(event, remind)}>Download calendar file</button>
+					<p>Open the file in your calendar app. Saved events won’t update if the schedule changes.</p>
+				</>
+			)}
+		</details>
+	);
+}
+
 export function Calendar() {
+	const catalogue = useFeed<Game>('/api/v1/titles', 'titles', 300000);
 	const feed = useFeed<Event>('/static/announce/community/calendar.json', 'events', 300000, 15 * 60 * 1000);
 	const today = midnight(new Date());
 	const [selected, select] = useState(today);
@@ -259,6 +347,7 @@ export function Calendar() {
 								{Date.parse(e.end) >= +midnight(selected, 1) ? 'end of day' : time.format(new Date(e.end))}
 							</strong>
 							<p>{e.detail}</p>
+							<EventDetails key={+selected} event={e} games={catalogue.rows ?? []} stale={feed.failed} />
 						</article>
 					))}
 					{next && <button onClick={() => select(midnight(new Date(next.start)))}>Next event →</button>}

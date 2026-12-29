@@ -87,3 +87,16 @@ The Updates channel shows a separate author header for each post. Run
 `node check-community.cjs "$export_dir"` with Node 22.18 or newer, followed
 by `pnpm typecheck:only` in the prepared fluxer_app directory. The hosting
 adapter still needs its pinned checks until the source build is deployed.
+
+## Calendar details and export
+
+Expand an agenda item for both local dates and the matching Games cover.
+A game name must identify a unique catalogue entry after filtering by the
+optional console suffix. Cover failures leave the schedule available.
+A calendar download is a local iCalendar snapshot of one event. The file
+contains its public event ID, title, game and UTC times. The 15-minute
+display alarm is opt-in and only offered before its trigger time.
+Expired feeds and ended events cannot be exported. No invitation is sent.
+
+Run the grid regression check for artwork selection, UTF-8 line folding,
+escaped event text, optional alarms, expired feeds and completed events.

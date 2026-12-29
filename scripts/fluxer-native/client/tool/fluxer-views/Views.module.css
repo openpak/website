@@ -226,3 +226,31 @@
 .guides span {
 	color: var(--text-link);
 }
+.eventDetails {
+	margin-top: 0.75rem;
+	overflow-wrap: anywhere;
+}
+.eventDetails summary {
+	color: var(--text-link);
+	font-weight: 600;
+}
+.eventDetails img {
+	margin: 0.75rem auto;
+	width: 100%;
+	max-height: 10rem;
+	object-fit: contain;
+	border-radius: var(--radius-md);
+}
+.eventDetails label {
+	margin-top: 0.75rem;
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+}
+.body .eventDetails input[type='checkbox'] {
+	flex: none;
+	min-width: 0;
+	width: 1.1rem;
+	height: 1.1rem;
+	appearance: auto;
+}

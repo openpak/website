@@ -12,7 +12,7 @@ async function check() {
  import {Games,Views,HelpVideos,Calendar} from './Views';
  const root = createRoot(document.querySelector('main'));
  root.render(<Views name="Games" View={Games}><p>Posts</p></Views>);
- window.showCalendar = () => root.render(<Calendar/>);
+ window.showCalendar = () => root.render(<Views key="calendar" name="Calendar" View={Calendar}><p>Posts</p></Views>);
  window.showGuides = () => root.render(<Views name="Help videos" View={HelpVideos}><p>Posts</p></Views>);
  `,
 			resolveDir: process.cwd(),
@@ -124,6 +124,51 @@ async function check() {
 		await page.getByText('Today', {exact:true}).click();
 		await page.getByText('Tournament').waitFor();
 		console.log('PASS Calendar stale response, expiry, retry and month selection');
+		await page.route('**/api/v1/titles', route => route.fulfill({json:{titles:[
+			{name:'Race', console:'Switch', art_url:'/static/art/titles/race.png'},
+			{name:'Race', console:'Wii U', art_url:'/static/art/titles/other.png'},
+		]}}));
+		event.game = 'Race · Switch';
+		event.start = '2026-03-10T18:00:00Z';
+		event.end = '2026-03-11T03:00:00Z';
+		event.title = 'Tournament, 春; ' + '🎉'.repeat(28) + '\r\nATTENDEE:ignored';
+		await page.evaluate(() => window.showGuides());
+		await page.getByLabel('Search guides').waitFor();
+		await page.evaluate(() => window.showCalendar());
+		await page.getByText('Event details', {exact:true}).click();
+		const details = page.locator('details[open]');
+		await details.locator('img[alt=Race]').waitFor({state:'attached'});
+		assert.equal(await details.locator('img').getAttribute('src'), 'https://openpak.org/static/art/titles/race.png');
+		assert.deepEqual(await details.locator('time').evaluateAll(nodes=>nodes.map(n=>n.dateTime)),[event.start,event.end]);
+		const save = page.getByRole('button',{name:'Download calendar file'});
+		async function download() {
+			const pending = page.waitForEvent('download');
+			await save.click();
+			const file = await pending;
+			assert.equal(file.suggestedFilename(),'openpak-event.ics');
+			const text = require('node:fs').readFileSync(await file.path(), 'utf8');
+			assert(text.split('\r\n').every(line=>Buffer.byteLength(line)<=75));
+			assert(!text.includes('\nATTENDEE:'));
+			assert(text.includes('DTSTART:20260310T180000Z\r\nDTEND:20260311T030000Z'));
+			assert(text.includes('SUMMARY:Tournament\\, 春\\;'));
+			return text;
+		}
+		assert(!(await download()).includes('VALARM'));
+		await page.getByRole('checkbox').check();
+		assert((await download()).includes('TRIGGER:-PT15M'));
+		await page.setViewportSize({width:320,height:680});
+		assert(await page.evaluate(() => document.documentElement.scrollWidth <= 320));
+		checked = '2026-03-10T11:00:00Z';
+		await page.clock.fastForward(301000);
+		await retry.waitFor();
+		assert.equal(await save.count(),0);
+		checked = '2026-03-10T12:06:00Z';
+		event.start = '2026-03-10T10:00:00Z';
+		event.end = '2026-03-10T11:00:00Z';
+		await retry.click();
+		await page.getByText('Event ended').waitFor();
+		assert.equal(await save.count(),0);
+		console.log('PASS event artwork, local dates, optional alarm, text escaping, stale and ended events');
 
 	} finally {
 		await browser.close();
