@@ -1,7 +1,7 @@
 # OpenPak views for Fluxer
 
-The existing read-only #lobbies channel (1582521326030028819) renders the official
-Pakka summary as a grid of public room counts and seat meters. Normal message
+The existing read-only #lobbies channel (1582521326030028819) opens a dashboard in place of chat. The official
+Pakka summary supplies server totals, game search, an open-seat filter and seat meters. Normal message
 edits refresh the grid. Unknown formats, previews and unofficial posts retain
 standard rendering. No separate lobby endpoint or roster is involved.
 
