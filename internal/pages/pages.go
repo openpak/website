@@ -56,9 +56,10 @@ import (
 
 // Server wires the page handlers.
 type Server struct {
-	Core     core.HTTP
-	Identity core.Identity
-	Social   core.Social
+	SwitchCatalog *SwitchCatalog
+	Core          core.HTTP
+	Identity      core.Identity
+	Social        core.Social
 	// Moderation finds an account by exact email for "add friend by email".
 	Moderation core.Moderation
 	Links      core.Links
@@ -428,6 +429,9 @@ func (s *Server) Handler() http.Handler {
 func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /{$}", s.handleLanding)
 	mux.HandleFunc("GET /titles", s.handleTitles)
+	if s.SwitchCatalog != nil {
+		mux.HandleFunc("GET /eshop", s.handleSwitchCatalog)
+	}
 	mux.HandleFunc("GET /rankings", s.handleRankingsHub)
 	mux.HandleFunc("POST /request/vote", s.handleVote)
 	mux.HandleFunc("POST /admin/titles/status", s.handleSetTitleStatus)

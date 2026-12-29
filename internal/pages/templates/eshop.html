@@ -1,0 +1,35 @@
+{{template "header" .}}
+<link rel="stylesheet" href="/static/eshop.css?v={{.Asset}}">
+<div class="shop-browser">
+  <div class="page-head">
+    {{if .Detail}}<a href="/eshop">← Browse all Switch apps</a>{{else}}
+    <span class="badge">Switch</span>
+    <h1>OpenPak eShop</h1>
+    <p class="lede">Browse homebrew apps and see what changed. Open the eShop on your Switch to install or update an app.</p>
+    {{end}}
+  </div>
+  {{if not .Detail}}
+  <form action="/eshop" method="get" role="search">
+    <input type="search" name="q" value="{{.Query}}" maxlength="160" placeholder="Search Switch apps" aria-label="Search Switch apps">
+    <button class="btn primary" type="submit">Search</button>
+    {{if .Query}}<a href="/eshop">Clear</a>{{end}}
+  </form>
+  <p class="shop-count">{{.Total}} {{if eq .Total 1}}app{{else}}apps{{end}} · Latest updates first</p>
+  {{end}}
+  <div class="{{if .Detail}}shop-detail{{else}}shop-list{{end}}">
+    {{range .Apps}}
+    <article class="card">
+      <div class="shop-meta">Switch {{with .Version}}<span class="badge">{{.}}</span>{{end}}</div>
+      {{if $.Detail}}<h1>{{.Name}}</h1><h2>What's new</h2>{{else}}
+      <h2><a href="/eshop?app={{.Slug}}">{{.Name}}</a></h2>{{end}}
+      <p>{{if .Changes}}{{.Changes}}{{else}}No release notes for this version.{{end}}</p>
+      {{if $.Detail}}
+      <h2>Get this app</h2>
+      <p>Open the OpenPak eShop from your Switch HOME Menu and search for <strong>{{.Name}}</strong>. Select the app to install it or check for an update.</p>
+      {{end}}
+    </article>
+    {{else}}<p>No apps match your search. Try a shorter name.</p>{{end}}
+  </div>
+  {{if or .Prev .Next}}<nav aria-label="Catalogue pages">{{with .Prev}}<a class="btn" href="{{.}}">← Previous</a>{{end}}{{with .Next}}<a class="btn" href="{{.}}">Next →</a>{{end}}</nav>{{end}}
+</div>
+{{template "footer" .}}

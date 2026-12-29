@@ -592,6 +592,7 @@ func run(log *slog.Logger) error {
 		storeKey = os.Getenv("NX_INTERNAL_KEY") // the same key nx-baas checks
 	}
 	adminSrv.Store = admin.NewStoreAPI(os.Getenv("STORE_ADMIN_URL"), storeKey)
+	pageSrv.SwitchCatalog = pages.NewSwitchCatalog(os.Getenv("STORE_ADMIN_URL"), storeKey)
 
 	// News: the public feed for the landing page, and the operator gRPC for
 	// /admin/news. Either can be absent; the landing page then has no news

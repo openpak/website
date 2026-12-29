@@ -1,0 +1,16 @@
+.shop-browser {margin:0 auto 3rem;max-width:76rem}
+.shop-browser form,.shop-browser nav,.shop-meta {display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
+.shop-browser form {max-width:42rem}
+.shop-browser input {flex:1;min-width:9rem;color:var(--ink);background:var(--raised);border:1px solid var(--line);border-radius:.7rem;padding:.7rem 1rem;font:inherit}
+.shop-count,.shop-meta {font-size:.875rem;color:var(--muted);margin:1rem 0}
+.shop-list {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,19rem),1fr));gap:1rem}
+.shop-browser article {padding:1.25rem;overflow-wrap:anywhere;min-width:0}
+.shop-meta {justify-content:space-between;margin:0 0 .75rem;font-weight:600}
+.shop-meta .badge {white-space:normal;max-width:100%}
+.shop-browser h2 {font-size:1.125rem;margin:.75rem 0;line-height:1.35}
+.shop-list h2 a {color:var(--ink)}
+.shop-list h2 a:hover {color:var(--accent);text-decoration:underline}
+.shop-list article p {font-size:.95rem;line-height:1.5;color:var(--muted);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.shop-detail {max-width:44rem;margin:auto}
+.shop-detail h2 {margin-top:1.75rem}
+.shop-browser nav {margin-top:1.5rem;justify-content:center}

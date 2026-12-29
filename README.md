@@ -355,3 +355,17 @@ counts and schedule with credential-free GET requests to `/api/v1/titles`,
 `/api/v1/status` and `/static/announce/community/calendar.json`. These paths
 vary by Origin and accept `https://community.openpak.org` and
 `fluxer-app://app` without query strings. Account routes are unchanged.
+
+### Switch app catalogue
+
+With `STORE_ADMIN_URL` and `STORE_ADMIN_KEY` (fallback `NX_INTERNAL_KEY`),
+`GET /eshop` lists published Switch apps in descending revision order.
+Search by name with `q` and paginate with `page` (24 results per page).
+Pakka links to `/eshop?app=<slug>` using the first 24 lowercase hex digits
+of SHA-256 of the trimmed, lowercased title ID. A missing app returns 404.
+
+The server reads only `GET /internal/store/titles`, refuses redirects and
+caches the public projection for one minute or errors for five seconds.
+A store failure returns 503. The page exposes no install action, binary,
+source URL or administrative credentials. Test with
+`GOWORK=off go test ./internal/pages -run TestSwitchCatalog`.
