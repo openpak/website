@@ -53,10 +53,22 @@ export async function opSwitchConsent(ctx) {
   });
 }
 
+// Fluxer retains muted=true after a timed mute expires. A late poll must
+// also skip messages sent during the mute. Unknown expiry stays muted.
+function opDMMuted(settings, messageId) {
+  if (!settings?.muted) return false;
+  const end = settings.muteConfig?.endTime;
+  if (typeof end?.getTime !== 'function') return true;
+  const until = end.getTime();
+  return !(Number.isFinite(until) && until <= Date.now() &&
+    until <= snowflakeToDate(messageId).getTime());
+}
+
 async function opSwitchUnread(services, id, channel, settings) {
   const users = services.userRepository;
   const override = settings?.channelOverrides?.get(channel.id);
-  if (settings?.muted || override?.muted || override?.messageNotifications === 2 ||
+  if (opDMMuted(settings, channel.lastMessageId) || opDMMuted(override, channel.lastMessageId) ||
+      override?.messageNotifications === 2 ||
       settings?.messageNotifications === 2 || channel.recipientIds?.size !== 2 ||
       !channel.recipientIds.has(id)) return false;
   const peer = [...channel.recipientIds].find(x => x !== id);

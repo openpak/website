@@ -618,7 +618,13 @@ The private directory response advertises `companionAlerts` when the
 Companion bridge is connected. Foreground alerts work without FCM.
 The server adapter checks
 new one-to-one sends against the same friend, unread, block and mute rules
-as Switch. It checks recipient eligibility again after loading the message.
+as Switch. For both clients, a timed mute on private messages or an individual
+chat must have ended by the message creation time and the alert check.
+Use Fluxer’s snowflakeToDate on the message ID to avoid late alerts
+when a Switch poll spans the deadline. Missing or invalid expiry on a muted
+entry suppresses delivery. Explicitly disabled notifications still take
+precedence. Run `node --test scripts/fluxer-native/switch-alerts.test.mjs`
+for both paths. Companion checks recipient eligibility again after loading the message.
 The adapter checks up to 32 recipients concurrently. For each recipient it
 checks one send and holds up to eight pending conversations in memory by
 ID, keeping the latest message ID per pending conversation. It checks at

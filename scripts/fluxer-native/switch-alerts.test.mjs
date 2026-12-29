@@ -186,3 +186,65 @@ test('a muted, read or failed DM cannot swallow a simultaneous eligible Companio
   await assert.rejects(send(3n,109n),/lost response/);
   assert.equal(attempts,2);
 });
+
+test('Switch and Companion respect timed DM mutes at send time and poll time', async () => {
+  const grant = 'b'.repeat(32), digest = 'a'.repeat(64);
+  const channel = {type:1,id:10n,recipientIds:new Set([1n,2n]),lastMessageId:100n};
+  const calls = [];
+  let settings = {}, now = 100;
+  const services = {
+    ssoService:{
+      ssoIdentityRepository:{findUserId:async () => 2n},
+      singleCommunityService:{getStockCommunityId:async () => 3n},
+      guildRepository:{getMember:async () => true},
+    },
+    userRepository:{
+      listAuthSessions:async () => [{userId:2n,sessionIdHash:Buffer.from('x'),isExpiredSsoSession:()=>false}],
+      listPrivateChannels:async () => [channel],
+      findUnique:async id => ({id}),
+      findGuildSettings:async () => settings,
+      getRelationship:async (_,__,type) => type === 'friend',
+    },
+    readStateService:{getReadState:async () => null},
+    channelRepository:{messages:{getMessage:async (channelId,id) => ({channelId,id,authorId:1n})}},
+  };
+  const ctx=vm.createContext({
+    Date:class extends Date {static now(){return now;}},
+    snowflakeToDate:id=>new Date(Number(id)),
+    opState:{enrolled:{second:{id:'2'}},switchAlerts:{[digest]:{grant,sub:'second',sid:'eA'}}},
+    opIssuer:'issuer',opRun:fn=>fn(),opLoad:async()=>{},
+    opCompanionEnabled:true,ChannelTypes:{DM:1},RelationshipTypes:{BLOCKED:'blocked',FRIEND:'friend'},
+    createApiContext:()=>({}),crypto6:{randomUUID:()=>''},createRequestCache:()=>({}),
+    RequestServices:class {constructor(){return services;}},
+    opSubject:async ()=>'second',opSessionAllowed:async ()=>true,isSignInRefused:()=>false,
+    opRPC:async path=>{
+      if(path==='/switch-match') return {value:'allow'};
+      calls.push(path);
+    },
+  });
+  vm.runInContext(source,ctx);
+  const poll=()=>ctx.opSwitchSnapshot(services,'linked',digest);
+  assert.equal(await poll(),grant+':0000000000000064:0');
+  const mute=endTime=>({muted:true,muteConfig:{endTime}});
+  async function check(time,sent,policy,notify) {
+    now=time;
+    channel.lastMessageId=BigInt(sent);
+    settings=policy;
+    await ctx.opCompanionDM(channel,1n,{id:channel.lastMessageId,channelId:10n,authorId:1n});
+    assert.deepEqual(calls.splice(0),notify?['/companion-alert']:[]);
+    assert.equal(await poll(),grant+':'+sent.toString(16).padStart(16,'0')+':'+Number(notify));
+  }
+  const global=mute(new Date(200));
+  const local={channelOverrides:new Map([[10n,mute(new Date(300))]])};
+  await check(150,150,global,false);
+  await check(210,199,global,false);
+  await check(210,200,global,true);
+  await check(250,250,{...global,...local},false);
+  await check(310,299,local,false);
+  await check(310,301,local,true);
+  await check(320,320,{...global,messageNotifications:2},false);
+  await check(330,330,mute(null),false);
+  await check(340,340,mute(new Date('invalid')),false);
+  await check(350,350,mute('invalid'),false);
+  await check(360,360,{...mute(new Date(400)),muted:false},true);
+});
