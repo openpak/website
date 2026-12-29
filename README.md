@@ -452,3 +452,13 @@ decision to check both OpenPak accounts and both block directions. Deploy
 the pair bridge before enabling alerts. A missing link, denial or lookup
 error suppresses that alert. Switch polling advances past skipped messages
 so unblocking does not replay them. This check does not change chat history.
+
+For both destinations, check the recipient's Community status with
+`userRepository.findSettings` before requesting a pair decision. Active
+Do Not Disturb and lookup errors suppress notification delivery. A missing
+settings row uses the default online status. While a scheduled reset is
+stored, respect its fallback status and suppress delayed messages sent
+during Do Not Disturb. Once the client replaces the schedule, only the
+current status is available. The Switch cursor advances silently even
+when the status check fails. Run `node --test scripts/fluxer-native/*.test.mjs`
+to check both paths, including status expiry and recovery.

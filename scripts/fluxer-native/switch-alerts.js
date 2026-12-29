@@ -64,6 +64,20 @@ function opDMMuted(settings, messageId) {
     until <= snowflakeToDate(messageId).getTime());
 }
 
+// Check both ends of a delayed poll while Fluxer retains the timed status.
+// A missing settings row uses Fluxer's normal online default.
+function opDMQuiet(profile, messageId) {
+  if (!profile) return false;
+  const quiet = profile.status === 'dnd';
+  const reset = profile.statusResetsAt;
+  if (reset == null) return quiet;
+  const until = reset.getTime();
+  if (!Number.isFinite(until)) return true;
+  if (Date.now() < until) return quiet;
+  return profile.statusResetsTo === 'dnd' ||
+    (quiet && snowflakeToDate(messageId).getTime() < until);
+}
+
 async function opSwitchUnread(services, id, channel, settings) {
   const users = services.userRepository;
   const override = settings?.channelOverrides?.get(channel.id);
@@ -87,6 +101,7 @@ async function opSwitchUnread(services, id, channel, settings) {
   // Check only otherwise deliverable messages. A failed check must not
   // delay another conversation or replay this message after an unblock.
   try {
+    if (opDMQuiet(await users.findSettings(id), channel.lastMessageId)) return false;
     const sso = services.ssoService;
     const guild = await sso.singleCommunityService.getStockCommunityId();
     if (!guild) return false;

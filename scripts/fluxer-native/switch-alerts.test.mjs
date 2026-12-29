@@ -118,6 +118,7 @@ test('Companion receives only the eligible unread friend DM recipient', async ()
   const services = {
     ssoService:alertGuild(),
     userRepository:{
+      findSettings:async () => null,
       findUnique: async id => ({id}),
       findGuildSettings: async () => settings,
       getRelationship: async (id,peer,type) => type === 'friend' ? friend : blocked && id === 1n,
@@ -156,6 +157,7 @@ test('a muted, read or failed DM cannot swallow a simultaneous eligible Companio
   const services = {
     ssoService:alertGuild(),
     userRepository:{
+      findSettings:async () => null,
       findUnique:async id => ({id}),
       findGuildSettings:async () => ({channelOverrides:new Map([[10n,{muted:true}]])}),
       getRelationship:async (_,peer,type) => type === 'friend' && peer !== 2n,
@@ -209,6 +211,7 @@ test('Switch and Companion respect timed DM mutes at send time and poll time', a
       guildRepository:{getMember:async () => true},
     },
     userRepository:{
+      findSettings:async () => null,
       listAuthSessions:async () => [{userId:2n,sessionIdHash:Buffer.from('x'),isExpiredSsoSession:()=>false}],
       listPrivateChannels:async () => [channel],
       findUnique:async id => ({id}),
@@ -271,13 +274,33 @@ test('Switch and Companion respect timed DM mutes at send time and poll time', a
   decision='allow';
   assert.ok((await poll()).endsWith(':0'));
   await check(370,370,{},true);
+  let preference = {status:'dnd'};
+  services.userRepository.findSettings = async id => {
+    if (id !== 2n) return {status:'online'};
+    if (preference === 'offline') throw Error('unavailable');
+    return preference;
+  };
+  await check(371,371,{},false);
+  preference = {status:'dnd',statusResetsAt:new Date(375),statusResetsTo:'online'};
+  await check(372,372,{},false);
+  await check(376,374,{},false);
+  await check(376,375,{},true);
+  preference = {status:'idle',statusResetsAt:new Date(376),statusResetsTo:'dnd'};
+  await check(376,376,{},false);
+  preference = {status:'dnd',statusResetsAt:new Date('bad')};
+  await check(377,377,{},false);
+  preference = 'offline';
+  await check(378,378,{},false);
+  preference = {status:'online'};
+  assert.ok((await poll()).endsWith(':0'));
+  await check(379,379,{},true);
   for (const removed of [1n,2n]) {
     services.ssoService.guildRepository.getMember=async (_,id)=>id!==removed;
     await check(now+1,now+1,{},false,removed===2n);
   }
   services.ssoService.guildRepository.getMember=async () => true;
   ctx.opSubject=async id=>id===2n?'second':null;
-  await check(380,380,{},false);
+  await check(385,385,{},false);
   ctx.opSubject=async id=>id===2n?'second':'first';
   ctx.isSignInRefused=user=>user.id===1n;
   await check(390,390,{},false);
