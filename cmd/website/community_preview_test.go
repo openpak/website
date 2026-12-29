@@ -76,6 +76,27 @@ func checkCommunityTransport(t *testing.T, mode string) {
 		}
 	}
 	check(h, req(), 200)
+	for _, method := range []string{"GET", "HEAD", "POST"} {
+		r := req()
+		r.Method = method
+		r.URL.Path = "/.well-known/assetlinks.json"
+		if method == "POST" {
+			check(h, r, 405)
+			continue
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		want := ""
+		if method == "GET" {
+			want = "[]\n"
+		}
+		if w.Code != 200 || w.Header().Get("Content-Type") != "application/json" || w.Body.String() != want {
+			t.Fatal("unexpected Android domain association")
+		}
+		check(h, r, 200)
+		r.Host = "other.invalid"
+		check(h, r, 410)
+	}
 	for _, cfg := range [][4]string{
 		{"", "", "", ""}, {"private", "", "", ""}, {"private", "127.0.0.1", "", ""},
 		{"public", ip, "", ""}, {"private", ip, ip, expiry}, {"public", "", ip, ""},

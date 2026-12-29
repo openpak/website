@@ -98,6 +98,23 @@ func communityProxy(ip string, until time.Time, socket string) http.Handler {
 			retiredCommunity(w, r)
 			return
 		}
+		// Domain associations belong to OpenPak, independently of the bundled
+		// client. Publish no app grants until Community release signing is verified.
+		if r.URL.Path == "/.well-known/assetlinks.json" {
+			w.Header().Set("Cache-Control", "private, no-store")
+			w.Header().Set("CDN-Cache-Control", "no-store")
+			w.Header().Set("Cloudflare-CDN-Cache-Control", "no-store")
+			if r.Method != http.MethodGet && r.Method != http.MethodHead {
+				w.Header().Set("Allow", "GET, HEAD")
+				w.WriteHeader(http.StatusMethodNotAllowed)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			if r.Method == http.MethodGet {
+				io.WriteString(w, "[]\n")
+			}
+			return
+		}
 		proxy.ServeHTTP(w, r)
 	})
 }

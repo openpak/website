@@ -650,3 +650,13 @@ configured, registered devices can also get a generic `community_dm`
 notification. No peer, chat ID, link
 or message text travels to the phone provider. Switch alert registration
 and Companion push registration remain independent.
+
+### Community Android app links
+
+The Community listener owns `/.well-known/assetlinks.json`. GET returns
+an empty JSON array after the normal host and visitor checks. This prevents
+the upstream client bundle from granting Android link handling on the
+OpenPak domain. HEAD has no body. Keep this empty until the release
+signing certificate for `org.openpak.community` has been verified for
+the distribution channel. Never publish a debug fingerprint. Companion
+can open the package directly without relying on website associations.
