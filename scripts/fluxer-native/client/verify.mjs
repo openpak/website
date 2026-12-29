@@ -41,6 +41,7 @@ function feature(name, match) {
   assert.match(owner.files.map(text).join(''), match, name);
 }
 feature('openpak/Views.tsx', /openpak\.org/);
+feature('openpak/Views.tsx', /Share to OpenVerse/);
 feature('openpak/Welcome.tsx', /data-openpak-welcome/);
 feature('openpak/Welcome.tsx', /openpak\/welcome/);
 feature('openpak/community.ts', /1582532041214263297/);

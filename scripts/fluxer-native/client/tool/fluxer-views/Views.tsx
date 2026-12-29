@@ -246,13 +246,37 @@ function downloadEvent(event: Event, remind: boolean) {
 }
 
 // Pakka namespaces cups by edition. Cup numbers alone are ambiguous.
+// Only route validated public event IDs. Never forward the event description.
+const verseGames = {
+	mk8: ['15978639002408142580', 'Mario Kart 8'],
+	mk8d: ['11174369897908572408', 'Mario Kart 8 Deluxe'],
+	s3: ['16400792646994346638', 'Splatoon 3'],
+} as const;
+
+function VerseDraft({kind, id, end}: {kind: keyof typeof verseGames; id: string; end: string}) {
+	const [review, setReview] = useState(false);
+	if (!/^[1-9][0-9]{0,9}$/.test(id) || Number(id) > 0xffffffff) return null;
+	const [community, game] = verseGames[kind];
+	const href = 'https://verse.openpak.org/new?' + new URLSearchParams({community, event: kind + '-' + id});
+	return <div>
+		<button aria-expanded={review} onClick={() => setReview(!review)}>Share to OpenVerse</button>
+		{review && <div>
+			<p>Public · {game}</p>
+			<p>Review the event link and write a new post. Chat and room details stay here.</p>
+			<a href={href} target="_blank" rel="noopener noreferrer"
+				onClick={e => { if (!(Date.parse(end) > Date.now())) e.preventDefault(); }}>Open composer</a>
+		</div>}
+	</div>;
+}
+
 function EventSource({event}: {event: Event}) {
 	const [feedback, show] = useState('');
 	const expired = () => !(Date.parse(event.end) > Date.now());
 	if (expired()) return null;
 	if (event.game === 'Splatoon 3' && event.id === 's3/' + Math.floor(Date.parse(event.start) / 1000)) {
-		return <a href="https://splat.openpak.org/splatoon3" target="_blank" rel="noopener noreferrer"
-			onClick={e => { if (expired()) e.preventDefault(); }}>View OpenSplat schedule</a>;
+		return <><a href="https://splat.openpak.org/splatoon3" target="_blank" rel="noopener noreferrer"
+			onClick={e => { if (expired()) e.preventDefault(); }}>View OpenSplat schedule</a>
+			<VerseDraft kind="s3" id={event.id.slice(3)} end={event.end} /></>;
 	}
 	const edition = event.game === 'Mario Kart 8 · Wii U' ? 'Wii U' :
 		event.game === 'Mario Kart 8 Deluxe · Switch' ? 'Switch' : null;
@@ -275,6 +299,7 @@ function EventSource({event}: {event: Event}) {
 			<a href={url} target="_blank" rel="noopener noreferrer"
 				onClick={e => { if (expired()) e.preventDefault(); }}>View {edition} cup on OpenKart</a>
 			{code && <button onClick={copy}>Copy {edition} code</button>}
+			<VerseDraft kind={edition === 'Switch' ? 'mk8d' : 'mk8'} id={id} end={event.end} />
 			<span role="status">{feedback}</span>
 		</div>
 	);
@@ -300,7 +325,7 @@ function EventDetails({event, games, stale}: {event: Event; games: Game[]; stale
 			<small>Local time</small>
 			{Date.parse(event.end) <= now ? <p>Event ended</p> : stale ? <p>Refresh the schedule before saving.</p> : (
 				<>
-					<EventSource key={event.detail} event={event} />
+					<EventSource key={JSON.stringify([event.id, event.detail])} event={event} />
 					{canRemind && (
 						<label>
 							<input type="checkbox" checked={remind} onChange={e => setRemind(e.target.checked)} />

@@ -117,3 +117,9 @@ The Updates layout mounts Welcome.tsx only for the OpenPak guild and signed-in
 user. Copy Welcome.tsx and check-welcome.cjs to the same test directory as
 check-cards.cjs and run `node check-welcome.cjs`. Its mock replaces only the
 authenticated REST transport. The test uses no account or external links.
+
+Calendar's **Share to OpenVerse** opens a public draft after a separate
+review. Only the matching OpenVerse game ID and a validated mk8, mk8d or
+s3 event reference leave the client. Keep these decimal IDs as strings,
+verify each against the public communities API with `include_members=1`,
+and check both editions and rotation times with `node check-cards.cjs`.

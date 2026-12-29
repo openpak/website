@@ -197,11 +197,21 @@ async function check() {
 			await page.getByText('Event details', {exact:true}).click();
 		};
 		await page.evaluate(() => Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copiedURL=text;}}}));
+		async function checkDraft(community, ref, game) {
+			const action = details.getByRole('link',{name:'Open composer'});
+			assert.equal(await action.count(),0);
+			await details.getByRole('button',{name:'Share to OpenVerse'}).click();
+			await details.getByText('Public · '+game,{exact:true}).waitFor();
+			assert.equal(await action.getAttribute('href'),'https://verse.openpak.org/new?community='+community+'&event='+ref);
+			assert.match(await action.getAttribute('rel'),/noreferrer/);
+		}
 		for (const [game,consoleName,path] of [[wii,'Wii U',''],[nx,'Switch','/mk8d']]) {
 			await preview(game,game+'/42');
 			assert.equal(await details.locator('a').getAttribute('href'),'https://kart.openpak.org'+path+'/tournaments/42');
 			await page.getByText('Copy '+consoleName+' code').click();
 			await page.getByText(consoleName+' code copied').waitFor();
+			if (path) await checkDraft('11174369897908572408','mk8d-42','Mario Kart 8 Deluxe');
+			else await checkDraft('15978639002408142580','mk8-42','Mario Kart 8');
 			assert.equal(await page.evaluate(()=>window.copiedURL),'012345678901');
 		}
 		await preview(nx,nx+'/42','Tournament code 0123456789012');
@@ -214,6 +224,7 @@ async function check() {
 		assert.equal(await details.locator('a').count(),0);
 		await preview('Splatoon 3','s3/'+Date.parse(event.start)/1000,'');
 		assert.equal(await details.locator('a').getAttribute('href'),'https://splat.openpak.org/splatoon3');
+		await checkDraft('16400792646994346638','s3-'+Date.parse(event.start)/1000,'Splatoon 3');
 		checked = '2026-03-10T11:00:00Z';
 		await page.clock.fastForward(301000);
 		await retry.waitFor();
