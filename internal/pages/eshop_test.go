@@ -74,7 +74,7 @@ func TestSwitchCatalog(t *testing.T) {
 
 func TestShopChanges(t *testing.T) {
 	excerpt := shopChanges
-	const preamble = "# Changelog\nAll notable changes to this project will be documented in this file.\n## v2.1.0\nAdded:\nbrowse = true\n"
+	const preamble = "# Changelog\nAll notable changes to this project will be documented in this file.\n## v2.1.0\nAdded:\nbrowse = true\n; sample = false\n// example\n```ini\nignore this example\n```\n"
 	if excerpt(preamble+"- **Improved** startup.") != "Improved startup." ||
 		excerpt(preamble+"v1.0.0\nOld change.") != "" {
 		t.Error("expected only the current release note")
