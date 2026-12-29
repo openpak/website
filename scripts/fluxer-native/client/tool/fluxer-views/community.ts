@@ -18,12 +18,42 @@ export function loginPath(expiredPath?: string) {
 		: '/login';
 }
 
-export function official(message: Message, user: User, guildId: string | undefined, preview: boolean) {
+export const lobbies = '1582521326030028819';
+
+export function official(message: Message, user: User, guildId: string | undefined, preview: boolean, channel = updates) {
 	return (
-		!preview && guildId === guild && message.channelId === updates &&
+		!preview && guildId === guild && message.channelId === channel &&
 		message.author?.id === pakka && message.author.bot === true && !message.author.system &&
 		user.id === pakka && user.bot === true && !user.system &&
 		message.type === 0 && message.state === 'SENT' && message.webhookId == null &&
 		!message.isCrosspostCopy && message.messageReference == null && !message.messageSnapshots?.length
 	);
+}
+
+export function parseLobbies(text: string) {
+	const lines = text.trim().split('\n').filter(Boolean);
+	if (lines.shift() !== '## Game lobbies') return;
+	const checked = lines.pop();
+	if (!checked || !/^Checked \d\d [A-Z][a-z]{2} \d{4} · \d\d:\d\d UTC$/.test(checked)) return;
+	const header = lines.shift();
+	if (header === 'Lobby data unavailable. Try again shortly.' && !lines.length)
+		return {checked, unavailable:true as const};
+	const summary = /^(?:No occupied public rooms reported|(\d+) public rooms?)  ·  (\d+)\/(\d+) servers responding$/.exec(header ?? '');
+	if (!summary) return;
+	const rooms = Number(summary[1] ?? 0), online = Number(summary[2]), total = Number(summary[3]);
+	if (!Number.isSafeInteger(rooms) || !Number.isSafeInteger(total) || !online || online > total) return;
+	const games = [];
+	let remaining = rooms;
+	while (lines.length > 1) {
+		const title = /^\*\*(.+)\*\*$/.exec(lines.shift()!)?.[1];
+		const stats = /^(\d+) rooms?  ·  (\d+)\/(\d+) seats occupied$/.exec(lines.shift()!);
+		if (!title || !stats) return;
+		const count = Number(stats[1]), used = Number(stats[2]), capacity = Number(stats[3]);
+		if (!count || count > remaining || used < count || used > capacity || !Number.isSafeInteger(capacity)) return;
+		remaining -= count;
+		games.push({title, count, used, capacity});
+	}
+	const more = lines.length ? /^… and ([1-9]\d*) more$/.exec(lines[0]) : null;
+	if (lines.length && !more || Boolean(remaining) !== Boolean(more) || Number(more?.[1] ?? 0) > remaining) return;
+	return {checked, unavailable:false as const, rooms, online, total, games, more:more?.[1]};
 }

@@ -1,5 +1,10 @@
 # OpenPak views for Fluxer
 
+The existing read-only #lobbies channel (1582521326030028819) renders the official
+Pakka summary as a grid of public room counts and seat meters. Normal message
+edits refresh the grid. Unknown formats, previews and unofficial posts retain
+standard rendering. No separate lobby endpoint or roster is involved.
+
 Games cards show `0 playing` when no count is reported for a title.
 A failed status request still offers a retry.
 

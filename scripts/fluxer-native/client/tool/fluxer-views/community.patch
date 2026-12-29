@@ -195,3 +195,26 @@ diff --git a/fluxer_app/src/features/channel/components/ChannelLayout.module.css
 +.channelLayoutContainer:has(> [data-openpak-welcome]) {
 +	grid-template-rows: auto minmax(0, 1fr);
 +}
+diff --git a/fluxer_app/src/features/channel/components/UserMessage.tsx b/fluxer_app/src/features/channel/components/UserMessage.tsx
+--- a/fluxer_app/src/features/channel/components/UserMessage.tsx
++++ b/fluxer_app/src/features/channel/components/UserMessage.tsx
+@@ -1,5 +1,7 @@
+|// SPDX-License-Identifier: AGPL-3.0-or-later
+|
++import {lobbies, official, parseLobbies} from '@app/features/openpak/community';
++import {Lobbies} from '@app/features/openpak/Lobbies';
+|import Accessibility from '@app/features/accessibility/state/Accessibility';
+|import {SILENT_MENTION} from '@app/features/app/config/I18nDisplayConstants';
+|import {UserTag} from '@app/features/channel/components/ChannelUserTag';
+@@ -405,6 +407,11 @@
+|			</div>
+|		);
+|	}, [handleRetryFailedMessage, message.nonce, mobileLayout.enabled, previewContext, shouldShowFailedFooter, i18n]);
++	if (!shouldHideContent && !isEditing && channel.id === lobbies &&
++		official(message, message.author, channel.guildId ?? undefined, !!previewContext, lobbies)) {
++		const data = parseLobbies(message.content);
++		if (data) return <Lobbies data={data} />;
++	}
+|	if (message.type === MessageTypes.CLIENT_SYSTEM && message.author.id === FLUXERBOT_ID) {
+|		return (
+|			<SpoilerSyncProvider data-flx="channel.user-message.spoiler-sync-provider">

@@ -298,3 +298,39 @@
 	opacity: 0.65;
 	cursor: default;
 }
+
+.lobbies {
+	max-width: 62rem;
+	padding: 1rem;
+	border-radius: 1rem;
+	background: var(--background-secondary);
+	color: var(--text-primary);
+	line-height: 1.5;
+	white-space: normal;
+}
+.lobbies header {
+	display: flex;
+	align-items: baseline;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: .25rem 1rem;
+}
+.lobbies > header:first-child { font-size: 1.25rem; margin-bottom: .75rem; }
+.lobbies small, .lobbies span { font-size: .875rem; color: var(--text-secondary); }
+.lobbies p { margin: .75rem 0 0; }
+.lobbyGrid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+	gap: .75rem;
+}
+.lobbyGrid article {
+	display: flex;
+	flex-direction: column;
+	padding: 1rem;
+	margin-top: .75rem;
+	border-radius: .75rem;
+	background: var(--background-primary);
+	overflow-wrap: anywhere;
+}
+.lobbyGrid strong { flex: 1; }
+.lobbyGrid progress { width: 100%; height: .75rem; margin: .75rem 0; accent-color: var(--brand-primary); }
