@@ -153,6 +153,14 @@ async function check() {
 		await retry.click();
 		await page.getByText('Tournament').waitFor();
 		await retry.waitFor({state:'hidden'});
+		await page.getByLabel('Game', {exact:true}).selectOption('ARMS');
+		await page.getByText('Subscribe to ARMS').click();
+		assert.equal(await page.getByLabel('Subscription URL').inputValue(), 'https://openpak.org/calendar.ics?game=ARMS');
+		await page.getByLabel('15-minute reminders').check();
+		assert.equal(await page.getByLabel('Subscription URL').inputValue(), 'https://openpak.org/calendar.ics?game=ARMS&reminder=15');
+		await page.getByLabel('Game', {exact:true}).selectOption('');
+		await page.getByText('Subscribe to all games').waitFor();
+		console.log('PASS single-game subscriptions and reset to all games');
 		await page.getByLabel('Next month').click();
 		await page.clock.fastForward(61000);
 		await retry.waitFor();

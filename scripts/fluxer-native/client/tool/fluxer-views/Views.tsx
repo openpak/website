@@ -429,10 +429,13 @@ function EventDetails({event, games, stale}: {event: Event; games: Game[]; stale
 	);
 }
 
-function ScheduleSubscription() {
+function ScheduleSubscription({game}: {game: string}) {
 	const [remind, setRemind] = useState(false);
 	const [feedback, setFeedback] = useState('');
-	const link = host + '/calendar.ics' + (remind ? '?reminder=15' : '');
+	const params = new URLSearchParams();
+	if (game) params.set('game', game);
+	if (remind) params.set('reminder', '15');
+	const link = host + '/calendar.ics' + (params.toString() ? '?' + params.toString() : '');
 	const field = useRef<HTMLInputElement>(null);
 	async function copy() {
 		try {
@@ -446,7 +449,7 @@ function ScheduleSubscription() {
 	}
 	return (
 		<details className={css.subscription} onToggle={() => setFeedback('')}>
-			<summary>Subscribe to all games</summary>
+			<summary>Subscribe to {game || 'all games'}</summary>
 			<p>Paste this link into Subscribe by URL in your calendar app. Changes appear when your app refreshes.</p>
 			<div className={css.controls}>
 				<label>
@@ -490,12 +493,12 @@ export function Calendar() {
 				<a href="https://kart.openpak.org/cups" target="_blank" rel="noopener noreferrer">Cup results</a>
 				<select aria-label="Game" onChange={(e) => filter(e.target.value)} value={game}>
 					<option value="">All games</option>
-					{[...new Set(feed.rows?.map((e) => e.game))].map((x) => (
+					{[...new Set([...(feed.rows ?? []).map(e => e.game), game])].filter(Boolean).map((x) => (
 						<option key={x}>{x}</option>
 					))}
 				</select>
 			</div>
-			<ScheduleSubscription />
+			<ScheduleSubscription key={game} game={game} />
 			{feed.failed && <button onClick={feed.reload}>Schedule unavailable or out of date · Retry</button>}
 			<div className={css.calendar}>
 				<div className={css.grid}>

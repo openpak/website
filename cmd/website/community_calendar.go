@@ -5,6 +5,7 @@ import (
 	"io"
 	"io/fs"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 	"unicode"
@@ -14,11 +15,24 @@ import (
 func communityCalendar(dir fs.FS, clock func() time.Time) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		if r.URL.RawQuery != "" && r.URL.RawQuery != "reminder=15" {
+		options, err := url.ParseQuery(r.URL.RawQuery)
+		game := options.Get("game")
+		invalid := err != nil || len(r.URL.RawQuery) > 1024
+		for key, values := range options {
+			switch key {
+			case "game":
+				invalid = invalid || len(values) != 1 || strings.TrimSpace(game) == "" || len(game) > 256 || !utf8.ValidString(game) || strings.IndexFunc(game, unicode.IsControl) >= 0
+			case "reminder":
+				invalid = invalid || len(values) != 1 || values[0] != "15"
+			default:
+				invalid = true
+			}
+		}
+		if invalid {
 			http.Error(w, "Invalid calendar option", 400)
 			return
 		}
-		data := calendarSubscription(dir, clock(), r.URL.RawQuery != "")
+		data := calendarSubscription(dir, clock(), options.Has("reminder"), game)
 		if data == "" {
 			w.Header().Set("Retry-After", "300")
 			http.Error(w, "Calendar temporarily unavailable", 503)
@@ -34,7 +48,7 @@ func communityCalendar(dir fs.FS, clock func() time.Time) http.HandlerFunc {
 
 // A subscriber can interpret missing entries as cancellations. Only return
 // an empty schedule when the publisher explicitly confirms a complete read.
-func calendarSubscription(dir fs.FS, now time.Time, reminder bool) string {
+func calendarSubscription(dir fs.FS, now time.Time, reminder bool, game string) string {
 	f, err := dir.Open("calendar.json")
 	if err != nil {
 		return ""
@@ -78,7 +92,7 @@ func calendarSubscription(dir fs.FS, now time.Time, reminder bool) string {
 			return ""
 		}
 		seen[e.ID] = true
-		if !e.End.After(now) {
+		if !e.End.After(now) || (game != "" && game != e.Game) {
 			continue
 		}
 		line("BEGIN:VEVENT")
