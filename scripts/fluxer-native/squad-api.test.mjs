@@ -30,7 +30,7 @@ test('native squad route enforces sessions, membership, both block sources and r
     }});
   vm.runInContext(source,scope);
   function call(id,input,uid=id) {
-    const data={user:{id},authSession:{userId:uid,isExpiredSsoSession:()=>expired},apiContext:{services}};
+    const data={user:{id},authSession:{userId:uid,isExpiredSsoSession:()=>expired},...services};
     return scope.opSquadRequest({get:k=>data[k],header:(_,v)=>assert.match(v,/no-store/),
       req:{json:async()=>input},body:(_,status)=>({status}),json:body=>JSON.parse(JSON.stringify(body))});
   }

@@ -419,6 +419,7 @@ Run `node --test scripts/fluxer-native/rotation-squads.test.mjs` with Node 22.
 The module implements voluntary, public Splatoon 3 squads for the Regular Battle
 and Anarchy (Open) slots in Pakka's calendar. The patched Fluxer API serves
 `POST /users/@me/openpak/squads` for current, signed-in users only.
+Resolve `ssoService` and `userRepository` from the Fluxer request context on each call. The shared room queue must never retain the first request’s services.
 Pass the public calendar slot ID and action (list, create, join or leave).
 Create takes mode (regular or open) and capacity. Join and leave take the
 room UUID. Never send an account ID. The private website bridge resolves

@@ -7,12 +7,10 @@ async function opSquadCalendar() {
   return data;
 }
 
-function opSquadService(services) {
-  const sso = services.ssoService;
-  const users = services.userRepository;
+function opSquadService() {
   return rotationSquads({
     schedule:opSquadCalendar,
-    async eligible(key, names) {
+    async eligible(key, {names, sso, users}) {
       const id = BigInt(key);
       const guild = await sso.singleCommunityService.getStockCommunityId();
       if (!guild) throw Error('Community unavailable');
@@ -28,7 +26,7 @@ function opSquadService(services) {
       if (value !== 'allow') throw Error('Missing access decision');
       return true;
     },
-    async blocked(left,right) {
+    async blocked(left,right,{users}) {
       const a = BigInt(left), b = BigInt(right);
       const [forward,reverse] = await Promise.all([
         users.getRelationship(a,b,RelationshipTypes.BLOCKED),
@@ -59,10 +57,12 @@ export async function opSquadRequest(ctx) {
       ('room' in input && (typeof input.room !== 'string' || !/^[a-f0-9-]{36}$/.test(input.room))))
     return ctx.body(null,400);
   if (!await opSessionAllowed(user.id)) return ctx.body(null,403);
-  opSquadRooms ??= opSquadService(ctx.get('apiContext').services);
+  opSquadRooms ??= opSquadService();
   const actor = String(user.id);
   const names = new Map();
-  const {status,...body} = await opSquadRooms(actor,input,names);
+  const {status,...body} = await opSquadRooms(actor,input,{
+    names, sso:ctx.get("ssoService"), users:ctx.get("userRepository"),
+  });
   if (status === 200) {
     body.rooms = body.rooms.map(r => ({
       id:r.id, host:names.get(r.host), hosting:r.host === actor, mode:r.mode,

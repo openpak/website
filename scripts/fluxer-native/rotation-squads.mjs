@@ -62,9 +62,9 @@ export function rotationSquads({schedule, eligible, blocked, clock = Date.now}) 
       for (const member of r.members) {
         if (!await allowed(member)) continue;
         for (const other of members) {
-          if (await policy(blocked, member, other)) conflict = true;
+          if (await policy(blocked, member, other, context)) conflict = true;
         }
-        if (!r.members.includes(actor) && await policy(blocked, actor, member)) hidden = true;
+        if (!r.members.includes(actor) && await policy(blocked, actor, member, context)) hidden = true;
         members.push(member);
       }
       if (conflict) continue;
