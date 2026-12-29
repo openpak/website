@@ -33,10 +33,15 @@ for (const [asset, hash] of Object.entries(map.assets)) {
 }
 function feature(name, match) {
   const entry = map.modules['fluxer_app/src/features/' + name];
-  assert.ok(entry?.files?.length, name);
-  assert.match(entry.files.map(text).join(''), match, name);
+  assert.ok(entry, name);
+  // Rspack gives concatenated children the containing module's ID and no files.
+  const owner = entry.concatenatedInto == null ? entry :
+    Object.values(map.modules).find(module => module.id === entry.concatenatedInto && module.files?.length);
+  assert.ok(owner?.files?.length, name);
+  assert.match(owner.files.map(text).join(''), match, name);
 }
 feature('openpak/Views.tsx', /openpak\.org/);
+feature('openpak/Welcome.tsx', /data-openpak-welcome/);
 feature('openpak/Welcome.tsx', /openpak\/welcome/);
 feature('openpak/community.ts', /1582532041214263297/);
 feature('channel/components/MessageUsername.tsx', /data-openpak-publisher/);
