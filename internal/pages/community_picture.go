@@ -16,6 +16,27 @@ func communityPreset(id string) ([]byte, error) {
 	return media.PresetImage(media.PresetForAccount(id), media.SizeSmall)
 }
 
+// A missed hint only delays a picture until the normal rotation.
+func (s *Server) recentCommunityPictures(ctx context.Context) []string {
+	if s.DB == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	rows, err := s.DB.RecentAvatars(ctx)
+	if err != nil {
+		return nil
+	}
+	cutoff := time.Now().Add(-time.Hour)
+	var ids []string
+	for _, row := range rows {
+		if row.UpdatedAt.After(cutoff) {
+			ids = append(ids, row.AccountID)
+		}
+	}
+	return ids
+}
+
 // Only the private Community bridge supplies the verified account ID.
 func (s *Server) setCommunityPicture(ctx context.Context, id, action string) error {
 	if s.Media == nil || s.MediaLimit == nil || s.DB == nil || !s.MediaLimit.Allow(id) {

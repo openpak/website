@@ -86,7 +86,7 @@ async function opSavePicture(id, avatar) {
 
 // Sample a bounded rotating batch after each directory refresh. Record
 // only the source digest and the resulting Fluxer asset hash.
-async function opSyncPictures(service, ids, joined = new Set()) {
+async function opSyncPictures(service, ids, joined = new Set(), recent = []) {
   if (!ids.size) return;
   // A new directory snapshot may be reordered or missing the previous member.
   // Resume by subject, never by position or by a cached authorization decision.
@@ -108,6 +108,13 @@ async function opSyncPictures(service, ids, joined = new Set()) {
     if (!entry || entry.denied || entry.id !== String(id) || (entry.pictureDigest && entry.pictureHash)) continue;
     if (sub !== members[offset][0] && !priority.includes(sub)) priority.push(sub);
   }
+  // Recent edits follow first imports and never move either saved cursor.
+  const retries = new Set(priority.filter(sub => !joined.has(sub)));
+  if (Array.isArray(recent)) {
+    for (const sub of recent.slice(0, 20)) {
+      if (ids.has(sub) && !priority.includes(sub)) priority.push(sub);
+    }
+  }
   const seen = new Set();
   let last = after;
   const done = [];
@@ -116,7 +123,7 @@ async function opSyncPictures(service, ids, joined = new Set()) {
     const urgent = seen.size > 0 && priority.length > 0;
     const sub = urgent ? priority.shift() : members[offset++ % members.length][0];
     if (!urgent) last = sub;
-    else if (!joined.has(sub)) retryLast = sub;
+    else if (retries.has(sub)) retryLast = sub;
     if (seen.has(sub)) continue;
     seen.add(sub);
     const id = ids.get(sub);

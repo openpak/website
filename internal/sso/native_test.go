@@ -344,3 +344,17 @@ func TestWarmDirectoryBeforeFirstSync(t *testing.T) {
 		t.Fatal("regular sync must replace startup snapshot")
 	}
 }
+
+func TestRecentPictureSubjects(t *testing.T) {
+	p := &Provider{client: Client{ID: "fluxer"}, subjectKey: []byte(strings.Repeat("x", 32))}
+	b := &NativeBridge{Provider: p, RecentPictures: func(context.Context) []string { return []string{"privateB", "privateA", "privateA"} }}
+	a := p.claims(Profile{ID: "privateA"})["sub"].(string)
+	d := &Directory{Members: []Member{{Subject: a}}}
+	if got := b.recentSubjects(context.Background(), d); len(got) != 0 {
+		t.Fatal("picture sync disabled")
+	}
+	p.AvatarPNG = func(context.Context, string) ([]byte, error) { t.Fatal("unexpected picture read"); return nil, nil }
+	if got := b.recentSubjects(context.Background(), d); len(got) != 1 || got[0] != a {
+		t.Fatal("expected only eligible subject once")
+	}
+}

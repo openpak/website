@@ -2,11 +2,15 @@ package pages
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"image"
 	"image/png"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/openpak/website/internal/store"
 )
 
 func TestCommunityPicture(t *testing.T) {
@@ -22,5 +26,23 @@ func TestCommunityPicture(t *testing.T) {
 		if _, err := communityPicture(bad); err == nil {
 			t.Fatal("accepted invalid upload")
 		}
+	}
+}
+
+func TestRecentCommunityPictures(t *testing.T) {
+	db := store.NewMemory()
+	s := &Server{DB: db}
+	ctx := context.Background()
+	for _, row := range []store.MediaRecord{
+		{AccountID: "old", Kind: "avatar", UpdatedAt: time.Now().Add(-2 * time.Hour)},
+		{AccountID: "current", Kind: "avatar", UpdatedAt: time.Now().Add(-time.Minute)},
+		{AccountID: "unrelated", Kind: "banner", UpdatedAt: time.Now()},
+	} {
+		if err := db.UpsertMedia(ctx, row); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if ids := s.recentCommunityPictures(ctx); len(ids) != 1 || ids[0] != "current" {
+		t.Fatal("expected only the recent avatar")
 	}
 }

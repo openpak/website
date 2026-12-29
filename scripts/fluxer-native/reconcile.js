@@ -37,7 +37,7 @@ async function opSync(service) {
     }
   }
   getLogger().info({ members: ids.size, failed }, 'OpenPak member directory checked');
-  await opSyncPictures(service, ids, joined);
+  await opSyncPictures(service, ids, joined, snap.recentPictures);
 }
 let opStarted = false;
 export function opStart() {

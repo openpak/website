@@ -12,17 +12,17 @@ test('enrolls eligible subjects only, preserves history and rechecks missing acc
   const ctx = vm.createContext({
     opSock: true, opFile: true, opLoad: async () => {}, opRun: f => f(),
     opState: { enrolled: { old: {}, current: {} }, managed: { oldPair: {} } },
-    opRPC: async () => ({members: ['current', 'new', 'stale'].map(sub => ({sub, handle: sub})), edges: []}),
+    opRPC: async () => ({members: ['current', 'new', 'stale'].map(sub => ({sub, handle: sub})), edges: [], recentPictures:['current']}),
     opRelation: async sub => sub === 'stale' ? '' : sub,
     opJoin: async (_, sub) => sub,
-    opSyncPictures: async (_, ids, joined) => calls.push([...joined]),
+    opSyncPictures: async (_, ids, joined, recent) => calls.push([...joined,...recent]),
     opRemember: async (_, id) => { calls.push('enroll ' + id); return id === 'new'; },
     opSuspend: async (_, sub) => calls.push('check ' + sub),
     getLogger: () => ({info: ({members, failed}) => calls.push([members, failed])}),
   });
   vm.runInContext(source, ctx);
   await ctx.opSync({});
-  assert.deepEqual(calls, ['check old', 'enroll new', 'enroll current', [2, 1], ['new']]);
+  assert.deepEqual(calls, ['check old', 'enroll new', 'enroll current', [2, 1], ['new','current']]);
   assert.deepEqual(ctx.opState.managed, {oldPair: {}});
   ctx.opRPC = async () => { throw Error('offline'); };
   await assert.rejects(() => ctx.opSync({}), /offline/);

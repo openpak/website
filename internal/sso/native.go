@@ -24,6 +24,7 @@ type NativeBridge struct {
 	Lobbies           func(context.Context, string, func(string) string) (any, error)
 	Calendar          fs.FS
 	CompanionAlert    func(context.Context, string) error
+	RecentPictures    func(context.Context) []string
 	PresetPNG         func(string) ([]byte, error)
 	SetPicture        func(context.Context, string, string) error
 	SwitchEligibility func(context.Context, string) (handle, stage string, err error)
@@ -92,6 +93,30 @@ func (b *NativeBridge) readDirectory(ctx context.Context) (*Directory, error) {
 	b.until = time.Now().Add(5 * time.Minute)
 	b.mu.Unlock()
 	return d, nil
+}
+
+// Only emit opaque subjects already present in this private snapshot.
+// This is a scheduling hint. /picture still rechecks eligibility.
+func (b *NativeBridge) recentSubjects(ctx context.Context, d *Directory) []string {
+	if b.RecentPictures == nil || b.Provider.AvatarPNG == nil {
+		return nil
+	}
+	allowed := make(map[string]bool, len(d.Members))
+	for _, m := range d.Members {
+		allowed[m.Subject] = true
+	}
+	var recent []string
+	for _, id := range b.RecentPictures(ctx) {
+		sub := b.Provider.claims(Profile{ID: id})["sub"].(string)
+		if allowed[sub] {
+			recent = append(recent, sub)
+			delete(allowed, sub)
+			if len(recent) == 20 {
+				break
+			}
+		}
+	}
+	return recent
 }
 
 type nativeRequest struct{ Actor, Peer, Action string }
@@ -239,8 +264,9 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		json.NewEncoder(w).Encode(struct {
 			*Directory
-			CompanionAlerts bool `json:"companionAlerts,omitempty"`
-		}{d, b.CompanionAlert != nil})
+			CompanionAlerts bool     `json:"companionAlerts,omitempty"`
+			RecentPictures  []string `json:"recentPictures,omitempty"`
+		}{d, b.CompanionAlert != nil, b.recentSubjects(ctx, d)})
 	case "/companion-alert":
 		// The adapter decides whether the latest DM is unread and unmuted.
 		// Never accept text, links, device tokens or an OpenPak account ID.

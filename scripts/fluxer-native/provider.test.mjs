@@ -141,7 +141,7 @@ test('picture scan resumes across restarts, reordered snapshots and removed memb
   const source = readFileSync(new URL('./provider.js', import.meta.url), 'utf8');
   let saved = {};
   let restart = 0;
-  async function pass(keys, joined) {
+  async function pass(keys, joined, recent) {
     const {opSyncPictures,opState,disk} = await import('data:text/javascript,' + encodeURIComponent(source + `
       const disk = ${JSON.stringify(saved)}, opState = {...disk};
       const opRun = fn => fn(), opSave = async () => { disk.pictureAfter = opState.pictureAfter; };
@@ -150,7 +150,7 @@ test('picture scan resumes across restarts, reordered snapshots and removed memb
     const seen = [];
     opState.enrolled = Object.fromEntries(keys.map(id => [id, {id, pictureDigest:"source", pictureHash:"dest"}]));
     const users = {findUniqueAssert: async id => { seen.push(id); throw Error('temporary'); }};
-    await opSyncPictures({apiContext:{services:{users}}},new Map(keys.map(id => [id,id])), joined);
+    await opSyncPictures({apiContext:{services:{users}}},new Map(keys.map(id => [id,id])), joined, recent);
     saved = {...disk};
     return seen;
   }
@@ -166,6 +166,12 @@ test('picture scan resumes across restarts, reordered snapshots and removed memb
   assert.deepEqual(await pass([]),[]);
   assert.deepEqual(await pass(keys.filter((_,i) => i !== 127).reverse()),keys.slice(128,256));
   assert.deepEqual(await pass(keys),[...keys.slice(256),...keys.slice(0,124)]);
+  saved = {};
+  const prioritized = await pass(keys, new Set([keys[245]]),
+      ['absent',keys[245],keys[250],keys[250],keys[251]]);
+  assert.deepEqual(prioritized, [keys[0],keys[245],keys[250],keys[251],...keys.slice(1,125)]);
+  assert.equal(saved.pictureAfter,keys[124]);
+  assert.deepEqual(await pass(keys, undefined, 'invalid'),keys.slice(125,253));
 });
 
 test('missing first pictures retry across restarts without displacing new members or starving regular checks', async () => {

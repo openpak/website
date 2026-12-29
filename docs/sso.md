@@ -363,7 +363,14 @@ one regular check, up to eight places in the same batch go to newly
 enrolled or reinstated members. Spare places in those eight go to
 eligible members missing either picture hash. A separate
 `pictureRetryAfter` cursor resumes after the last attempted retry, including
-after a restart. Each subject is checked at most once
+after a restart. Next, the private `/directory` reply can prioritize
+`recentPictures`, a list of eligible subjects drawn from the 20 most
+recent avatar records updated in the last hour. No media timestamps
+or account IDs are included. A missing hint, unavailable metadata or a
+burst beyond this limit leaves the ordinary rotation in place. These
+checks use the same batch and time limits and advance neither cursor.
+The adapter filters by current membership and the website rechecks
+eligibility on each picture request. Each subject is checked at most once
 per batch. Priority checks do not advance the regular rotation. The adapter
 saves the last checked subject as `pictureAfter` in its existing private
 state alongside the image hashes. A restart resumes at the next subject in
