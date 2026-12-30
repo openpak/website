@@ -500,6 +500,8 @@ to /channels/{channel}/messages/{message}/ack when the latest message is
 visible at the bottom. Keep message IDs as decimal strings. The browser
 retains a failed draft and nonce in memory for an unchanged retry in the
 same conversation. Automatic history refresh resumes without resending.
+Refreshing history leaves the emoji picker open while composing. Sending,
+switching conversations or losing access closes it.
 Server deduplication is time limited. Check delivery before retrying.
 Run `node scripts/chat-lite-test.cjs` with playwright-core on NODE_PATH
 and /usr/bin/chromium to exercise these paths with synthetic responses.

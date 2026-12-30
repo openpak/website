@@ -125,7 +125,13 @@ const { chromium } = require('playwright-core'),
     assert.match(reads[2][1], /8812\/ack$/);
     await p.fill('#draft', 'Hey');
     await click('emoji');
+    const previous = await p.locator('article').first().elementHandle();
+    await click('reload');
+    await p.waitForFunction((node) => !node.isConnected, previous);
+    assert.equal(await p.isVisible('#picker'), true);
+    assert.equal(await p.inputValue('#draft'), 'Hey');
     await click('picker button');
+    assert.equal(await p.isVisible('#picker'), false);
     await click('send');
     await p.waitForSelector('#status:has-text("unconfirmed")');
     assert.equal(await p.inputValue('#draft'), 'Hey😀');
@@ -140,7 +146,9 @@ const { chromium } = require('playwright-core'),
     assert.ok(sends[0].nonce);
     assert.deepEqual(sends[0], sends[1]);
     assert.notEqual(sends[1].nonce, sends[2].nonce);
+    await click('emoji');
     await click('rooms');
+    assert.equal(await p.isVisible('#picker'), false);
     await click('list button');
     assert.equal(await p.locator('#list button').count(), 1);
     assert.equal(sends.length, 3);

@@ -42,7 +42,7 @@
   }
   function compose(enabled) {
     el('send').disabled = el('draft').disabled = el('emoji').disabled = !enabled;
-    el('picker').hidden = true;
+    if (!enabled) el('picker').hidden = true;
   }
   function clear() {
     ++epoch;
