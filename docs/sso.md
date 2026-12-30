@@ -706,3 +706,26 @@ OpenPak domain. HEAD has no body. Keep this empty until the release
 signing certificate for `org.openpak.community` has been verified for
 the distribution channel. Never publish a debug fingerprint. Companion
 can open the package directly without relying on website associations.
+
+### Community erasure receipt test
+
+Leave `COMMUNITY_FLUXER_ERASURE` unset in production. The website client
+can be exercised with a disposable receiver. The shipped Community server
+does not yet implement permanent cleanup and durable receipts.
+
+In an isolated test, set the flag to `1` with the provider configured.
+Use a dedicated directory for one trusted issuer and a stable subject key.
+The website sends POST /v1/erase over `erasure.sock` (0600) inside
+`COMMUNITY_FLUXER_SOCKET_DIR` (0700). The text/plain body is exactly
+the 43-byte pairwise subject. This is the idempotency key within that
+issuer. Only the account core's due-deletion queue triggers the request.
+Audience changes and loss of sign-in access do not trigger deletion.
+
+The receiver must bind the subject to the original identity before unlinking,
+retain retry state across restarts and confirm cleanup before returning
+HTTP 200 with exactly `erased ` followed by that subject, without a newline.
+Unknown identities, incomplete cleanup and conflicting records must never
+produce this response. Repeat a completed receipt if the caller retries.
+The website waits up to 15 seconds. Failure leaves core finalization pending
+while independent service steps still run. Test with
+`go test ./internal/erasure ./internal/sso ./cmd/website`.

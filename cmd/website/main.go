@@ -457,6 +457,12 @@ func run(log *slog.Logger) error {
 	if base, key := os.Getenv("COMMUNITY_VERSE_URL"), os.Getenv("COMMUNITY_VERSE_KEY"); base != "" && key != "" {
 		erasureSteps = append(erasureSteps, erasure.HTTPStep("openverse-reactions", []string{strings.TrimRight(base, "/")}, key, &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}))
 	}
+	if mode := os.Getenv("COMMUNITY_FLUXER_ERASURE"); mode != "" {
+		if mode != "1" || pageSrv.OIDC == nil || os.Getenv("COMMUNITY_FLUXER_SOCKET_DIR") == "" {
+			return errors.New("invalid Community erasure configuration")
+		}
+		erasureSteps = append(erasureSteps, erasure.FluxerStep(os.Getenv("COMMUNITY_FLUXER_SOCKET_DIR"), pageSrv.OIDC.ErasureSubject))
+	}
 	// Do not check pilot invitations here. Revocation can precede erasure.
 	if communityChat != nil && communityChat.Key != "" {
 		erasureSteps = append(erasureSteps, erasure.Step{Name: "community", Erase: communityChat.EraseAccount})
@@ -493,8 +499,6 @@ func run(log *slog.Logger) error {
 		erasure.WebsiteStep(db, files, mediaSvc, log))
 	erasureSteps = append(erasureSteps, lastSteps...) // services whose ids other services resolve go last
 	finaliser := &erasure.Finaliser{Core: coreGRPC, Lock: db, Interval: cfg.ErasureInterval, Log: log, Steps: erasureSteps, Expected: erasure.ExpectedServices}
-	go finaliser.Run(ctx)
-	log.Info("erasure: finaliser started", "every", cfg.ErasureInterval)
 	if pakkaBridge != nil {
 		apiSrv.Pakka = pakkaBridge
 		pageSrv.CommunityPakka = pakkaBridge
@@ -620,6 +624,9 @@ func run(log *slog.Logger) error {
 	if err := serveFluxer(ctx, log, pageSrv, coreGRPC, companionAlert, apiSrv.LobbyDashboard); err != nil {
 		return fmt.Errorf("Community directory unavailable: %w", err)
 	}
+
+	go finaliser.Run(ctx)
+	log.Info("erasure: finaliser started", "every", cfg.ErasureInterval)
 
 	mux := http.NewServeMux()
 	if logsStore != nil {

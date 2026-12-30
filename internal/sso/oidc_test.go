@@ -224,3 +224,14 @@ func testFluxerOIDC(t *testing.T, private bool) {
 		request("/oidc/userinfo", nil, token, 401)
 	}
 }
+
+func TestErasureAfterAudienceRemoval(t *testing.T) {
+	p := &Provider{client: Client{ID: "fluxer"}, subjectKey: []byte(strings.Repeat("x", 32))}
+	sub := p.CommunitySubject("past")
+	if err := p.configureAudience("test:current"); err != nil {
+		t.Fatal(err)
+	}
+	if sub == "" || p.CommunitySubject("past") != "" || p.ErasureSubject("past") != sub || p.ErasureSubject("current") == sub || p.ErasureSubject(" ") != "" {
+		t.Fatal("incorrect historical identity")
+	}
+}

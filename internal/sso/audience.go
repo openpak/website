@@ -34,7 +34,16 @@ func (p *Provider) included(id string) bool {
 // CommunitySubject returns the same pairwise identifier as Community sign-in.
 // This value stays on the private socket and is never a bearer credential.
 func (p *Provider) CommunitySubject(id string) string {
-	if p == nil || !p.included(id) || !accountKey.MatchString(id) || len(p.subjectKey) == 0 || p.client.ID == "" {
+	if p == nil || !p.included(id) {
+		return ""
+	}
+	return p.ErasureSubject(id)
+}
+
+// ErasureSubject resolves historical membership even after access was
+// revoked. Only use this for accounts returned by the due-deletions queue.
+func (p *Provider) ErasureSubject(id string) string {
+	if p == nil || !accountKey.MatchString(id) || len(p.subjectKey) == 0 || p.client.ID == "" {
 		return ""
 	}
 	return p.claims(Profile{ID: id})["sub"].(string)
