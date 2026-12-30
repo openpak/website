@@ -161,3 +161,5 @@ The Xbox 360 DNS service owns the exact records `notice.xbox.com` and `nexus.pas
 ### Retired Community host
 
 Use `RETIRED_COMMUNITY_ADDR` for the separate Community listener. By default GET and HEAD on the root lead to sign-in instructions and other requests return 410 without forwarding credentials or query parameters. Explicit [Community routing](sso.md#persistent-community-routing) enables HTTP and WebSocket forwarding to the dedicated Fluxer socket.
+
+After Community access checks, nonempty PUT requests under `/media/v1/relay/` have two minutes to upload and a further 30 seconds for the response. Other requests retain the listener’s ten-second deadlines.

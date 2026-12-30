@@ -245,3 +245,61 @@ func TestPersistentCommunityRecovery(t *testing.T) {
 		call(route, 503)
 	}
 }
+
+func TestCommunitySlowUpload(t *testing.T) {
+	socket := filepath.Join(t.TempDir(), "upload")
+	ln, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	started := make(chan struct{})
+	backend := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		close(started)
+		body, err := io.ReadAll(r.Body)
+		if err != nil || string(body) != "ab" {
+			w.WriteHeader(400)
+			return
+		}
+		w.WriteHeader(204)
+	})}
+	go backend.Serve(ln)
+	defer backend.Close()
+	s := httptest.NewUnstartedServer(communityRoute("public", "", "", "", socket))
+	s.Config.ReadTimeout = 250 * time.Millisecond
+	s.Config.WriteTimeout = 250 * time.Millisecond
+	s.Start()
+	defer s.Close()
+	reader, writer := io.Pipe()
+	defer writer.Close()
+	req, err := http.NewRequest(http.MethodPut, s.URL+"/media/v1/relay/upload", reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.ContentLength = 2
+	req.Host = "community.openpak.org"
+	req.Header.Set("CF-Connecting-IP", "203.0.113.12")
+	req.Header.Set("X-Forwarded-For", "203.0.113.12")
+	go func() {
+		defer writer.Close()
+		if _, err := io.WriteString(writer, "a"); err != nil {
+			return
+		}
+		select {
+		case <-started:
+		case <-time.After(2 * time.Second):
+			return
+		}
+		time.Sleep(500 * time.Millisecond)
+		io.WriteString(writer, "b")
+	}()
+	client := s.Client()
+	client.Timeout = 4 * time.Second
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 204 {
+		t.Fatalf("upload status %d", resp.StatusCode)
+	}
+}

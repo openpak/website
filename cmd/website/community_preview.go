@@ -9,6 +9,7 @@ import (
 	"net/http/httputil"
 	"net/netip"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/openpak/website/internal/clientip"
@@ -121,6 +122,14 @@ func communityProxy(ip string, until time.Time, socket string) http.Handler {
 				io.WriteString(w, "[]\n")
 			}
 			return
+		}
+		// The listener's write deadline also runs while receiving the body.
+		// Reserve time after a slow upload for the upstream response headers.
+		if r.Method == http.MethodPut && r.ContentLength != 0 && strings.HasPrefix(r.URL.Path, "/media/v1/relay/") {
+			controller := http.NewResponseController(w)
+			end := time.Now().Add(2 * time.Minute)
+			_ = controller.SetReadDeadline(end)
+			_ = controller.SetWriteDeadline(end.Add(30 * time.Second))
 		}
 		proxy.ServeHTTP(w, r)
 	})
