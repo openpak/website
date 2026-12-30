@@ -453,7 +453,11 @@ across replicas without shared transactional membership and expiry.
 ### Community DM alerts
 
 HOME Chat can opt in without the old native applet. Start a game as one
-linked player with the updated msgd, then choose Alerts in HOME Chat.
+linked player with the updated msgd and wait a minute. Save and close
+the game completely before opening HOME Chat. Opening Chat with a game
+suspended has caused a freeze on hardware. The closed-game setup is
+experimental. Choose Alerts immediately after closing the game. Check
+again requests a fresh status and never retries a consent change.
 The player confirms one recent installation. Closing the browser leaves
 the preference active until disabled. See [HOME consent](docs/sso.md#home-chat-alerts)
 for the private socket, directory bridge, rollout order and revocation tests.

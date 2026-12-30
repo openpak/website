@@ -1,5 +1,6 @@
 (function () {
   'use strict';
+  function label(id,s) { el(id).textContent = s; }
   function el(id) { return document.getElementById(id); }
   function put(parent, tag, label) {
     var node = document.createElement(tag);
@@ -16,7 +17,7 @@
   var direct = true, busy = false, retryAt = 0;
   var latest = '', read = '', reading = false, retry = null;
   function id(s) { return typeof s === 'string' && /^[1-9][0-9]{0,19}$/.test(s); }
-  function status(s) { el('status').textContent = s; }
+  function status(s) { label('status',s); }
   function request(method, path, body, done) {
     var x = new XMLHttpRequest(), version = epoch;
     if (Date.now() < retryAt && method !== 'DELETE' && path !== 'auth/logout') {
@@ -62,10 +63,10 @@
     pending = null;
     el('login').hidden = false;
     el('app').hidden = true;
-    el('start').textContent = home ? 'Retry with Switch profile' : 'Sign in';
+    label('start',home ? 'Retry with Switch profile' : 'Sign in');
     el('start').disabled = false;
-    el('notice').textContent = message;
-    el('code').textContent = '';
+    label('notice',message);
+    label('code','');
   }
   function cancel(message) {
     if (pending) request('DELETE', pending.path, pending.body, function () {});
@@ -85,13 +86,13 @@
     pending = null;
     token = d.token;
     el('start').disabled = true;
-    el('code').textContent = '';
+    label('code','');
     request('GET','users/@me',null,function (result,user) {
       if (result !== 200 || !user || user.id !== d.user_id) {
         revokeOnExit();
         return reset('Could not confirm your account.');
       }
-      el('who').textContent = user.username;
+      label('who',user.username);
       el('login').hidden = true;
       el('app').hidden = false;
       list(true);
@@ -107,9 +108,9 @@
           !/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}-[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/.test(d.code) ||
           !/^[A-Za-z0-9_-]{43}$/.test(d.poll_secret)) return reset('Could not start sign-in. Try again.');
       pending = {path:'auth/handoff/'+d.code,body:{poll_secret:d.poll_secret},end:Date.now()+300000};
-      el('notice').textContent = 'On another device, open community.openpak.org/login?handoff=1 and enter this code. Only approve your own sign-in.';
-      el('code').textContent = d.code;
-      el('start').textContent = 'Cancel';
+      label('notice','On another device, open community.openpak.org/login?handoff=1 and enter this code. Only approve your own sign-in.');
+      label('code',d.code);
+      label('start','Cancel');
       el('start').disabled = false;
       later(poll,3000);
     });
@@ -118,8 +119,8 @@
     if (sending) return;
     clear();
     direct = dm;
-    el('list').textContent = '';
-    el('title').textContent = dm ? 'Direct messages' : 'Channels';
+    label('list','');
+    label('title',dm ? 'Direct messages' : 'Channels');
     el('dm').className = dm ? 'active' : '';
     el('rooms').className = dm ? '' : 'active';
     status('Loading…');
@@ -146,7 +147,7 @@
           if (old) old.className = '';
           btn.className = 'active';
           current = row.id;
-          el('title').textContent = name;
+          label('title',name);
           history();
         };
       });
@@ -288,40 +289,48 @@
         'Chat cleared on this device. Server sign-out unconfirmed.');
     });
     token = el('who').textContent = el('list').textContent = '';
-    el('notice').textContent = 'Signing out…';
+    label('notice','Signing out…');
     el('start').disabled = true;
     el('login').hidden = false;
   };
-  var alertVersion = 0, alertTimer;
+  var revision = 0, deadline;
+  var panel = el('alertsPanel'), change = el('alertChange'), check = el('alertRetry');
+  var back = el('alertBack'), help = el('alertHelp'), note = el('alertState');
   function closeAlerts() {
-    ++alertVersion;
-    clearTimeout(alertTimer);
-    el('alertsPanel').hidden = true;
-    el('alertChange').onclick = null;
+    ++revision;
+    clearTimeout(deadline);
+    panel.hidden = true;
+    change.onclick = null;
   }
   function alertAction(action, challenge) {
-    var version = ++alertVersion, change = el('alertChange');
-    change.hidden = true;
-    el('alertState').textContent = 'Checking your Switch profile…';
+    var version = ++revision;
+    var player = el('who').textContent;
+    back.focus();
+    change.onclick = null;
+    help.hidden = change.hidden = check.hidden = true;
+    note.textContent = 'Checking your Switch profile…';
     function failed() {
-      if (version !== alertVersion) return;
-      ++alertVersion;
-      el('alertState').textContent = 'Could not confirm your setting. Go back and check again.';
+      if (version !== revision) return;
+      ++revision;
+      clearTimeout(deadline);
+      note.textContent = 'Could not confirm alerts for ' + player + '.';
+      check.hidden = false;
     }
-    clearTimeout(alertTimer);
-    alertTimer = setTimeout(failed, 30000);
+    clearTimeout(deadline);
+    deadline = setTimeout(failed, 30000);
     try {
       window.nx.lhub.requestNaIdToken(0,15000).then(function (result) {
-        if (version !== alertVersion || !token) return;
+        if (version !== revision || !token) return;
         if (!result || typeof result.token !== 'string' || result.token.length > 16384) return failed();
         request('POST','users/@me/openpak/home-alerts',{action:action,proof:result.token,challenge:challenge},function (s,d) {
-          if (version !== alertVersion) return;
-          clearTimeout(alertTimer);
+          if (version !== revision) return;
+          clearTimeout(deadline);
           if (s !== 200 || !d || typeof d.enabled !== 'boolean') return failed();
           var ready = typeof d.challenge === 'string' && /^[a-f0-9]{32}$/.test(d.challenge);
-          el('alertState').textContent = d.enabled ? 'Alerts are on for your linked player.' :
-            action === 'disable' ? 'Alerts are off.' : ready ? 'Turn on alerts for the Switch currently playing as ' + el('who').textContent + '?' :
-            'Alerts are off. Start a game with this player on one Switch with the updated notification service. Wait a minute, then open Alerts again.';
+          note.textContent = d.enabled ? 'Alerts are on for ' + player + '.' :
+            action === 'disable' ? 'Alerts are off.' : ready ? 'Turn on Switch alerts for ' + player + '?' :
+            'Alerts are off. No single Switch confirmed for ' + player + '.';
+          help.hidden = check.hidden = d.enabled || ready || action === 'disable';
           if (d.enabled || ready) {
             change.textContent = d.enabled ? 'Turn off alerts' : 'Turn on alerts';
             change.hidden = false;
@@ -331,25 +340,26 @@
       },failed);
     } catch (ignore) { failed(); }
   }
+  check.onclick = function () {
+    if (token && !panel.hidden) alertAction('status');
+  };
   el('alerts').hidden = !home;
   el('alerts').onclick = function () {
     if (!home || !token || sending || busy) return;
     el('app').hidden = true;
-    el('alertsPanel').hidden = false;
-    el('alertBack').focus();
+    panel.hidden = false;
     alertAction('status');
   };
-  el('alertBack').onclick = function () {
+  back.onclick = function () {
     closeAlerts();
     el('app').hidden = false;
     el('alerts').focus();
     history();
   };
-  // Only HOME provides the selected player’s identity bridge.
   function homeLogin() {
     var version = epoch, bridge = window.nx && window.nx.lhub;
     el('start').disabled = true;
-    el('notice').textContent = 'Checking your Switch profile…';
+    label('notice','Checking your Switch profile…');
     function failed() {
       if (version === epoch) reset('Could not verify this Switch profile. Close Chat and select your linked player.');
     }

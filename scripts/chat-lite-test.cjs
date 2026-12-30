@@ -9,7 +9,7 @@ const { chromium } = require('playwright-core'),
     const p = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     p.setDefaultTimeout(7500);
     let hideNext = false, logoutStatus = 204, logouts = 0, wrongUser = false;
-    let alerts = false;
+    let alerts = false, registered = false, expired = true;
     let windowEnd = 0, latest = 10,
       reads = [],
       sends = [],
@@ -45,11 +45,15 @@ const { chromium } = require('playwright-core'),
         assert.equal(u.host,'lp1.nso.nintendo.net');
         assert.equal(proof,'test.player.proof');
         if (action === 'enable') {
-          assert.equal(challenge,'d'.repeat(32));
+          assert.equal(challenge,(expired ? 'd' : 'e').repeat(32));
+          if (expired) {
+            expired = false;
+            return r.fulfill({status:403});
+          }
           alerts = true;
         } else if (action === 'disable') alerts = false;
         else assert.equal(action,'status');
-        return reply({enabled:alerts,challenge:action === 'status' ? 'd'.repeat(32) : null});
+        return reply({enabled:alerts,challenge:registered && action === 'status' ? (expired ? 'd' : 'e').repeat(32) : null});
       }
       if (path.endsWith('/auth/logout')) {
         assert.equal(r.request().method(), 'POST');
@@ -233,6 +237,21 @@ const { chromium } = require('playwright-core'),
     await p.waitForSelector('#list button');
     assert.equal(await p.innerText('#who'), 'Sam');
     await click('alerts');
+    await p.waitForFunction(()=>document.querySelector('#alertState').textContent.includes('Alerts are off'));
+    assert.match(await p.innerText('#alertState'), /Sam/);
+    assert.match(await p.innerText('#alertHelp'), /close the game/i);
+    assert.equal(await p.isVisible('#alertChange'),false);
+    await p.waitForSelector('#alertRetry');
+    assert.ok(await p.evaluate(()=>document.querySelector('#alertRetry').getBoundingClientRect().bottom <= innerHeight));
+    registered = true;
+    await click('alertRetry');
+    await p.waitForSelector('#alertChange');
+    assert.match(await p.innerText('#alertState'), /Sam/);
+    await click('alertChange');
+    await p.waitForSelector('#alertRetry');
+    assert.equal(alerts,false);
+    assert.equal(await p.isVisible('#alertChange'),false);
+    await click('alertRetry');
     await p.waitForSelector('#alertChange');
     assert.equal(alerts,false);
     await click('alertChange');
