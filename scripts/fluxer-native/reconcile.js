@@ -44,6 +44,7 @@ export function opStart() {
   if (opStarted || !opSock || !opFile) return;
   opStarted = true;
   opStartReviewers();
+  opStartErasure();
   opStartSwitchAlerts();
   opStartCommunityIngress();
   async function tick() {

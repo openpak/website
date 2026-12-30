@@ -20,6 +20,7 @@ export async function opSwitchConsent(ctx) {
   const sid = session.sessionIdHash.toString('base64url');
   return opRun(async () => {
     await opLoad();
+    if (opState.erasing?.[sub]) return ctx.body(null, 403);
     const grants = opState.switchAlerts ?? {};
     const old = grants[digest];
     if (old && old.sub !== sub) return ctx.body(null, 403);

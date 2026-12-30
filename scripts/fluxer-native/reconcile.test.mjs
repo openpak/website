@@ -38,6 +38,7 @@ test('starts without an interactive request and retries with a fresh context', a
     createApiContext: options => options,
     createRequestCache: () => ({}),
     opStartReviewers() {},
+    opStartErasure() {},
     opStartSwitchAlerts() {},
     opStartCommunityIngress() {},
     RequestServices: class {

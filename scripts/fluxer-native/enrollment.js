@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 async function opJoin(service, sub, handle) {
+  if (opState.erasing?.[sub]) throw Error("erasure pending");
   if (!/^[A-Za-z0-9_-]{43}$/.test(sub) || typeof handle !== 'string' || !handle.trim())
     throw Error('invalid identity');
   const config = await service.requireReadyConfig();

@@ -17,6 +17,7 @@ async function opRemember(m, id) {
   if (!m.ref || !m.sub) throw Error('missing access reference');
   opState.enrolled ??= {};
   const prior = opState.enrolled[m.sub];
+  if (opState.erasing?.[m.sub]) throw Error("erasure pending");
   if (prior && prior.id !== key) throw Error('identity changed');
   if (prior && !prior.denied) return false;
   // Missing flags on legacy enrollments mean the greeting is already complete.

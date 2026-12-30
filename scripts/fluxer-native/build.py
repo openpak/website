@@ -125,7 +125,7 @@ s = s.replace(needle, needle.replace("    return shaped", """    if (shaped ?? r
       void opCompanionDM(authChannel.channel, params.user.id, message).catch(() => {});
     }
     return shaped"""))
-for module in ["transport.js", "provider.js", "access.js", "enrollment.js", "reconcile.js", "reviewer.js", "switch-alerts.js", "switch-resume.js", "community-ingress.js", "direct-messages.js", "rotation-squads.mjs", "squad-api.js", "lobby-api.js"]:
+for module in ["transport.js", "provider.js", "access.js", "enrollment.js", "reconcile.js", "erasure.js", "reviewer.js", "switch-alerts.js", "switch-resume.js", "community-ingress.js", "direct-messages.js", "rotation-squads.mjs", "squad-api.js", "lobby-api.js"]:
     s += "\n" + Path(__file__).with_name(module).read_text()
 # The entry point validates attachment tokens, OAuth and administrative keys
 # separately from the normal user session and gateway authentication path.

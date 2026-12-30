@@ -458,10 +458,11 @@ func run(log *slog.Logger) error {
 		erasureSteps = append(erasureSteps, erasure.HTTPStep("openverse-reactions", []string{strings.TrimRight(base, "/")}, key, &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}))
 	}
 	if mode := os.Getenv("COMMUNITY_FLUXER_ERASURE"); mode != "" {
-		if mode != "1" || pageSrv.OIDC == nil || os.Getenv("COMMUNITY_FLUXER_SOCKET_DIR") == "" {
+		dir := os.Getenv("COMMUNITY_FLUXER_ERASURE_DIR")
+		if mode != "1" || pageSrv.OIDC == nil || os.Getenv("COMMUNITY_FLUXER_SOCKET_DIR") == "" || dir == "" || dir == os.Getenv("COMMUNITY_FLUXER_SOCKET_DIR") {
 			return errors.New("invalid Community erasure configuration")
 		}
-		erasureSteps = append(erasureSteps, erasure.FluxerStep(os.Getenv("COMMUNITY_FLUXER_SOCKET_DIR"), pageSrv.OIDC.ErasureSubject))
+		erasureSteps = append(erasureSteps, erasure.FluxerStep(dir, pageSrv.OIDC.ErasureSubject))
 	}
 	// Do not check pilot invitations here. Revocation can precede erasure.
 	if communityChat != nil && communityChat.Key != "" {

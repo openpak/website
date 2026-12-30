@@ -707,25 +707,39 @@ signing certificate for `org.openpak.community` has been verified for
 the distribution channel. Never publish a debug fingerprint. Companion
 can open the package directly without relying on website associations.
 
-### Community erasure receipt test
+### Community erasure binding test
 
-Leave `COMMUNITY_FLUXER_ERASURE` unset in production. The website client
-can be exercised with a disposable receiver. The shipped Community server
-does not yet implement permanent cleanup and durable receipts.
+Leave `COMMUNITY_FLUXER_ERASURE` unset and `erasureBinding` off in production.
+The opt-in receiver only records the account binding and revokes Switch
+installation grants. It never issues a completion receipt. Account deletion
+will remain pending. Use disposable storage, synthetic identities and a
+single trusted issuer with a stable subject key.
 
-In an isolated test, set the flag to `1` with the provider configured.
-Use a dedicated directory for one trusted issuer and a stable subject key.
-The website sends POST /v1/erase over `erasure.sock` (0600) inside
-`COMMUNITY_FLUXER_SOCKET_DIR` (0700). The text/plain body is exactly
-the 43-byte pairwise subject. This is the idempotency key within that
-issuer. Only the account core's due-deletion queue triggers the request.
-Audience changes and loss of sign-in access do not trigger deletion.
+Run `go test -count=1 -v ./internal/erasure -run TestFluxerPendingReceiver`
+with Node installed to test the Go finaliser and Node receiver together.
+Run `node --test erasure.test.mjs` from `scripts/fluxer-native` to check
+conflicts, concurrent retries, restart and failed persistence.
 
-The receiver must bind the subject to the original identity before unlinking,
-retain retry state across restarts and confirm cleanup before returning
-HTTP 200 with exactly `erased ` followed by that subject, without a newline.
-Unknown identities, incomplete cleanup and conflicting records must never
-produce this response. Repeat a completed receipt if the caller retries.
-The website waits up to 15 seconds. Failure leaves core finalization pending
-while independent service steps still run. Test with
-`go test ./internal/erasure ./internal/sso ./cmd/website`.
+For a separate isolated deployment, keep the existing sign-in directory
+read-only in the Fluxer container. Mount a second private directory (0700)
+at `/run/openpak-erasure` writable by the Fluxer UID. Set `erasureBinding`
+to true in openpak-native.json. Mount the same directory read-only for the
+website and set `COMMUNITY_FLUXER_ERASURE_DIR` to its absolute path.
+After confirming the socket is ready, set `COMMUNITY_FLUXER_ERASURE=1`
+on the test website with the directory and provider configured.
+
+Only the account core's due-deletion queue triggers POST /v1/erase over
+`erasure.sock` (0600). The text/plain body is the 43-byte pairwise subject.
+The receiver checks both directions of the SSO link, previous revocation,
+absent membership, empty session list and a fresh policy denial. A policy
+change alone cannot queue a job. Resolve excluded accounts separately.
+A successful binding stores the subject, issuer, user ID and bound phase
+under `erasing` in the enrollment state. This prevents re-enrollment.
+The same atomic save removes that subject's Switch resume and alert grants.
+
+HTTP 202 means pending, including on retry. An unknown or conflicting
+identity cannot progress. The client waits up to 15 seconds and requires
+HTTP 200 with exactly `erased ` followed by the same subject without a
+newline. A future cleanup worker must verify removal and persist a
+repeatable receipt before returning success. Independent service steps
+still run while the account waits for finalization.
