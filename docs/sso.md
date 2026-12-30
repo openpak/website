@@ -592,8 +592,11 @@ matching candidate yields a challenge. Enable must echo that challenge.
 Do not log proofs, challenges or request bodies.
 
 One installation per subject can receive generic alerts. The stored grant
-contains a subject, link digest and random epoch indexed by installation
-digest. Browser logout does not end this separate player preference.
+contains a subject, link digest and random epoch indexed by the link and
+installation digests together. Older installation-only records remain valid
+only for the recorded link. Relinking the console profile to another account
+requires fresh consent and starts a separate cursor. Browser logout does
+not end this separate player preference.
 Disable removes it, account suspension or erasure clears it and a changed
 link cannot reuse it. Every poll still checks active eligibility, membership
 and the message policy. An installation or socket restart starts silently.

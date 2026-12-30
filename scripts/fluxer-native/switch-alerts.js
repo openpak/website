@@ -130,6 +130,13 @@ async function opSwitchUnread(services, id, channel, settings) {
   }
 }
 
+// The installation key follows the console profile across OpenPak relinks.
+// Accept older installation-only grants exclusively for their original link.
+function opHomeGrant(grants,link,digest) {
+  const grant = grants?.[link + ':' + digest] ?? grants?.[digest];
+  return grant?.link === link ? grant : null;
+}
+
 // Only the private device-poll socket advertises candidates. The browser
 // sees a short-lived challenge, never a device key, account or link digest.
 const opHomeCandidates = new Map();
@@ -177,10 +184,10 @@ export async function opHomeAlerts(ctx) {
     const candidate = opHomeCandidate(link);
     if (data.action === 'status') return ctx.json({enabled,challenge:enabled ? null : candidate?.challenge ?? null});
     if (data.action === 'enable' && (enabled || !candidate || data.challenge !== candidate.challenge ||
-        (prior[candidate.digest] && prior[candidate.digest].sub !== sub))) return deny();
+        opHomeGrant(prior,link,candidate.digest))) return deny();
     const next = Object.fromEntries(Object.entries(prior).filter(([,v]) => v.sub !== sub));
     if (data.action === 'enable') {
-      next[candidate.digest] = {sub,link,grant:opRandomBytes(16).toString('hex')};
+      next[link + ':' + candidate.digest] = {sub,link,grant:opRandomBytes(16).toString('hex')};
     }
     opState.homeAlerts = next;
     try {
@@ -204,9 +211,8 @@ async function opSwitchSnapshot(services, account, digest, homeLink = null) {
     if (typeof homeLink !== 'string' || !opSwitchDigest.test(homeLink)) return null;
     opHomeCandidate(homeLink,digest);
   }
-  const current = () => (home ? opState.homeAlerts : opState.switchAlerts)?.[digest];
+  const current = () => home ? opHomeGrant(opState.homeAlerts,homeLink,digest) : opState.switchAlerts?.[digest];
   const record = current();
-  if (home && record?.link !== homeLink) return null;
   if (!record) return null;
   const {sub, sid, grant} = record;
   const sso = services.ssoService;

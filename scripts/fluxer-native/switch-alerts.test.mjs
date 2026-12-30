@@ -403,3 +403,41 @@ test('HOME grants bind one recent installation to a verified player, independent
   assert.equal(await poll(),null);
   assert.equal(await act('enable',challenge),403);
 });
+
+test('HOME relink allows fresh consent without borrowing or overwriting another account grant',async()=>{
+  const digest='a'.repeat(64), oldLink='b'.repeat(64), link='c'.repeat(64);
+  const old={sub:'previous',link:oldLink,grant:'d'.repeat(32)};
+  const state={enrolled:{current:{id:'2'},previous:{id:'1'}},homeAlerts:{[digest]:old}};
+  const ctx=vm.createContext({
+    opState:state,opLoad:async()=>{},opRun:fn=>fn(),opRandomBytes:randomBytes,opSave:async()=>{},
+    opIssuer:'issuer',opLoginEnabled:true,opSubject:async id=>id===2n?'current':'previous',
+    opSessionAllowed:async()=>true,opRPC:async(path,q)=>{
+      if(path==='/switch-profile')return {value:link};
+      return {value:q.actor===q.peer?'allow':'deny'};
+    },isSignInRefused:()=>false,
+  });
+  vm.runInContext(source+'\nopSwitchReady = true;',ctx);
+  const services={
+    ssoService:{ssoIdentityRepository:{findUserId:async(_,sub)=>sub==='current'?2n:1n},
+      singleCommunityService:{getStockCommunityId:async()=>3n},guildRepository:{getMember:async()=>true}},
+    userRepository:{findUnique:async id=>({id}),listPrivateChannels:async()=>[],findGuildSettings:async()=>null},
+  };
+  const poll=(account,binding)=>ctx.opSwitchSnapshot(services,account,digest,binding);
+  const act=(action,challenge)=>ctx.opHomeAlerts({
+    header(){},get:key=>({user:{id:2n},authSession:{userId:2n,isExpiredSsoSession:()=>false}})[key],
+    req:{header:name=>name==='content-length'?'100':'application/json',json:async()=>({action,challenge,proof:'a.b.c'})},
+    body:(_,code)=>code,json:data=>data,
+  });
+  assert.ok((await poll('previous',oldLink)).startsWith(old.grant+':'));
+  assert.equal(await poll('current',link),null);
+  const status=await act('status');
+  assert.ok(!status.enabled && status.challenge);
+  assert.equal((await act('enable',status.challenge)).enabled,true);
+  const signal=await poll('current',link);
+  assert.ok(signal.endsWith(':0') && !signal.startsWith(old.grant+':'));
+  assert.equal(await poll('previous',link),null);
+  assert.equal(await poll('current',oldLink),null);
+  assert.equal((await act('disable')).enabled,false);
+  assert.equal(await poll('current',link),null);
+  assert.equal(state.homeAlerts[digest],old);
+});
