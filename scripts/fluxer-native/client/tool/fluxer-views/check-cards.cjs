@@ -29,7 +29,7 @@ async function check() {
 	});
 	const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/usr/bin/chromium' });
 	try {
-		const page = await browser.newPage({locale: 'pt-BR'});
+		const page = await browser.newPage({locale: 'pt-BR', timezoneId: 'UTC'});
 		page.setDefaultTimeout(5000);
 		const games = Array.from({ length: 29 }, (_, id) => ({
 			id,
@@ -125,7 +125,8 @@ async function check() {
 		await page.clock.install({time: new Date('2026-03-10T12:00:00Z')});
 		let checked = '2026-03-10T11:44:00Z';
 		const event = {id:'one', game:'ARMS', title:'Tournament', start:'2026-03-10T12:00:00Z', end:'2026-03-10T13:00:00Z'};
-		await page.route('**/calendar.json', route => route.fulfill({json:{checked, events:[event]}}));
+		const extraEvents = ['two','three'].map(id => ({...event,id,title:id,game:'Race'}));
+		await page.route('**/calendar.json', route => route.fulfill({json:{checked, events:[event,...extraEvents]}}));
 		await page.evaluate(() => window.showCalendar());
 		await page.getByText('Subscribe to all games').click();
 		await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
@@ -153,7 +154,15 @@ async function check() {
 		await retry.click();
 		await page.getByText('Tournament').waitFor();
 		await retry.waitFor({state:'hidden'});
+		await page.setViewportSize({width:320,height:680});
+		const today = page.locator('button[aria-current="date"]');
+		assert.match(await today.getAttribute('aria-label'), /, 3 events$/);
+		assert.equal(await today.locator('small').innerText(), '+1');
+		assert.equal(await today.locator('small').isVisible(), false);
 		await page.getByLabel('Game', {exact:true}).selectOption('ARMS');
+		assert.match(await today.getAttribute('aria-label'), /, 1 event$/);
+		extraEvents.length = 0;
+		await page.setViewportSize({width:1024,height:768});
 		await page.getByText('Subscribe to ARMS').click();
 		assert.equal(await page.getByLabel('Subscription URL').inputValue(), 'https://openpak.org/calendar.ics?game=ARMS');
 		await page.getByLabel('15-minute reminders').check();
@@ -185,7 +194,31 @@ async function check() {
 		await page.evaluate(() => window.showGuides());
 		await page.getByLabel('Search guides').waitFor();
 		await page.evaluate(() => window.showCalendar());
-		await page.getByText('Today', {exact:true}).click();
+		// The cup runs overnight. Both dates must open the same full event.
+		const dates = page.locator('button[data-outside="false"]').filter({
+			has: page.locator('img[src$="/race.png"]'),
+		});
+		await dates.nth(1).waitFor();
+		assert.equal(await dates.count(), 2);
+		assert.ok(await dates.first().locator('span').isVisible());
+		await page.setViewportSize({width:320,height:680});
+		const emptyDay = page.locator('button[data-has-events="false"]').first();
+		const dot = day => day.evaluate(el => getComputedStyle(el, '::after').visibility);
+		assert.equal(await dot(dates.first()), 'visible');
+		assert.equal(await dot(emptyDay), 'hidden');
+		assert.match(await dates.first().getAttribute('aria-label'), /, 1 event$/);
+		assert.equal(await dates.first().locator('span').isVisible(), false);
+		assert.equal((await emptyDay.boundingBox()).height, (await dates.first().boundingBox()).height);
+		await dates.first().click();
+		await page.getByText('Back to month').click();
+		await page.setViewportSize({width:1024,height:768});
+		await dates.nth(1).click();
+		await page.locator('aside summary').first().click();
+		await page.locator('details[open] time').first().waitFor();
+		await page.locator('aside summary').first().click();
+		await page.getByText('Back to month').click();
+		assert.equal(await dates.nth(1).getAttribute('aria-pressed'), 'true');
+		await dates.first().click();
 		await page.locator('aside summary').first().click();
 		const details = page.locator('details[open]');
 		await details.locator('img[alt=Race]').waitFor({state:'attached'});

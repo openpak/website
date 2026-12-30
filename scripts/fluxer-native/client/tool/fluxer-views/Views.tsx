@@ -522,7 +522,8 @@ export function Calendar() {
 						return (
 							<button
 								key={i}
-								aria-label={dateLabel.format(day)}
+								aria-label={`${dateLabel.format(day)}, ${items.length} ${items.length === 1 ? 'event' : 'events'}`}
+								data-has-events={items.length > 0}
 								aria-pressed={+day === +selected}
 								aria-current={+day === +today ? 'date' : undefined}
 								data-outside={day.getMonth() !== first.getMonth()}

@@ -268,6 +268,9 @@ available for existing tabs. Reload the installed web app to receive an update.
 The source changes under `client/tool/fluxer-views` match the Community
 desktop export. Review them together on every rebase. Calendar and Games
 use permission-checked forum channels and keep Discussions available.
+Calendar grids up to 36rem wide reserve one dot per date and show it only
+when the active game filter matches at least one event. The date button
+announces the filtered count. Wider grids show up to two event rows.
 The Games detail dialog opens OpenMaker browse and search links only for
 the matching platform and catalogue ID. Switch 10 maps to smm2 and Wii U
 1014 to smm1. Only Wii U offers a separate browse-only archive.

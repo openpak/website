@@ -142,9 +142,23 @@
 .calendar summary strong { display: block; font-size: 1.15rem; margin: .35rem 0; }
 .calendar aside { min-width: 0; }
 @container (max-width: 36rem) {
-	.grid span em { display: none; }
-	.grid span { justify-content: center; }
-	.grid button { padding: .2rem; min-height: 5rem; }
+	.grid button > span, .grid button > small { display: none; }
+	.grid button {
+		padding: .25rem;
+		min-height: 2.9rem;
+		align-items: center;
+		justify-content: center;
+		gap: .22rem;
+	}
+	.grid button::after {
+		content: '';
+		width: .375rem;
+		height: .375rem;
+		border-radius: 50%;
+		background: currentColor;
+		visibility: hidden;
+	}
+	.grid button[data-has-events='true']::after { visibility: visible; }
 }
 .grid button[aria-pressed='true'] span {
 	color: inherit;
