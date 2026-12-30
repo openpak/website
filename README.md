@@ -511,6 +511,10 @@ Switch login route. Wait for load, visibility and an animation frame plus
 one second before calling the native bridge, including on retry. If the
 page cannot reach this point in seven seconds, cancel startup and offer
 retry. Close Chat invalidates pending work before requesting applet exit.
+On automatic launch, allow the Lhub prefetch window (3000 seconds in the
+firmware age calculation). Only a manual retry forces renewal. The server
+still requires an unexpired, signed HOME proof with a lifetime of at most
+900 seconds and a current account link. Chat stores no profile proof.
 The native request has an eight-second timeout and a nine-second JS guard.
 A missing bridge or rejected profile offers a retry. The JS guard can
 recover a stalled promise only if the browser event loop remains responsive.

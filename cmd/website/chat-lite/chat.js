@@ -98,7 +98,7 @@
     });
   }
   el('start').onclick = function () {
-    if (home) return prepareHome();
+    if (home) return prepareHome(true);
     if (pending) return cancel('Sign-in cancelled.');
     el('start').disabled = true;
     request('POST','auth/handoff/initiate',{},function (s,d) {
@@ -292,7 +292,7 @@
     el('start').disabled = true;
     el('login').hidden = false;
   };
-  function homeLogin() {
+  function homeLogin(forceRefresh) {
     var version = epoch;
     if (document.hidden) return reset('Return to Chat to retry.');
     el('start').disabled = true;
@@ -302,7 +302,9 @@
     }
     timer = setTimeout(failed, 9000);
     try {
-      window.nx.lhub.requestNaIdToken(0,8000).then(function (result) {
+      // HOME prefetches the selected player's proof. Use Lhub's normal
+      // freshness window on launch. Only an explicit retry forces renewal.
+      window.nx.lhub.requestNaIdToken(forceRefresh ? 0 : 3000,8000).then(function (result) {
         if (version !== epoch) return;
         if (document.hidden) return failed();
         var proof = result && result.token;
@@ -321,7 +323,7 @@
   }
   // A native profile call can block the applet during the HOME transition.
   // Wait for a visible page and a paint before touching the Switch bridge.
-  function prepareHome() {
+  function prepareHome(forceRefresh) {
     var version = epoch;
     el('start').disabled = true;
     label('notice','Opening OpenPak Chat…');
@@ -340,7 +342,7 @@
           if (version !== epoch) return;
           if (document.hidden) return ready();
           clearTimeout(timer);
-          homeLogin();
+          homeLogin(forceRefresh);
         },1000);
       });
     }
@@ -358,7 +360,7 @@
       } catch (ignore) {}
       later(function () { label('notice','Use the system Close button to leave Chat.'); },1500);
     };
-    prepareHome();
+    prepareHome(false);
   }
   window.addEventListener('pagehide',function () {
     if (home) revokeOnExit();

@@ -218,8 +218,8 @@ const { chromium } = require('playwright-core'),
     await p.addInitScript(() => {
       window.profileRequests = [];
       if (sessionStorage.noFrame) window.requestAnimationFrame = fn => { window.lateFrame = fn; };
-      window.nx = { endApplet: () => { window.left = true; }, lhub: { requestNaIdToken: async (_,timeout) => {
-        window.profileRequests.push([document.readyState,document.hidden,timeout]);
+      window.nx = { endApplet: () => { window.left = true; }, lhub: { requestNaIdToken: async (age,timeout) => {
+        window.profileRequests.push([document.readyState,document.hidden,age,timeout]);
         if (sessionStorage.stall) return new Promise(resolve => { window.completeProfile = resolve; });
         return {token:'test.player.proof'};
       } } };
@@ -247,7 +247,7 @@ const { chromium } = require('playwright-core'),
     await p.reload();
     await p.waitForSelector('#start:enabled',{timeout:14000});
     assert.match(await p.innerText('#notice'), /Could not verify/);
-    assert.deepEqual(await p.evaluate(()=>window.profileRequests),[['complete',false,8000]]);
+    assert.deepEqual(await p.evaluate(()=>window.profileRequests),[['complete',false,3000,8000]]);
     await p.evaluate(()=>{
       sessionStorage.removeItem('stall');
       window.completeProfile({token:'test.player.proof'});
@@ -257,6 +257,7 @@ const { chromium } = require('playwright-core'),
     console.log('PASS HOME exit before startup, stalled profile, late result and retry');
     await p.waitForSelector('#list button');
     assert.equal(await p.innerText('#who'), 'Sam');
+    assert.deepEqual(await p.evaluate(()=>window.profileRequests.map(r=>r[2])),[3000,0]);
     deny = false;
     windowEnd = 0;
     assert.equal(await p.locator('#alerts, #alertsPanel').count(),0);
