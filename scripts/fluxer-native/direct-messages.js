@@ -1,5 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Private website adapter. Never register these handlers on the public router.
+// HOME Chat and Companion can be a player's first messaging client. Both
+// use HTTP without opening the gateway that normally starts this session.
+async function opMessagingUser(user, sso, rpc, requestCache) {
+  if (user.flags & UserFlags.HAS_SESSION_STARTED) return user;
+  const id = user.id;
+  const userData = await rpc.getUserData({userId:id,includePrivateChannels:false,
+    favoritesCapable:false,timingSteps:{}});
+  async function allowed(candidate) {
+    return candidate?.id === id && !candidate.isBot && !isSignInRefused(candidate) &&
+      !await sso.hasSecondFactor(candidate);
+  }
+  if (!await allowed(userData?.user)) return null;
+  const session = await rpc.sessionStartService.processSessionStart({userData,requestCache,clientIp:null});
+  const started = session?.user;
+  if (!await allowed(started) || !(started.flags & UserFlags.HAS_SESSION_STARTED)) return null;
+  return started;
+}
+
 async function opDMUser(services, sub, actor) {
   if (typeof sub !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(sub)) return null;
   const sso = services.ssoService;
@@ -70,19 +88,8 @@ async function opDirectMessages(services, requestCache, input) {
     if (typeof body !== 'string' || !body.trim() || body.length > 2000 ||
         typeof nonce !== 'string' || !/^[a-zA-Z0-9_-]{1,32}$/.test(nonce)) return null;
     const data = MessageRequestSchema.parse({content:body,nonce,allowed_mentions:{parse:[]}});
-    // A provisioned account may have only ever used Companion. Start its
-    // first authenticated messaging session with Fluxer's own lifecycle.
-    // Never set the started flag directly or mint a second bearer token.
-    if (!(user.flags & UserFlags.HAS_SESSION_STARTED)) {
-      const rpc = services.rpcService;
-      const userData = await rpc.getUserData({userId:id,includePrivateChannels:false,
-        favoritesCapable:false,timingSteps:{}});
-      if (userData?.user?.id !== id || userData.user.isBot || isSignInRefused(userData.user) ||
-          await services.ssoService.hasSecondFactor(userData.user)) return null;
-      const session = await rpc.sessionStartService.processSessionStart({userData,requestCache,clientIp:null});
-      user = session.user;
-      if (user?.id !== id || !(user.flags & UserFlags.HAS_SESSION_STARTED)) return null;
-    }
+    user = await opMessagingUser(user,services.ssoService,services.rpcService,requestCache);
+    if (!user) return null;
     if (!channel) {
       const opened = await services.userChannelRequestService.createPrivateChannel({
         userId:id,data:{recipient_id:other},requestCache});

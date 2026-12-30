@@ -85,20 +85,41 @@ test('device sign-in derives the player and requires a live enrolled member', as
   const vars={ssoService:{apiContext:{},requireReadyConfig:async()=>({providerId:'openpak',allowedEmailDomains:[]}),
     ssoIdentityRepository:{findUserId:async()=>3n},singleCommunityService:{getStockCommunityId:async()=>4n},
     guildRepository:{getMember:async()=>true},hasSecondFactor:async()=>false},
-    userRepository:{findUnique:async()=>({id:3n})}};
+    userRepository:{findUnique:async()=>({id:3n,flags:1n})},requestCache:{}};
   const payload={proof:'sample.selected.profile'};
   let issued=0;
   const stages=[];
-  const scope=vm.createContext({getLogger:()=>({warn(o){assert.deepEqual(Object.keys(o),["stage"]);stages.push(o.stage)}}),opStarted:true,opLoginEnabled:true,opIssuer:'openpak',
+  const scope=vm.createContext({UserFlags:{HAS_SESSION_STARTED:1n},getLogger:()=>({warn(o){assert.deepEqual(Object.keys(o),["stage"]);stages.push(o.stage)}}),opStarted:true,opLoginEnabled:true,opIssuer:'openpak',
     opSubject:async()=>sub,opSessionAllowed:async()=>true,isSignInRefused:()=>false,
     opRPC:async(path,q)=>path==='/switch-login'&&q.peer===payload.proof?{value:sub}:{},
     resolveSessionOrigin:()=>({}),createAuthSession:async(_,params)=>{
-      assert.equal(params.authMethod,'sso');assert.equal(params.user.id,3n);issued++;return ['test'];}});
+      assert.equal(params.authMethod,'sso');assert.equal(params.user.id,3n);assert.equal(params.user.flags,1n);issued++;return ['test'];}});
   vm.runInContext(source,scope);
+  vm.runInContext(readFileSync(new URL('direct-messages.js',import.meta.url),'utf8'),scope);
   const call=()=>scope.opSwitchLogin({header:(_,v)=>assert.match(v,/no-store/),get:k=>vars[k],
     req:{header:name=>name==='content-length'?'50':'application/json',json:async()=>payload},
     json:data=>data.user_id,body:(_,code)=>code});
   assert.equal(await call(),'3');
+  let starts=0;
+  vars.userRepository.findUnique=async()=>({id:3n,flags:0n});
+  vars.rpcService={
+    getUserData:({userId})=>({user:{id:userId,flags:0n}}),
+    sessionStartService:{processSessionStart:({userData,requestCache})=>{
+      assert.equal(userData.user.id,3n);assert.equal(requestCache,vars.requestCache);
+      starts++;
+      return {user:{id:3n,flags:1n}};
+    }},
+  };
+  assert.equal(await call(),'3');
+  assert.equal(starts,1);
+  vars.rpcService.sessionStartService.processSessionStart=()=>({user:{id:3n,flags:0n}});
+  assert.equal(await call(),403);assert.equal(stages.at(-1),'messaging');
+  vars.rpcService.sessionStartService.processSessionStart=()=>({user:{id:4n,flags:1n}});
+  assert.equal(await call(),403);
+  vars.rpcService.getUserData=()=>({user:{id:4n,flags:0n}});
+  assert.equal(await call(),403);
+  assert.equal(issued,2);
+  vars.userRepository.findUnique=async()=>({id:3n,flags:1n});
   payload.actor=sub; assert.equal(await call(),400);delete payload.actor;
   vars.ssoService.hasSecondFactor=async()=>true;assert.equal(await call(),403);
   assert.equal(stages.at(-1),'second-factor');
@@ -113,5 +134,5 @@ test('device sign-in derives the player and requires a live enrolled member', as
   scope.opRPC=async()=>{throw {status:403}};
   assert.equal(await call(),403);assert.equal(stages.at(-1),'directory');
   scope.opRPC=async()=>{throw Error()};assert.equal(await call(),503);
-  scope.opLoginEnabled=false;assert.equal(await call(),404);assert.equal(issued,1);
+  scope.opLoginEnabled=false;assert.equal(await call(),404);assert.equal(issued,2);
 });

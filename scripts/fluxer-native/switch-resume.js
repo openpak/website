@@ -100,10 +100,13 @@ export async function opSwitchLogin(ctx) {
     const guild = await sso.singleCommunityService.getStockCommunityId();
     if (!guild || !await sso.guildRepository.getMember(guild,id)) return refused('membership');
     stage = 'account';
-    const user = await ctx.get('userRepository').findUnique(id);
+    let user = await ctx.get('userRepository').findUnique(id);
     if (!user || user.id !== id || user.isBot || isSignInRefused(user)) return refused('account');
     stage = 'second-factor';
     if (await sso.hasSecondFactor(user)) return refused('second-factor');
+    stage = 'messaging';
+    user = await opMessagingUser(user,sso,ctx.get('rpcService'),ctx.get('requestCache'));
+    if (!user) return refused(stage);
     stage = 'session';
     const [token] = await createAuthSession(sso.apiContext, {
       user, origin:resolveSessionOrigin(sso.apiContext, ctx.req.raw), authMethod:'sso',

@@ -531,6 +531,12 @@ delay path but skips the profile call and all authenticated requests. The
 setting may be shared by profiles using the same browser storage. Resume
 removes it. Missing, blocked or expired storage allows normal automatic
 sign-in. Browser handoff code loads separately on non-HOME clients only.
+Switch login verifies the active link, membership, account and second
+factor policy before creating a bearer session. For an eligible first-time
+user, run the same RPC session-start lifecycle as Companion before issuing
+the token. This initializes messaging for HTTP-only clients. Never set the
+started flag directly. Reject a missing, mismatched or still-uninitialized
+user. Existing sessions require a fresh sign-in to take this path.
 Both paths verify the returned user ID against /users/@me. A mismatch
 triggers a logout request before the client discards the session. HOME
 also attempts logout on pagehide using fetch keepalive when supported.
