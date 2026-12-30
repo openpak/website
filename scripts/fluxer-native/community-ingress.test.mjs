@@ -37,7 +37,7 @@ test('dedicated socket relays both directions and survives reconnect', {timeout:
   backend.listen(0,'127.0.0.1');
   await once(backend,'listening');
   const scope = vm.createContext({process,opReadConfig:()=>'{"communityIngress":true}',
-    opStat:lstatSync,opSwitchConnect:createConnection,opSwitchUnlink:unlinkSync,
+    opStartDirectMessages:root=>assert.equal(root,dir),opStat:lstatSync,opSwitchConnect:createConnection,opSwitchUnlink:unlinkSync,
     opIngressServer:cb=>(relay=createServer(cb)),opIngressDial:({host,port})=>{
       assert.equal(host,'127.0.0.1');
       assert.equal(port,8080);

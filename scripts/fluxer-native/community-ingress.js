@@ -20,4 +20,5 @@ function opStartCommunityIngress() {
     client.pipe(frontend).pipe(client);
   });
   opBindRuntimeSocket(relay, dir + '/http.sock', 'Community ingress', () => {});
+  opStartDirectMessages(dir);
 }

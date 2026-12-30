@@ -32,6 +32,10 @@ import (
 func (s *Server) registerChat(mux *http.ServeMux) {
 	g := func(pattern string, h http.HandlerFunc) { mux.HandleFunc("GET /api/v1"+pattern, h) }
 	h := func(pattern string, hh http.HandlerFunc) { mux.HandleFunc("POST /api/v1"+pattern, hh) }
+	g("/me/community/dms", s.auth(s.communityDM("list")))
+	g("/me/community/dms/{peer}", s.auth(s.communityDM("history")))
+	h("/me/community/dms/{peer}", s.auth(s.communityDM("send")))
+	h("/me/community/dms/{peer}/read", s.auth(s.communityDM("read")))
 	g("/me/community/news", s.auth(s.handleCommunityNews))
 	g("/me/community/gifs", s.auth(s.handleCommunityGifs))
 	g("/community/gif-media", s.handleCommunityGifMedia)

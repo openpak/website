@@ -359,6 +359,8 @@ func run(log *slog.Logger) error {
 	// account exists.
 	pushOn := false
 	apiSrv.FluxerHandle = pageSrv.FluxerHandle
+	apiSrv.CommunitySubject = pageSrv.OIDC.CommunitySubject
+	apiSrv.CommunityDMSocket = "/run/openpak-community/dms.sock"
 	var companionPush func(context.Context, string) error
 	companionAlert := func(ctx context.Context, recipient string) error {
 		apiSrv.CommunityDM(recipient)

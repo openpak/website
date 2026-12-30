@@ -3317,6 +3317,101 @@ paths:
         '403':
           description: Group or action unavailable
       operationId: postMeChatGroups
+  /me/community/dms:
+    get:
+      tags: [Chat]
+      summary: Shared Community conversations with eligible friends, newest first
+      responses:
+        '200':
+          description: The latest message ID and read state per friend
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [conversations]
+                properties:
+                  conversations:
+                    type: array
+                    items:
+                      type: object
+                      required: [peer, last, unread]
+                      properties:
+                        peer: {type: string}
+                        last: {type: string}
+                        unread: {type: boolean}
+        '403': {description: Community unavailable for this account}
+        '503': {description: Community unavailable}
+  /me/community/dms/{peer}:
+    parameters:
+    - {name: peer, in: path, required: true, description: OpenPak friend account ID, schema: {type: string}}
+    get:
+      tags: [Chat]
+      summary: Read up to 30 messages before an optional message ID
+      parameters:
+      - {name: before, in: query, schema: {type: string}}
+      responses:
+        '200':
+          description: Conversation history without changing read state
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [messages]
+                properties:
+                  messages:
+                    type: array
+                    items: {$ref: '#/components/schemas/SharedDM'}
+        '400': {description: Invalid message ID}
+        '403': {description: Conversation unavailable}
+        '503': {description: Community unavailable}
+    post:
+      tags: [Chat]
+      summary: Send a text message to a Community friend
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [body, nonce]
+              properties:
+                body: {type: string, minLength: 1, maxLength: 2000, description: Limited to 2000 UTF-16 code units}
+                nonce: {type: string, pattern: '^[A-Za-z0-9_-]{1,32}$'}
+      responses:
+        '201':
+          description: Accepted by Community
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message]
+                properties:
+                  message: {$ref: '#/components/schemas/SharedDM'}
+        '400': {description: Invalid message}
+        '403': {description: Conversation unavailable}
+        '503': {description: Delivery unconfirmed}
+  /me/community/dms/{peer}/read:
+    post:
+      tags: [Chat]
+      summary: Acknowledge a message in this conversation
+      parameters:
+      - {name: peer, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [through]
+              properties:
+                through: {type: string}
+      responses:
+        '200': {description: Read state acknowledged}
+        '400': {description: Invalid message ID}
+        '403': {description: Conversation or message unavailable}
+        '503': {description: Community unavailable}
   /me/chat:
     get:
       tags:
@@ -8941,6 +9036,15 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
   schemas:
+    SharedDM:
+      type: object
+      required: [id, mine, body, timestamp, attachment]
+      properties:
+        id: {type: string, description: Decimal message ID. Keep as a string on all platforms.}
+        mine: {type: boolean}
+        body: {type: string}
+        timestamp: {type: string, format: date-time}
+        attachment: {type: boolean}
     CommunityChannel:
       type: object
       properties:

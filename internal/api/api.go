@@ -90,10 +90,12 @@ type Server struct {
 	Parental *pctl.Client
 	// SaveTitle names a save's game and says whether /titles/icon/{id} draws it; the pages
 	// package owns the lookup. Nil lists bare title ids.
-	SaveTitle      func(ctx context.Context, platform, id string) (name string, icon bool)
-	Chat           *chat.Client
-	FluxerReviewer func(context.Context, string) bool
-	FluxerHandle   func(context.Context, string) (string, error)
+	SaveTitle         func(ctx context.Context, platform, id string) (name string, icon bool)
+	Chat              *chat.Client
+	FluxerReviewer    func(context.Context, string) bool
+	FluxerHandle      func(context.Context, string) (string, error)
+	CommunitySubject  func(string) string
+	CommunityDMSocket string
 	// Voice is the voice-chat hub (rooms and signaling); Gatherings finds the
 	// game room of an account, nil when no title server is configured.
 	Voice      *voice.Hub

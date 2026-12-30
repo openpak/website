@@ -669,6 +669,27 @@ notification. No peer, chat ID, link
 or message text travels to the phone provider. Switch alert registration
 and Companion push registration remain independent.
 
+### Shared direct messages
+
+Pair the website with the matching Community API before enabling the
+mobile inbox. Community ingress also binds `/run/openpak-community/dms.sock`
+in the private 0700 directory. Only the website and Community process may
+access it. Never forward this socket through the public proxy. The website
+uses POST `/v1/dms` internally with pairwise subjects derived from OpenPak
+account IDs. The mobile bearer session supplies the actor. No client can
+supply an author, channel ID or Community session.
+
+GET `/api/v1/me/community/dms` lists existing friend threads. GET
+`/api/v1/me/community/dms/{peer}` returns up to 30 messages. Use the oldest
+decimal string ID as `before` for the preceding page. POST text and a nonce
+to the same path to send. POST a visible message ID as `through` to
+`/api/v1/me/community/dms/{peer}/read` to acknowledge it. The adapter checks
+current enrollment, membership, Community friendship and blocks. The website
+also enforces the OpenPak messaging policy in both directions. Accounts
+requiring an additional Community sign-in factor cannot use the adapter.
+There is no history import or dual write to `/me/chat`. A timeout can leave
+delivery uncertain. Refresh the conversation before retrying.
+
 ### Community Android app links
 
 The Community listener owns `/.well-known/assetlinks.json`. GET returns
