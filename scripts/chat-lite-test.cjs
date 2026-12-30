@@ -211,12 +211,14 @@ const { chromium } = require('playwright-core'),
     await p.waitForSelector('#start:enabled');
     assert.equal(await p.innerText('#notice'), 'Signed out.');
     assert.equal(logouts, 1);
+    assert.equal(await p.locator('#leave').count(),0);
     await p.goto('https://lp1.nso.nintendo.net/chat-lite/');
     await p.waitForSelector('#start:enabled');
     assert.match(await p.innerText('#notice'), /Could not verify/);
     await p.addInitScript(() => {
       window.profileRequests = [];
-      window.nx = { lhub: { requestNaIdToken: async (_,timeout) => {
+      if (sessionStorage.noFrame) window.requestAnimationFrame = fn => { window.lateFrame = fn; };
+      window.nx = { endApplet: () => { window.left = true; }, lhub: { requestNaIdToken: async (_,timeout) => {
         window.profileRequests.push([document.readyState,document.hidden,timeout]);
         if (sessionStorage.stall) return new Promise(resolve => { window.completeProfile = resolve; });
         return {token:'test.player.proof'};
@@ -227,7 +229,21 @@ const { chromium } = require('playwright-core'),
     await p.evaluate(() => window.dispatchEvent(new Event('pagehide')));
     await p.waitForTimeout(1200);
     assert.deepEqual(await p.evaluate(()=>window.profileRequests),[]);
+    await p.evaluate(()=>{sessionStorage.noFrame='1';});
+    await p.reload();
+    await p.waitForFunction(()=>!document.querySelector('#start').disabled,null,{polling:100,timeout:9500});
+    assert.match(await p.innerText('#notice'), /could not finish opening/);
+    await p.evaluate(()=>{delete sessionStorage.noFrame;window.lateFrame();});
+    await p.waitForTimeout(1200);
+    assert.deepEqual(await p.evaluate(()=>window.profileRequests),[]);
     await p.evaluate(()=>{sessionStorage.stall='1';});
+    await p.reload();
+    await p.waitForFunction(()=>window.completeProfile !== undefined);
+    await click('leave');
+    assert.equal(await p.evaluate(()=>window.left),true);
+    await p.evaluate(()=>window.completeProfile({token:'test.player.proof'}));
+    assert.equal(await p.isVisible('#app'),false);
+    console.log('PASS missing first paint, stale frame and Close Chat during profile lookup');
     await p.reload();
     await p.waitForSelector('#start:enabled',{timeout:14000});
     assert.match(await p.innerText('#notice'), /Could not verify/);

@@ -506,7 +506,9 @@ use the same-origin v1 handoff API with a short-lived code. Session state
 stays in memory. On the Switch HOME origin only, Chat asks the system
 for the selected player's Lhub ID token and posts it to the same-origin
 Switch login route. Wait for load, visibility and an animation frame plus
-one second before calling the native bridge. Exiting invalidates that work.
+one second before calling the native bridge, including on retry. If the
+page cannot reach this point in seven seconds, cancel startup and offer
+retry. Close Chat invalidates pending work before requesting applet exit.
 The native request has an eight-second timeout and a nine-second JS guard.
 A missing bridge or rejected profile offers a retry. The JS guard can
 recover a stalled promise only if the browser event loop remains responsive.

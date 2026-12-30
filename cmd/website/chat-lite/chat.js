@@ -98,7 +98,7 @@
     });
   }
   el('start').onclick = function () {
-    if (home) return homeLogin();
+    if (home) return prepareHome();
     if (pending) return cancel('Sign-in cancelled.');
     el('start').disabled = true;
     request('POST','auth/handoff/initiate',{},function (s,d) {
@@ -325,22 +325,41 @@
     var version = epoch;
     el('start').disabled = true;
     label('notice','Opening OpenPak Chat…');
+    // The profile timeout only starts after the first paint. Bound the
+    // earlier load/visibility/frame wait independently, including retries.
+    timer = setTimeout(function () {
+      if (version === epoch) reset('Chat could not finish opening. Close Chat or try again.');
+    },7000);
     function ready() {
       if (version !== epoch) return;
-      if (document.hidden) return later(ready,250);
+      if (document.hidden || document.readyState !== 'complete') return setTimeout(ready,250);
+      if (typeof window.requestAnimationFrame !== 'function') return;
       window.requestAnimationFrame(function () {
         if (version !== epoch) return;
-        later(function () {
+        setTimeout(function () {
           if (version !== epoch) return;
           if (document.hidden) return ready();
+          clearTimeout(timer);
           homeLogin();
         },1000);
       });
     }
-    if (document.readyState === 'complete') ready();
-    else window.addEventListener('load',ready,{once:true});
+    ready();
   }
-  if (home) prepareHome();
+  if (home) {
+    var leave = put(el('login'),'button','Close Chat');
+    leave.id = 'leave';
+    leave.onclick = function () {
+      revokeOnExit();
+      reset('Closing Chat…');
+      try {
+        if (window.nx && typeof window.nx.endApplet === 'function') window.nx.endApplet();
+        else window.close();
+      } catch (ignore) {}
+      later(function () { label('notice','Use the system Close button to leave Chat.'); },1500);
+    };
+    prepareHome();
+  }
   window.addEventListener('pagehide',function () {
     if (home) revokeOnExit();
     cancel('Sign in to continue.');
