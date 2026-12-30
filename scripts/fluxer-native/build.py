@@ -126,6 +126,26 @@ patch_avatar(needle, """      if (params.openpakSelf && data.avatar !== void 0 &
         }
       }
 """ + needle)
+# The stock send service returns a cached message on a nonce retry. Mark
+# only the fresh path, and respect Fluxer's own recipient suppression.
+send_raw = Path(sys.argv[5]).read_bytes()
+if hashlib.sha256(send_raw).hexdigest() != "6d3389ee5cbbc5106584e50a7b3ec723764c69fdd5ab12d9bebfae26f845bb6e":
+    raise SystemExit("unexpected Fluxer message service build")
+send = send_raw.decode()
+fresh = """        return { message, authChannel };
+      })
+    });"""
+if send.count(fresh) != 1 or send.count("existing: (message) => ({ message, authChannel }),") != 1:
+    raise SystemExit("unexpected Fluxer message replay path")
+send = send.replace(fresh, fresh.replace("authChannel }", "authChannel, openpakNotify: !suppressDelivery }"))
+receive = """const { message, authChannel } = await this.channelService.messages.send.sendMessage({
+      viewer: params.viewer,
+      user: params.user,
+      channelId: params.channelId,
+      data: params.data,"""
+if s.count(receive) != 1:
+    raise SystemExit("unexpected Fluxer message response")
+s = s.replace(receive, receive.replace("authChannel }", "authChannel, openpakNotify }"))
 # Only hook the authenticated send path, after persistence and response shaping.
 needle = """    const [shaped] = maskThreadArtifactsFor(params.viewer, authChannel.channel.guildId, [response]);
     return shaped ?? response;
@@ -133,7 +153,7 @@ needle = """    const [shaped] = maskThreadArtifactsFor(params.viewer, authChann
   async crosspostMessage(params) {"""
 if s.count(needle) != 1:
     raise SystemExit("unexpected Fluxer DM send path")
-s = s.replace(needle, needle.replace("    return shaped", """    if (shaped ?? response) {
+s = s.replace(needle, needle.replace("    return shaped", """    if (openpakNotify === true && (shaped ?? response)) {
       void opCompanionDM(authChannel.channel, params.user.id, message).catch(() => {});
     }
     return shaped"""))
@@ -222,3 +242,4 @@ inject(
 s += "\nexport async function opCredentialAllowed(id){return !opSock || !opFile || await opSessionAllowed(id);}\n"
 Path(sys.argv[2]).write_text(s)
 Path(sys.argv[4]).write_text(entry)
+Path(sys.argv[6]).write_text(send)

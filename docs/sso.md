@@ -177,9 +177,11 @@ Check administrative access with a linked operator before reopening.
 
 ```sh
 d=/opt/fluxer/current/api/dist
-python3 scripts/fluxer-native/build.py "$d/chunk-SDOHEAL7.js" api.mjs "$d/AppEntrypoint.js" main.mjs
+python3 scripts/fluxer-native/build.py "$d/chunk-SDOHEAL7.js" api.mjs "$d/AppEntrypoint.js" main.mjs "$d/chunk-YG7LXH5Q.js" send.mjs
 node --check api.mjs
 node --check main.mjs
+node --check send.mjs
+node scripts/fluxer-native/check-dm-retry.mjs api.mjs send.mjs
 node scripts/fluxer-native/check-entry.mjs main.mjs
 node scripts/fluxer-native/check-mobile.mjs api.mjs
 node --test scripts/fluxer-native/*.test.mjs
@@ -639,6 +641,15 @@ that the selected player succeeds, an unknown proof fails and a missing
 guild membership prevents login. Hardware verification is still necessary.
 
 ### Companion alerts for Community DMs
+
+Deploy the patched API and send service together. The API signals Companion
+only when the send service explicitly confirms fresh recipient delivery.
+A cached nonce returns the existing message without a second signal.
+A suppressed send never signals. The stock nonce cache has a five-minute
+TTL in this build. This is a retry window, not a permanent guarantee.
+Never mix an older send module with this API. Missing delivery status
+silences Companion alerts. The Switch reads the latest message ID separately.
+
 
 The private directory response advertises `companionAlerts` when the
 Companion bridge is connected. Foreground alerts work without FCM.
