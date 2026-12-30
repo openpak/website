@@ -79,6 +79,16 @@ function opDMQuiet(profile, messageId) {
     (quiet && snowflakeToDate(messageId).getTime() < until);
 }
 
+// A receipt can arrive on another device during membership and session checks.
+async function opDMStillUnread(services, id, channel) {
+  try {
+    const read = await services.readStateService.getReadState(id, channel.id);
+    return (read?.lastMessageId ?? 0n) < channel.lastMessageId;
+  } catch {
+    return false;
+  }
+}
+
 async function opSwitchUnread(services, id, channel, settings) {
   const users = services.userRepository;
   const override = settings?.channelOverrides?.get(channel.id);
@@ -87,16 +97,15 @@ async function opSwitchUnread(services, id, channel, settings) {
       settings?.messageNotifications === 2 || channel.recipientIds?.size !== 2 ||
       !channel.recipientIds.has(id)) return false;
   const peer = [...channel.recipientIds].find(x => x !== id);
-  const [read, message, blocked, reverse, friend] = await Promise.all([
-    services.readStateService.getReadState(id, channel.id),
+  const [unread, message, blocked, reverse, friend] = await Promise.all([
+    opDMStillUnread(services, id, channel),
     services.channelRepository.messages.getMessage(channel.id, channel.lastMessageId),
     users.getRelationship(id, peer, RelationshipTypes.BLOCKED),
     users.getRelationship(peer, id, RelationshipTypes.BLOCKED),
     users.getRelationship(id, peer, RelationshipTypes.FRIEND),
   ]);
   if (!friend || blocked || reverse || message?.authorId !== peer ||
-      message.channelId !== channel.id || message.id !== channel.lastMessageId ||
-      (read?.lastMessageId ?? 0n) >= channel.lastMessageId) return false;
+      message.channelId !== channel.id || message.id !== channel.lastMessageId || !unread) return false;
 
   // A Community friendship can outlive an OpenPak block or removal.
   // Check only otherwise deliverable messages. A failed check must not
@@ -147,13 +156,18 @@ async function opSwitchSnapshot(services, account, digest) {
     if (channel.lastMessageId > head) head = channel.lastMessageId;
     if (previous !== undefined && channel.lastMessageId > previous) fresh.push(channel);
   }
+  async function sessionActive() {
+    const sessions = await users.listAuthSessions(id);
+    return sessions.some(s => s.userId === id && s.sessionIdHash.toString('base64url') === sid &&
+      !s.isExpiredSsoSession());
+  }
   let notify = false;
   for (const channel of fresh) {
-    if (await opSwitchUnread(services,id,channel,settings)) { notify = true; break; }
+    if (!await opSwitchUnread(services,id,channel,settings)) continue;
+    if (!await sessionActive()) return null;
+    if (await opDMStillUnread(services,id,channel)) { notify = true; break; }
   }
-  const sessions = await users.listAuthSessions(id);
-  if (!sessions.some(s => s.userId === id && s.sessionIdHash.toString('base64url') === sid &&
-      !s.isExpiredSsoSession())) return null;
+  if (!notify && !await sessionActive()) return null;
   if (opState.switchAlerts?.[digest] !== record || entry.denied ||
       opSwitchHeads.get(grant) !== previous) return null;
   opSwitchHeads.set(grant, head);
@@ -278,5 +292,6 @@ async function opCompanionRecipient(id, dm) {
   const settings = await services.userRepository.findGuildSettings(id,null);
   if (!await opSwitchUnread(services,id,dm,settings)) return;
   if (await opSubject(id) !== sub || !await opSessionAllowed(id)) return;
+  if (!await opDMStillUnread(services,id,dm)) return;
   return sub;
 }

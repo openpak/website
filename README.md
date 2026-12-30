@@ -461,6 +461,11 @@ the pair bridge before enabling alerts. A missing link, denial or lookup
 error suppresses that alert. Switch polling advances past skipped messages
 so unblocking does not replay them. This check does not change chat history.
 
+Recheck the recipient’s read position after the final session check. A
+receipt at or beyond the candidate message suppresses delivery, as does a
+failed final lookup. Continue checking other conversations in the burst.
+Receipts after dispatch cannot recall an alert.
+
 For both destinations, check the recipient's Community status with
 `userRepository.findSettings` before requesting a pair decision. Active
 Do Not Disturb and lookup errors suppress notification delivery. A missing

@@ -294,13 +294,49 @@ test('Switch and Companion respect timed DM mutes at send time and poll time', a
   preference = {status:'online'};
   assert.ok((await poll()).endsWith(':0'));
   await check(379,379,{},true);
+  // Another device reads while the pair decision is in flight.
+  const rpc = ctx.opRPC;
+  let checked = false;
+  ctx.opRPC = async (path, body) => {
+    checked = path === '/squad-pair';
+    return rpc(path, body);
+  };
+  services.readStateService.getReadState = async () => {
+    if (!checked) return null;
+    if (now === 381) throw Error('read state unavailable');
+    return {lastMessageId:channel.lastMessageId};
+  };
+  await check(380,380,{},false);
+  checked = false;
+  await check(381,381,{},false);
+  ctx.opRPC = rpc;
+  services.readStateService.getReadState = async () => ({lastMessageId:380n});
+  assert.ok((await poll()).endsWith(':0'));
+  await check(382,382,{},true);
+  // A read in the first conversation must not hide a different unread DM.
+  const other = {...channel,id:11n,lastMessageId:384n};
+  channel.lastMessageId = 383n;
+  const list = services.userRepository.listPrivateChannels;
+  services.userRepository.listPrivateChannels = async () => [channel,other];
+  let firstReads = 0;
+  services.readStateService.getReadState = async (_,cid) =>
+    cid === channel.id && ++firstReads % 2 === 0 ? {lastMessageId:383n} : null;
+  await Promise.all([channel,other].map(dm =>
+    ctx.opCompanionDM(dm,1n,{id:dm.lastMessageId,channelId:dm.id,authorId:1n})));
+  assert.deepEqual(calls.splice(0),['/companion-alert']);
+  assert.equal(await poll(),grant+':0000000000000180:1');
+  assert.equal(firstReads,4);
+  assert.ok((await poll()).endsWith(':0'));
+  services.userRepository.listPrivateChannels = list;
+  services.readStateService.getReadState = async () => null;
+  now = 384;
   for (const removed of [1n,2n]) {
     services.ssoService.guildRepository.getMember=async (_,id)=>id!==removed;
     await check(now+1,now+1,{},false,removed===2n);
   }
   services.ssoService.guildRepository.getMember=async () => true;
   ctx.opSubject=async id=>id===2n?'second':null;
-  await check(385,385,{},false);
+  await check(387,387,{},false);
   ctx.opSubject=async id=>id===2n?'second':'first';
   ctx.isSignInRefused=user=>user.id===1n;
   await check(390,390,{},false);
