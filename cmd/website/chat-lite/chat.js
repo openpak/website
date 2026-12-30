@@ -152,10 +152,24 @@
       status(el('list').firstChild ? 'Choose a conversation.' : 'No conversations yet.');
     });
   }
+  function atBottom(log) {
+    return log.scrollHeight-log.scrollTop-log.clientHeight <= 2;
+  }
+  function readingPosition(log) {
+    if (atBottom(log)) return null;
+    var top = log.getBoundingClientRect().top;
+    for (var i = 0; i < log.children.length; i++) {
+      var row = log.children[i], rect = row.getBoundingClientRect();
+      if (rect.bottom > top) {
+        return {id:row.getAttribute('data-message'), offset:rect.top-top};
+      }
+    }
+    return {};
+  }
   function markRead() {
     var log = el('history'), through = latest;
     if (!direct || !current || !through || reading || document.hidden || sending ||
-        log.scrollHeight-log.scrollTop-log.clientHeight > 2 ||
+        !atBottom(log) ||
         read.length > through.length || (read.length === through.length && read >= through)) return;
     reading = true;
     request('POST','channels/'+current+'/messages/'+through+'/ack',{},function (s) {
@@ -183,13 +197,18 @@
         status('Could not refresh. Retrying…');
         return later(history,s === 429 ? 60000 : 15000);
       }
-      var bottom = log.scrollHeight-log.scrollTop-log.clientHeight < 48, top = log.scrollTop;
+      // Keep the first visible message in place as older rows leave the page.
+      var position = readingPosition(log), anchor = null;
       latest = '';
       log.textContent = '';
       rows.slice(0,25).reverse().forEach(function (m) {
         if (!m || !m.author) return;
         if (m === rows[0] && id(m.id)) latest = m.id;
         var item = put(log,'article','');
+        if (id(m.id)) {
+          item.setAttribute('data-message',m.id);
+          if (position && position.id === m.id) anchor = item;
+        }
         put(item,'b',m.author.global_name || m.author.username);
         if (m.timestamp) put(item,'time',new Date(m.timestamp).toLocaleString());
         if (m.content) put(item,'div',m.content);
@@ -197,7 +216,10 @@
           put(item,'div',/^image\//.test(file.content_type) || /\.(png|jpe?g|gif|webp)$/i.test(file.filename) ? '[image]' : '[file]');
         });
       });
-      log.scrollTop = bottom ? log.scrollHeight : top;
+      if (!position) log.scrollTop = log.scrollHeight;
+      else if (anchor) {
+        log.scrollTop += anchor.getBoundingClientRect().top-log.getBoundingClientRect().top-position.offset;
+      } else log.scrollTop = 0;
       compose(true);
       status(retry ? 'Send unconfirmed. Check the conversation before retrying.' : rows.length ? '' : 'No messages yet.');
       markRead();

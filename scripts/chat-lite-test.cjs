@@ -9,7 +9,7 @@ const { chromium } = require('playwright-core'),
     const p = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     p.setDefaultTimeout(7500);
     let hideNext = false, logoutStatus = 204, logouts = 0, wrongUser = false;
-    let latest = 10,
+    let windowEnd = 0, latest = 10,
       reads = [],
       sends = [],
       deny = false,
@@ -82,6 +82,13 @@ const { chromium } = require('playwright-core'),
             });
           });
           hideNext = false;
+        }
+        if (windowEnd) {
+          return reply(Array.from({ length: 25 }, (_, i) => ({
+            id: '15825364743670989' + (windowEnd - i),
+            author: { username: 'Sam' },
+            content: 'Row ' + (windowEnd - i),
+          })));
         }
         return reply([
           {
@@ -157,6 +164,36 @@ const { chromium } = require('playwright-core'),
     assert.ok(sends[0].nonce);
     assert.deepEqual(sends[0], sends[1]);
     assert.notEqual(sends[1].nonce, sends[2].nonce);
+    // A one-line scroll away from the bottom must survive a rolling page
+    // of messages without clearing unread state on the other clients.
+    windowEnd = 50;
+    await Promise.all([ack(), click('reload')]);
+    const offset = () => p.locator('article').filter({hasText: 'Row 48'}).evaluate(
+      (row) => row.getBoundingClientRect().top,
+    );
+    await p.evaluate(() => {
+      const log = document.querySelector('#history');
+      log.scrollTop = log.scrollHeight - log.clientHeight - 24;
+    });
+    const before = await offset();
+    windowEnd++;
+    await click('reload');
+    await p.waitForSelector('article:has-text("Row 51")');
+    const after = await offset();
+    assert.ok(Math.abs(before - after) <= 1, 'Refresh moved the reader');
+    assert.equal(reads.length, 5);
+    await Promise.all([ack(), p.evaluate(() => {
+      const log = document.querySelector('#history');
+      log.scrollTop = log.scrollHeight;
+    })]);
+    assert.match(reads[5][1], /8951\/ack$/);
+    await p.evaluate(() => { document.querySelector('#history').scrollTop = 260; });
+    windowEnd = 80;
+    await click('reload');
+    await p.waitForSelector('article:has-text("Row 80")');
+    assert.equal(await p.locator('#history').evaluate(log => log.scrollTop), 0);
+    assert.equal(reads.length, 6);
+    windowEnd = 0;
     await click('emoji');
     await click('rooms');
     assert.equal(await p.isVisible('#picker'), false);
@@ -164,7 +201,7 @@ const { chromium } = require('playwright-core'),
     assert.equal(await p.locator('#list button').count(), 1);
     assert.equal(sends.length, 3);
     await p.waitForSelector('article');
-    assert.equal(reads.length, 4);
+    assert.equal(reads.length, 6);
     deny = true;
     await click('reload');
     await p.waitForSelector('article', { state: 'detached' });
@@ -211,7 +248,7 @@ const { chromium } = require('playwright-core'),
     assert.equal(logouts, 5);
     assert.deepEqual(errors, []);
     console.log(
-      'PASS sign-in, DM, literal content, attachment, emoji, send, filtered channels, 403, logout, HOME exit, wrong player, failed logout',
+      'PASS sign-in, DM, scroll anchor, deferred read, literal content, attachment, emoji, send, filtered channels, 403, logout, HOME exit, wrong player, failed logout',
     );
   } finally {
     await browser.close();

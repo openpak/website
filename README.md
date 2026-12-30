@@ -504,7 +504,10 @@ The list filter is for navigation only. The API must enforce permissions.
 The client polls the selected conversation every ten seconds and never
 downloads attachments. For one-to-one messages it posts an empty JSON object
 to /channels/{channel}/messages/{message}/ack when the latest message is
-visible at the bottom. Keep message IDs as decimal strings. The browser
+visible at the bottom. Follow incoming messages only within two CSS pixels
+of the bottom, using the same threshold for read receipts. Otherwise preserve
+the first visible message and its offset, or return to the oldest available
+row if it leaves the 25-message window. Keep message IDs as decimal strings. The browser
 retains a failed draft and nonce in memory for an unchanged retry in the
 same conversation. Automatic history refresh resumes without resending.
 Refreshing history leaves the emoji picker open while composing. Sending,
