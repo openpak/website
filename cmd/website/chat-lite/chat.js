@@ -345,7 +345,7 @@
   };
   el('alerts').hidden = !home;
   el('alerts').onclick = function () {
-    if (!home || !token || sending || busy) return;
+    if (!home || !token || sending) return;
     el('app').hidden = true;
     panel.hidden = false;
     alertAction('status');

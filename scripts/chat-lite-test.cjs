@@ -9,6 +9,7 @@ const { chromium } = require('playwright-core'),
     const p = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     p.setDefaultTimeout(7500);
     let hideNext = false, logoutStatus = 204, logouts = 0, wrongUser = false;
+    let heldHistory;
     let alerts = false, registered = false, expired = true;
     let windowEnd = 0, latest = 10,
       reads = [],
@@ -84,6 +85,7 @@ const { chromium } = require('playwright-core'),
         return r.fulfill({ status: 204 });
       }
       if (path.endsWith('/messages')) {
+        if (heldHistory) await heldHistory;
         if (deny) return r.fulfill({ status: 403 });
         if (r.request().method() === 'POST') {
           sends.push(r.request().postDataJSON());
@@ -236,7 +238,19 @@ const { chromium } = require('playwright-core'),
     await p.reload();
     await p.waitForSelector('#list button');
     assert.equal(await p.innerText('#who'), 'Sam');
+    deny = false;
+    windowEnd = 0;
+    let release;
+    heldHistory = new Promise(resolve => { release = resolve; });
+    const historyUrl = r => r.url().includes('/channels/42/messages?');
+    await Promise.all([p.waitForRequest(historyUrl), click('list button')]);
     await click('alerts');
+    const opened = await p.isVisible('#alertsPanel');
+    const arrived = p.waitForResponse(historyUrl);
+    release();
+    heldHistory = null;
+    await arrived;
+    assert.ok(opened, 'Alerts must open during a slow chat refresh');
     await p.waitForFunction(()=>document.querySelector('#alertState').textContent.includes('Alerts are off'));
     assert.match(await p.innerText('#alertState'), /Sam/);
     assert.match(await p.innerText('#alertHelp'), /close the game/i);
@@ -260,7 +274,11 @@ const { chromium } = require('playwright-core'),
     await click('alertChange');
     await p.waitForFunction(()=>document.querySelector('#alertState').textContent === 'Alerts are off.');
     assert.equal(alerts,false);
-    await click('alertBack');
+    assert.equal(reads.length, 6);
+    assert.equal(await p.locator('#history article').count(), 0);
+    await Promise.all([ack(), click('alertBack')]);
+    assert.equal(reads.length, 7);
+    console.log('PASS Alerts during slow refresh, no hidden read, history resumes on Back');
     await click('out');
     assert.equal(await p.innerText('#who'), '');
     await p.waitForSelector('#start:enabled');
