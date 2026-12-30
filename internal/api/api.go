@@ -38,6 +38,7 @@ import (
 	"github.com/openpak/website/internal/pages"
 	"github.com/openpak/website/internal/pakkachat"
 	"github.com/openpak/website/internal/pctl"
+	"github.com/openpak/website/internal/push"
 	"github.com/openpak/website/internal/ratelimit"
 	"github.com/openpak/website/internal/rewards"
 	"github.com/openpak/website/internal/saves"
@@ -56,6 +57,7 @@ const TokenTTL = 30 * 24 * time.Hour
 
 // Server hosts the /api/v1 routes.
 type Server struct {
+	Delivery                                              *push.Delivery
 	StaffPilot                                            bool
 	staffDesk                                             staffDesk
 	lobbyCache                                            dashboardCache
@@ -238,6 +240,10 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/v1/me/preferences", s.auth(s.handleUpdatePreferences))
 	g("/me/invitations", s.auth(s.handleInvitations))
 	h("/me/invitations/decline", s.auth(s.handleDeclineInvitation))
+	g("/push/key", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, 200, map[string]string{"publicKey": s.Delivery.PublicKey()})
+	})
 	h("/me/push", s.auth(s.handleRegisterPush))
 	d("/me/push", s.auth(s.handleForgetPush))
 	h("/me/profile", s.auth(s.handleUpdateProfile))
@@ -1128,6 +1134,10 @@ func (s *Server) handleRegisterPush(w http.ResponseWriter, r *http.Request, tok 
 	if req.Platform == "" {
 		req.Platform = "fcm"
 	}
+	if !s.Delivery.Accepts(req.Token) || (req.Platform == "webpush") != strings.HasPrefix(req.Token, push.Prefix) {
+		writeError(w, 400, "unsupported push registration")
+		return
+	}
 	if err := s.DB.SavePushToken(r.Context(), tok.AccountID, req.Token, req.Platform); err != nil {
 		s.log.Error("save push token", "err", err)
 		writeError(w, http.StatusInternalServerError, "internal error")
@@ -1139,6 +1149,14 @@ func (s *Server) handleRegisterPush(w http.ResponseWriter, r *http.Request, tok 
 // handleForgetPush drops a device token: sign-out, or notifications turned off.
 func (s *Server) handleForgetPush(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
 	token := r.URL.Query().Get("token")
+	if token == "" && r.Body != nil {
+		var req struct {
+			Token string `json:"token"`
+		}
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&req) == nil {
+			token = req.Token
+		}
+	}
 	if token == "" {
 		writeError(w, http.StatusBadRequest, "token is required")
 		return

@@ -382,13 +382,18 @@ func run(log *slog.Logger) error {
 		}
 		return nil
 	}
-	var pushSender push.Sender // nil unless FCM is configured; a typed nil must not reach it
-	if fcm, err := push.NewFCM(cfg.FCMCredentialsFile); err != nil {
+	var pushSender push.Sender
+	fcm, err := push.NewFCM(cfg.FCMCredentialsFile)
+	if err != nil {
 		return err
-	} else if fcm == nil {
-		log.Info("push: no FCM credentials configured; phone push is disabled")
-	} else {
-		notifier := push.NewNotifier(coreGRPC, coreGRPC, coreGRPC, db, fcm, log)
+	}
+	delivery, err := push.NewDelivery(fcm, os.Getenv("WEBPUSH_KEY_FILE"))
+	if err != nil {
+		return err
+	}
+	apiSrv.Delivery = delivery
+	if delivery.Enabled() {
+		notifier := push.NewNotifier(coreGRPC, coreGRPC, coreGRPC, db, delivery, log)
 		companionPush = notifier.CommunityDM
 		go notifier.Run(ctx)
 		apiSrv.StartCallPush(ctx, notifier.Call)
@@ -419,9 +424,9 @@ func run(log *slog.Logger) error {
 			}()
 		}
 		pushOn = true
-		pushSender = fcm
+		pushSender = delivery
 		if apiSrv.StaffPilot {
-			apiSrv.StartStaffPush(ctx, fcm)
+			apiSrv.StartStaffPush(ctx, delivery)
 		}
 		log.Info("push: notifier started")
 	}

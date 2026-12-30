@@ -105,7 +105,7 @@ func (s *Server) staffAlerts(w http.ResponseWriter, r *http.Request, t store.API
 	if !decodeSmall(w, r, &p) {
 		return
 	}
-	if p.Start < 0 || p.End < 0 || p.Start >= 1440 || p.End >= 1440 || p.Offset < -840 || p.Offset > 840 || len(p.Token) > 4096 {
+	if p.Start < 0 || p.End < 0 || p.Start >= 1440 || p.End >= 1440 || p.Offset < -840 || p.Offset > 840 || len(p.Token) > 4096 || !s.Delivery.Accepts(p.Token) {
 		writeError(w, 400, "invalid alert preferences")
 		return
 	}

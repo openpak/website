@@ -10,9 +10,7 @@ import (
 	"github.com/openpak/website/internal/store"
 )
 
-// Sender is what actually reaches a phone. It exists so the notifier can be
-// tested without a network and a service account, not to invite a plugin
-// architecture: FCM is the only transport today.
+// Sender routes a device registration to its notification service.
 type Sender interface {
 	Send(ctx context.Context, token, title, body string, data map[string]string) error
 }

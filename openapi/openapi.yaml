@@ -5061,6 +5061,24 @@ paths:
         '503':
           description: Avatars or Rewards are not configured on this deployment.
       operationId: postMeAvatar
+  /push/key:
+    get:
+      operationId: getPushKey
+      tags:
+      - Account
+      security: []
+      summary: Get the Web Push application server key
+      responses:
+        '200':
+          description: The public key is empty when Web Push is disabled.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [publicKey]
+                properties:
+                  publicKey:
+                    type: string
   /me/push:
     post:
       tags:
@@ -5072,10 +5090,9 @@ paths:
         registration rather than leaving the previous account's notifications
         arriving on it.
 
-        Delivery is through FCM, which reaches Android directly and iOS via
-        APNs. iOS therefore also needs an APNs key uploaded to the Firebase
-        project; without one, iOS installs register successfully and receive
-        nothing.
+        Use platform webpush with a wp1: prefix and compact JSON containing
+        endpoint and keys (auth and p256dh as unpadded base64url). Existing
+        Firebase devices can continue using their registration tokens.
       requestBody:
         required: true
         content:
@@ -5116,13 +5133,22 @@ paths:
       tags:
       - Account
       summary: Unregister Push Device
+      description: Pass the token in the request body. Only legacy device tokens should use the query parameter.
       parameters:
       - in: query
         name: token
-        required: true
+        required: false
         schema:
           type: string
-        description: Push device token previously registered with `POST /me/push`.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  type: string
       responses:
         '200':
           description: OK

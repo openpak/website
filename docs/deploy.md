@@ -77,10 +77,18 @@ eShop app versions, and 24h-cached TitleDB retail patch versions (`SWITCH_TITLED
 
 ## Push notifications
 
-Set `FCM_CREDENTIALS_FILE` to a Firebase service-account JSON and the notifier
-starts with the site; leave it unset and the site runs normally with
-notifications disabled (the app can still register a token — nothing is
-delivered). The notifier polls the account core's event stream, so it sends on
+Configure either or both delivery methods. With both unset delivery is disabled.
+
+- Set `FCM_CREDENTIALS_FILE` to a mounted Firebase service-account JSON for existing phones.
+- Set `WEBPUSH_KEY_FILE` to a read-only secret containing a persistent P-256
+  private scalar (32 bytes, unpadded base64url). Generate it on the server
+  and keep it across upgrades. Changing the key requires re-subscription.
+  Confirm `GET /api/v1/push/key` returns an 87-character public key. Companion
+  and Staff share this sender and keep separate registrations. The endpoint
+  allowlist covers ntfy.sh, push.ntfy.sh, FCM, Mozilla and Apple Web Push.
+  Requests never follow redirects. Keep subscriptions out of URLs and logs.
+
+The notifier polls the account core's event stream, so it sends on
 `friend_requested`, `friend_accepted` and `invitation_sent`. Successful chat
 sends through the website or mobile API also queue a generic notification for
 the recipient. The alert excludes the message and sender name. The in-memory
