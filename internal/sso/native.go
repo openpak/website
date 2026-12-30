@@ -187,7 +187,8 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case "/switch-profile", "/switch-login":
 		login := r.URL.Path == "/switch-login"
-		if b.SwitchProfile == nil || (q.Actor == "") != login || q.Action != "" || len(q.Peer) == 0 || len(q.Peer) > 16384 {
+		homeAlerts := !login && q.Action == "home-alerts"
+		if b.SwitchProfile == nil || (q.Actor == "") != login || (!homeAlerts && q.Action != "") || len(q.Peer) == 0 || len(q.Peer) > 16384 {
 			w.WriteHeader(403)
 			return
 		}
@@ -250,6 +251,11 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		// Keep the account and link identifiers out of the community database.
+		if homeAlerts {
+			digest := sha256.Sum256([]byte("switch-alert-link-v1\x00" + link))
+			json.NewEncoder(w).Encode(map[string]string{"value": hex.EncodeToString(digest[:])})
+			return
+		}
 		digest := sha256.Sum256([]byte("switch-profile-v1\x00" + q.Actor + "\x00" + link))
 		json.NewEncoder(w).Encode(map[string]string{"value": hex.EncodeToString(digest[:])})
 	case "/directory":

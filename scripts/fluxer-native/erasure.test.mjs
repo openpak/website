@@ -14,6 +14,7 @@ const source = ['transport.js','access.js','enrollment.js','erasure.js'].map(fil
 const sub = 'A'.repeat(43), peer = 'B'.repeat(42)+'A';
 const initial = () => ({version:1,managed:{},enrolled:{
   [sub]:{id:'42',ref:'sealed',denied:true,revoked:true},[peer]:{id:'43',ref:'peer'}},
+  homeAlerts:{first:{sub,grant:'home'},other:{sub:peer,grant:'theirs'}},
   switchAlerts:{first:{sub,grant:'mine'},other:{sub:peer,grant:'other'}},
   switchResume:{first:{sub},other:{sub:peer}}});
 
@@ -31,7 +32,7 @@ async function fixture(t) {
   function restart() {
     const ctx = vm.createContext({Buffer,SsoRequiredError:Error,SsoRequiredReasons:{NO_ACCOUNT:"no_account"},opEraseServer:createServer,opRead:readFile,opWrite:writeFile,opRename:rename,
       opReadConfig:()=>JSON.stringify({FLUXER_NATIVE_SOCKET:dir+'/directory.sock',FLUXER_NATIVE_STATE:file}),
-      opSwitchHeads:new Map([['mine',1],['other',2]]),ssoIdentityRepository:{
+      opSwitchHeads:new Map([['mine',1],['other',2],['home',3]]),ssoIdentityRepository:{
         listForUser:async()=>[{provider_id:'https://openpak.org',subject:params.reverse}]}});
     vm.runInContext(source+'\nthis.state = () => opState;',ctx);
     ctx.opRPC = async (path,{actor,peer:ref}) => {
@@ -66,7 +67,7 @@ test('only a revoked, unambiguous binding can enter cleanup',async t=>{
   await assert.rejects(bind(),/offline/);
   assert.deepEqual(await disk(),initial());
   assert.deepEqual(JSON.parse(JSON.stringify(c.state())),initial());
-  assert.equal(c.opSwitchHeads.size,2);
+  assert.equal(c.opSwitchHeads.size,3);
 });
 
 test('socket queues once across retries and restart, preserves peer and never reports completion',async t=>{
@@ -94,7 +95,7 @@ test('socket queues once across retries and restart, preserves peer and never re
   assert.deepEqual(await disk(),initial());
   assert.deepEqual(await Promise.all([send(),send()]),[202,202]);
   const expected=initial();
-  delete expected.switchAlerts.first; delete expected.switchResume.first;
+  delete expected.homeAlerts.first; delete expected.switchAlerts.first; delete expected.switchResume.first;
   expected.erasing={[sub]:{id:'42',issuer:'https://openpak.org',phase:'bound'}};
   assert.deepEqual(await disk(),expected);
   assert.deepEqual([...c.opSwitchHeads.keys()],['other']);

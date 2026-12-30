@@ -130,11 +130,83 @@ async function opSwitchUnread(services, id, channel, settings) {
   }
 }
 
-async function opSwitchSnapshot(services, account, digest) {
+// Only the private device-poll socket advertises candidates. The browser
+// sees a short-lived challenge, never a device key, account or link digest.
+const opHomeCandidates = new Map();
+function opHomeCandidate(link, digest) {
+  const now = Date.now();
+  for (const [key,item] of opHomeCandidates) {
+    if (item.until <= now) opHomeCandidates.delete(key);
+  }
+  if (digest && opHomeCandidates.size < 1024) {
+    const key = link + ':' + digest;
+    const candidate = opHomeCandidates.get(key) ??
+      {link,digest,challenge:opRandomBytes(16).toString('hex')};
+    candidate.until = now + 90000;
+    opHomeCandidates.set(key,candidate);
+  }
+  const matches = [...opHomeCandidates.values()].filter(item => item.link === link);
+  return matches.length === 1 ? matches[0] : null;
+}
+
+export async function opHomeAlerts(ctx) {
+  ctx.header('Cache-Control','private, no-store');
+  const deny = () => ctx.body(null,403);
+  const session = ctx.get('authSession'), user = ctx.get('user');
+  if (!opSwitchReady || !opLoginEnabled || !user || !session || session.userId !== user.id ||
+      session.isExpiredSsoSession() || user.isBot || isSignInRefused(user)) return deny();
+  const size = Number(ctx.req.header('content-length'));
+  if (!Number.isInteger(size) || size <= 0 || size > 17408 ||
+      ctx.req.header('content-type') !== 'application/json') return deny();
+  const data = await ctx.req.json().catch(() => null);
+  if (!data || !['status','enable','disable'].includes(data.action) ||
+      typeof data.proof !== 'string' || data.proof.length > 16384 ||
+      !/^[\w-]+\.[\w-]+\.[\w-]+$/.test(data.proof)) return deny();
+  const sub = await opSubject(user.id);
+  if (!sub || !await opSessionAllowed(user.id)) return deny();
+  const {value:link} = await opRPC('/switch-profile',{actor:sub,peer:data.proof,action:'home-alerts'});
+  if (typeof link !== 'string' || !opSwitchDigest.test(link)) return deny();
+  return opRun(async () => {
+    await opLoad();
+    const entry = opState.enrolled?.[sub];
+    if (!entry || entry.denied || entry.id !== String(user.id) || opState.erasing?.[sub] ||
+        session.isExpiredSsoSession()) return deny();
+    const prior = opState.homeAlerts ?? {};
+    const existing = Object.values(prior).find(record => record.sub === sub);
+    const enabled = existing?.link === link;
+    const candidate = opHomeCandidate(link);
+    if (data.action === 'status') return ctx.json({enabled,challenge:enabled ? null : candidate?.challenge ?? null});
+    if (data.action === 'enable' && (enabled || !candidate || data.challenge !== candidate.challenge ||
+        (prior[candidate.digest] && prior[candidate.digest].sub !== sub))) return deny();
+    const next = Object.fromEntries(Object.entries(prior).filter(([,v]) => v.sub !== sub));
+    if (data.action === 'enable') {
+      next[candidate.digest] = {sub,link,grant:opRandomBytes(16).toString('hex')};
+    }
+    opState.homeAlerts = next;
+    try {
+      await opSave();
+    } catch (error) {
+      opState.homeAlerts = prior;
+      throw error;
+    }
+    if (existing) opSwitchHeads.delete(existing.grant);
+    for (const [key,item] of opHomeCandidates) if (item.link === link) opHomeCandidates.delete(key);
+    return ctx.json({enabled:data.action === 'enable'});
+  });
+}
+
+async function opSwitchSnapshot(services, account, digest, homeLink = null) {
   if (typeof digest !== 'string' || !opSwitchDigest.test(digest) ||
       typeof account !== 'string' || !account.length || account.length > 128) return null;
   await opRun(opLoad);
-  const record = opState.switchAlerts?.[digest];
+  const home = homeLink !== null;
+  if (home) {
+    if (typeof homeLink !== 'string' || !opSwitchDigest.test(homeLink)) return null;
+    opHomeCandidate(homeLink,digest);
+  }
+  const current = () => (home ? opState.homeAlerts : opState.switchAlerts)?.[digest];
+  const record = current();
+  if (home && record?.link !== homeLink) return null;
   if (!record) return null;
   const {sub, sid, grant} = record;
   const sso = services.ssoService;
@@ -157,6 +229,7 @@ async function opSwitchSnapshot(services, account, digest) {
     if (previous !== undefined && channel.lastMessageId > previous) fresh.push(channel);
   }
   async function sessionActive() {
+    if (home) return await opSessionAllowed(id);
     const sessions = await users.listAuthSessions(id);
     return sessions.some(s => s.userId === id && s.sessionIdHash.toString('base64url') === sid &&
       !s.isExpiredSsoSession());
@@ -168,7 +241,7 @@ async function opSwitchSnapshot(services, account, digest) {
     if (await opDMStillUnread(services,id,channel)) { notify = true; break; }
   }
   if (!notify && !await sessionActive()) return null;
-  if (opState.switchAlerts?.[digest] !== record || entry.denied ||
+  if (current() !== record || entry.denied ||
       opSwitchHeads.get(grant) !== previous) return null;
   opSwitchHeads.set(grant, head);
   return grant + ':' + head.toString(16).padStart(16,'0') + ':' + (notify ? '1' : '0');
@@ -219,7 +292,8 @@ function opStartSwitchAlerts() {
     res.setHeader('Cache-Control','no-store');
     res.statusCode = 204;
     try {
-      if (req.method !== 'POST' || req.url !== '/v1/switch/snapshot' ||
+      const home = req.url === '/v1/switch/home';
+      if (req.method !== 'POST' || (!home && req.url !== '/v1/switch/snapshot') ||
           !(Number(req.headers['content-length']) <= 512)) return;
       let body = '';
       for await (const chunk of req) body += chunk;
@@ -227,7 +301,7 @@ function opStartSwitchAlerts() {
       const context = createApiContext({requestId:crypto6.randomUUID(),clientIp:'127.0.0.1',
         userAgent:null,locale:null,blockedNetworkSignIn:null});
       const services = new RequestServices(context,null,createRequestCache());
-      const value = await opSwitchSnapshot(services,data.account,data.installation_sha256);
+      const value = await opSwitchSnapshot(services,data.account,data.installation_sha256,home ? (data.link_sha256 ?? '') : null);
       if (value) {res.statusCode = 200; res.write(value);}
     } catch { res.statusCode = 503; }
     finally { res.end(); }

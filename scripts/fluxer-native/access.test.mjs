@@ -56,6 +56,8 @@ test('only explicit denial revokes, replay is safe, restored members must still 
   const { ctx, service, entry, calls } = fixture();
   const sub = 'x'.repeat(43);
   ctx.opState.enrolled[sub] = entry;
+  ctx.opState.homeAlerts = {mine:{sub,grant:'mine'},other:{sub:'peer',grant:'other'}};
+  ctx.opSwitchHeads = new Map([['mine',1],['other',2]]);
   ctx.opSubject = async () => sub;
   const suspend = () => ctx.opSuspend(service, sub, entry);
   const restore = () => ctx.opJoin(service, sub, 'tester');
@@ -70,6 +72,8 @@ test('only explicit denial revokes, replay is safe, restored members must still 
   await suspend();
   await suspend();
   assert.deepEqual(calls, ['sessions', 'gateway', 'kick']);
+  assert.deepEqual(Object.keys(ctx.opState.homeAlerts),['other']);
+  assert.deepEqual([...ctx.opSwitchHeads.keys()],['other']);
   ctx.opRPC = async () => ({ value: 'allow' });
   assert.equal(await ctx.opSessionAllowed(42n), false);
   service.guildRepository.getBan = async () => ({});

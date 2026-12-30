@@ -10,7 +10,7 @@ import vm from 'node:vm';
 
 const source = ['switch-alerts.js','community-ingress.js'].map(file =>
   readFileSync(new URL(file,import.meta.url),'utf8')
-    .replace(/^import .*$/gm,'').replace('export async function','async function')).join('\n');
+    .replace(/^import .*$/gm,'').replaceAll('export async function','async function')).join('\n');
 
 test('ingress requires opt-in and an owned private directory', () => {
   const scope = vm.createContext({process,opReadConfig:()=> '{}'});

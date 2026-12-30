@@ -9,6 +9,7 @@ const { chromium } = require('playwright-core'),
     const p = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     p.setDefaultTimeout(7500);
     let hideNext = false, logoutStatus = 204, logouts = 0, wrongUser = false;
+    let alerts = false;
     let windowEnd = 0, latest = 10,
       reads = [],
       sends = [],
@@ -39,6 +40,17 @@ const { chromium } = require('playwright-core'),
         return reply({ status: 'completed', token: 'fixture', user_id: '123' });
       if (r.request().headers().authorization !== 'fixture')
         return r.fulfill({ status: 401 });
+      if (path.endsWith('/openpak/home-alerts')) {
+        const {action,challenge,proof} = r.request().postDataJSON();
+        assert.equal(u.host,'lp1.nso.nintendo.net');
+        assert.equal(proof,'test.player.proof');
+        if (action === 'enable') {
+          assert.equal(challenge,'d'.repeat(32));
+          alerts = true;
+        } else if (action === 'disable') alerts = false;
+        else assert.equal(action,'status');
+        return reply({enabled:alerts,challenge:action === 'status' ? 'd'.repeat(32) : null});
+      }
       if (path.endsWith('/auth/logout')) {
         assert.equal(r.request().method(), 'POST');
         assert.equal(r.request().headers()['x-fluxer-features'], 'channel_threads');
@@ -106,6 +118,7 @@ const { chromium } = require('playwright-core'),
       p.waitForResponse((r) => r.url().endsWith('/ack'), { timeout: 5000 });
     const click = (s) => p.click('#' + s);
     await click('start');
+    assert.equal(await p.isVisible('#alerts'),false);
     await Promise.all([ack(), click('list button')]);
     await p.waitForSelector('article');
     assert.equal(await p.locator('article img').count(), 0);
@@ -219,6 +232,16 @@ const { chromium } = require('playwright-core'),
     await p.reload();
     await p.waitForSelector('#list button');
     assert.equal(await p.innerText('#who'), 'Sam');
+    await click('alerts');
+    await p.waitForSelector('#alertChange');
+    assert.equal(alerts,false);
+    await click('alertChange');
+    await p.waitForFunction(()=>document.querySelector('#alertChange').textContent === 'Turn off alerts');
+    assert.equal(alerts,true);
+    await click('alertChange');
+    await p.waitForFunction(()=>document.querySelector('#alertState').textContent === 'Alerts are off.');
+    assert.equal(alerts,false);
+    await click('alertBack');
     await click('out');
     assert.equal(await p.innerText('#who'), '');
     await p.waitForSelector('#start:enabled');

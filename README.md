@@ -452,6 +452,12 @@ across replicas without shared transactional membership and expiry.
 
 ### Community DM alerts
 
+HOME Chat can opt in without the old native applet. Start a game as one
+linked player with the updated msgd, then choose Alerts in HOME Chat.
+The player confirms one recent installation. Closing the browser leaves
+the preference active until disabled. See [HOME consent](docs/sso.md#home-chat-alerts)
+for the private socket, directory bridge, rollout order and revocation tests.
+
 Switch polling and Companion push share the unread friend DM check in
 `scripts/fluxer-native/switch-alerts.js`. After checking Community blocks,
 read state and mutes, verify both guild memberships, sender eligibility and

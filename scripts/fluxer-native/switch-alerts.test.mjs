@@ -11,7 +11,7 @@ import {randomBytes} from 'node:crypto';
 import vm from 'node:vm';
 
 const source = readFileSync(new URL('switch-alerts.js',import.meta.url),'utf8')
-  .replace(/^import .*$/gm,'').replace('export async function','async function');
+  .replace(/^import .*$/gm,'').replaceAll('export async function','async function');
 
 test('only live sessions consume slots and a failed save rolls back', async () => {
   const state = {};
@@ -340,4 +340,66 @@ test('Switch and Companion respect timed DM mutes at send time and poll time', a
   ctx.opSubject=async id=>id===2n?'second':'first';
   ctx.isSignInRefused=user=>user.id===1n;
   await check(390,390,{},false);
+});
+
+test('HOME grants bind one recent installation to a verified player, independent of the browser session',async()=>{
+  let now=0, allowed=true, fault=false;
+  const sub='subject',link='f'.repeat(64),digest='a'.repeat(64),other='b'.repeat(64);
+  const state={enrolled:{[sub]:{id:'2'}}};
+  const ctx=vm.createContext({
+    Date:class extends Date {static now(){return now;}},
+    opState:state,opLoad:async()=>{},opRun:fn=>fn(),opRandomBytes:randomBytes,
+    opSave:async()=>{if(fault)throw Error('offline');},
+    opIssuer:'issuer',opLoginEnabled:true,opSubject:async id=>id===2n?sub:'sender',opSessionAllowed:async()=>allowed,
+    opRPC:async(path,q)=>{
+      if(path==='/switch-profile' && q.action==='home-alerts' && q.actor===sub && q.peer==='a.b.c')return {value:link};
+      return {value:path==='/switch-match' && q.peer!=='player'?'deny':'allow'};
+    },isSignInRefused:()=>false,ChannelTypes:{DM:1},RelationshipTypes:{FRIEND:'friend',BLOCKED:'blocked'},
+  });
+  vm.runInContext(source+'\nopSwitchReady = true;',ctx);
+  const channel={type:1,id:10n,lastMessageId:100n,recipientIds:new Set([1n,2n])};
+  const services={
+    ssoService:{ssoIdentityRepository:{findUserId:async()=>2n},
+      singleCommunityService:{getStockCommunityId:async()=>3n},guildRepository:{getMember:async()=>true}},
+    userRepository:{findUnique:async id=>({id}),listPrivateChannels:async()=>[channel],
+      findGuildSettings:async()=>null,findSettings:async()=>null,getRelationship:async(_,__,type)=>type==='friend'},
+    channelRepository:{messages:{getMessage:async(channelId,id)=>({channelId,id,authorId:1n})}},
+    readStateService:{getReadState:async()=>null},
+  };
+  const poll=(key=digest,binding=link,account='player')=>ctx.opSwitchSnapshot(services,account,key,binding);
+  const act=(action,challenge,proof='a.b.c')=>ctx.opHomeAlerts({
+    header(){},get:key=>({user:{id:2n},authSession:{userId:2n,isExpiredSsoSession:()=>false}})[key],
+    req:{header:name=>name==='content-length'?'100':'application/json',json:async()=>({action,challenge,proof})},
+    body:(_,code)=>code,json:data=>data,
+  });
+  assert.equal((await act('status')).challenge,null);
+  assert.equal(await poll(),null);
+  const first=(await act('status')).challenge;
+  assert.ok(first);
+  assert.equal(await act('enable',first,'x.y.z'),403);
+  await poll(other);
+  assert.equal(await act('enable',first),403);
+  now=90001;
+  await poll();
+  assert.equal(await act('enable',first),403);
+  const challenge=(await act('status')).challenge;
+  fault=true;
+  await assert.rejects(act('enable',challenge),/offline/);
+  assert.equal(await poll(),null);
+  fault=false;
+  assert.equal((await act('enable',challenge)).enabled,true);
+  assert.equal(await act('enable',challenge),403);
+  assert.equal(await poll(digest,null),null);
+  assert.equal(await poll(other),null);
+  assert.equal(await poll(digest,'c'.repeat(64)),null);
+  assert.equal(await poll(digest,link,'wrong'),null);
+  assert.ok((await poll()).endsWith(':0'));
+  channel.lastMessageId++;
+  assert.ok((await poll()).endsWith(':1'));
+  allowed=false;
+  assert.equal(await poll(),null);
+  allowed=true;
+  assert.equal((await act('disable')).enabled,false);
+  assert.equal(await poll(),null);
+  assert.equal(await act('enable',challenge),403);
 });

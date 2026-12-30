@@ -2,6 +2,8 @@ package sso
 
 import (
 	"context"
+	"crypto/sha256"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -192,6 +194,12 @@ func TestNativeBridge(t *testing.T) {
 	}
 	b.SwitchEligibility = nil
 	b.index[a] = "privateA"
+	binding := func(actor string) *httptest.ResponseRecorder {
+		return call("/switch-profile", `{"action":"home-alerts","actor":"`+actor+`","peer":"`+strings.Repeat("x", 2048)+`"}`, true)
+	}
+	if got := binding(a); got.Code != 200 || !strings.Contains(got.Body.String(), fmt.Sprintf("%x", sha256.Sum256([]byte("switch-alert-link-v1\x00current")))) || binding(peer).Code != 403 {
+		t.Fatal("wrong HOME alert binding")
+	}
 	first := resolve(a, true)
 	if first.Code != 200 || strings.Contains(first.Body.String(), "privateA") || strings.Contains(first.Body.String(), link) || resolve(peer, true).Code != 403 || resolve(a, false).Code != 403 {
 		t.Fatal("Switch profile binding")

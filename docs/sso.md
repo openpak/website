@@ -574,6 +574,32 @@ the next poll can supersede an incoming alert. Muting, blocking or reading
 before the poll suppresses alerts. A new grant or server restart seeds
 silently. Clients must use the conversation history for reliable catch-up.
 
+### HOME Chat alerts
+
+Enable both switchLogin and switchAlerts. Deploy the website and Switch
+account service before the Community server. Update the optional background
+service separately. The existing native applet grant and the new HOME
+grant are distinct. A saved browser session is never required.
+
+A linked device poll advertises only the account and hashes of the live link
+and installation over POST /v1/switch/home on the private alerts socket.
+The last 90 seconds of candidates stay in memory (limit 1024). An authenticated
+POST /api/v1/users/@me/openpak/home-alerts uses JSON action status, enable
+or disable and a fresh proof. The private /switch-profile action home-alerts
+checks the same subject and returns the SHA-256 digest of the domain prefix
+switch-alert-link-v1, a zero byte and the active link ID. Only a single
+matching candidate yields a challenge. Enable must echo that challenge.
+Do not log proofs, challenges or request bodies.
+
+One installation per subject can receive generic alerts. The stored grant
+contains a subject, link digest and random epoch indexed by installation
+digest. Browser logout does not end this separate player preference.
+Disable removes it, account suspension or erasure clears it and a changed
+link cannot reuse it. Every poll still checks active eligibility, membership
+and the message policy. An installation or socket restart starts silently.
+To verify, use two test players and check a muted conversation, a late read,
+a different linked player, explicit disable and two simultaneous installations.
+
 ### Switch profile resume
 
 Deploy the Switch account service and website before enabling

@@ -54,6 +54,12 @@ async function opSuspend(service, sub, entry) {
   if (!guildId) throw Error('community unavailable');
   const present = await service.guildRepository.getMember(guildId, id);
   if (!entry.denied) {
+    for (const [digest,record] of Object.entries(opState.homeAlerts ?? {})) {
+      if (record.sub === sub) {
+        delete opState.homeAlerts[digest];
+        opSwitchHeads.delete(record.grant);
+      }
+    }
     entry.denied = true;
     entry.restore = !!present;
     await opSave();

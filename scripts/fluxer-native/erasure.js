@@ -26,6 +26,7 @@ async function opBindErasure(sub, services) {
   const before = opState;
   const keep = grants => Object.fromEntries(Object.entries(grants ?? {}).filter(([,v]) => v.sub !== sub));
   opState = {...before, erasing:{...pending, [sub]:{issuer:opIssuer,id:entry.id,phase:'bound'}},
+    ...(before.homeAlerts ? {homeAlerts:keep(before.homeAlerts)} : {}),
     switchResume:keep(before.switchResume), switchAlerts:keep(before.switchAlerts)};
   try {
     await opSave();
@@ -33,7 +34,7 @@ async function opBindErasure(sub, services) {
     opState = before;
     throw error;
   }
-  for (const grant of Object.values(before.switchAlerts ?? {})) {
+  for (const grant of [...Object.values(before.switchAlerts ?? {}), ...Object.values(before.homeAlerts ?? {})]) {
     if (grant.sub === sub) opSwitchHeads.delete(grant.grant);
   }
   // Binding is only the first step. Never issue a completion receipt here.

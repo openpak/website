@@ -57,6 +57,7 @@
   }
   function reset(message) {
     clear();
+    closeAlerts();
     token = el('who').textContent = el('list').textContent = el('title').textContent = '';
     pending = null;
     el('login').hidden = false;
@@ -168,7 +169,7 @@
   }
   function markRead() {
     var log = el('history'), through = latest;
-    if (!direct || !current || !through || reading || document.hidden || sending ||
+    if (!direct || !current || !through || reading || document.hidden || el('app').hidden || sending ||
         !atBottom(log) ||
         read.length > through.length || (read.length === through.length && read >= through)) return;
     reading = true;
@@ -187,17 +188,18 @@
   });
   function history() {
     if (busy || sending || !current) return;
-    if (document.hidden) return later(history,8000);
+    if (document.hidden || el('app').hidden) return later(history,8000);
     busy = true;
     request('GET','channels/'+current+'/messages?limit=25',null,function (s,rows) {
       busy = false;
+      if (el('app').hidden) return later(history,8000);
       var log = el('history');
       if (s === 403 || s === 404) { clear(); status('Chat unavailable. Refresh the list.'); return; }
       if (s !== 200 || !Array.isArray(rows)) {
         status('Could not refresh. Retrying…');
         return later(history,s === 429 ? 60000 : 15000);
       }
-      // Keep the first visible message in place as older rows leave the page.
+      // Anchor the first visible row across refreshes.
       var position = readingPosition(log), anchor = null;
       latest = '';
       log.textContent = '';
@@ -262,8 +264,7 @@
   el('rooms').onclick = function () { list(false); };
   el('dm').onclick = function () { list(true); };
   el('reload').onclick = function () { if (current) history(); else list(direct); };
-  // HOME creates a fresh session per launch. Never block the browser's
-  // exit or write a credential to storage while trying to end it.
+  // Never block HOME exit or persist the browser token.
   function revokeOnExit() {
     if (!token) return;
     if (window.fetch) {
@@ -291,7 +292,60 @@
     el('start').disabled = true;
     el('login').hidden = false;
   };
-  // Only the HOME browser has the selected player's identity bridge.
+  var alertVersion = 0, alertTimer;
+  function closeAlerts() {
+    ++alertVersion;
+    clearTimeout(alertTimer);
+    el('alertsPanel').hidden = true;
+    el('alertChange').onclick = null;
+  }
+  function alertAction(action, challenge) {
+    var version = ++alertVersion, change = el('alertChange');
+    change.hidden = true;
+    el('alertState').textContent = 'Checking your Switch profile…';
+    function failed() {
+      if (version !== alertVersion) return;
+      ++alertVersion;
+      el('alertState').textContent = 'Could not confirm your setting. Go back and check again.';
+    }
+    clearTimeout(alertTimer);
+    alertTimer = setTimeout(failed, 30000);
+    try {
+      window.nx.lhub.requestNaIdToken(0,15000).then(function (result) {
+        if (version !== alertVersion || !token) return;
+        if (!result || typeof result.token !== 'string' || result.token.length > 16384) return failed();
+        request('POST','users/@me/openpak/home-alerts',{action:action,proof:result.token,challenge:challenge},function (s,d) {
+          if (version !== alertVersion) return;
+          clearTimeout(alertTimer);
+          if (s !== 200 || !d || typeof d.enabled !== 'boolean') return failed();
+          var ready = typeof d.challenge === 'string' && /^[a-f0-9]{32}$/.test(d.challenge);
+          el('alertState').textContent = d.enabled ? 'Alerts are on for your linked player.' :
+            action === 'disable' ? 'Alerts are off.' : ready ? 'Turn on alerts for the Switch currently playing as ' + el('who').textContent + '?' :
+            'Alerts are off. Start a game with this player on one Switch with the updated notification service. Wait a minute, then open Alerts again.';
+          if (d.enabled || ready) {
+            change.textContent = d.enabled ? 'Turn off alerts' : 'Turn on alerts';
+            change.hidden = false;
+            change.onclick = function () { alertAction(d.enabled ? 'disable' : 'enable',ready ? d.challenge : undefined); };
+          }
+        });
+      },failed);
+    } catch (ignore) { failed(); }
+  }
+  el('alerts').hidden = !home;
+  el('alerts').onclick = function () {
+    if (!home || !token || sending || busy) return;
+    el('app').hidden = true;
+    el('alertsPanel').hidden = false;
+    el('alertBack').focus();
+    alertAction('status');
+  };
+  el('alertBack').onclick = function () {
+    closeAlerts();
+    el('app').hidden = false;
+    el('alerts').focus();
+    history();
+  };
+  // Only HOME provides the selected player’s identity bridge.
   function homeLogin() {
     var version = epoch, bridge = window.nx && window.nx.lhub;
     el('start').disabled = true;
