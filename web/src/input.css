@@ -806,8 +806,10 @@
   .compat th[scope=row] { text-align: left; width: 100%; }
   .compat th[scope=row] b { font-weight: 700; font-size: .9rem; margin-left: 8px; color: var(--ink); }
   .compat thead img { display: inline-block; opacity: .75; }
-  .compat .mark { display: inline-grid; place-items: center; vertical-align: middle; min-width: 30px; height: 30px; padding: 0 3px; border-radius: 8px; border: 2px solid transparent; }
-  .compat th .mark { min-width: 40px; height: auto; }
+  .compat .mark { display: inline-grid; place-items: center; vertical-align: middle; width: 32px; height: 32px; padding: 0; border-radius: 8px; border: 2px solid transparent; }
+  .compat th .mark { width: 38px; height: 38px; padding: 4px; }
+  .compat th .mark .console-mark { --console-mark-size: 26px; padding: 0; }
+  .compat th .mark > img { width: 26px; height: 26px; object-fit: contain; border-radius: 5px; }
   .compat .mark img { display: block; }
   .compat .mark:not(.ok, .warn, .bad) { filter: grayscale(1); opacity: .45; }
   .compat .mark.ok { border-color: var(--ok-line); background: var(--ok-weak); }
