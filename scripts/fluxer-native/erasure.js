@@ -79,3 +79,11 @@ function opStartErasure() {
     catch { server.close(); }
   });
 }
+
+// A previously issued authorization code or second-factor ticket may still
+// arrive after the directory removed this player. Check the durable binding
+// before allowing the stock SSO path to create any new membership or session.
+async function opCheckPendingErasure(sub) {
+  await opRun(opLoad);
+  if (opState.erasing?.[sub]) throw new SsoRequiredError(SsoRequiredReasons.NO_ACCOUNT);
+}

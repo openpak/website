@@ -743,3 +743,12 @@ HTTP 200 with exactly `erased ` followed by the same subject without a
 newline. A future cleanup worker must verify removal and persist a
 repeatable receipt before returning success. Independent service steps
 still run while the account waits for finalization.
+
+Verify the binding also blocks interactive SSO. A fresh directory snapshot
+may include the account again, or an earlier authorization may still be
+in flight. Check the pending subject before processing claims, binding a
+pending link, joining the guild and issuing a session. In the isolated
+fixture, both web and mobile completion must return 403 for a bound
+subject. Check that no session or membership was created in storage and
+another player can still sign in. The existing session checks alone cannot
+verify this property.

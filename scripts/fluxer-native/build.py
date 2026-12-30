@@ -39,6 +39,18 @@ s = s.replace(
     "  if (session && opSock && opFile && !await opSessionAllowed(session.userId)) return null;\n"
     + needle,
 )
+# Directory reconciliation and interactive SSO are independent. Check the
+# subject before provisioning, on pending MFA links, and before rejoining
+# or issuing a session. Pin each insertion to the reviewed upstream code.
+for anchor, subject in [
+    ("    const claims = await this.resolveClaims(tokenResponse, config, statePayload.nonce);", "claims.sub"),
+    ("  async bindSsoIdentity(user, sub, config) {", "sub"),
+    ("  async joinCommunityAndSyncRoles(user, claims, config, requestCache) {", "claims.sub"),
+    ("    await this.joinCommunityAndSyncRoles(user, claims, config, requestCache);", "claims.sub"),
+]:
+    if s.count(anchor) != 1:
+        raise SystemExit("unexpected Community SSO boundary")
+    s = s.replace(anchor, anchor + f"\n    await opCheckPendingErasure({subject});")
 needle = "  async unlinkSignedInUser(user) {"
 assert s.count(needle) == 1
 s = s.replace(

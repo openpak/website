@@ -29,7 +29,7 @@ async function fixture(t) {
     guildRepository:{getMember:async () => params.member}},
     userRepository:{listAuthSessions:async () => params.sessions}};
   function restart() {
-    const ctx = vm.createContext({Buffer,opEraseServer:createServer,opRead:readFile,opWrite:writeFile,opRename:rename,
+    const ctx = vm.createContext({Buffer,SsoRequiredError:Error,SsoRequiredReasons:{NO_ACCOUNT:"no_account"},opEraseServer:createServer,opRead:readFile,opWrite:writeFile,opRename:rename,
       opReadConfig:()=>JSON.stringify({FLUXER_NATIVE_SOCKET:dir+'/directory.sock',FLUXER_NATIVE_STATE:file}),
       opSwitchHeads:new Map([['mine',1],['other',2]]),ssoIdentityRepository:{
         listForUser:async()=>[{provider_id:'https://openpak.org',subject:params.reverse}]}});
@@ -99,6 +99,8 @@ test('socket queues once across retries and restart, preserves peer and never re
   assert.deepEqual(await disk(),expected);
   assert.deepEqual([...c.opSwitchHeads.keys()],['other']);
   const next=restart();
+  await assert.rejects(next.opCheckPendingErasure(sub),/no_account/);
+  await next.opCheckPendingErasure(peer);
   next.opWrite=async()=>{throw Error('unexpected write')};
   assert.equal(await next.opBindErasure(sub,services),202);
   await assert.rejects(next.opRemember({sub,ref:'changed'},42n),/erasure pending/);
