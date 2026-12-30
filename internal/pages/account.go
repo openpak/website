@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/openpak/website/internal/accounts"
 	"github.com/openpak/website/internal/adapter"
 	"github.com/openpak/website/internal/core"
+	"github.com/openpak/website/internal/friendmiilink"
 	"github.com/openpak/website/internal/i18n"
 	"github.com/openpak/website/internal/media"
 	"github.com/openpak/website/internal/miistudio"
@@ -31,6 +33,8 @@ type accountView struct {
 	Codes          []accounts.Code
 	Links          []linkRow
 	Discord        discordRow
+	FriendMii      friendmiiRow
+	AddFriendCode  string
 	CanLinkWFC     bool // a Wii/DS server is configured, so the link hint is shown
 	Sessions       []core.Session
 	CurrentSession string
@@ -171,6 +175,10 @@ func (s *Server) handleAccount(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	view.Discord = s.discordView(r, v.AccountID, view.Lang)
+	view.FriendMii = s.friendmiiView(r, v.AccountID, view.Lang)
+	if add, ok := friendmiilink.SanitizeUsername(r.URL.Query().Get("add")); ok {
+		view.AddFriendCode = add
+	}
 	if pc, ok := s.Identity.(core.PreferencesClient); ok {
 		if prefs, err := pc.GetPreferences(ctx, v.AccountID); err == nil {
 			view.MuteOfficial = prefs.MuteOfficialNotifications
@@ -384,6 +392,13 @@ func (s *Server) handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
 		s.log.Error("delete account", "err", err)
 		http.Error(w, "could not delete the account", http.StatusInternalServerError)
 		return
+	}
+	if s.FriendMii != nil {
+		if l, removed, rerr := s.FriendMii.RevokeAccount(r.Context(), s.DB, v.AccountID, friendmiilink.ReasonAccountDeleted); rerr != nil {
+			s.log.Warn("friendmii: revoke on delete failed", "account", v.AccountID, "err", rerr)
+		} else if removed {
+			_ = s.DB.AddAudit(r.Context(), v.AccountID, "friendmii.unlink", "partner_sub="+l.PartnerSub+" reason=account_deleted")
+		}
 	}
 	s.Sessions.ClearCookie(w)
 	s.render(w, http.StatusOK, "message.html", struct {
@@ -674,9 +689,13 @@ type friendCard struct {
 }
 
 // handleFriends keeps the old URL working; friends are a section of the
-// account page now, not a page of their own.
+// account page now, not a page of their own. Supports ?add=<handle> deep links.
 func (s *Server) handleFriends(w http.ResponseWriter, r *http.Request) {
 	if v := s.requireViewer(w, r); v == nil {
+		return
+	}
+	if add, ok := friendmiilink.SanitizeUsername(r.URL.Query().Get("add")); ok {
+		http.Redirect(w, r, "/account?add="+url.QueryEscape(add)+"#add-friend", http.StatusSeeOther)
 		return
 	}
 	http.Redirect(w, r, "/account#friends", http.StatusSeeOther)

@@ -7529,6 +7529,52 @@ paths:
           $ref: '#/components/responses/Unauthorized'
       description: Disconnect the linked identity. Refresh GET /me/discord to update the displayed link state.
       operationId: deleteMeDiscord
+  /me/friendmii:
+    get:
+      tags:
+      - Account
+      summary: Get FriendMii Link Status
+      description: |-
+        `configured` is false while FriendMii partner linking is disabled; hide the row then, as the website
+        does. Linking uses the browser OAuth flow, so the app opens `/account#friendmii` in the browser to
+        connect.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - configured
+                - linked
+                properties:
+                  configured:
+                    type: boolean
+                  linked:
+                    type: boolean
+                  username:
+                    type: string
+                  linked_at:
+                    type: string
+                    format: date-time
+              example:
+                configured: true
+                linked: false
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+      operationId: getMeFriendMii
+    delete:
+      tags:
+      - Account
+      summary: Unlink FriendMii Account
+      responses:
+        '204':
+          description: Unlinked (or nothing was linked).
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+      description: Disconnect the linked FriendMii account and enqueue revocation for FriendMii. Refresh GET /me/friendmii to update the displayed link state.
+      operationId: deleteMeFriendMii
   /me/operator:
     get:
       tags:

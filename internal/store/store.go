@@ -139,6 +139,7 @@ type Store interface {
 	PlayabilityStore
 	TitleFeatureStore
 	DiscordStore
+	FriendMiiStore
 	StaffActivityStore
 }
 

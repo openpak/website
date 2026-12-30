@@ -44,8 +44,11 @@ type Memory struct {
 	pushCursor    uint64
 	bans          map[string]Ban
 	support       supportMem
-	locks         map[string]bool        // TryLock leases
-	discord       map[string]DiscordLink // by account id
+	locks             map[string]bool          // TryLock leases
+	discord           map[string]DiscordLink   // by account id
+	friendmii         map[string]FriendMiiLink // by account id
+	partnerWebhooks   []PartnerWebhook
+	partnerWebhookSeq int64
 }
 
 // NewMemory returns an empty in-memory store with registrations open.

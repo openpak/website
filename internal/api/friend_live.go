@@ -26,6 +26,7 @@ func (s *Server) FollowFriends(ctx context.Context, events core.Events) {
 			if err == nil && next > cursor {
 				s.live.friendChanges(page)
 				s.autoEnrollAccounts(check, page)
+				s.revokeFriendMiiOnEvents(check, page)
 				cursor = next
 			}
 		}

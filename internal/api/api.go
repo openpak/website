@@ -31,6 +31,7 @@ import (
 	"github.com/openpak/website/internal/companion"
 	"github.com/openpak/website/internal/core"
 	"github.com/openpak/website/internal/discordlink"
+	"github.com/openpak/website/internal/friendmiilink"
 	"github.com/openpak/website/internal/media"
 	"github.com/openpak/website/internal/netprofile"
 	"github.com/openpak/website/internal/news"
@@ -137,9 +138,10 @@ type Server struct {
 	// Pages and Rewards serve /me/rewards: the web page's own builder and the service client; nil answers 503.
 	Pages   *pages.Server
 	Rewards *rewards.Client
-	// Operators keeps region-node applications (/me/operator); Discord is the OAuth client, nil when unconfigured.
+	// Operators keeps region-node applications (/me/operator); Discord and FriendMii are nil when unconfigured.
 	Operators store.OperatorStore
 	Discord   *discordlink.Client
+	FriendMii *friendmiilink.Service
 	// PakkaNotice reports Pakka data-use notice acceptance for the Discord lookup; nil = unknown.
 	PakkaNotice PakkaNotice
 	// ActiveSessions lists live console/emulator sessions for staff lobby inspection; nil = unavailable.
@@ -289,6 +291,7 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	s.registerInternal(mux)
 	s.registerBans(mux)
 	s.registerDiscord(mux)
+	s.registerFriendMii(mux)
 	s.registerTickets(mux)
 	h("/me/community/staff/logs", s.auth(s.handleStaffLogs))
 	h("/me/community/staff/reports", s.auth(s.handleFluxerReports))

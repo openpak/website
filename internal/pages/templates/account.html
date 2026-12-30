@@ -294,6 +294,28 @@
     {{end}}
   </div>
   {{end}}
+  {{if or .FriendMii.Configured .FriendMii.Linked}}
+  <div class="form-stack max-w-md" id="friendmii">
+    <h3 class="mt-8">{{t .Lang "friendmii.title"}}</h3>
+    {{if .FriendMii.Msg}}<p class="card mb-3 border-accent-line bg-accent-weak px-4 py-3 text-ink-2" role="status">{{.FriendMii.Msg}}</p>{{end}}
+    {{if .FriendMii.Linked}}
+    <ul class="rows"><li>
+      <span class="name">FriendMii</span>
+      <code>{{.FriendMii.Username}}</code>
+      <form method="post" action="/account/link/friendmii/revoke" class="inline">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <button type="submit" class="small danger">{{t .Lang "friendmii.unlink"}}</button>
+      </form></li></ul>
+    <p class="hint">{{t .Lang "friendmii.linked.help"}}</p>
+    {{else}}
+    <p class="hint">{{t .Lang "friendmii.help"}}</p>
+    <form method="post" action="/account/link/friendmii">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <button type="submit" class="small">{{t .Lang "friendmii.link"}}</button>
+    </form>
+    {{end}}
+  </div>
+  {{end}}
   {{if .CanLinkWFC}}
   <div class="form-stack max-w-md" id="wfc">
     <h3 class="mt-8">{{t .Lang "account.links.wfc"}}</h3>
@@ -481,7 +503,7 @@
       </select>
       <label for="add-code">{{t .Lang "friends.code"}}</label>
       <input id="add-code" name="friend_code" type="text" required class="font-mono tracking-wider"
-             placeholder="ExampleUser" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off"
+             value="{{.AddFriendCode}}" placeholder="ExampleUser" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off"
              title="{{t .Lang "friends.code.title"}}">
       <button type="submit" class="primary">{{t .Lang "friends.send"}}</button>
     </form>

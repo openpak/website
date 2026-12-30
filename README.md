@@ -39,6 +39,7 @@ go run ./cmd/website
 - [Registry](docs/registry.md)
 - [Title companion pages](docs/companion.md)
 - [SSO](docs/sso.md)
+- [FriendMii linking](docs/friendmii.md)
 
 PRDs: openpak/prds (private)
 

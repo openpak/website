@@ -9,6 +9,7 @@ import (
 
 	"github.com/openpak/website/internal/accounts"
 	"github.com/openpak/website/internal/core"
+	"github.com/openpak/website/internal/friendmiilink"
 	"github.com/openpak/website/internal/media"
 	"github.com/openpak/website/internal/store"
 	"github.com/openpak/website/internal/turnstile"
@@ -215,6 +216,13 @@ func (s *Server) handleDeleteAccount(w http.ResponseWriter, r *http.Request, tok
 	err := accounts.Delete(r.Context(), s.Identity, s.DB, tok.AccountID, req.Password, second)
 	switch {
 	case err == nil:
+		if s.FriendMii != nil {
+			if l, removed, rerr := s.FriendMii.RevokeAccount(r.Context(), s.DB, tok.AccountID, friendmiilink.ReasonAccountDeleted); rerr != nil {
+				s.log.Warn("friendmii: revoke on delete failed", "account", tok.AccountID, "err", rerr)
+			} else if removed {
+				_ = s.DB.AddAudit(r.Context(), tok.AccountID, "friendmii.unlink", "partner_sub="+l.PartnerSub+" reason=account_deleted (app)")
+			}
+		}
 		s.recordActivity(r.Context(), "account", "account.delete", tok.AccountID, tok.AccountID,
 			"@user requested account deletion", nil)
 		writeJSON(w, http.StatusOK, map[string]any{"deleted": true})

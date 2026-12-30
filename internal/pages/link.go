@@ -86,6 +86,15 @@ func linkNext(raw string) string {
 	if u.Path == "/account/oidc/authorize" && len(u.RawQuery) <= 1024 {
 		return "/account/oidc/authorize?" + u.RawQuery
 	}
+	if u.Path == "/oauth/authorize" && len(u.RawQuery) <= 1024 {
+		return "/oauth/authorize?" + u.RawQuery
+	}
+	if u.Path == "/account/friends" {
+		if add := strings.TrimSpace(u.Query().Get("add")); add != "" && len(add) <= 64 && !strings.ContainsAny(add, "\r\n") {
+			return "/account/friends?add=" + url.QueryEscape(add)
+		}
+		return "/account/friends"
+	}
 	if u.Path == "/account/developers" {
 		return u.Path
 	}

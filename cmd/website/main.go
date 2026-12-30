@@ -29,6 +29,7 @@ import (
 	"github.com/openpak/website/internal/core"
 	"github.com/openpak/website/internal/discordlink"
 	"github.com/openpak/website/internal/erasure"
+	"github.com/openpak/website/internal/friendmiilink"
 	"github.com/openpak/website/internal/i18n"
 	"github.com/openpak/website/internal/leaderboards"
 	"github.com/openpak/website/internal/logstore"
@@ -284,6 +285,18 @@ func run(log *slog.Logger) error {
 	if pageSrv.Discord = discordlink.FromEnv(); pageSrv.Discord == nil {
 		log.Info("discord: DISCORD_OAUTH_CLIENT_ID/SECRET not set; the Link Discord button is hidden")
 	}
+	friendmiiSvc, err := friendmiilink.FromEnv()
+	if err != nil {
+		return err
+	}
+	if friendmiiSvc != nil {
+		pageSrv.FriendMii = friendmiiSvc
+		apiSrv.FriendMii = friendmiiSvc
+		go friendmiiSvc.RunOutbox(ctx, db, log)
+		log.Info("friendmii: partner linking enabled", "client_id", friendmiiSvc.ClientID())
+	} else {
+		log.Info("friendmii: FRIENDMII_OAUTH_CALLBACK not set; FriendMii linking is disabled")
+	}
 	if !pageSrv.SSO.Enabled() {
 		log.Info("sso: no SSO_CLIENT_*_SECRET set; /account/sso is off")
 	}
@@ -497,6 +510,7 @@ func run(log *slog.Logger) error {
 	}
 	erasureSteps = append(erasureSteps,
 		erasure.ModsStep(os.Getenv("MODS_INTERNAL_URL"), os.Getenv("MODS_INTERNAL_KEY"), &http.Client{Timeout: time.Minute}),
+		erasure.FriendMiiStep(friendmiiSvc, db),
 		erasure.WebsiteStep(db, files, mediaSvc, log))
 	erasureSteps = append(erasureSteps, lastSteps...) // services whose ids other services resolve go last
 	finaliser := &erasure.Finaliser{Core: coreGRPC, Lock: db, Interval: cfg.ErasureInterval, Log: log, Steps: erasureSteps, Expected: erasure.ExpectedServices}
