@@ -40,7 +40,39 @@ update(desktop / "src/main/IpcHandlers.ts", [
     ('import {APP_PROTOCOL, DESKTOP_APP_ORIGIN,', 'import {DESKTOP_APP_ORIGIN,'),
     ('returnUri: () => (app.isDefaultProtocolClient(APP_PROTOCOL) ? `${APP_PROTOCOL}://handoff` : null),', 'returnUri: () => null,'),
 ])
+# Route bug reports to the team that ships this build.
+update(root / "fluxer_common/js/fluxer-instance-bootstrap/src/OfficialInstance.ts", [
+    ("'https://feedback.fluxer.com'", "'https://openpak.org/help'"),
+])
+update(app / "app/Routes.ts", [
+    ("(RuntimeConfig.isSelfHosted() ? null : OFFICIAL_FEEDBACK_URL)", "OFFICIAL_FEEDBACK_URL"),
+])
+update(app / "features/app/config/I18nDisplayConstants.ts", [
+    ("'support@fluxer.com'", "'contact@openpak.org'"),
+    ("'weblate.fluxer.tools'", "'openpak.org/help'"),
+    ("DESKTOP_ENTRY_NAME = 'Fluxer';", "DESKTOP_ENTRY_NAME = 'OpenPak Community';"),
+    ("'Fluxer Canary'", "'OpenPak Community Preview'"),
+])
+update(app / "features/user/components/modals/tabs/component_gallery_tab/MarkdownTab.tsx", [
+    ("<support@fluxer.com>", "<contact@openpak.org>"),
+])
+for metadata in (desktop / "packaging/linux").glob("*.metainfo.xml"):
+    lines = metadata.read_text().splitlines(keepends=True)
+    links = {"bugtracker": "https://github.com/openpak/community-desktop/issues",
+             "homepage": "https://openpak.org", "contact": "https://openpak.org/help",
+             "vcs-browser": "https://github.com/openpak/community-desktop"}
+    result = []
+    for line in lines:
+        if '<url type="' in line and 'fluxer' in line:
+            kind = line.split('<url type="')[1].split('"')[0]
+            if kind not in links:
+                continue
+            line = f'    <url type="{kind}">{links[kind]}</url>\n'
+        result.append(line)
+    edits[metadata] = "".join(result)
 update(desktop / "src/main/Menu.ts", [
+    ("'https://github.com/fluxerapp/fluxer'", "'https://github.com/openpak/community-desktop'"),
+    ("...(usesOfficialInstance()", "...(OFFICIAL_FEEDBACK_URL"),
     ("openExternalDeduped('https://fluxer.com')", "openExternalDeduped('https://openpak.org')"),
 ])
 update(desktop / "electron-builder.config.cjs", [

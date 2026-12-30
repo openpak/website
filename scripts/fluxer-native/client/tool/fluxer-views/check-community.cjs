@@ -7,6 +7,13 @@ const {stripTypeScriptTypes} = require('node:module');
 (async () => {
 	const root = path.resolve(process.argv[2]);
 	const read = name => fs.readFileSync(path.join(root, name), 'utf8');
+	const menu = read('fluxer_desktop/src/main/Menu.ts');
+	assert.ok(menu.includes("openExternalDeduped('https://github.com/openpak/community-desktop')"));
+	assert.doesNotMatch(menu, /github\.com\/fluxerapp/);
+	assert.ok(read('fluxer_common/js/fluxer-instance-bootstrap/src/OfficialInstance.ts')
+		.includes("OFFICIAL_FEEDBACK_URL = 'https://openpak.org/help'"));
+	assert.ok(read('fluxer_app/src/features/app/config/I18nDisplayConstants.ts')
+		.includes("SUPPORT_EMAIL = 'contact@openpak.org'"));
 	const source = read('fluxer_app/src/features/openpak/community.ts');
 	const {defaultPath, loginPath, official, updates} = await import(
 		'data:text/javascript,' + encodeURIComponent(stripTypeScriptTypes(source))

@@ -538,3 +538,11 @@ Run `node scripts/chat-lite-test.cjs` with playwright-core on NODE_PATH
 and /usr/bin/chromium to exercise these paths with synthetic responses.
 Run go test ./cmd/website -run TestCommunityPreview
 to check the asset routes and cache policy.
+
+## Community support links
+
+The OpenPak build sends feedback to [OpenPak Help](https://openpak.org/help)
+and uses contact@openpak.org for support. The desktop Help menu links to
+[OpenPak Community Desktop](https://github.com/openpak/community-desktop).
+After updating the upstream source, run the channel overlay's
+`check-community.cjs` against the prepared tree to check these destinations.
