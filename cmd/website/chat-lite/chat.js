@@ -13,6 +13,7 @@
     '1582521679265923074','1587104193372487680'];
   var token = '', pending = null, timer, epoch = 0, current = '', sending = false;
   var direct = true, busy = false, retryAt = 0;
+  var latest = '', read = '', reading = false, retry = null;
   function id(s) { return typeof s === 'string' && /^[1-9][0-9]{0,19}$/.test(s); }
   function status(s) { el('status').textContent = s; }
   function request(method, path, body, done) {
@@ -46,7 +47,9 @@
   function clear() {
     ++epoch;
     clearTimeout(timer);
-    busy = sending = false;
+    busy = sending = reading = false;
+    latest = read = '';
+    retry = null;
     current = el('history').textContent = el('draft').value = '';
     compose(false);
     status('');
@@ -141,6 +144,25 @@
       status(el('list').firstChild ? 'Choose a conversation.' : 'No conversations yet.');
     });
   }
+  function markRead() {
+    var log = el('history'), through = latest;
+    if (!direct || !current || !through || reading || document.hidden || sending ||
+        log.scrollHeight-log.scrollTop-log.clientHeight > 2 ||
+        read.length > through.length || (read.length === through.length && read >= through)) return;
+    reading = true;
+    request('POST','channels/'+current+'/messages/'+through+'/ack',{},function (s) {
+      reading = false;
+      if (s === 403 || s === 404) { clear(); status('Chat unavailable. Refresh the list.'); return; }
+      if (s >= 200 && s < 300) {
+        read = through;
+        if (latest !== through) markRead();
+      }
+    });
+  }
+  el('history').onscroll = markRead;
+  document.addEventListener('visibilitychange',function () {
+    if (!document.hidden && current && !busy && !sending) history();
+  });
   function history() {
     if (busy || sending || !current) return;
     if (document.hidden) return later(history,8000);
@@ -154,9 +176,11 @@
         return later(history,s === 429 ? 60000 : 15000);
       }
       var bottom = log.scrollHeight-log.scrollTop-log.clientHeight < 48, top = log.scrollTop;
+      latest = '';
       log.textContent = '';
       rows.slice(0,25).reverse().forEach(function (m) {
         if (!m || !m.author) return;
+        if (m === rows[0] && id(m.id)) latest = m.id;
         var item = put(log,'article','');
         put(item,'b',m.author.global_name || m.author.username);
         if (m.timestamp) put(item,'time',new Date(m.timestamp).toLocaleString());
@@ -167,7 +191,8 @@
       });
       log.scrollTop = bottom ? log.scrollHeight : top;
       compose(true);
-      status(rows.length ? '' : 'No messages yet.');
+      status(retry ? 'Send unconfirmed. Check the conversation before retrying.' : rows.length ? '' : 'No messages yet.');
+      markRead();
       later(history,10000);
     });
   }
@@ -176,15 +201,22 @@
     if (!current || sending || !content) return;
     ++epoch;
     clearTimeout(timer);
-    busy = false;
+    busy = reading = false;
     sending = true;
     compose(false);
     status('Sending…');
-    request('POST','channels/'+current+'/messages',{content:content,nonce:String(Date.now())+String(Math.floor(Math.random()*10000))},function (s) {
+    if (!retry || retry.content !== content) {
+      retry = {content:content,nonce:String(Date.now())+String(Math.floor(Math.random()*10000))};
+    }
+    request('POST','channels/'+current+'/messages',retry,function (s) {
       sending = false;
       if (s === 403 || s === 404) { clear(); status('Chat unavailable.'); return; }
       compose(true);
-      if (s < 200 || s >= 300) return status('Send unconfirmed. Refresh before trying again.');
+      if (s < 200 || s >= 300) {
+        status('Send unconfirmed. Check the conversation before retrying.');
+        return later(history,s === 429 ? 60000 : 10000);
+      }
+      retry = null;
       el('draft').value = '';
       el('history').scrollTop = el('history').scrollHeight;
       history();

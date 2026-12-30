@@ -495,5 +495,13 @@ stays in memory. Users can read the latest 25 messages and send text in
 existing one-to-one conversations and the eight OpenPak chat channels.
 The list filter is for navigation only. The API must enforce permissions.
 The client polls the selected conversation every ten seconds and never
-downloads attachments. Run go test ./cmd/website -run TestCommunityPreview
+downloads attachments. For one-to-one messages it posts an empty JSON object
+to /channels/{channel}/messages/{message}/ack when the latest message is
+visible at the bottom. Keep message IDs as decimal strings. The browser
+retains a failed draft and nonce in memory for an unchanged retry in the
+same conversation. Automatic history refresh resumes without resending.
+Server deduplication is time limited. Check delivery before retrying.
+Run `node scripts/chat-lite-test.cjs` with playwright-core on NODE_PATH
+and /usr/bin/chromium to exercise these paths with synthetic responses.
+Run go test ./cmd/website -run TestCommunityPreview
 to check the asset routes and cache policy.
