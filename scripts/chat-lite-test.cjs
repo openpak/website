@@ -8,6 +8,7 @@ const { chromium } = require('playwright-core'),
   try {
     const p = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     p.setDefaultTimeout(7500);
+    let styles = 0, blockStyles = false;
     let hideNext = false, logoutStatus = 204, logouts = 0, wrongUser = false;
     let windowEnd = 0, latest = 10,
       reads = [],
@@ -19,6 +20,10 @@ const { chromium } = require('playwright-core'),
       const u = new URL(r.request().url()),
         path = u.pathname;
       if (!['lp1.nso.nintendo.net', 'community.openpak.org'].includes(u.host)) return r.abort();
+      if (path === '/chat-lite/chat.css' && u.host === 'lp1.nso.nintendo.net') {
+        styles++;
+        if (blockStyles) return r.abort();
+      }
       if (path.startsWith('/chat-lite/'))
         return r.fulfill({
           path: 'cmd/website' + path + (path.endsWith('/') ? 'index.html' : ''),
@@ -229,6 +234,7 @@ const { chromium } = require('playwright-core'),
     await p.evaluate(() => window.dispatchEvent(new Event('pagehide')));
     await p.waitForTimeout(1200);
     assert.deepEqual(await p.evaluate(()=>window.profileRequests),[]);
+    const beforeFrame = styles;
     await p.evaluate(()=>{sessionStorage.noFrame='1';});
     await p.reload();
     await p.waitForFunction(()=>!document.querySelector('#start').disabled,null,{polling:100,timeout:9500});
@@ -236,7 +242,21 @@ const { chromium } = require('playwright-core'),
     await p.evaluate(()=>{delete sessionStorage.noFrame;window.lateFrame();});
     await p.waitForTimeout(1200);
     assert.deepEqual(await p.evaluate(()=>window.profileRequests),[]);
+    assert.equal(styles,beforeFrame);
+    blockStyles = true;
+    await p.reload();
+    await p.waitForFunction(()=>!document.querySelector('#start').disabled,null,{polling:100,timeout:9500});
+    assert.equal(styles,beforeFrame+1);
+    assert.deepEqual(await p.evaluate(()=>window.profileRequests),[]);
+    assert.equal(await p.isVisible('#leave'),true);
+    blockStyles = false;
     await p.evaluate(()=>{sessionStorage.stall='1';});
+    await click('start');
+    await p.waitForFunction(()=>window.completeProfile !== undefined);
+    assert.equal(styles,beforeFrame+2);
+    assert.deepEqual(await p.evaluate(()=>window.profileRequests),[['complete',false,0,8000]]);
+    await click('leave');
+    console.log('PASS HOME requests CSS after first frame and skips profile on stylesheet failure');
     await p.reload();
     await p.waitForFunction(()=>window.completeProfile !== undefined);
     await click('leave');

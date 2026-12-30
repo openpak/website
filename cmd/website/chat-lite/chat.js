@@ -321,14 +321,26 @@
       },failed);
     } catch (ignore) { failed(); }
   }
-  // A native profile call can block the applet during the HOME transition.
-  // Wait for a visible page and a paint before touching the Switch bridge.
+  // HOME requests CSS only after the visible frame callback.
+  var sheet, loaded = false;
+  function styleChat(done) {
+    if (loaded) return done();
+    if (sheet) sheet.parentNode.removeChild(sheet);
+    var link = sheet = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = 'chat.css';
+    link.onload = function () {
+      if (sheet !== link) return;
+      loaded = true;
+      done();
+    };
+    document.head.appendChild(link);
+  }
   function prepareHome(forceRefresh) {
     var version = epoch;
     el('start').disabled = true;
     label('notice','Opening OpenPak Chat…');
-    // The profile timeout only starts after the first paint. Bound the
-    // earlier load/visibility/frame wait independently, including retries.
+    // Bound startup independently of the profile timeout.
     timer = setTimeout(function () {
       if (version === epoch) reset('Chat could not finish opening. Close Chat or try again.');
     },7000);
@@ -338,12 +350,17 @@
       if (typeof window.requestAnimationFrame !== 'function') return;
       window.requestAnimationFrame(function () {
         if (version !== epoch) return;
-        setTimeout(function () {
+        function styled() {
           if (version !== epoch) return;
-          if (document.hidden) return ready();
-          clearTimeout(timer);
-          homeLogin(forceRefresh);
-        },1000);
+          setTimeout(function () {
+            if (version !== epoch) return;
+            if (document.hidden) return ready();
+            clearTimeout(timer);
+            homeLogin(forceRefresh);
+          },1000);
+        }
+        if (document.hidden) return ready();
+        styleChat(styled);
       });
     }
     ready();
@@ -361,6 +378,10 @@
       later(function () { label('notice','Use the system Close button to leave Chat.'); },1500);
     };
     prepareHome(false);
+  } else {
+    styleChat(function () {});
+    el('start').disabled = false;
+    label('notice','Sign in to see your direct messages and channels.');
   }
   window.addEventListener('pagehide',function () {
     if (home) revokeOnExit();

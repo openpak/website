@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>OpenPak Chat Web</title><link rel="stylesheet" href="chat.css"></head>
-<body>
+<title>OpenPak Chat Web</title></head>
+<body bgcolor="#1e1e23" text="#f4f4f6">
 <section id="login"><strong>OpenPak</strong><h1>Chat</h1>
-<p id="notice" role="status">Sign in to see your direct messages and channels.</p>
-<h2 id="code"></h2><button id="start">Sign in</button></section>
+<p id="notice" role="status">Opening OpenPak Chat…</p>
+<h2 id="code"></h2><button id="start" disabled>Sign in</button></section>
 <div id="app" hidden>
 <aside><header>OpenPak Chat</header>
 <nav><button id="dm">DMs</button><button id="rooms">Channels</button></nav>
@@ -13,4 +13,4 @@
 <div id="history" role="log" tabindex="0"></div><div id="status" role="status"></div>
 <footer><input id="draft" maxlength="2000" autocomplete="off" placeholder="Write a message" aria-label="Message" disabled><button id="emoji" disabled>Emoji</button><button id="send" disabled>Send</button></footer>
 <div id="picker" hidden></div></main></div>
-<script src="chat.js"></script></body></html>
+<script async src="chat.js"></script></body></html>

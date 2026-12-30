@@ -507,8 +507,12 @@ host and access checks as /install. The embedded HTML, CSS and JavaScript
 use the same-origin v1 handoff API with a short-lived code. Session state
 stays in memory. On the Switch HOME origin only, Chat asks the system
 for the selected player's Lhub ID token and posts it to the same-origin
-Switch login route. Wait for load, visibility and an animation frame plus
-one second before calling the native bridge, including on retry. If the
+Switch login route. The initial HTML displays a plain opening message
+without a blocking stylesheet. On HOME the CSS request follows load,
+visibility and a frame callback. Its presence in access logs confirms
+JavaScript reached that callback, but cannot prove display on hardware.
+Wait for CSS to load and another second before the native call. Retry
+replaces a stalled stylesheet. Ignore stale loads after exit or retry. If the
 page cannot reach this point in seven seconds, cancel startup and offer
 retry. Close Chat invalidates pending work before requesting applet exit.
 On automatic launch, allow the Lhub prefetch window (3000 seconds in the
