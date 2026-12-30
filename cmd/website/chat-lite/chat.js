@@ -60,7 +60,7 @@
     pending = null;
     el('login').hidden = false;
     el('app').hidden = true;
-    el('start').textContent = 'Sign in';
+    el('start').textContent = location.origin === 'https://lp1.nso.nintendo.net' ? 'Retry with Switch profile' : 'Sign in';
     el('start').disabled = false;
     el('notice').textContent = message;
     el('code').textContent = '';
@@ -76,20 +76,24 @@
       if (s === 200 && d && d.status === 'pending') return later(poll, 3000);
       if (s !== 200 || !d || d.status !== 'completed' || !id(d.user_id) ||
           typeof d.token !== 'string' || !/^[!-~]+$/.test(d.token)) return reset('Sign-in ended. Try again.');
-      pending = null;
-      token = d.token;
-      el('start').disabled = true;
-      el('code').textContent = '';
-      request('GET','users/@me',null,function (result,user) {
-        if (result !== 200 || !user || user.id !== d.user_id) return reset('Could not confirm your account.');
-        el('who').textContent = user.username;
-        el('login').hidden = true;
-        el('app').hidden = false;
-        list(true);
-      });
+      enter(d);
+    });
+  }
+  function enter(d) {
+    pending = null;
+    token = d.token;
+    el('start').disabled = true;
+    el('code').textContent = '';
+    request('GET','users/@me',null,function (result,user) {
+      if (result !== 200 || !user || user.id !== d.user_id) return reset('Could not confirm your account.');
+      el('who').textContent = user.username;
+      el('login').hidden = true;
+      el('app').hidden = false;
+      list(true);
     });
   }
   el('start').onclick = function () {
+    if (location.origin === 'https://lp1.nso.nintendo.net') return homeLogin();
     if (pending) return cancel('Sign-in cancelled.');
     el('start').disabled = true;
     request('POST','auth/handoff/initiate',{},function (s,d) {
@@ -236,5 +240,30 @@
     request('POST','auth/logout',{},function () {});
     reset('Signed out on this device.');
   };
+  // Only the HOME browser has the selected player's identity bridge.
+  function homeLogin() {
+    var version = epoch, bridge = window.nx && window.nx.lhub;
+    el('start').disabled = true;
+    el('notice').textContent = 'Checking your Switch profile…';
+    function failed() {
+      if (version === epoch) reset('Could not verify this Switch profile. Close Chat and select your linked player.');
+    }
+    timer = setTimeout(failed, 30000);
+    try {
+      bridge.requestNaIdToken(0,15000).then(function (result) {
+        if (version !== epoch) return;
+        var proof = result && result.token;
+        if (typeof proof !== 'string' || proof.length > 16384 ||
+            !/^[\w-]+\.[\w-]+\.[\w-]+$/.test(proof)) return failed();
+        request('POST','auth/openpak/switch-login',{proof:proof},function (s,d) {
+          if (s !== 200 || !d || !id(d.user_id) || typeof d.token !== 'string' ||
+              !/^[!-~]+$/.test(d.token)) return failed();
+          clearTimeout(timer);
+          enter(d);
+        });
+      },failed);
+    } catch (ignore) { failed(); }
+  }
+  if (location.origin === 'https://lp1.nso.nintendo.net') homeLogin();
   window.addEventListener('pagehide',function () { cancel('Sign in to continue.'); });
 }());

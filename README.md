@@ -491,7 +491,10 @@ room proofs, codes, passwords, inspection metadata or stranger rosters.
 The Community proxy serves the experimental /chat-lite/ after the same
 host and access checks as /install. The embedded HTML, CSS and JavaScript
 use the same-origin v1 handoff API with a short-lived code. Session state
-stays in memory. Users can read the latest 25 messages and send text in
+stays in memory. On the Switch HOME origin only, Chat asks the system
+for the selected player's Lhub ID token and posts it to the same-origin
+Switch login route. A missing bridge or rejected profile offers a retry.
+Both paths verify the returned user ID against /users/@me. Users can read the latest 25 messages and send text in
 existing one-to-one conversations and the eight OpenPak chat channels.
 The list filter is for navigation only. The API must enforce permissions.
 The client polls the selected conversation every ten seconds and never

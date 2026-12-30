@@ -18,12 +18,17 @@ const { chromium } = require('playwright-core'),
     await p.route('**/*', async (r) => {
       const u = new URL(r.request().url()),
         path = u.pathname;
-      if (u.host !== 'community.openpak.org') return r.abort();
+      if (!['lp1.nso.nintendo.net', 'community.openpak.org'].includes(u.host)) return r.abort();
       if (path.startsWith('/chat-lite/'))
         return r.fulfill({
           path: 'cmd/website' + path + (path.endsWith('/') ? 'index.html' : ''),
         });
       const reply = (json) => r.fulfill({ json });
+      if (path === '/api/v1/auth/openpak/switch-login') {
+        assert.equal(u.host, 'lp1.nso.nintendo.net');
+        assert.deepEqual(r.request().postDataJSON(), { proof: 'test.player.proof' });
+        return reply({ token: 'fixture', user_id: '123' });
+      }
       if (path.endsWith('/initiate'))
         return reply({
           return_method: 'code',
@@ -157,6 +162,17 @@ const { chromium } = require('playwright-core'),
     deny = true;
     await click('reload');
     await p.waitForSelector('article', { state: 'detached' });
+    await click('out');
+    assert.equal(await p.innerText('#who'), '');
+    await p.goto('https://lp1.nso.nintendo.net/chat-lite/');
+    await p.waitForSelector('#start:enabled');
+    assert.match(await p.innerText('#notice'), /Could not verify/);
+    await p.addInitScript(() => {
+      window.nx = { lhub: { requestNaIdToken: async () => ({ token: 'test.player.proof' }) } };
+    });
+    await p.reload();
+    await p.waitForSelector('#list button');
+    assert.equal(await p.innerText('#who'), 'Sam');
     await click('out');
     assert.equal(await p.innerText('#who'), '');
     assert.deepEqual(errors, []);
