@@ -5149,6 +5149,8 @@ paths:
               properties:
                 token:
                   type: string
+            example:
+              token: example-device-token
       responses:
         '200':
           description: OK
@@ -5165,8 +5167,6 @@ paths:
           description: token is required
         '401':
           $ref: '#/components/responses/Unauthorized'
-      description: Pass the device token for the current installation. Remove its registration before discarding the local
-        token.
       operationId: deleteMePush
   /me/friends/requests:
     get:
