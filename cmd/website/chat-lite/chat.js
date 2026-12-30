@@ -13,7 +13,7 @@
   var rooms = ['1587104639143116800','1582521326030028826','1582521326030028824',
     '1582521326030028828','1582521326030028830','1582521679265923072',
     '1582521679265923074','1587104193372487680'];
-  var token = '', pending = null, timer, epoch = 0, current = '', sending = false;
+  var token = '', handoff = {}, timer, epoch = 0, current = '', sending = false;
   var direct = true, busy = false, retryAt = 0;
   var latest = '', read = '', reading = false, retry = null;
   function id(s) { return typeof s === 'string' && /^[1-9][0-9]{0,19}$/.test(s); }
@@ -59,30 +59,21 @@
   function reset(message) {
     clear();
     token = el('who').textContent = el('list').textContent = el('title').textContent = '';
-    pending = null;
+    handoff.pending = null;
     el('login').hidden = false;
     el('app').hidden = true;
+    el('pause').hidden = !home;
     label('start',home ? 'Retry with Switch profile' : 'Sign in');
     el('start').disabled = false;
     label('notice',message);
     label('code','');
   }
   function cancel(message) {
-    if (pending) request('DELETE', pending.path, pending.body, function () {});
+    if (handoff.pending) request('DELETE', handoff.pending.path, handoff.pending.body, function () {});
     reset(message);
   }
-  function poll() {
-    if (Date.now() >= pending.end) return cancel('Code expired. Try again.');
-    request('POST',pending.path + '/status',pending.body,function (s,d) {
-      if (!s || s === 429 || s >= 500) return later(poll, 10000);
-      if (s === 200 && d && d.status === 'pending') return later(poll, 3000);
-      if (s !== 200 || !d || d.status !== 'completed' || !id(d.user_id) ||
-          typeof d.token !== 'string' || !/^[!-~]+$/.test(d.token)) return reset('Sign-in ended. Try again.');
-      enter(d);
-    });
-  }
   function enter(d) {
-    pending = null;
+    handoff.pending = null;
     token = d.token;
     el('start').disabled = true;
     label('code','');
@@ -97,23 +88,6 @@
       list(true);
     });
   }
-  el('start').onclick = function () {
-    if (home) return prepareHome(true);
-    if (pending) return cancel('Sign-in cancelled.');
-    el('start').disabled = true;
-    request('POST','auth/handoff/initiate',{},function (s,d) {
-      if (s === 429) return reset('Too many requests. Wait a minute before trying again.');
-      if (s < 200 || s >= 300 || !d || d.return_method !== 'code' ||
-          !/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}-[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/.test(d.code) ||
-          !/^[A-Za-z0-9_-]{43}$/.test(d.poll_secret)) return reset('Could not start sign-in. Try again.');
-      pending = {path:'auth/handoff/'+d.code,body:{poll_secret:d.poll_secret},end:Date.now()+300000};
-      label('notice','On another device, open community.openpak.org/login?handoff=1 and enter this code. Only approve your own sign-in.');
-      label('code',d.code);
-      label('start','Cancel');
-      el('start').disabled = false;
-      later(poll,3000);
-    });
-  };
   function list(dm) {
     if (sending) return;
     clear();
@@ -339,6 +313,7 @@
   function prepareHome(forceRefresh) {
     var version = epoch;
     el('start').disabled = true;
+    el('pause').hidden = true;
     label('notice','Opening OpenPak Chat…');
     // Bound startup independently of the profile timeout.
     timer = setTimeout(function () {
@@ -356,6 +331,7 @@
             if (version !== epoch) return;
             if (document.hidden) return ready();
             clearTimeout(timer);
+            if (paused) return reset('Startup check. Automatic sign-in is paused. No profile requested.');
             homeLogin(forceRefresh);
           },1000);
         }
@@ -377,11 +353,42 @@
       } catch (ignore) {}
       later(function () { label('notice','Use the system Close button to leave Chat.'); },1500);
     };
+    var key = 'op.chat.pauseUntil', pause = el('pause'), paused = false;
+    function setPause(on) {
+      try {
+        if (on) localStorage.setItem(key, String(Date.now()+600000));
+        else localStorage.removeItem(key);
+        if (on !== !!localStorage.getItem(key)) throw Error();
+        paused = on;
+        el('start').hidden = on;
+        pause.textContent = on ? 'Resume automatic sign-in' : 'Pause automatic sign-in';
+        reset(on ? 'Automatic sign-in paused for 10 minutes on this console. Close Chat and reopen to check.' : 'Automatic sign-in restored.');
+      } catch (e) {
+        label('notice','Could not save this setting. Keep other software closed.');
+      }
+    }
+    pause.onclick = function () { setPause(!paused); };
+    el('start').onclick = function () { prepareHome(true); };
+    try {
+      var left = Number(localStorage.getItem(key)) - Date.now();
+      paused = left > 0 && left <= 600000;
+    } catch (e) {}
+    if (paused) {
+      el('start').hidden = true;
+      pause.textContent = 'Resume automatic sign-in';
+    }
     prepareHome(false);
   } else {
     styleChat(function () {});
-    el('start').disabled = false;
-    label('notice','Sign in to see your direct messages and channels.');
+    var script = document.createElement('script');
+    script.src = 'handoff.js';
+    script.onload = function () {
+      window.startChatHandoff(el,label,request,later,reset,enter,cancel,handoff,id);
+      el('start').disabled = false;
+      label('notice','Sign in to see your direct messages and channels.');
+    };
+    script.onerror = function () { label('notice','Reload Chat to sign in.'); };
+    document.head.appendChild(script);
   }
   window.addEventListener('pagehide',function () {
     if (home) revokeOnExit();

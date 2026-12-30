@@ -31,7 +31,7 @@ func serveLite(w http.ResponseWriter, r *http.Request) bool {
 	case "":
 		name = "index.html"
 		h.Set("Content-Type", "text/html; charset=utf-8")
-	case "chat.js":
+	case "chat.js", "handoff.js":
 		h.Set("Content-Type", "application/javascript; charset=utf-8")
 	case "chat.css":
 		h.Set("Content-Type", "text/css; charset=utf-8")

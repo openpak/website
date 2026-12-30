@@ -8,6 +8,7 @@ const { chromium } = require('playwright-core'),
   try {
     const p = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     p.setDefaultTimeout(7500);
+    let homeHandoff = 0, homePosts = 0;
     let styles = 0, blockStyles = false;
     let hideNext = false, logoutStatus = 204, logouts = 0, wrongUser = false;
     let windowEnd = 0, latest = 10,
@@ -20,6 +21,10 @@ const { chromium } = require('playwright-core'),
       const u = new URL(r.request().url()),
         path = u.pathname;
       if (!['lp1.nso.nintendo.net', 'community.openpak.org'].includes(u.host)) return r.abort();
+      if (u.host === 'lp1.nso.nintendo.net') {
+        if (path.endsWith('/handoff.js')) homeHandoff++;
+        if (r.request().method() === 'POST') homePosts++;
+      }
       if (path === '/chat-lite/chat.css' && u.host === 'lp1.nso.nintendo.net') {
         styles++;
         if (blockStyles) return r.abort();
@@ -288,6 +293,23 @@ const { chromium } = require('playwright-core'),
     assert.equal(await p.innerText('#who'), '');
     await p.waitForSelector('#start:enabled');
     assert.equal(logouts, 2);
+    const posts = homePosts, beforePause = styles;
+    await click('pause');
+    assert.equal(await p.isVisible('#start'),false);
+    assert.deepEqual(await p.evaluate(()=>Object.keys(localStorage)),['op.chat.pauseUntil']);
+    await p.reload();
+    await p.waitForSelector('#pause:visible');
+    assert.match(await p.innerText('#notice'), /No profile requested/);
+    await p.waitForTimeout(1700);
+    assert.deepEqual(await p.evaluate(()=>window.profileRequests),[]);
+    assert.equal(styles,beforePause+1);
+    assert.equal(homePosts,posts);
+    assert.equal(await p.isVisible('#start'),false);
+    await click('pause');
+    assert.equal(await p.evaluate(()=>localStorage.length),0);
+    assert.equal(await p.isVisible('#start'),true);
+    assert.equal(homeHandoff,0);
+    console.log('PASS isolated HOME startup, no profile requests, no handoff or API posts, manual resume');
     await click('start');
     await p.waitForSelector('#list button');
     const exitRequest = p.waitForResponse(r => r.url().endsWith('/auth/logout'));
@@ -311,6 +333,19 @@ const { chromium } = require('playwright-core'),
     assert.match(await p.innerText('#notice'), /sign-out unconfirmed/);
     assert.equal(await p.innerText('#who'), '');
     assert.equal(logouts, 5);
+    await p.evaluate(()=>{localStorage.setItem('op.chat.pauseUntil',String(Date.now()-1)); sessionStorage.stall='1';});
+    await p.reload();
+    await p.waitForFunction(()=>window.completeProfile !== undefined);
+    assert.deepEqual(await p.evaluate(()=>window.profileRequests),[['complete',false,3000,8000]]);
+    await click('leave');
+    await p.addInitScript(()=>Object.defineProperty(window,'localStorage',{get(){throw Error('disabled');}}));
+    await p.reload();
+    await p.waitForFunction(()=>window.completeProfile !== undefined);
+    await click('leave');
+    await click('pause');
+    assert.match(await p.innerText('#notice'), /Could not save/);
+    assert.equal(homeHandoff,0);
+    console.log('PASS expired and unavailable browser storage');
     assert.deepEqual(errors, []);
     console.log(
       'PASS sign-in, DM, scroll anchor, deferred read, literal content, attachment, emoji, send, filtered channels, 403, logout, HOME exit, wrong player, failed logout',

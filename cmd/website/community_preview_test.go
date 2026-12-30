@@ -76,7 +76,7 @@ func checkCommunityTransport(t *testing.T, mode string) {
 		}
 	}
 	check(h, req(), 200)
-	for _, path := range []string{"/chat-lite/", "/chat-lite/chat.css", "/chat-lite/chat.js"} {
+	for _, path := range []string{"/chat-lite/", "/chat-lite/chat.css", "/chat-lite/chat.js", "/chat-lite/handoff.js"} {
 		r := req()
 		r.URL.Path = path
 		r.Method = "GET"

@@ -523,6 +523,14 @@ The native request has an eight-second timeout and a nine-second JS guard.
 A missing bridge or rejected profile offers a retry. The JS guard can
 recover a stalled promise only if the browser event loop remains responsive.
 Opening Chat during a suspended game has frozen HOME on hardware.
+For diagnosis, sign out with other software closed. **Pause automatic sign-in**
+sets only a ten-minute expiry timestamp in browser local storage under
+`op.chat.pauseUntil`. Reopen with software still closed and verify the startup
+check first. A paused launch follows the normal visibility, frame, CSS and
+delay path but skips the profile call and all authenticated requests. The
+setting may be shared by profiles using the same browser storage. Resume
+removes it. Missing, blocked or expired storage allows normal automatic
+sign-in. Browser handoff code loads separately on non-HOME clients only.
 Both paths verify the returned user ID against /users/@me. A mismatch
 triggers a logout request before the client discards the session. HOME
 also attempts logout on pagehide using fetch keepalive when supported.
