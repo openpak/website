@@ -14,7 +14,7 @@ const services = {
     singleCommunityService:{getStockCommunityId:()=>4n},guildRepository:{getMember:()=>true},
     hasSecondFactor:()=>false
   },
-  userRepository:{findUnique:id=>({id}),listPrivateChannels:()=>[channel],getRelationship:(_a,_b,type)=>type===1},
+  userRepository:{findUnique:id=>({id,flags:1n}),listPrivateChannels:()=>[channel],getRelationship:(_a,_b,type)=>type===1},
   messageRequestService:{
     sendMessage({user,channelId,data}) {
       channel.lastMessageId = 1582536474367098880n + BigInt(messages.length);
@@ -33,7 +33,7 @@ const services = {
 };
 const scope=vm.createContext({
   opIssuer:'openpak',opSubject:id=>identities.get(id),opSessionAllowed:()=>true,
-  isSignInRefused:()=>false,ChannelTypes:{DM:1},RelationshipTypes:{FRIEND:1,BLOCKED:2},
+  isSignInRefused:()=>false,UserFlags:{HAS_SESSION_STARTED:1n},ChannelTypes:{DM:1},RelationshipTypes:{FRIEND:1,BLOCKED:2},
   MessageRequestSchema:{parse:data=>data},opReviewerServer:createServer,crypto6:{randomUUID},
   createApiContext:()=>({}),createRequestCache:()=>({}),RequestServices:function(){return services;},
   opBindRuntimeSocket:(server,path)=>server.listen(path,()=>process.stdout.write('ready\n'))

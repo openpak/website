@@ -3319,6 +3319,7 @@ paths:
       operationId: postMeChatGroups
   /me/community/dms:
     get:
+      operationId: getCommunityDMs
       tags: [Chat]
       summary: Shared Community conversations with eligible friends, newest first
       responses:
@@ -3345,6 +3346,7 @@ paths:
     parameters:
     - {name: peer, in: path, required: true, description: OpenPak friend account ID, schema: {type: string}}
     get:
+      operationId: getCommunityDMHistory
       tags: [Chat]
       summary: Read up to 30 messages before an optional message ID
       parameters:
@@ -3365,12 +3367,14 @@ paths:
         '403': {description: Conversation unavailable}
         '503': {description: Community unavailable}
     post:
+      operationId: sendCommunityDM
       tags: [Chat]
       summary: Send a text message to a Community friend
       requestBody:
         required: true
         content:
           application/json:
+            example: {body: 'Ready to play?', nonce: 'example-1'}
             schema:
               type: object
               additionalProperties: false
@@ -3393,6 +3397,7 @@ paths:
         '503': {description: Delivery unconfirmed}
   /me/community/dms/{peer}/read:
     post:
+      operationId: readCommunityDM
       tags: [Chat]
       summary: Acknowledge a message in this conversation
       parameters:
@@ -3401,6 +3406,7 @@ paths:
         required: true
         content:
           application/json:
+            example: {through: '1582536474367098880'}
             schema:
               type: object
               additionalProperties: false

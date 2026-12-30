@@ -27,7 +27,7 @@ async function opDMPermitted(users,id,peer) {
 
 async function opDirectMessages(services, requestCache, input) {
   const {actor,peer,action,body,nonce,before,through} = input;
-  const user = await opDMUser(services, actor, true);
+  let user = await opDMUser(services, actor, true);
   if (!user) return null;
   const id = user.id;
   const users = services.userRepository;
@@ -70,6 +70,19 @@ async function opDirectMessages(services, requestCache, input) {
     if (typeof body !== 'string' || !body.trim() || body.length > 2000 ||
         typeof nonce !== 'string' || !/^[a-zA-Z0-9_-]{1,32}$/.test(nonce)) return null;
     const data = MessageRequestSchema.parse({content:body,nonce,allowed_mentions:{parse:[]}});
+    // A provisioned account may have only ever used Companion. Start its
+    // first authenticated messaging session with Fluxer's own lifecycle.
+    // Never set the started flag directly or mint a second bearer token.
+    if (!(user.flags & UserFlags.HAS_SESSION_STARTED)) {
+      const rpc = services.rpcService;
+      const userData = await rpc.getUserData({userId:id,includePrivateChannels:false,
+        favoritesCapable:false,timingSteps:{}});
+      if (userData?.user?.id !== id || userData.user.isBot || isSignInRefused(userData.user) ||
+          await services.ssoService.hasSecondFactor(userData.user)) return null;
+      const session = await rpc.sessionStartService.processSessionStart({userData,requestCache,clientIp:null});
+      user = session.user;
+      if (user?.id !== id || !(user.flags & UserFlags.HAS_SESSION_STARTED)) return null;
+    }
     if (!channel) {
       const opened = await services.userChannelRequestService.createPrivateChannel({
         userId:id,data:{recipient_id:other},requestCache});

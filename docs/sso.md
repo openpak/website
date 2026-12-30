@@ -687,7 +687,10 @@ to the same path to send. POST a visible message ID as `through` to
 current enrollment, membership, Community friendship and blocks. The website
 also enforces the OpenPak messaging policy in both directions. Accounts
 requiring an additional Community sign-in factor cannot use the adapter.
-There is no history import or dual write to `/me/chat`. A timeout can leave
+On the first send by a newly enrolled user, the adapter runs the stock
+session-start lifecycle after validating the account and pair. No previous
+desktop sign-in is required. There is no history import or dual write to
+`/me/chat`. A timeout can leave
 delivery uncertain. Refresh the conversation before retrying.
 
 ### Community Android app links

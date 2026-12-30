@@ -9,7 +9,7 @@ const actor = 'a'.repeat(43), peer = 'b'.repeat(43);
 const snow = '1582536474367098880';
 function fixture() {
   const scope = vm.createContext({opIssuer:'openpak',opSubject:id=>id===1n?actor:peer,
-    opSessionAllowed:()=>true,isSignInRefused:()=>false,ChannelTypes:{DM:1},
+    opSessionAllowed:()=>true,isSignInRefused:()=>false,UserFlags:{HAS_SESSION_STARTED:1n},ChannelTypes:{DM:1},
     RelationshipTypes:{FRIEND:1,BLOCKED:2},MessageRequestSchema:{parse:data=>data}});
   vm.runInContext(source,scope);
   const channel = {type:1,id:3n,guildId:null,recipientIds:new Set([1n,2n]),lastMessageId:BigInt(snow)};
@@ -18,7 +18,7 @@ function fixture() {
   const services = {
     ssoService:{ssoIdentityRepository:{findUserId:(_,sub)=>sub===actor?1n:2n},
       singleCommunityService:{getStockCommunityId:()=>4n},guildRepository:{getMember:()=>true},hasSecondFactor:()=>false},
-    userRepository:{findUnique:id=>({id}),listPrivateChannels:()=>[channel],getRelationship:(_a,_b,type)=>type===1},
+    userRepository:{findUnique:id=>({id,flags:1n}),listPrivateChannels:()=>[channel],getRelationship:(_a,_b,type)=>type===1},
     userChannelRequestService:{createPrivateChannel:params=>{calls.push(params);return {id:'3'};}},
     channelRepository:{channelData:{findUnique:()=>channel},messages:{getMessage:()=>({id:BigInt(snow),authorId:2n,channelId:3n})}},
     messageRequestService:{listMessages:params=>{calls.push(params);return [message];},
@@ -80,4 +80,26 @@ test('reject revoked, blocked, unrelated, second factor and mismatched identitie
   f.message.channel_id='9';
   await assert.rejects(f.run('history'),/Invalid DM/);
   assert.equal(await f.run('read',{through:'9'}),null);
+});
+
+test('first authenticated Companion send runs the normal session lifecycle only for the sender',async()=>{
+  const {services,run,calls}=fixture();
+  services.userRepository.findUnique=id=>({id,flags:0n});
+  let starts=0;
+  services.rpcService={
+    getUserData:({userId})=>({user:{id:userId,flags:0n}}),
+    sessionStartService:{processSessionStart:({userData})=>{
+      assert.equal(userData.user.id,1n);
+      starts++;
+      return {user:{id:1n,flags:1n}};
+    }}
+  };
+  await run('history');
+  assert.equal(starts,0);
+  await run('send');
+  assert.equal(starts,1);
+  assert.equal(calls[1].user.flags,1n);
+  services.rpcService.getUserData=()=>({user:{id:2n,flags:0n}});
+  assert.equal(await run('send'),null);
+  assert.equal(starts,1);
 });
