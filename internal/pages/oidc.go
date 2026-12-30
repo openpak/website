@@ -37,5 +37,5 @@ func (s *Server) handleOIDC(w http.ResponseWriter, r *http.Request) {
 
 // FluxerBridge uses the same session and eligibility checks as web sign-in.
 func (s *Server) FluxerBridge(home sso.HomeDirectory) *sso.NativeBridge {
-	return (&sso.NativeBridge{Provider: s.OIDC, Home: home, Eligible: s.FluxerHandle, SwitchProfile: s.Adapter.CommunityProfile, SwitchEligibility: s.fluxerEligibility, RecentPictures: s.recentCommunityPictures, SetPicture: s.setCommunityPicture, PresetPNG: communityPreset}).WithExchange(s.oidcProfile)
+	return (&sso.NativeBridge{SwitchLinks: s.Links, Provider: s.OIDC, Home: home, Eligible: s.FluxerHandle, SwitchProfile: s.Adapter.CommunityProfile, SwitchEligibility: s.fluxerEligibility, RecentPictures: s.recentCommunityPictures, SetPicture: s.setCommunityPicture, PresetPNG: communityPreset}).WithExchange(s.oidcProfile)
 }

@@ -58,7 +58,6 @@
   }
   function reset(message) {
     clear();
-    closeAlerts();
     token = el('who').textContent = el('list').textContent = el('title').textContent = '';
     pending = null;
     el('login').hidden = false;
@@ -292,69 +291,6 @@
     label('notice','Signing out…');
     el('start').disabled = true;
     el('login').hidden = false;
-  };
-  var revision = 0, deadline;
-  var panel = el('alertsPanel'), change = el('alertChange'), check = el('alertRetry');
-  var back = el('alertBack'), help = el('alertHelp'), note = el('alertState');
-  function closeAlerts() {
-    ++revision;
-    clearTimeout(deadline);
-    panel.hidden = true;
-    change.onclick = null;
-  }
-  function alertAction(action, challenge) {
-    var version = ++revision;
-    var player = el('who').textContent;
-    back.focus();
-    change.onclick = null;
-    help.hidden = change.hidden = check.hidden = true;
-    note.textContent = 'Checking your Switch profile…';
-    function failed() {
-      if (version !== revision) return;
-      ++revision;
-      clearTimeout(deadline);
-      note.textContent = 'Could not confirm alerts for ' + player + '.';
-      check.hidden = false;
-    }
-    clearTimeout(deadline);
-    deadline = setTimeout(failed, 30000);
-    try {
-      window.nx.lhub.requestNaIdToken(0,15000).then(function (result) {
-        if (version !== revision || !token) return;
-        if (!result || typeof result.token !== 'string' || result.token.length > 16384) return failed();
-        request('POST','users/@me/openpak/home-alerts',{action:action,proof:result.token,challenge:challenge},function (s,d) {
-          if (version !== revision) return;
-          clearTimeout(deadline);
-          if (s !== 200 || !d || typeof d.enabled !== 'boolean') return failed();
-          var ready = typeof d.challenge === 'string' && /^[a-f0-9]{32}$/.test(d.challenge);
-          note.textContent = d.enabled ? 'Alerts are on for ' + player + '.' :
-            action === 'disable' ? 'Alerts are off.' : ready ? 'Turn on Switch alerts for ' + player + '?' :
-            'Alerts are off. No single Switch confirmed for ' + player + '.';
-          help.hidden = check.hidden = d.enabled || ready || action === 'disable';
-          if (d.enabled || ready) {
-            change.textContent = d.enabled ? 'Turn off alerts' : 'Turn on alerts';
-            change.hidden = false;
-            change.onclick = function () { alertAction(d.enabled ? 'disable' : 'enable',ready ? d.challenge : undefined); };
-          }
-        });
-      },failed);
-    } catch (ignore) { failed(); }
-  }
-  check.onclick = function () {
-    if (token && !panel.hidden) alertAction('status');
-  };
-  el('alerts').hidden = !home;
-  el('alerts').onclick = function () {
-    if (!home || !token || sending) return;
-    el('app').hidden = true;
-    panel.hidden = false;
-    alertAction('status');
-  };
-  back.onclick = function () {
-    closeAlerts();
-    el('app').hidden = false;
-    el('alerts').focus();
-    history();
   };
   function homeLogin() {
     var version = epoch, bridge = window.nx && window.nx.lhub;

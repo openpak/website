@@ -342,102 +342,45 @@ test('Switch and Companion respect timed DM mutes at send time and poll time', a
   await check(390,390,{},false);
 });
 
-test('HOME grants bind one recent installation to a verified player, independent of the browser session',async()=>{
-  let now=0, allowed=true, fault=false;
+test('HOME follows the verified game player without browser setup and isolates installations',async()=>{
+  let allowed=true;
   const sub='subject',link='f'.repeat(64),digest='a'.repeat(64),other='b'.repeat(64);
   const state={enrolled:{[sub]:{id:'2'}}};
   const ctx=vm.createContext({
-    Date:class extends Date {static now(){return now;}},
     opState:state,opLoad:async()=>{},opRun:fn=>fn(),opRandomBytes:randomBytes,
-    opSave:async()=>{if(fault)throw Error('offline');},
-    opIssuer:'issuer',opLoginEnabled:true,opSubject:async id=>id===2n?sub:'sender',opSessionAllowed:async()=>allowed,
+    opIssuer:'issuer',opSubject:async id=>id===2n?sub:'sender',opSessionAllowed:async()=>allowed,
     opRPC:async(path,q)=>{
-      if(path==='/switch-profile' && q.action==='home-alerts' && q.actor===sub && q.peer==='a.b.c')return {value:link};
-      return {value:path==='/switch-match' && q.peer!=='player'?'deny':'allow'};
+      if(path==='/switch-playing')return {value:q.peer==='player' && q.action===link?sub:null};
+      if(path==='/switch-avatar')return {value:'000000000000002a'};
+      return {value:'allow'};
     },isSignInRefused:()=>false,ChannelTypes:{DM:1},RelationshipTypes:{FRIEND:'friend',BLOCKED:'blocked'},
   });
-  vm.runInContext(source+'\nopSwitchReady = true;',ctx);
+  vm.runInContext(source,ctx);
   const channel={type:1,id:10n,lastMessageId:100n,recipientIds:new Set([1n,2n])};
   const services={
     ssoService:{ssoIdentityRepository:{findUserId:async()=>2n},
       singleCommunityService:{getStockCommunityId:async()=>3n},guildRepository:{getMember:async()=>true}},
-    userRepository:{findUnique:async id=>({id}),listPrivateChannels:async()=>[channel],
+    userRepository:{findUnique:async id=>({id,username:"Sam"}),listPrivateChannels:async()=>[channel],
       findGuildSettings:async()=>null,findSettings:async()=>null,getRelationship:async(_,__,type)=>type==='friend'},
-    channelRepository:{messages:{getMessage:async(channelId,id)=>({channelId,id,authorId:1n})}},
+    channelRepository:{messages:{getMessage:async(channelId,id)=>({channelId,id,authorId:1n,content:"Hey!"})}},
     readStateService:{getReadState:async()=>null},
   };
   const poll=(key=digest,binding=link,account='player')=>ctx.opSwitchSnapshot(services,account,key,binding);
-  const act=(action,challenge,proof='a.b.c')=>ctx.opHomeAlerts({
-    header(){},get:key=>({user:{id:2n},authSession:{userId:2n,isExpiredSsoSession:()=>false}})[key],
-    req:{header:name=>name==='content-length'?'100':'application/json',json:async()=>({action,challenge,proof})},
-    body:(_,code)=>code,json:data=>data,
-  });
-  assert.equal((await act('status')).challenge,null);
-  assert.equal(await poll(),null);
-  const first=(await act('status')).challenge;
-  assert.ok(first);
-  assert.equal(await act('enable',first,'x.y.z'),403);
-  await poll(other);
-  assert.equal(await act('enable',first),403);
-  now=90001;
-  await poll();
-  assert.equal(await act('enable',first),403);
-  const challenge=(await act('status')).challenge;
-  fault=true;
-  await assert.rejects(act('enable',challenge),/offline/);
-  assert.equal(await poll(),null);
-  fault=false;
-  assert.equal((await act('enable',challenge)).enabled,true);
-  assert.equal(await act('enable',challenge),403);
   assert.equal(await poll(digest,null),null);
-  assert.equal(await poll(other),null);
   assert.equal(await poll(digest,'c'.repeat(64)),null);
   assert.equal(await poll(digest,link,'wrong'),null);
   assert.ok((await poll()).endsWith(':0'));
   channel.lastMessageId++;
-  assert.ok((await poll()).endsWith(':1'));
+  const data=JSON.parse(await ctx.opSwitchSnapshot(services,'player',digest,link,true));
+  assert.ok(data.signal.endsWith(':1'));
+  assert.equal(data.avatar,'000000000000002a');
+  assert.equal(data.name,'Sam');
+  assert.equal(data.text,'Hey!');
+  assert.ok((await poll(other)).endsWith(':0'));
+  assert.ok((await poll()).endsWith(':0'));
   allowed=false;
   assert.equal(await poll(),null);
   allowed=true;
-  assert.equal((await act('disable')).enabled,false);
+  state.enrolled[sub].denied=true;
   assert.equal(await poll(),null);
-  assert.equal(await act('enable',challenge),403);
-});
-
-test('HOME relink allows fresh consent without borrowing or overwriting another account grant',async()=>{
-  const digest='a'.repeat(64), oldLink='b'.repeat(64), link='c'.repeat(64);
-  const old={sub:'previous',link:oldLink,grant:'d'.repeat(32)};
-  const state={enrolled:{current:{id:'2'},previous:{id:'1'}},homeAlerts:{[digest]:old}};
-  const ctx=vm.createContext({
-    opState:state,opLoad:async()=>{},opRun:fn=>fn(),opRandomBytes:randomBytes,opSave:async()=>{},
-    opIssuer:'issuer',opLoginEnabled:true,opSubject:async id=>id===2n?'current':'previous',
-    opSessionAllowed:async()=>true,opRPC:async(path,q)=>{
-      if(path==='/switch-profile')return {value:link};
-      return {value:q.actor===q.peer?'allow':'deny'};
-    },isSignInRefused:()=>false,
-  });
-  vm.runInContext(source+'\nopSwitchReady = true;',ctx);
-  const services={
-    ssoService:{ssoIdentityRepository:{findUserId:async(_,sub)=>sub==='current'?2n:1n},
-      singleCommunityService:{getStockCommunityId:async()=>3n},guildRepository:{getMember:async()=>true}},
-    userRepository:{findUnique:async id=>({id}),listPrivateChannels:async()=>[],findGuildSettings:async()=>null},
-  };
-  const poll=(account,binding)=>ctx.opSwitchSnapshot(services,account,digest,binding);
-  const act=(action,challenge)=>ctx.opHomeAlerts({
-    header(){},get:key=>({user:{id:2n},authSession:{userId:2n,isExpiredSsoSession:()=>false}})[key],
-    req:{header:name=>name==='content-length'?'100':'application/json',json:async()=>({action,challenge,proof:'a.b.c'})},
-    body:(_,code)=>code,json:data=>data,
-  });
-  assert.ok((await poll('previous',oldLink)).startsWith(old.grant+':'));
-  assert.equal(await poll('current',link),null);
-  const status=await act('status');
-  assert.ok(!status.enabled && status.challenge);
-  assert.equal((await act('enable',status.challenge)).enabled,true);
-  const signal=await poll('current',link);
-  assert.ok(signal.endsWith(':0') && !signal.startsWith(old.grant+':'));
-  assert.equal(await poll('previous',link),null);
-  assert.equal(await poll('current',oldLink),null);
-  assert.equal((await act('disable')).enabled,false);
-  assert.equal(await poll('current',link),null);
-  assert.equal(state.homeAlerts[digest],old);
 });

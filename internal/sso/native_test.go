@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"github.com/openpak/website/internal/core"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,15 @@ import (
 	"testing/fstest"
 	"time"
 )
+
+type playingLinks struct{ core.Links }
+
+func (playingLinks) ActiveLinkByAccount(_ context.Context, ns, account string) (core.Link, error) {
+	if ns != "switch" || account != "privateA" {
+		return core.Link{}, fmt.Errorf("unknown player")
+	}
+	return core.Link{LinkID: "link-a", SubjectID: "000000000000002a"}, nil
+}
 
 func TestNativeBridge(t *testing.T) {
 	home := syntheticDirectory{}
@@ -219,6 +229,14 @@ func TestNativeBridge(t *testing.T) {
 	if member() != 200 || call("/relationship", `{"actor":"`+a+`","peer":"`+peer+`","action":"request"}`, true).Code != 403 || !strings.Contains(rec.Body.String(), `"edges":[]`) {
 		t.Fatal("unexpected member or friendship access")
 	}
+	b.SwitchLinks = playingLinks{}
+	playing := func(id string, unix bool) int {
+		digest := sha256.Sum256([]byte("switch-alert-link-v1\x00" + id))
+		return call("/switch-playing", fmt.Sprintf(`{"peer":"privateA","action":"%x"}`, digest), unix).Code
+	}
+	if playing("link-a", true) != 200 || playing("link-b", true) != 403 || playing("link-a", false) != 403 {
+		t.Fatal("playing link")
+	}
 	match := func(account string, unix bool) int {
 		return call("/switch-match", `{"actor":"`+a+`","peer":"`+account+`"}`, unix).Code
 	}
@@ -226,12 +244,12 @@ func TestNativeBridge(t *testing.T) {
 		t.Fatal("Switch account binding")
 	}
 	denied = "privateA"
-	if member() != 403 || match("privateA", true) != 403 {
+	if playing("link-a", true) != 403 || member() != 403 || match("privateA", true) != 403 {
 		t.Fatal("stale eligibility accepted")
 	}
 	denied = ""
 	b.until = time.Now().Add(-time.Second)
-	if member() != 403 || match("privateA", true) != 403 {
+	if playing("link-a", true) != 403 || member() != 403 || match("privateA", true) != 403 {
 		t.Fatal("stale snapshot accepted")
 	}
 }

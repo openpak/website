@@ -579,32 +579,27 @@ silently. Clients must use the conversation history for reliable catch-up.
 
 ### HOME Chat alerts
 
-Enable both switchLogin and switchAlerts. Deploy the website and Switch
-account service before the Community server. Update the optional background
-service separately. The existing native applet grant and the new HOME
-grant are distinct. A saved browser session is never required.
+Enable switchLogin and switchAlerts. Deploy the website before the
+Community server and the updated Switch backend before the console module.
+The standalone applet keeps its separate session and consent flow.
 
-A linked device poll advertises only the account and hashes of the live link
-and installation over POST /v1/switch/home on the private alerts socket.
-The last 90 seconds of candidates stay in memory (limit 1024). An authenticated
-POST /api/v1/users/@me/openpak/home-alerts uses JSON action status, enable
-or disable and a fresh proof. The private /switch-profile action home-alerts
-checks the same subject and returns the SHA-256 digest of the domain prefix
-switch-alert-link-v1, a zero byte and the active link ID. Only a single
-matching candidate yields a challenge. Enable must echo that challenge.
-Do not log proofs, challenges or request bodies.
+For HOME, the device-token poll supplies the authenticated account and
+installation and live link digests to /v1/switch/home over the private
+socket. The private /switch-playing bridge verifies the current active
+Switch link digest, fresh directory and eligibility. No browser setup or
+saved browser session is required. Each installation and link has an
+independent volatile cursor (4096 entries, oldest evicted first). First
+poll, restart and relink seed silently. The console checks the player
+again before showing a notification.
 
-One installation per subject can receive generic alerts. The stored grant
-contains a subject, link digest and random epoch indexed by the link and
-installation digests together. Older installation-only records remain valid
-only for the recorded link. Relinking the console profile to another account
-requires fresh consent and starts a separate cursor. Browser logout does
-not end this separate player preference.
-Disable removes it, account suspension or erasure clears it and a changed
-link cannot reuse it. Every poll still checks active eligibility, membership
-and the message policy. An installation or socket restart starts silently.
-To verify, use two test players and check a muted conversation, a late read,
-a different linked player, explicit disable and two simultaneous installations.
+Only preview-capable HOME requests set preview to the string 1. For a
+new eligible unread friend DM, return JSON with signal, name, text and
+avatar (16 hex digits from the sender's active Switch link, zero if
+unavailable). The private /switch-avatar request checks both players and
+their relationship. Keep payloads out of logs. Other polls retain the
+51-byte signal or no result. Test with two profiles, a read during polling,
+a mute, a block and a link change. The sender's picture depends on the
+firmware avatar cache.
 
 ### Switch profile resume
 

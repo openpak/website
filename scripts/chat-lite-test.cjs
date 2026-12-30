@@ -9,8 +9,6 @@ const { chromium } = require('playwright-core'),
     const p = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     p.setDefaultTimeout(7500);
     let hideNext = false, logoutStatus = 204, logouts = 0, wrongUser = false;
-    let heldHistory;
-    let alerts = false, registered = false, expired = true;
     let windowEnd = 0, latest = 10,
       reads = [],
       sends = [],
@@ -41,21 +39,6 @@ const { chromium } = require('playwright-core'),
         return reply({ status: 'completed', token: 'fixture', user_id: '123' });
       if (r.request().headers().authorization !== 'fixture')
         return r.fulfill({ status: 401 });
-      if (path.endsWith('/openpak/home-alerts')) {
-        const {action,challenge,proof} = r.request().postDataJSON();
-        assert.equal(u.host,'lp1.nso.nintendo.net');
-        assert.equal(proof,'test.player.proof');
-        if (action === 'enable') {
-          assert.equal(challenge,(expired ? 'd' : 'e').repeat(32));
-          if (expired) {
-            expired = false;
-            return r.fulfill({status:403});
-          }
-          alerts = true;
-        } else if (action === 'disable') alerts = false;
-        else assert.equal(action,'status');
-        return reply({enabled:alerts,challenge:registered && action === 'status' ? (expired ? 'd' : 'e').repeat(32) : null});
-      }
       if (path.endsWith('/auth/logout')) {
         assert.equal(r.request().method(), 'POST');
         assert.equal(r.request().headers()['x-fluxer-features'], 'channel_threads');
@@ -85,7 +68,6 @@ const { chromium } = require('playwright-core'),
         return r.fulfill({ status: 204 });
       }
       if (path.endsWith('/messages')) {
-        if (heldHistory) await heldHistory;
         if (deny) return r.fulfill({ status: 403 });
         if (r.request().method() === 'POST') {
           sends.push(r.request().postDataJSON());
@@ -240,45 +222,10 @@ const { chromium } = require('playwright-core'),
     assert.equal(await p.innerText('#who'), 'Sam');
     deny = false;
     windowEnd = 0;
-    let release;
-    heldHistory = new Promise(resolve => { release = resolve; });
-    const historyUrl = r => r.url().includes('/channels/42/messages?');
-    await Promise.all([p.waitForRequest(historyUrl), click('list button')]);
-    await click('alerts');
-    const opened = await p.isVisible('#alertsPanel');
-    const arrived = p.waitForResponse(historyUrl);
-    release();
-    heldHistory = null;
-    await arrived;
-    assert.ok(opened, 'Alerts must open during a slow chat refresh');
-    await p.waitForFunction(()=>document.querySelector('#alertState').textContent.includes('Alerts are off'));
-    assert.match(await p.innerText('#alertState'), /Sam/);
-    assert.match(await p.innerText('#alertHelp'), /close the game/i);
-    assert.equal(await p.isVisible('#alertChange'),false);
-    await p.waitForSelector('#alertRetry');
-    assert.ok(await p.evaluate(()=>document.querySelector('#alertRetry').getBoundingClientRect().bottom <= innerHeight));
-    registered = true;
-    await click('alertRetry');
-    await p.waitForSelector('#alertChange');
-    assert.match(await p.innerText('#alertState'), /Sam/);
-    await click('alertChange');
-    await p.waitForSelector('#alertRetry');
-    assert.equal(alerts,false);
-    assert.equal(await p.isVisible('#alertChange'),false);
-    await click('alertRetry');
-    await p.waitForSelector('#alertChange');
-    assert.equal(alerts,false);
-    await click('alertChange');
-    await p.waitForFunction(()=>document.querySelector('#alertChange').textContent === 'Turn off alerts');
-    assert.equal(alerts,true);
-    await click('alertChange');
-    await p.waitForFunction(()=>document.querySelector('#alertState').textContent === 'Alerts are off.');
-    assert.equal(alerts,false);
-    assert.equal(reads.length, 6);
-    assert.equal(await p.locator('#history article').count(), 0);
-    await Promise.all([ack(), click('alertBack')]);
-    assert.equal(reads.length, 7);
-    console.log('PASS Alerts during slow refresh, no hidden read, history resumes on Back');
+    assert.equal(await p.locator('#alerts, #alertsPanel').count(),0);
+    await Promise.all([ack(), click('list button')]);
+    assert.equal(reads.length,7);
+    console.log('PASS HOME opens conversations without an alert setup step');
     await click('out');
     assert.equal(await p.innerText('#who'), '');
     await p.waitForSelector('#start:enabled');

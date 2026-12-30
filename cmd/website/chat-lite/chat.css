@@ -1,14 +1,14 @@
 *{box-sizing:border-box}
 body{margin:0;color:#f4f4f6;background:#1e1e23;font:20px/1.4 sans-serif}
 [hidden]{display:none!important}
-#login,#alertsPanel{width:580px;margin:10vh auto;background:#28282f;padding:42px;border-radius:16px;text-align:center}
+#login{width:580px;margin:10vh auto;background:#28282f;padding:42px;border-radius:16px;text-align:center}
 strong,b,#code{color:#69dbce}
 #code{letter-spacing:5px}
 button,input{font:inherit;color:inherit;border:0;border-radius:8px;padding:10px 15px;background:#34343e}
 button:focus,input:focus,#history:focus{outline:3px solid #78e1d4;outline-offset:-3px}
 button:hover{background:#454551}
 button:disabled{opacity:.55}
-#start,#send,#alertChange,.active{background:#5148da}
+#start,#send,.active{background:#5148da}
 #app,nav,header,footer{display:flex}
 #app{height:100vh}
 aside,main{display:flex;flex-direction:column;min-width:0}

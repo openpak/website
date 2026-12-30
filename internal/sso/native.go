@@ -21,6 +21,7 @@ import (
 // NativeBridge is private to the Fluxer server process. Never mount it on
 // the website router. Only verified issuer subjects are valid addresses.
 type NativeBridge struct {
+	SwitchLinks       core.Links
 	Lobbies           func(context.Context, string, func(string) string) (any, error)
 	Calendar          fs.FS
 	CompanionAlert    func(context.Context, string) error
@@ -336,6 +337,32 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		w.Header().Set("Cache-Control", "no-store")
 		json.NewEncoder(w).Encode(map[string]string{"sub": q.Actor, "openpak_avatar_png": "data:image/png;base64," + base64.StdEncoding.EncodeToString(data)})
+	case "/switch-playing":
+		// Only a live link digest supplied over the private console socket
+		// can resolve a currently eligible member. Never return account IDs.
+		if b.SwitchLinks == nil || q.Actor != "" || q.Peer == "" || len(q.Action) != 64 {
+			w.WriteHeader(403)
+			return
+		}
+		sub := b.Provider.claims(Profile{ID: q.Peer})["sub"].(string)
+		b.mu.RLock()
+		match := b.index[sub] == q.Peer && time.Now().Before(b.until)
+		b.mu.RUnlock()
+		if !match || !b.Provider.included(q.Peer) {
+			w.WriteHeader(403)
+			return
+		}
+		link, err := b.SwitchLinks.ActiveLinkByAccount(ctx, "switch", q.Peer)
+		digest := sha256.Sum256([]byte("switch-alert-link-v1\x00" + link.LinkID))
+		if err != nil || link.LinkID == "" || hex.EncodeToString(digest[:]) != q.Action {
+			w.WriteHeader(403)
+			return
+		}
+		if handle, err := b.Eligible(ctx, q.Peer); err != nil || handle == "" {
+			w.WriteHeader(403)
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]string{"value": sub})
 	case "/switch-match":
 		// Never translate account IDs to subjects for callers. Confirm only
 		// a known pair from the current eligible directory.
@@ -409,7 +436,7 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.Write(data)
-	case "/squad-pair":
+	case "/squad-pair", "/switch-avatar":
 		// Never disclose the direction of a block or either account ID.
 		b.mu.RLock()
 		a, peer := b.index[q.Actor], b.index[q.Peer]
@@ -435,6 +462,17 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		switch rel {
 		case core.RelNone, core.RelPendingIncoming, core.RelPendingOutgoing, core.RelFriends:
 			value = "allow"
+		}
+		if r.URL.Path == "/switch-avatar" {
+			if value != "allow" || b.SwitchLinks == nil {
+				w.WriteHeader(403)
+				return
+			}
+			link, err := b.SwitchLinks.ActiveLinkByAccount(ctx, "switch", peer)
+			value = ""
+			if err == nil && link.LinkID != "" {
+				value = link.SubjectID
+			}
 		}
 		json.NewEncoder(w).Encode(map[string]string{"value": value})
 	case "/relationship":

@@ -452,18 +452,11 @@ across replicas without shared transactional membership and expiry.
 
 ### Community DM alerts
 
-HOME Chat can opt in without the old native applet. Start a game as one
-linked player with the updated msgd and wait a minute. Save and close
-the game completely before opening HOME Chat. Opening Chat with a game
-suspended has caused a freeze on hardware. The closed-game setup is
-experimental. Choose Alerts immediately after closing the game. Check
-again requests a fresh status and never retries a consent change.
-Alerts can open during a history fetch. Responses arriving while the panel
-is visible leave the conversation and read cursor untouched. Back resumes
-the conversation. Wait for any pending send before opening Alerts.
-The player confirms one recent installation. Closing the browser leaves
-the preference active until disabled. See [HOME consent](docs/sso.md#home-chat-alerts)
-for the private socket, directory bridge, rollout order and revocation tests.
+The HOME background service follows one verified game player automatically.
+There is no browser setup or time limit. Close the game before opening
+Chat while suspended-game freezes are under investigation. Read
+[HOME alerts](docs/sso.md#home-chat-alerts) for the private socket,
+preview negotiation and player-change checks.
 
 Switch polling and Companion push share the unread friend DM check in
 `scripts/fluxer-native/switch-alerts.js`. After checking Community blocks,
