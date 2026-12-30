@@ -293,19 +293,23 @@
     el('login').hidden = false;
   };
   function homeLogin() {
-    var version = epoch, bridge = window.nx && window.nx.lhub;
+    var version = epoch;
+    if (document.hidden) return reset('Return to Chat to retry.');
     el('start').disabled = true;
     label('notice','Checking your Switch profile…');
     function failed() {
       if (version === epoch) reset('Could not verify this Switch profile. Close Chat and select your linked player.');
     }
-    timer = setTimeout(failed, 30000);
+    timer = setTimeout(failed, 9000);
     try {
-      bridge.requestNaIdToken(0,15000).then(function (result) {
+      window.nx.lhub.requestNaIdToken(0,8000).then(function (result) {
         if (version !== epoch) return;
+        if (document.hidden) return failed();
         var proof = result && result.token;
         if (typeof proof !== 'string' || proof.length > 16384 ||
             !/^[\w-]+\.[\w-]+\.[\w-]+$/.test(proof)) return failed();
+        clearTimeout(timer);
+        label('notice','Connecting to OpenPak Chat…');
         request('POST','auth/openpak/switch-login',{proof:proof},function (s,d) {
           if (s !== 200 || !d || !id(d.user_id) || typeof d.token !== 'string' ||
               !/^[!-~]+$/.test(d.token)) return failed();
@@ -315,7 +319,28 @@
       },failed);
     } catch (ignore) { failed(); }
   }
-  if (home) homeLogin();
+  // A native profile call can block the applet during the HOME transition.
+  // Wait for a visible page and a paint before touching the Switch bridge.
+  function prepareHome() {
+    var version = epoch;
+    el('start').disabled = true;
+    label('notice','Opening OpenPak Chat…');
+    function ready() {
+      if (version !== epoch) return;
+      if (document.hidden) return later(ready,250);
+      window.requestAnimationFrame(function () {
+        if (version !== epoch) return;
+        later(function () {
+          if (version !== epoch) return;
+          if (document.hidden) return ready();
+          homeLogin();
+        },1000);
+      });
+    }
+    if (document.readyState === 'complete') ready();
+    else window.addEventListener('load',ready,{once:true});
+  }
+  if (home) prepareHome();
   window.addEventListener('pagehide',function () {
     if (home) revokeOnExit();
     cancel('Sign in to continue.');

@@ -504,7 +504,12 @@ host and access checks as /install. The embedded HTML, CSS and JavaScript
 use the same-origin v1 handoff API with a short-lived code. Session state
 stays in memory. On the Switch HOME origin only, Chat asks the system
 for the selected player's Lhub ID token and posts it to the same-origin
-Switch login route. A missing bridge or rejected profile offers a retry.
+Switch login route. Wait for load, visibility and an animation frame plus
+one second before calling the native bridge. Exiting invalidates that work.
+The native request has an eight-second timeout and a nine-second JS guard.
+A missing bridge or rejected profile offers a retry. The JS guard can
+recover a stalled promise only if the browser event loop remains responsive.
+Opening Chat during a suspended game has frozen HOME on hardware.
 Both paths verify the returned user ID against /users/@me. A mismatch
 triggers a logout request before the client discards the session. HOME
 also attempts logout on pagehide using fetch keepalive when supported.

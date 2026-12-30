@@ -215,9 +215,30 @@ const { chromium } = require('playwright-core'),
     await p.waitForSelector('#start:enabled');
     assert.match(await p.innerText('#notice'), /Could not verify/);
     await p.addInitScript(() => {
-      window.nx = { lhub: { requestNaIdToken: async () => ({ token: 'test.player.proof' }) } };
+      window.profileRequests = [];
+      window.nx = { lhub: { requestNaIdToken: async (_,timeout) => {
+        window.profileRequests.push([document.readyState,document.hidden,timeout]);
+        if (sessionStorage.stall) return new Promise(resolve => { window.completeProfile = resolve; });
+        return {token:'test.player.proof'};
+      } } };
     });
     await p.reload();
+    assert.match(await p.innerText('#notice'), /Opening OpenPak Chat/);
+    await p.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+    await p.waitForTimeout(1200);
+    assert.deepEqual(await p.evaluate(()=>window.profileRequests),[]);
+    await p.evaluate(()=>{sessionStorage.stall='1';});
+    await p.reload();
+    await p.waitForSelector('#start:enabled',{timeout:14000});
+    assert.match(await p.innerText('#notice'), /Could not verify/);
+    assert.deepEqual(await p.evaluate(()=>window.profileRequests),[['complete',false,8000]]);
+    await p.evaluate(()=>{
+      sessionStorage.removeItem('stall');
+      window.completeProfile({token:'test.player.proof'});
+    });
+    assert.equal(await p.isVisible('#app'),false);
+    await click('start');
+    console.log('PASS HOME exit before startup, stalled profile, late result and retry');
     await p.waitForSelector('#list button');
     assert.equal(await p.innerText('#who'), 'Sam');
     deny = false;
