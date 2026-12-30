@@ -39,6 +39,16 @@ async function opSuspend(service, sub, entry) {
   if (value !== 'deny') throw Error('unknown policy');
   const id = await service.ssoIdentityRepository.findUserId(opIssuer, sub);
   if (!id || entry.id !== String(id) || (await opSubject(id)) !== sub) throw Error('identity changed');
+  // Session and push cleanup must not depend on guild availability.
+  const disconnect = async () => {
+    const services = service.apiContext.services;
+    try {
+      await revokeAllAuthSessions(services, id);
+    } finally {
+      await services.gateway.terminateAllSessionsForUser({ userId: id });
+    }
+  };
+  if (!entry.revoked) await disconnect();
   const guildId = await service.singleCommunityService.getStockCommunityId();
   if (!guildId) throw Error('community unavailable');
   const present = await service.guildRepository.getMember(guildId, id);
@@ -48,9 +58,7 @@ async function opSuspend(service, sub, entry) {
     await opSave();
   }
   if (!entry.revoked || present) {
-    const services = service.apiContext.services;
-    await revokeAllAuthSessions(services, id);
-    await services.gateway.terminateAllSessionsForUser({ userId: id });
+    if (entry.revoked) await disconnect();
     if (present) await service.guildMemberService.removeMemberAsSystem({ targetId: id, guildId });
     entry.revoked = true;
     await opSave();

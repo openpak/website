@@ -181,3 +181,39 @@ test('failed writes leave enrollment and welcome retryable', async () => {
   assert.equal(await request('dismiss'), 503);
   assert.deepEqual(await request('read'), { welcome: true });
 });
+
+test('denial revokes before membership lookup and retries removal after recovery', async () => {
+  for (const [part, method] of [['singleCommunityService', 'getStockCommunityId'], ['guildRepository', 'getMember']]) {
+    const {ctx, service, entry, calls} = fixture();
+    const lookup = service[part][method];
+    service[part][method] = async () => { throw Error('directory offline'); };
+    await assert.rejects(ctx.opSuspend(service, 'sub', entry), /directory offline/);
+    assert.deepEqual(calls, ['sessions', 'gateway']);
+    assert.equal(entry.revoked, undefined);
+    service[part][method] = lookup;
+    await ctx.opSuspend(service, 'sub', entry);
+    assert.equal(entry.restore, true);
+    assert.equal(entry.revoked, true);
+    assert.deepEqual(calls, ['sessions', 'gateway', 'sessions', 'gateway', 'kick']);
+  }
+});
+
+test('failed subscription cleanup still disconnects live clients and retries on denial', async () => {
+  const {ctx, service, entry, calls} = fixture();
+  const revoke = ctx.revokeAllAuthSessions;
+  ctx.revokeAllAuthSessions = async () => { throw Error('retry subscription cleanup'); };
+  await assert.rejects(ctx.opSuspend(service, 'sub', entry), /retry subscription cleanup/);
+  assert.deepEqual(calls, ['gateway']);
+  assert.equal(entry.revoked, undefined);
+  ctx.revokeAllAuthSessions = revoke;
+  await ctx.opSuspend(service, 'sub', entry);
+  assert.deepEqual(calls, ['gateway', 'sessions', 'gateway', 'kick']);
+});
+
+test('denial still revokes a member who returned after an earlier removal', async () => {
+  const {ctx, service, entry, calls} = fixture();
+  Object.assign(entry, {denied: true, revoked: true, restore: false});
+  await ctx.opSuspend(service, 'sub', entry);
+  assert.deepEqual(calls, ['sessions', 'gateway', 'kick']);
+  assert.equal(entry.restore, false);
+});

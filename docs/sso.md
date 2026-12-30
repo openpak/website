@@ -135,8 +135,12 @@ email, birthday, account ID or friend graph is returned by the enrollment
 socket. The worker rechecks each handle, matches by issuer and pairwise
 subject and never uses names to claim an existing account. It preserves
 independent friendships, messages and channels. A confirmed denial revokes
-sessions and removes membership. A missing row alone cannot trigger that
-action. Existing bans and voluntary departures prevent automatic rejoining.
+sessions and push subscriptions before checking guild membership. The
+worker attempts to close live connections even if session cleanup fails.
+A failed membership lookup leaves removal pending for the next directory
+pass. A missing row alone cannot trigger revocation. Removing membership
+does not erase Fluxer messages, profile data or attachments. Existing bans
+and voluntary departures prevent automatic rejoining.
 User sessions and user-owned keys require exactly one linked OpenPak identity.
 Check administrative access with a linked operator before reopening.
 
