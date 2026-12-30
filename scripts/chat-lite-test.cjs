@@ -8,7 +8,7 @@ const { chromium } = require('playwright-core'),
   try {
     const p = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     p.setDefaultTimeout(7500);
-    let hideNext = false;
+    let hideNext = false, logoutStatus = 204, logouts = 0, wrongUser = false;
     let latest = 10,
       reads = [],
       sends = [],
@@ -39,7 +39,13 @@ const { chromium } = require('playwright-core'),
         return reply({ status: 'completed', token: 'fixture', user_id: '123' });
       if (r.request().headers().authorization !== 'fixture')
         return r.fulfill({ status: 401 });
-      if (path.endsWith('/@me')) return reply({ id: '123', username: 'Sam' });
+      if (path.endsWith('/auth/logout')) {
+        assert.equal(r.request().method(), 'POST');
+        assert.equal(r.request().headers()['x-fluxer-features'], 'channel_threads');
+        logouts++;
+        return r.fulfill({ status: logoutStatus });
+      }
+      if (path.endsWith('/@me')) return reply({ id: wrongUser ? '456' : '123', username: 'Sam' });
       if (path.endsWith('/@me/channels'))
         return reply([
           {
@@ -164,6 +170,9 @@ const { chromium } = require('playwright-core'),
     await p.waitForSelector('article', { state: 'detached' });
     await click('out');
     assert.equal(await p.innerText('#who'), '');
+    await p.waitForSelector('#start:enabled');
+    assert.equal(await p.innerText('#notice'), 'Signed out.');
+    assert.equal(logouts, 1);
     await p.goto('https://lp1.nso.nintendo.net/chat-lite/');
     await p.waitForSelector('#start:enabled');
     assert.match(await p.innerText('#notice'), /Could not verify/);
@@ -175,9 +184,34 @@ const { chromium } = require('playwright-core'),
     assert.equal(await p.innerText('#who'), 'Sam');
     await click('out');
     assert.equal(await p.innerText('#who'), '');
+    await p.waitForSelector('#start:enabled');
+    assert.equal(logouts, 2);
+    await click('start');
+    await p.waitForSelector('#list button');
+    const exitRequest = p.waitForResponse(r => r.url().endsWith('/auth/logout'));
+    await p.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+    await exitRequest;
+    assert.equal(logouts, 3);
+    assert.equal(await p.innerText('#who'), '');
+    assert.equal(await p.isVisible('#app'), false);
+    wrongUser = true;
+    const rejected = p.waitForResponse(r => r.url().endsWith('/auth/logout'));
+    await click('start');
+    await rejected;
+    assert.match(await p.innerText('#notice'), /Could not confirm/);
+    assert.equal(await p.isVisible('#app'), false);
+    wrongUser = false;
+    logoutStatus = 503;
+    await click('start');
+    await p.waitForSelector('#list button');
+    await click('out');
+    await p.waitForSelector('#start:enabled');
+    assert.match(await p.innerText('#notice'), /sign-out unconfirmed/);
+    assert.equal(await p.innerText('#who'), '');
+    assert.equal(logouts, 5);
     assert.deepEqual(errors, []);
     console.log(
-      'PASS sign-in, DM, literal content, attachment, emoji, send, filtered channels, 403, logout',
+      'PASS sign-in, DM, literal content, attachment, emoji, send, filtered channels, 403, logout, HOME exit, wrong player, failed logout',
     );
   } finally {
     await browser.close();

@@ -494,7 +494,11 @@ use the same-origin v1 handoff API with a short-lived code. Session state
 stays in memory. On the Switch HOME origin only, Chat asks the system
 for the selected player's Lhub ID token and posts it to the same-origin
 Switch login route. A missing bridge or rejected profile offers a retry.
-Both paths verify the returned user ID against /users/@me. Users can read the latest 25 messages and send text in
+Both paths verify the returned user ID against /users/@me. A mismatch
+triggers a logout request before the client discards the session. HOME
+also attempts logout on pagehide using fetch keepalive when supported.
+This is best effort. Explicit sign-out clears the local chat immediately
+and reports whether the server confirmed logout. Users can read the latest 25 messages and send text in
 existing one-to-one conversations and the eight OpenPak chat channels.
 The list filter is for navigation only. The API must enforce permissions.
 The client polls the selected conversation every ten seconds and never
