@@ -729,6 +729,7 @@ var clientIcons = map[string]string{
 	"Harbor":          "/static/clients/harbor.svg",
 	"Ryujinx-OpenPak": "/static/clients/ryujinx-openpak.png",
 	"LemoNX":          "/static/clients/lemonx.png",
+	"Eden Harbor":     "/static/clients/eden-harbor.png",
 }
 
 // Clients groups the title's cells by client, in the grid's order.
@@ -765,6 +766,7 @@ var playTargets = map[string][]playTarget{
 		{"Harbor", osColumns},
 		{"Ryujinx-OpenPak", []string{"Windows", "macOS", "Linux"}},
 		{"LemoNX", []string{"macOS", "iOS"}},
+		{"Eden Harbor", []string{"Android"}},
 	},
 	"Wii U":         {{"Wii U", onHardware}},
 	"3DS":           {{"3DS", onHardware}},
@@ -863,6 +865,7 @@ func playClient(client, os string) (string, string) {
 		"harbor":          "Harbor",
 		"ryujinx-openpak": "Ryujinx-OpenPak",
 		"lemonx":          "LemoNX",
+		"eden-harbor":     "Eden Harbor",
 	}
 	oses := map[string]string{"windows": "Windows", "macos": "macOS", "linux": "Linux", "android": "Android", "ios": "iOS"}
 	if c, ok := consoles[client]; ok && os == "" {
