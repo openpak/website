@@ -117,7 +117,7 @@ func normalizeRecompClient(c RecompClient) (RecompClient, error) {
 	if len(c.AllowedScopes) == 0 {
 		c.AllowedScopes = slices.Clone(recompAllowedScopes)
 	} else {
-		var clean []string
+		clean := []string{}
 		for _, s := range c.AllowedScopes {
 			s = strings.ToLower(strings.TrimSpace(s))
 			if s == "" {
@@ -135,7 +135,7 @@ func normalizeRecompClient(c RecompClient) (RecompClient, error) {
 	if len(c.OSes) == 0 {
 		c.OSes = slices.Clone(recompAllowedOSes)
 	} else {
-		var clean []string
+		clean := []string{}
 		for _, o := range c.OSes {
 			o = strings.ToLower(strings.TrimSpace(o))
 			if o == "" {
@@ -150,7 +150,7 @@ func normalizeRecompClient(c RecompClient) (RecompClient, error) {
 		}
 		c.OSes = clean
 	}
-	var schemes []string
+	schemes := []string{}
 	for _, sc := range c.RedirectSchemes {
 		sc = strings.ToLower(strings.TrimSpace(sc))
 		if sc == "" {
@@ -352,6 +352,9 @@ func (s *PG) ListTitleRecomps(ctx context.Context) ([]TitleRecomp, error) {
 }
 
 func (s *PG) CreateRecompOAuthToken(ctx context.Context, tok RecompOAuthToken) error {
+	if tok.Scopes == nil {
+		tok.Scopes = []string{}
+	}
 	_, err := s.pool.Exec(ctx, `
 		INSERT INTO recomp_oauth_tokens (id, family, client_id, account_id, core_session_id, scopes, access_hash, refresh_hash, access_expires_at, refresh_expires_at)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
@@ -408,6 +411,9 @@ func (s *PG) RotateRecompOAuthToken(ctx context.Context, oldID string, next Reco
 	}
 	if _, err := tx.Exec(ctx, `UPDATE recomp_oauth_tokens SET rotated_at=now() WHERE id=$1`, oldID); err != nil {
 		return false, err
+	}
+	if next.Scopes == nil {
+		next.Scopes = []string{}
 	}
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO recomp_oauth_tokens (id, family, client_id, account_id, core_session_id, scopes, access_hash, refresh_hash, access_expires_at, refresh_expires_at)
