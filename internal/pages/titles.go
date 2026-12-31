@@ -746,10 +746,10 @@ func (c compatClient) State() string {
 // clientIcons are the marks of the non-console rows: Harbor and the community
 // Switch emulators that report their own client identity.
 var clientIcons = map[string]string{
-	"Harbor":          "/static/clients/harbor.svg",
-	"Ryujinx-OpenPak": "/static/clients/ryujinx-openpak.png",
-	"LemoNX":          "/static/clients/lemonx.png",
-	"Eden Harbor":     "/static/clients/eden-harbor.png",
+	"Harbor":      "/static/clients/harbor.svg",
+	"OpenJinx":    "/static/clients/openjinx.png",
+	"LemoNX":      "/static/clients/lemonx.png",
+	"Eden Harbor": "/static/clients/eden-harbor.png",
 }
 
 // Clients groups the title's cells by client, in the grid's order.
@@ -788,7 +788,7 @@ var playTargets = map[string][]playTarget{
 	"Switch": {
 		{"Switch", onHardware},
 		{"Harbor", osColumns},
-		{"Ryujinx-OpenPak", []string{"Windows", "macOS", "Linux"}},
+		{"OpenJinx", []string{"Windows", "macOS", "Linux"}},
 		{"LemoNX", []string{"macOS", "iOS"}},
 		{"Eden Harbor", []string{"Android"}},
 	},
@@ -982,7 +982,8 @@ func playClientWithRecomps(client, os string, recompBySlug map[string]store.Reco
 	consoles := map[string]string{"switch": "Switch", "wiiu": "Wii U", "3ds": "3DS"}
 	emulators := map[string]string{
 		"harbor":          "Harbor",
-		"ryujinx-openpak": "Ryujinx-OpenPak",
+		"openjinx":        "OpenJinx",
+		"ryujinx-openpak": "OpenJinx",
 		"lemonx":          "LemoNX",
 		"eden-harbor":     "Eden Harbor",
 	}

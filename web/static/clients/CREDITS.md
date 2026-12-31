@@ -23,7 +23,7 @@ Harbor's existing SVG matches the supplied harbor-icon.svg byte for byte.
 ## Community-built app marks added on 26 December 2026
 
 - `lemonx.png`: project icon from `ltchipotle/LemoNX.Binaries` (`site/assets/icon-256.png`), credited to ltchipotle.
-- `ryujinx-openpak.png`: project icon from `KKiiya/Ryujinx-OpenPak` (`distribution/misc/Logo.png`, MIT), credited to KKiiya and upstream Ryujinx.
+- `openjinx.png`: project icon from `KKiiya/OpenJinx` (`src/Ryujinx/Assets/UIImages/Logo_Web_OpenJinx.png`, MIT), credited to KKiiya and OpenJinx Contributors.
 - `openpak-home.jpg`: project icon from `tiderunner/OpenPak-Home` (`icon.jpg`, MIT), credited to tiderunner.
 - `eden-harbor.png`: project icon from `shulinbao/eden-harbor` (`src/android/app/src/duo/res/drawable/ic_yuzu.png`, GPL-3.0-or-later), credited to shulinbao.
 

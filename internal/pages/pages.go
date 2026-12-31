@@ -831,15 +831,15 @@ var communityApps = []communityDownload{
 	},
 	{
 		download: download{
-			Name:    "Ryujinx-OpenPak",
+			Name:    "OpenJinx",
 			Console: "Switch",
 			Kind:    "downloads.kind.emulator",
-			URL:     "https://github.com/KKiiya/Ryujinx-OpenPak/releases/latest",
-			Icon:    "/static/clients/ryujinx-openpak.png",
+			URL:     "https://github.com/KKiiya/OpenJinx/releases/latest",
+			Icon:    "/static/clients/openjinx.png",
 		},
 		Label:   "Switch · Windows, Linux & macOS",
-		Guide:   "https://github.com/KKiiya/Ryujinx-OpenPak",
-		DescKey: "downloads.community.ryujinx",
+		Guide:   "https://github.com/KKiiya/OpenJinx",
+		DescKey: "downloads.community.openjinx",
 		Author:  "KKiiya",
 	},
 	{

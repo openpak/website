@@ -52,7 +52,7 @@ func TestTitlesRecompCompatRowsAndAutoVerify(t *testing.T) {
 		t.Fatalf("rows = %d, want 2", len(rows))
 	}
 
-	// ACNH keeps all 5 existing Switch clients (Switch, Harbor, Ryujinx-OpenPak, LemoNX, Eden Harbor)
+	// ACNH keeps all 5 existing Switch clients (Switch, Harbor, OpenJinx, LemoNX, Eden Harbor)
 	// plus Project Horizons (Recomp), with Android auto-verified from playtime.
 	acnhClients := rows[0].Clients()
 	if len(acnhClients) != 6 {

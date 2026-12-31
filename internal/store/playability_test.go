@@ -49,14 +49,17 @@ func TestPlayabilityMerge(t *testing.T) {
 			patch: map[string]string{"Citron": ""},
 			want:  map[string]string{"Ryujinx": "playable", "Eden": "menus"}},
 		{name: "the header's lower-case name is the grid's client",
-			patch: map[string]string{"ryujinx": "boots", "ryujinx-openpak": "playable", "lemonx": "ingame", "eden-harbor": "playable"},
-			want:  map[string]string{"Ryujinx": "boots", "Ryujinx-OpenPak": "playable", "LemoNX": "ingame", "Eden Harbor": "playable", "Eden": "menus"}},
+			patch: map[string]string{"ryujinx": "boots", "openjinx": "playable", "lemonx": "ingame", "eden-harbor": "playable"},
+			want:  map[string]string{"Ryujinx": "boots", "OpenJinx": "playable", "LemoNX": "ingame", "Eden Harbor": "playable", "Eden": "menus"}},
+		{name: "legacy ryujinx-openpak header aliases to OpenJinx",
+			patch: map[string]string{"ryujinx-openpak": "ingame"},
+			want:  map[string]string{"Ryujinx": "boots", "OpenJinx": "ingame", "LemoNX": "ingame", "Eden Harbor": "playable", "Eden": "menus"}},
 		{name: "grid label with space updates the same client",
 			patch: map[string]string{"Eden Harbor": "ingame"},
-			want:  map[string]string{"Ryujinx": "boots", "Ryujinx-OpenPak": "playable", "LemoNX": "ingame", "Eden Harbor": "ingame", "Eden": "menus"}},
+			want:  map[string]string{"Ryujinx": "boots", "OpenJinx": "ingame", "LemoNX": "ingame", "Eden Harbor": "ingame", "Eden": "menus"}},
 		{name: "deleting what was never there changes nothing",
 			patch: map[string]string{"Cemu": ""},
-			want:  map[string]string{"Ryujinx": "boots", "Ryujinx-OpenPak": "playable", "LemoNX": "ingame", "Eden Harbor": "ingame", "Eden": "menus"}, noop: true},
+			want:  map[string]string{"Ryujinx": "boots", "OpenJinx": "ingame", "LemoNX": "ingame", "Eden Harbor": "ingame", "Eden": "menus"}, noop: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			before, _ := m.UpdateRequest(ctx, r.ID, RequestPatch{}, "t")

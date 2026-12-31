@@ -33,7 +33,7 @@ var playabilityClients = map[string]string{
 	"switch": "Switch", "wii u": "Wii U", "wiiu": "Wii U", "wii": "Wii", "3ds": "3DS", "ds": "DS",
 	"xbox": "Xbox", "xbox 360": "Xbox 360", "xbox one": "Xbox One", "ps2": "PS2", "ps3": "PS3",
 	"psp": "PSP", "vita": "Vita",
-	"harbor": "Harbor", "recomp": "Recomp", "ryujinx-openpak": "Ryujinx-OpenPak", "lemonx": "LemoNX", "eden-harbor": "Eden Harbor", "eden harbor": "Eden Harbor", "ryujinx": "Ryujinx", "eden": "Eden", "citron": "Citron", "cemu": "Cemu", "azahar": "Azahar",
+	"harbor": "Harbor", "recomp": "Recomp", "openjinx": "OpenJinx", "ryujinx-openpak": "OpenJinx", "lemonx": "LemoNX", "eden-harbor": "Eden Harbor", "eden harbor": "Eden Harbor", "ryujinx": "Ryujinx", "eden": "Eden", "citron": "Citron", "cemu": "Cemu", "azahar": "Azahar",
 	"dolphin": "Dolphin", "melonds": "melonDS", "xemu": "xemu", "xenia": "Xenia",
 	"pcsx2": "PCSX2", "rpcs3": "RPCS3", "ppsspp": "PPSSPP", "vita3k": "Vita3K",
 }
@@ -54,6 +54,10 @@ func init() {
 		updated_at timestamptz NOT NULL DEFAULT now(),
 		PRIMARY KEY (request_id, client)
 	);`
+	migrations["0046_rename_ryujinx_openpak_to_openjinx"] = `INSERT INTO title_playability (request_id, client, status, updated_at)
+		SELECT request_id, 'OpenJinx', status, updated_at FROM title_playability WHERE client = 'Ryujinx-OpenPak'
+		ON CONFLICT (request_id, client) DO NOTHING;
+		DELETE FROM title_playability WHERE client = 'Ryujinx-OpenPak';`
 }
 
 // normalizePlayability canonicalizes a patch's client names and checks its statuses. An

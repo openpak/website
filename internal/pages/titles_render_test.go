@@ -94,7 +94,7 @@ func TestTitlesVoteGating(t *testing.T) {
 	if bytes.Contains([]byte(beta), []byte(`/titles/report`)) {
 		t.Error("the report form is switched off")
 	}
-	for _, want := range []string{`id="t-8"`, `href="#t-8"`, `title="Harbor · Linux: Untested"`, `title="Ryujinx-OpenPak · Windows: Untested"`, `title="LemoNX · iOS: Untested"`, `title="Eden Harbor · Android: Untested"`, `title="Switch: Untested"`, "/static/clients/ryujinx-openpak.png", "/static/clients/lemonx.png", "/static/clients/eden-harbor.png", "https://webuy.com/search?stext=Mario&#43;Kart&#43;8&#43;Deluxe", "/help?category=switch&amp;message=Mario", "Report a problem", "https://www.gamestop.com/search/?q=Mario&#43;Kart&#43;8&#43;Deluxe"} {
+	for _, want := range []string{`id="t-8"`, `href="#t-8"`, `title="Harbor · Linux: Untested"`, `title="OpenJinx · Windows: Untested"`, `title="LemoNX · iOS: Untested"`, `title="Eden Harbor · Android: Untested"`, `title="Switch: Untested"`, "/static/clients/openjinx.png", "/static/clients/lemonx.png", "/static/clients/eden-harbor.png", "https://webuy.com/search?stext=Mario&#43;Kart&#43;8&#43;Deluxe", "/help?category=switch&amp;message=Mario", "Report a problem", "https://www.gamestop.com/search/?q=Mario&#43;Kart&#43;8&#43;Deluxe"} {
 		if !bytes.Contains([]byte(beta), []byte(want)) {
 			t.Errorf("beta dialog missing %q", want)
 		}
@@ -131,7 +131,7 @@ func TestTitleRowsPlaytime(t *testing.T) {
 		{Namespace: "switch", TitleID: "0100C2500FC21000", Client: "harbor", OS: "android", Total: 12 * m, Longest: 5 * m},   // other region: 32 in total
 		{Namespace: "switch", TitleID: "0100C2500FC20000", Client: "harbor", OS: "linux", Total: 40 * m, Longest: 40 * m},    // conflicts with a report
 		{Namespace: "switch", TitleID: "0100C2500FC20000", Client: "harbor", OS: "", Total: 60 * m, Longest: 60 * m},                // no OS: nowhere to put it
-		{Namespace: "switch", TitleID: "0100C2500FC20000", Client: "ryujinx-openpak", OS: "windows", Total: 35 * m, Longest: 20 * m}, // community emulator: verified
+		{Namespace: "switch", TitleID: "0100C2500FC20000", Client: "openjinx", OS: "windows", Total: 35 * m, Longest: 20 * m}, // community emulator: verified
 		{Namespace: "switch", TitleID: "0100C2500FC20000", Client: "lemonx", OS: "ios", Total: 32 * m, Longest: 12 * m},              // community emulator: total >= 30m
 		{Namespace: "switch", TitleID: "0100C2500FC20000", Client: "eden-harbor", OS: "android", Total: 18 * m, Longest: 18 * m},     // community emulator: single >= 15m
 		{Namespace: "switch", TitleID: "0100C2500FC20000", Client: "ryujinx", OS: "windows", Total: 60 * m, Longest: 60 * m},         // a retired emulator: not in the grid
@@ -141,7 +141,7 @@ func TestTitleRowsPlaytime(t *testing.T) {
 	reports := []store.CompatTally{{RequestID: 1, Client: "Harbor", OS: "Linux", Broken: 1}}
 	rows := titleRows(reqs, reports, plays, nil, nil)
 	html := renderTitles(t, titlesPage{baseData: baseData{Lang: "en", Path: "/titles"}, Titles: rows})
-	for _, want := range []string{"Harbor · Linux=warn|", "Harbor · Android=verified|", "Ryujinx-OpenPak · Windows=verified|", "LemoNX · iOS=verified|", "Eden Harbor · Android=verified|", "Switch=connected|", "Wii U=verified|"} {
+	for _, want := range []string{"Harbor · Linux=warn|", "Harbor · Android=verified|", "OpenJinx · Windows=verified|", "LemoNX · iOS=verified|", "Eden Harbor · Android=verified|", "Switch=connected|", "Wii U=verified|"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("missing device evidence %q", want)
 		}
@@ -164,8 +164,8 @@ func TestTitleRowsPlaytime(t *testing.T) {
 		{0, "Harbor", "Android", "ok"},
 		{0, "Harbor", "Linux", "warn"},
 		{0, "Harbor", "Windows", ""},
-		{0, "Ryujinx-OpenPak", "Windows", "ok"},
-		{0, "Ryujinx-OpenPak", "Linux", ""},
+		{0, "OpenJinx", "Windows", "ok"},
+		{0, "OpenJinx", "Linux", ""},
 		{0, "LemoNX", "iOS", "ok"},
 		{0, "LemoNX", "macOS", ""},
 		{0, "Eden Harbor", "Android", "ok"},
