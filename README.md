@@ -461,6 +461,12 @@ Chat while suspended-game freezes are under investigation. Read
 [HOME alerts](docs/sso.md#home-chat-alerts) for the private socket,
 preview negotiation and player-change checks.
 
+Preview-capable HOME polls also cover the eight shared Chat channels.
+Run `node scripts/check-chat-rooms.mjs` to check the channel allowlist
+against Chat. An unread friend DM takes priority over a channel preview.
+Silent sends are excluded on Switch and Companion. Only HOME can deliver
+a direct mention in an individually muted conversation.
+
 Switch polling and Companion push share the unread friend DM check in
 `scripts/fluxer-native/switch-alerts.js`. After checking Community blocks,
 read state and mutes, verify both guild memberships, sender eligibility and

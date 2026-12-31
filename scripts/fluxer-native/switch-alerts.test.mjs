@@ -127,7 +127,7 @@ test('Companion receives only the eligible unread friend DM recipient', async ()
     channelRepository:{messages:{getMessage:async () => message}},
   };
   const ctx = vm.createContext({
-    opCompanionEnabled:true, ChannelTypes:{DM:1}, RelationshipTypes:{BLOCKED:'blocked',FRIEND:'friend'},
+    opCompanionEnabled:true, ChannelTypes:{DM:1},MessageFlags:{SUPPRESS_NOTIFICATIONS:1 << 12}, RelationshipTypes:{BLOCKED:'blocked',FRIEND:'friend'},
     createApiContext:()=>({}),crypto6:{randomUUID:()=>''},createRequestCache:()=>({}),
     RequestServices:class {constructor(){return services;}},
     opSubject:async id => id===2n?'second':'peer', opSessionAllowed:async () => true,
@@ -143,6 +143,8 @@ test('Companion receives only the eligible unread friend DM recipient', async ()
   friend=false; await send(); friend=true;
   read=100n; await send(); read=99n;
   settings={channelOverrides:new Map([[10n,{muted:true}]])}; await send();
+  message.mentionedUserIds=new Set([2n]); await send();
+  settings={}; message.flags=1 << 12; await send(); message.flags=0;
   settings={messageNotifications:2}; await send(); settings={};
   ctx.opCompanionEnabled=false; await send(); ctx.opCompanionEnabled=true;
   let checks=0;
@@ -170,7 +172,7 @@ test('a muted, read or failed DM cannot swallow a simultaneous eligible Companio
     }}},
   };
   const ctx = vm.createContext({
-    opCompanionEnabled:true, ChannelTypes:{DM:1}, RelationshipTypes:{BLOCKED:'blocked',FRIEND:'friend'},
+    opCompanionEnabled:true, ChannelTypes:{DM:1},MessageFlags:{SUPPRESS_NOTIFICATIONS:1 << 12}, RelationshipTypes:{BLOCKED:'blocked',FRIEND:'friend'},
     createApiContext:()=>({}),crypto6:{randomUUID:()=>''},createRequestCache:()=>({}),
     RequestServices:class {constructor(){return services;}},
     opSubject:async id => id===2n?'second':'peer', opSessionAllowed:async () => true,
@@ -226,7 +228,7 @@ test('Switch and Companion respect timed DM mutes at send time and poll time', a
     snowflakeToDate:id=>new Date(Number(id)),
     opState:{enrolled:{second:{id:'2'}},switchAlerts:{[digest]:{grant,sub:'second',sid:'eA'}}},
     opIssuer:'issuer',opRun:fn=>fn(),opLoad:async()=>{},
-    opCompanionEnabled:true,ChannelTypes:{DM:1},RelationshipTypes:{BLOCKED:'blocked',FRIEND:'friend'},
+    opCompanionEnabled:true,ChannelTypes:{DM:1},MessageFlags:{SUPPRESS_NOTIFICATIONS:1 << 12},RelationshipTypes:{BLOCKED:'blocked',FRIEND:'friend'},
     createApiContext:()=>({}),crypto6:{randomUUID:()=>''},createRequestCache:()=>({}),
     RequestServices:class {constructor(){return services;}},
     opSubject:async id=>id===2n?'second':'first',opSessionAllowed:async ()=>true,isSignInRefused:()=>false,
@@ -353,7 +355,7 @@ test('HOME follows the verified game player without browser setup and isolates i
       if(path==='/switch-playing')return {value:q.peer==='player' && q.action===link?sub:null};
       if(path==='/switch-avatar')return {value:'000000000000002a'};
       return {value:'allow'};
-    },isSignInRefused:()=>false,ChannelTypes:{DM:1},RelationshipTypes:{FRIEND:'friend',BLOCKED:'blocked'},
+    },isSignInRefused:()=>false,ChannelTypes:{DM:1},MessageFlags:{SUPPRESS_NOTIFICATIONS:1 << 12},RelationshipTypes:{FRIEND:'friend',BLOCKED:'blocked'},
   });
   vm.runInContext(source,ctx);
   const channel={type:1,id:10n,lastMessageId:100n,recipientIds:new Set([1n,2n])};
@@ -378,9 +380,137 @@ test('HOME follows the verified game player without browser setup and isolates i
   assert.equal(data.text,'Hey!');
   assert.ok((await poll(other)).endsWith(':0'));
   assert.ok((await poll()).endsWith(':0'));
+  const muted = {muted:true};
+  const recipient = new Set([2n]);
+  const users = services.userRepository;
+  const getMessage = services.channelRepository.messages.getMessage;
+  async function checkDM({mentionedUserIds, flags=0, override=muted, global={}, status='online',
+                          blocked=false, read=false}, notify) {
+    channel.lastMessageId++;
+    users.findGuildSettings = async () => ({...global,channelOverrides:new Map([[10n,override]])});
+    users.findSettings = async () => ({status});
+    users.getRelationship = async (_,__,type) => type==='friend' || blocked;
+    services.readStateService.getReadState = async () => read ? {lastMessageId:channel.lastMessageId} : null;
+    services.channelRepository.messages.getMessage = async (...args) =>
+      ({...await getMessage(...args),content:'<@2> hello',mentionedUserIds,flags});
+    const result = await ctx.opSwitchSnapshot(services,'player',digest,link,true);
+    if (notify) {
+      const alert = JSON.parse(result);
+      assert.equal(alert.text,'<@2> hello');
+      assert.ok(alert.signal.endsWith(':1'));
+    } else assert.match(result,/^[0-9a-f]{32}:[0-9a-f]{16}:0$/);
+    assert.ok((await poll()).endsWith(':0'));
+  }
+  await checkDM({},false);
+  await checkDM({mentionedUserIds:new Set([3n])},false);
+  await checkDM({mentionedUserIds:recipient},true);
+  await checkDM({mentionedUserIds:recipient,override:{muted:true,messageNotifications:2}},false);
+  await checkDM({mentionedUserIds:recipient,global:muted},false);
+  await checkDM({mentionedUserIds:recipient,status:'dnd'},false);
+  await checkDM({mentionedUserIds:recipient,blocked:true},false);
+  await checkDM({mentionedUserIds:recipient,read:true},false);
+  await checkDM({mentionedUserIds:recipient,flags:1<<12,override:{}},false);
+  await checkDM({flags:1<<12,override:{}},false);
+  await checkDM({flags:1<<2,override:{}},true);
   allowed=false;
   assert.equal(await poll(),null);
   allowed=true;
   state.enrolled[sub].denied=true;
   assert.equal(await poll(),null);
+});
+
+test('HOME authorizes shared room notifications for the active reader and honors overrides',async()=>{
+  const guild=1582520607717720065n, room=1587104639143116800n, parent=99n;
+  const link='e'.repeat(64), digest='f'.repeat(64);
+  const channel={id:room,guildId:guild,type:0,parentId:parent,name:'global'};
+  let settings=null, status=null, forbidden=false, blocked=false, pair='allow', row, n=100n, reads=0;
+  let fallback=0;
+  const ctx=vm.createContext({
+    opState:{enrolled:{player:{id:'2'}}},opLoad:async()=>{},opRun:fn=>fn(),opRandomBytes:randomBytes,
+    opIssuer:'issuer',opSubject:async id=>id===2n?'player':'sender',opSessionAllowed:async()=>true,
+    opRPC:async path=>({value:path==='/switch-playing'?'player':path==='/squad-pair'?pair:'allow'}),
+    createRequestCache:()=>({}),snowflakeToDate:id=>new Date(Number(id)),isSignInRefused:()=>false,
+    ChannelTypes:{DM:1,GUILD_TEXT:0},RelationshipTypes:{BLOCKED:'blocked'},
+    MessageFlags:{SUPPRESS_NOTIFICATIONS:1 << 12},
+  });
+  vm.runInContext(source,ctx);
+  const services={
+    ssoService:{ssoIdentityRepository:{findUserId:async()=>2n},
+      singleCommunityService:{getStockCommunityId:async()=>guild},
+      guildRepository:{getMember:async()=>true,findUnique:async()=>({id:guild,defaultMessageNotifications:fallback})}},
+    userRepository:{findUnique:async id=>({id,username:'Alex'}),listPrivateChannels:async()=>[],
+      findGuildSettings:async(_,g)=>g===guild?settings:null,findSettings:async()=>status,
+      getRelationship:async(_,__,type)=>type==='blocked' && blocked},
+    channelRepository:{channelData:{findUnique:async()=>channel}},
+    messageRequestService:{listMessages:async({viewer,userId,channelId})=>{
+      reads++;
+      if (forbidden || viewer.userId!==2n || viewer.bot || userId!==2n || channelId!==room) throw Error('denied');
+      return [row];
+    }},
+    readStateService:{getReadState:async()=>null},
+  };
+  const poll=(preview=true)=>ctx.opSwitchSnapshot(services,'linked',digest,link,preview);
+  function post(mention=false,flags=0,target=channel,author=1n) {
+    const id=++n;
+    row={id:String(id),channel_id:String(target.id),author:{id:String(author)},content:'Hi <@2>',
+      mentions:mention?[{id:'2'}]:[],flags};
+    ctx.opRememberRoom(target,author,{id,channelId:target.id,authorId:author,flags});
+  }
+  let sequence=0;
+  async function check(expected,preview=true) {
+    const reply=await poll(preview);
+    if (expected) {
+      const result=JSON.parse(reply);
+      assert.equal(result.name,'Alex');
+      assert.equal(result.text,'#global Hi <@2>');
+      assert.ok(result.signal.endsWith(':'+ (++sequence).toString(16).padStart(16,'0')+':1'));
+    } else assert.match(reply,new RegExp(':'+sequence.toString(16).padStart(16,'0')+':0$'));
+    assert.ok((await poll()).endsWith(':0'));
+  }
+  post(); await check(false);
+  post(false,0,{...channel,id:5n}); await check(false);
+  post(false,0,{...channel,guildId:4n}); await check(false);
+  post(true,1<<12); await check(false);
+  post(true); await check(false,false);
+  assert.equal(reads,0);
+  post(); await check(true);
+  fallback=1;
+  post(); await check(false);
+  post(true); await check(true);
+  settings={messageNotifications:0,channelOverrides:new Map([[parent,{muted:true}]])};
+  post(); await check(false);
+  post(true); await check(true);
+  settings.channelOverrides.set(room,{messageNotifications:2});
+  post(true); await check(false);
+  settings.channelOverrides.set(room,{messageNotifications:3});
+  settings.channelOverrides.set(parent,{messageNotifications:1});
+  post(); await check(false);
+  settings.channelOverrides.set(room,{messageNotifications:0});
+  post(); await check(true);
+  settings.muted=true;
+  post(); await check(false);
+  post(true); await check(true);
+  settings.muted=false;
+  settings.channelOverrides.delete(parent);
+  settings.channelOverrides.set(room,{muted:true,muteConfig:{endTime:new Date(Number(n)+2)}});
+  post(); await check(false);
+  post(); await check(true);
+  forbidden=true; post(true); await check(false);
+  forbidden=false; await check(false);
+  blocked=true; post(true); await check(false);
+  blocked=false; pair='deny'; post(true); await check(false);
+  pair='allow'; status={status:'dnd'}; post(true); await check(false);
+  status=null; post(true,0,channel,2n); await check(false);
+  post(true); row=null; await check(false);
+  let checks=0;
+  services.readStateService.getReadState=async()=> ++checks===1?null:{lastMessageId:n};
+  post(true); await check(false);
+  assert.equal(checks,2);
+  services.readStateService.getReadState=async()=>null;
+  for(let i=0;i<40;i++) post();
+  assert.equal(vm.runInContext('opRoomEvents.length',ctx),32);
+  assert.equal(vm.runInContext('Object.keys(opRoomEvents[0]).sort().join(",")',ctx),'id,room,seq');
+  const results=await Promise.all([poll(),poll()]);
+  assert.equal(results.filter(Boolean).length,1);
+  assert.ok(JSON.parse(results.find(Boolean)).signal.endsWith(':1'));
 });

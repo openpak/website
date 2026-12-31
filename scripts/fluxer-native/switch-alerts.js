@@ -89,10 +89,11 @@ async function opDMStillUnread(services, id, channel) {
   }
 }
 
-async function opSwitchUnread(services, id, channel, settings, detail = null) {
+async function opSwitchUnread(services, id, channel, settings, detail = null, home = false) {
   const users = services.userRepository;
   const override = settings?.channelOverrides?.get(channel.id);
-  if (opDMMuted(settings, channel.lastMessageId) || opDMMuted(override, channel.lastMessageId) ||
+  const muted = opDMMuted(override, channel.lastMessageId);
+  if (opDMMuted(settings, channel.lastMessageId) || (muted && !home) ||
       override?.messageNotifications === 2 ||
       settings?.messageNotifications === 2 || channel.recipientIds?.size !== 2 ||
       !channel.recipientIds.has(id)) return false;
@@ -106,6 +107,10 @@ async function opSwitchUnread(services, id, channel, settings, detail = null) {
   ]);
   if (!friend || blocked || reverse || message?.authorId !== peer ||
       message.channelId !== channel.id || message.id !== channel.lastMessageId || !unread) return false;
+  // Respect silent sends on every destination. Only HOME follows Community's
+  // direct-mention exception for a muted conversation. Never parse the body.
+  if ((message.flags & MessageFlags.SUPPRESS_NOTIFICATIONS) ||
+      (muted && !message.mentionedUserIds?.has(id))) return false;
 
   // A Community friendship can outlive an OpenPak block or removal.
   // Check only otherwise deliverable messages. A failed check must not
@@ -135,6 +140,85 @@ async function opSwitchUnread(services, id, channel, settings, detail = null) {
   } catch {
     return false;
   }
+}
+
+// Match the text channels in the HOME client. Retain only recent IDs, never
+// bodies, mentions or player lists. New installations start at the current tip.
+const opChatGuild = 1582520607717720065n;
+const opChatRooms = new Set([1587104639143116800n,1582521326030028826n,1582521326030028824n,
+  1582521326030028828n,1582521326030028830n,1582521679265923072n,
+  1582521679265923074n,1587104193372487680n]);
+const opRoomEvents = [];
+let opRoomSequence = 0;
+function opRememberRoom(channel, sender, message) {
+  if (channel?.guildId !== opChatGuild || channel.type !== ChannelTypes.GUILD_TEXT ||
+      !opChatRooms.has(channel.id) || message?.channelId !== channel.id ||
+      typeof message.id !== 'bigint' || message.authorId !== sender ||
+      message.flags & MessageFlags.SUPPRESS_NOTIFICATIONS) return;
+  opRoomEvents.unshift({room:channel.id,id:message.id,seq:++opRoomSequence});
+  if (opRoomEvents.length > 32) opRoomEvents.pop();
+}
+
+function opRoomAllows(settings, channel, fallback, messageId, mentioned) {
+  const local = settings?.channelOverrides?.get(channel.id);
+  const category = settings?.channelOverrides?.get(channel.parentId);
+  const rules = [local,category,settings];
+  const level = rules.map(value=>value?.messageNotifications)
+    .find(value=>value != null && value !== 3) ?? fallback;
+  if (level !== 0 && level !== 1) return false;
+  return mentioned || (level === 0 && !rules.some(rule=>opDMMuted(rule,messageId)));
+}
+
+async function opRoomPreview(services, id, guild, events) {
+  if (guild !== opChatGuild || !events.length) return null;
+  const users = services.userRepository;
+  const repo = services.ssoService.guildRepository;
+  const [settings,profile,community] = await Promise.all([
+    users.findGuildSettings(id,guild),users.findSettings(id),repo.findUnique(guild),
+  ]);
+  if (community?.id !== guild) return null;
+  const viewer = {kind:'user',userId:id,bot:false,capable:false};
+  const requestCache = createRequestCache();
+  const checked = new Set();
+  for (const {room} of events) {
+    if (checked.has(room)) continue;
+    checked.add(room);
+    try {
+      const channel = await services.channelRepository.channelData.findUnique(room);
+      if (channel?.guildId !== guild || channel.id !== room || channel.type !== ChannelTypes.GUILD_TEXT) continue;
+      // Use the reader's normal authorized history, including visibility and
+      // history cutoffs. A room ID alone never authorizes a preview.
+      const rows = await services.messageRequestService.listMessages({viewer,userId:id,
+        channelId:room,query:{limit:25},requestCache,includeSaved:false});
+      for (const event of events) {
+        if (event.room !== room || opDMQuiet(profile,event.id)) continue;
+        const row = rows.find(m=>m.id === String(event.id) && m.channel_id === String(room));
+        if (!row || row.author?.bot || !/^[1-9][0-9]{0,18}$/.test(row.author?.id) ||
+            row.flags & MessageFlags.SUPPRESS_NOTIFICATIONS ||
+            !opRoomAllows(settings,channel,community.defaultMessageNotifications,event.id,
+              row.mentions?.some(m=>m.id === String(id)))) continue;
+        const peer = BigInt(row.author.id);
+        const unread = {id:room,lastMessageId:event.id};
+        if (peer === id || !await opDMStillUnread(services,id,unread)) continue;
+        const [sender,member,blocked,reverse,actor,subject] = await Promise.all([
+          users.findUnique(peer),repo.getMember(guild,peer),
+          users.getRelationship(id,peer,RelationshipTypes.BLOCKED),
+          users.getRelationship(peer,id,RelationshipTypes.BLOCKED),opSubject(id),opSubject(peer),
+        ]);
+        if (!sender || sender.isBot || isSignInRefused(sender) || !member || blocked || reverse ||
+            !actor || !subject || actor === subject ||
+            (await opRPC('/squad-pair',{actor,peer:subject})).value !== 'allow') continue;
+        const avatar = await opRPC('/switch-avatar',{actor,peer:subject}).catch(()=>null);
+        const body = row.content || (row.attachments?.length ? '[attachment]' : 'New message');
+        return {unread,detail:{
+          name:String(sender.globalName || sender.username || 'Player').slice(0,48),
+          avatar:/^[0-9a-f]{16}$/.test(avatar?.value) ? avatar.value : '0000000000000000',
+          text:('#'+String(channel.name || 'chat').slice(0,24)+' '+body).slice(0,96),
+        }};
+      }
+    } catch { continue; }
+  }
+  return null;
 }
 
 // HOME follows the verified active link. Keep only a bounded, volatile
@@ -175,6 +259,10 @@ async function opSwitchSnapshot(services, account, digest, homeLink = null, prev
   const user = await users.findUnique(id);
   if (!user || isSignInRefused(user)) return null;
   const previous = opSwitchHeads.get(grant);
+  const roomTip = opRoomSequence;
+  const lastRoom = record.roomTip;
+  const pending = home && preview && lastRoom !== undefined ?
+    opRoomEvents.filter(event => event.seq > lastRoom) : [];
   const [channels, settings] = await Promise.all([users.listPrivateChannels(id), users.findGuildSettings(id,null)]);
   let head = previous ?? 0n;
   const fresh = [];
@@ -193,15 +281,30 @@ async function opSwitchSnapshot(services, account, digest, homeLink = null, prev
   const detail = home && preview ? {} : null;
   if (detail) fresh.sort((a,b)=>a.lastMessageId>b.lastMessageId?-1:1);
   for (const channel of fresh) {
-    if (!await opSwitchUnread(services,id,channel,settings,detail)) continue;
+    if (!await opSwitchUnread(services,id,channel,settings,detail,home)) continue;
     if (!await sessionActive()) return null;
     if (await opDMStillUnread(services,id,channel)) { notify = true; break; }
   }
-  if (!notify && !await sessionActive()) return null;
-  if (current() !== record || entry.denied ||
+  // DMs take priority. One console poll can show at most one banner.
+  if (!notify) {
+    const candidate = pending.length ?
+      await opRoomPreview(services,id,guild,pending).catch(()=>null) : null;
+    if (!await sessionActive()) return null;
+    if (candidate && await opDMStillUnread(services,id,candidate.unread)) {
+      Object.assign(detail,candidate.detail);
+      notify = true;
+    }
+  }
+  if (current() !== record || entry.denied || record.roomTip !== lastRoom ||
       opSwitchHeads.get(grant) !== previous) return null;
   opSwitchHeads.set(grant, head);
-  const signal = grant + ':' + head.toString(16).padStart(16,'0') + ':' + (notify ? '1' : '0');
+  // Keep the DM cursor separate. A room send cannot skip a delayed DM,
+  // and a denied room must not expose its message ID to a console.
+  if (home) {
+    record.roomTip = roomTip;
+    record.sequence = (record.sequence ?? 0n) + (notify ? 1n : 0n);
+  }
+  const signal = grant + ':' + (home ? record.sequence : head).toString(16).padStart(16,'0') + ':' + (notify ? '1' : '0');
   return detail && notify ? JSON.stringify({signal,...detail}) : signal;
 }
 

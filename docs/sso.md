@@ -593,13 +593,30 @@ poll, restart and relink seed silently. The console checks the player
 again before showing a notification.
 
 Only preview-capable HOME requests set preview to the string 1. For a
-new eligible unread friend DM, return JSON with signal, name, text and
+new eligible unread friend DM or shared channel post, return JSON with signal, name, text and
 avatar (16 hex digits from the sender's active Switch link, zero if
 unavailable). The private /switch-avatar request checks both players and
 their relationship. Keep payloads out of logs. Other polls retain the
 51-byte signal or no result. Test with two profiles, a read during polling,
 a mute, a block and a link change. The sender's picture depends on the
 firmware avatar cache.
+
+The Community process keeps the 32 most recent shared channel sends in
+memory as channel ID, message ID and sequence. A restart clears the list.
+Only fresh sends to the eight shared text channels qualify. Check parity
+with `node scripts/check-chat-rooms.mjs`. Preview polls read up to 25 recent
+messages per candidate channel as the recipient, checking visibility, read
+state, membership, blocks and OpenPak eligibility. Friendship is required
+for DM alerts only. Channel text starts with the channel name.
+
+Resolve notification level from the channel, category, guild settings and
+guild default in that order. Only mentions and muted conversations require
+an explicit mention of the recipient. Role and everyone mentions do not
+qualify for that exception. Nothing, Do Not Disturb, silent sends and a
+global private-message mute still apply in their respective scopes.
+Each poll returns at most one alert, preferring a friend DM. Bursts can
+coalesce. Roll out the Community image and restart the service. No new
+console setup is needed for existing preview clients.
 
 ### Switch profile resume
 
@@ -682,7 +699,8 @@ The private directory response advertises `companionAlerts` when the
 Companion bridge is connected. Foreground alerts work without FCM.
 The server adapter checks
 new one-to-one sends against the same friend, unread, block and mute rules
-as Switch. For both clients, a timed mute on private messages or an individual
+as Switch, except that Companion never overrides a mute for direct mentions.
+Outside that HOME exception, a timed mute on private messages or an individual
 chat must have ended by the message creation time and the alert check.
 Use Fluxer’s snowflakeToDate on the message ID to avoid late alerts
 when a Switch poll spans the deadline. Missing or invalid expiry on a muted

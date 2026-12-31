@@ -154,6 +154,7 @@ needle = """    const [shaped] = maskThreadArtifactsFor(params.viewer, authChann
 if s.count(needle) != 1:
     raise SystemExit("unexpected Fluxer DM send path")
 s = s.replace(needle, needle.replace("    return shaped", """    if (openpakNotify === true && (shaped ?? response)) {
+      opRememberRoom(authChannel.channel, params.user.id, message);
       void opCompanionDM(authChannel.channel, params.user.id, message).catch(() => {});
     }
     return shaped"""))
