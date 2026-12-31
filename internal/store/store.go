@@ -140,6 +140,7 @@ type Store interface {
 	TitleFeatureStore
 	DiscordStore
 	FriendMiiStore
+	RecompStore
 	StaffActivityStore
 }
 

@@ -33,7 +33,7 @@ var playabilityClients = map[string]string{
 	"switch": "Switch", "wii u": "Wii U", "wiiu": "Wii U", "wii": "Wii", "3ds": "3DS", "ds": "DS",
 	"xbox": "Xbox", "xbox 360": "Xbox 360", "xbox one": "Xbox One", "ps2": "PS2", "ps3": "PS3",
 	"psp": "PSP", "vita": "Vita",
-	"harbor": "Harbor", "ryujinx-openpak": "Ryujinx-OpenPak", "lemonx": "LemoNX", "eden-harbor": "Eden Harbor", "eden harbor": "Eden Harbor", "ryujinx": "Ryujinx", "eden": "Eden", "citron": "Citron", "cemu": "Cemu", "azahar": "Azahar",
+	"harbor": "Harbor", "recomp": "Recomp", "ryujinx-openpak": "Ryujinx-OpenPak", "lemonx": "LemoNX", "eden-harbor": "Eden Harbor", "eden harbor": "Eden Harbor", "ryujinx": "Ryujinx", "eden": "Eden", "citron": "Citron", "cemu": "Cemu", "azahar": "Azahar",
 	"dolphin": "Dolphin", "melonds": "melonDS", "xemu": "xemu", "xenia": "Xenia",
 	"pcsx2": "PCSX2", "rpcs3": "RPCS3", "ppsspp": "PPSSPP", "vita3k": "Vita3K",
 }
@@ -61,7 +61,11 @@ func init() {
 func normalizePlayability(p map[string]string) (map[string]string, error) {
 	out := make(map[string]string, len(p))
 	for client, status := range p {
-		canon, ok := playabilityClients[strings.ToLower(strings.TrimSpace(client))]
+		trimmed := strings.TrimSpace(client)
+		canon, ok := playabilityClients[strings.ToLower(trimmed)]
+		if !ok && strings.HasSuffix(strings.ToLower(trimmed), " (recomp)") && len(trimmed) <= 80 {
+			canon, ok = trimmed, true
+		}
 		if !ok {
 			return nil, fmt.Errorf("%w: unknown playability client %q", ErrInvalid, client)
 		}

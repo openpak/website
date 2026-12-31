@@ -174,6 +174,100 @@ func (c *Client) EmulatorFriend(ctx context.Context, accountID, action string, p
 	return nil
 }
 
+// RecompIDToken mints a short-lived (1h) Switch BAAS id_token for an OAuth-verified
+// registered recomp/native-port client.
+func (c *Client) RecompIDToken(ctx context.Context, accountID, titleID, clientSlug, osName string) (map[string]any, error) {
+	if c == nil {
+		return nil, fmt.Errorf("switch adapter not configured")
+	}
+	body, _ := json.Marshal(map[string]any{
+		"account_id": accountID,
+		"title_id":   titleID,
+		"client":     clientSlug,
+		"os":         osName,
+	})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+"/internal/switch/recomp/id-token", bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.Key)
+	req.Header.Set("X-Internal-Key", c.Key)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		var e struct {
+			Error string `json:"error"`
+		}
+		_ = json.NewDecoder(resp.Body).Decode(&e)
+		if e.Error == "" {
+			e.Error = resp.Status
+		}
+		return nil, fmt.Errorf("adapter (%d): %s", resp.StatusCode, e.Error)
+	}
+	var out map[string]any
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// RecompPresence publishes a registered recomp client's presence and host OS to
+// nx-baas so Switch friends, Harbor, and the core session registry all reflect it.
+func (c *Client) RecompPresence(ctx context.Context, accountID, clientSlug, osName, state, appID, appField string) error {
+	if c == nil {
+		return fmt.Errorf("switch adapter not configured")
+	}
+	body, _ := json.Marshal(map[string]any{
+		"account_id": accountID,
+		"client":     clientSlug,
+		"os":         osName,
+		"state":      state,
+		"app_id":     appID,
+		"app_field":  appField,
+	})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+"/internal/switch/recomp/presence", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.Key)
+	req.Header.Set("X-Internal-Key", c.Key)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent && resp.StatusCode != http.StatusOK {
+		var e struct {
+			Error string `json:"error"`
+		}
+		_ = json.NewDecoder(resp.Body).Decode(&e)
+		if e.Error == "" {
+			e.Error = resp.Status
+		}
+		return fmt.Errorf("adapter (%d): %s", resp.StatusCode, e.Error)
+	}
+	return nil
+}
+
+// TLSPins fetches base64 SHA-256 SPKI pins from nx-baas for Switch game-server certs.
+func (c *Client) TLSPins(ctx context.Context) ([]string, error) {
+	if c == nil {
+		return nil, fmt.Errorf("switch adapter not configured")
+	}
+	var out struct {
+		Pins []string `json:"pins"`
+	}
+	if err := c.get(ctx, "/internal/switch/tls-pins", &out); err != nil {
+		return nil, err
+	}
+	return out.Pins, nil
+}
+
 // CA is the PEM of the CA the console-facing certificates chain to.
 func (c *Client) CA(ctx context.Context) ([]byte, error) {
 	if c == nil {

@@ -458,6 +458,9 @@ func (s *Server) communityMembers(ctx context.Context, viewer string, includeOff
 			}
 			if g.Client != "" {
 				row["client"] = g.Client
+				if kind := core.ClientKind(g.Namespace, g.Client); kind != "" {
+					row["client_kind"] = kind
+				}
 			}
 			if label := g.Label(); label != "" {
 				row["console"] = label

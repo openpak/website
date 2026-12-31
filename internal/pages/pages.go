@@ -34,6 +34,7 @@ import (
 	"github.com/openpak/website/internal/core"
 	"github.com/openpak/website/internal/discordlink"
 	"github.com/openpak/website/internal/friendmiilink"
+	"github.com/openpak/website/internal/recomp"
 	"github.com/openpak/website/internal/i18n"
 	"github.com/openpak/website/internal/media"
 	"github.com/openpak/website/internal/netmap"
@@ -107,6 +108,8 @@ type Server struct {
 	DiscordRoles bool
 	// FriendMii implements bidirectional FriendMii account linking; nil (no FRIENDMII_OAUTH_CALLBACK) disables all routes and hides the button.
 	FriendMii *friendmiilink.Service
+	// Recomp implements OAuth 2.0 + PKCE sign-in for registered static recompilation / native-port clients.
+	Recomp *recomp.Service
 	// Saves is the cloud saves service; nil renders the page as "not available".
 	Saves *saves.Client
 	// Parental relays to nx-baas's parental-controls records; nil renders the

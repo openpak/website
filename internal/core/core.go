@@ -422,12 +422,66 @@ var emulatorLabels = map[string]string{
 	"ppsspp": "PPSSPP", "vita3k": "Vita3K",
 }
 
-// ClientLabel names what somebody is on: the emulator when the client is one, the console's
-// platform when it is real hardware (no client, or the console's own), so "PS3" is a PS3 and
-// "Pier" is somebody on the emulator. The same table lives in nx-baas, the website, nn-friends
-// and np-account.
+// recompLabels maps registered static recompilation / native-port client slugs
+// ("recomp-<slug>") to their player-facing project names.
+var recompLabels = map[string]string{
+	"recomp":            "Recomp",
+	"recomp-horizons":   "Project Horizons",
+	"recomp-nxnative":   "nxnative",
+	"recomp-droidplay":  "DroidPlay",
+	"recomp-mhgu":       "MHGU Recomp",
+	"recomp-opensmash":  "OpenSmash",
+	"recomp-mk8dx":      "Racing 8 DX",
+	"recomp-superstars": "Superstars Recomp",
+	"recomp-smo":        "SMO Recomp",
+	"recomp-sp2":        "Splatoon 2 Recomp",
+	"recomp-wonder":     "Super Mario Wonder Recomp",
+	"recomp-swsh":       "SwSh Recomp",
+}
+
+// IsRecompClient reports whether client is a recomp / native-port slug.
+func IsRecompClient(client string) bool {
+	c := strings.ToLower(strings.TrimSpace(client))
+	return c == "recomp" || (strings.HasPrefix(c, "recomp-") && len(c) > len("recomp-"))
+}
+
+// ClientKind classifies a session's client into "recomp", "emulator", or "console".
+func ClientKind(namespace, client string) string {
+	c := strings.ToLower(strings.TrimSpace(client))
+	if IsRecompClient(c) {
+		return "recomp"
+	}
+	if _, ok := emulatorLabels[c]; ok {
+		return "emulator"
+	}
+	if c != "" || strings.TrimSpace(namespace) != "" {
+		return "console"
+	}
+	return ""
+}
+
+// ClientLabel names what somebody is on: the recomp project or emulator when the client is one,
+// the console's platform when it is real hardware (no client, or the console's own), so "PS3" is
+// a PS3, "Pier" is somebody on the emulator, and "Project Horizons" is somebody on the ACNH recomp.
+// The same table lives in nx-baas, the website, nn-friends and np-community.
 func ClientLabel(namespace, client string) string {
 	c := strings.ToLower(strings.TrimSpace(client))
+	if r, ok := recompLabels[c]; ok {
+		return r
+	}
+	if strings.HasPrefix(c, "recomp-") && len(c) > len("recomp-") {
+		slug := strings.TrimPrefix(c, "recomp-")
+		parts := strings.FieldsFunc(slug, func(r rune) bool { return r == '-' || r == '_' })
+		for i, p := range parts {
+			if p != "" {
+				parts[i] = strings.ToUpper(p[:1]) + p[1:]
+			}
+		}
+		if len(parts) > 0 {
+			return strings.Join(parts, " ")
+		}
+		return "Recomp"
+	}
 	if e, ok := emulatorLabels[c]; ok {
 		return e
 	}

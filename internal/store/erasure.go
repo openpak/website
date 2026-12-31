@@ -69,6 +69,7 @@ func (s *PG) EraseAccount(ctx context.Context, accountID string) error {
 		`DELETE FROM operator_applications WHERE account_id=$1`,
 		`DELETE FROM discord_links WHERE account_id=$1`,
 		`DELETE FROM friendmii_links WHERE account_id=$1`,
+		`DELETE FROM recomp_oauth_tokens WHERE account_id=$1`,
 		`DELETE FROM staff_activity WHERE account_id=$1 OR actor_id=$1`,
 	} {
 		if _, err := tx.Exec(ctx, q, accountID); err != nil {
@@ -136,6 +137,11 @@ func (m *Memory) EraseAccount(_ context.Context, accountID string) error {
 	for k, t := range m.tokens {
 		if t.AccountID == accountID {
 			delete(m.tokens, k)
+		}
+	}
+	for k, t := range m.recompTokens {
+		if t.AccountID == accountID {
+			delete(m.recompTokens, k)
 		}
 	}
 	for k := range m.media {

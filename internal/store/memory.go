@@ -47,6 +47,9 @@ type Memory struct {
 	locks             map[string]bool          // TryLock leases
 	discord           map[string]DiscordLink   // by account id
 	friendmii         map[string]FriendMiiLink // by account id
+	recompClients     map[string]RecompClient  // by client_id
+	titleRecomps      []TitleRecomp
+	recompTokens      map[string]RecompOAuthToken // by id
 	partnerWebhooks   []PartnerWebhook
 	partnerWebhookSeq int64
 }

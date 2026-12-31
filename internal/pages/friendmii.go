@@ -30,13 +30,17 @@ type friendmiiRow struct {
 func (s *Server) registerFriendMii(mux *http.ServeMux) {
 	mux.HandleFunc("POST /account/link/friendmii", s.handleFriendMiiStart)
 	mux.HandleFunc("POST /account/link/friendmii/revoke", s.handleFriendMiiRevoke)
-	if s.FriendMii == nil {
-		return
+	if s.FriendMii != nil {
+		mux.HandleFunc("GET /oauth/jwks", s.FriendMii.ServeJWKS)
 	}
-	mux.HandleFunc("GET /oauth/jwks", s.FriendMii.ServeJWKS)
-	mux.HandleFunc("GET /oauth/authorize", s.handleFriendMiiAuthorize)
-	mux.HandleFunc("POST /oauth/authorize", s.handleFriendMiiAuthorize)
-	mux.HandleFunc("POST /oauth/token", s.handleFriendMiiToken)
+	if s.FriendMii != nil || s.Recomp != nil {
+		mux.HandleFunc("GET /oauth/authorize", s.handleOAuthAuthorize)
+		mux.HandleFunc("POST /oauth/authorize", s.handleOAuthAuthorize)
+		mux.HandleFunc("POST /oauth/token", s.handleOAuthToken)
+	}
+	if s.Recomp != nil {
+		mux.HandleFunc("POST /oauth/revoke", s.handleOAuthRevoke)
+	}
 }
 
 func (s *Server) friendmiiView(r *http.Request, accountID, lang string) friendmiiRow {

@@ -40,6 +40,7 @@ import (
 	"github.com/openpak/website/internal/pctl"
 	"github.com/openpak/website/internal/push"
 	"github.com/openpak/website/internal/ratelimit"
+	"github.com/openpak/website/internal/recomp"
 	"github.com/openpak/website/internal/rewards"
 	"github.com/openpak/website/internal/saves"
 	"github.com/openpak/website/internal/session"
@@ -144,6 +145,7 @@ type Server struct {
 	Operators store.OperatorStore
 	Discord   *discordlink.Client
 	FriendMii *friendmiilink.Service
+	Recomp    *recomp.Service
 	// PakkaNotice reports Pakka data-use notice acceptance for the Discord lookup; nil = unknown.
 	PakkaNotice PakkaNotice
 	// ActiveSessions lists live console/emulator sessions for staff lobby inspection; nil = unavailable.
@@ -298,6 +300,7 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	s.registerBans(mux)
 	s.registerDiscord(mux)
 	s.registerFriendMii(mux)
+	s.registerRecomp(mux)
 	s.registerTickets(mux)
 	h("/me/community/staff/logs", s.auth(s.handleStaffLogs))
 	h("/me/community/staff/reports", s.auth(s.handleFluxerReports))

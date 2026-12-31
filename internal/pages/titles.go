@@ -326,7 +326,16 @@ func (s *Server) handleTitles(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	rows := titleRows(reqs, tallies, plays, links, playability)
+	recompClients, rcErr := s.DB.ListRecompClients(r.Context())
+	if rcErr != nil {
+		s.log.Warn("titles: list recomp clients", "err", rcErr)
+	}
+	titleRecomps, trErr := s.DB.ListTitleRecomps(r.Context())
+	if trErr != nil {
+		s.log.Warn("titles: list title recomps", "err", trErr)
+	}
+
+	rows := titleRowsWithRecomps(reqs, tallies, plays, links, playability, recompClients, titleRecomps)
 	shared := s.Rewards.SharedSwitchGames(r.Context())
 	slugs := s.companionSlugs(r.Context())
 	var onlineRows []titleRow
@@ -560,6 +569,17 @@ type titleRow struct {
 	FeaturesTotal int
 	Progress      int
 	Online        int
+	Recomps       []titleRecompView
+}
+
+// titleRecompView is one registered native port / recomp project linked to a title.
+type titleRecompView struct {
+	ClientID      string
+	DisplayName   string
+	CompatLabel   string
+	RepoURL       string
+	TargetVersion string
+	Notes         string
 }
 
 // PreviewFeatures returns up to the first 6 features for compact catalogue cards.
@@ -740,7 +760,11 @@ func (t titleRow) Clients() []compatClient {
 			out[n-1].Cells = append(out[n-1].Cells, c)
 			continue
 		}
-		out = append(out, compatClient{c.Client, clientIcons[c.Client], []compatCell{c}})
+		icon := clientIcons[c.Client]
+		if icon == "" && strings.HasSuffix(strings.ToLower(c.Client), " (recomp)") {
+			icon = "/static/clients/recomp.svg"
+		}
+		out = append(out, compatClient{c.Client, icon, []compatCell{c}})
 	}
 	return out
 }
@@ -791,15 +815,46 @@ func playTargetsOf(console string) []playTarget {
 }
 
 // titleRows pairs every title with its full client×OS grid, reports filled in.
-// ponytail: every title's dialog is rendered into the page; fetch it per title if the list grows into the thousands.
 func titleRows(reqs []store.Request, tallies []store.CompatTally, plays []core.PlayTally, links []store.ShopLink, playability []store.Playability) []titleRow {
+	return titleRowsWithRecomps(reqs, tallies, plays, links, playability, nil, nil)
+}
+
+// titleRowsWithRecomps pairs every title with its full client×OS grid including registered recomp rows.
+// ponytail: every title's dialog is rendered into the page; fetch it per title if the list grows into the thousands.
+func titleRowsWithRecomps(reqs []store.Request, tallies []store.CompatTally, plays []core.PlayTally, links []store.ShopLink, playability []store.Playability, recompClients []store.RecompClient, titleRecomps []store.TitleRecomp) []titleRow {
 	type key struct {
 		id         int64
 		client, os string
 	}
+	recompByID := make(map[string]store.RecompClient, len(recompClients))
+	recompBySlug := make(map[string]store.RecompClient, len(recompClients))
+	for _, rc := range recompClients {
+		if rc.Status != "active" {
+			continue
+		}
+		recompByID[rc.ClientID] = rc
+		recompBySlug[rc.Slug] = rc
+	}
+	recompsByReq := map[int64][]store.TitleRecomp{}
+	for _, tr := range titleRecomps {
+		if _, ok := recompByID[tr.ClientID]; ok {
+			recompsByReq[tr.RequestID] = append(recompsByReq[tr.RequestID], tr)
+		}
+	}
+
 	byKey := make(map[key]store.CompatTally, len(tallies))
+	extraClientsByReq := map[int64][]string{}
+	addExtraClient := func(reqID int64, label string) {
+		if !strings.HasSuffix(strings.ToLower(label), " (recomp)") {
+			return
+		}
+		if !slices.Contains(extraClientsByReq[reqID], label) {
+			extraClientsByReq[reqID] = append(extraClientsByReq[reqID], label)
+		}
+	}
 	for _, t := range tallies {
 		byKey[key{t.RequestID, t.Client, t.OS}] = t
+		addExtraClient(t.RequestID, t.Client)
 	}
 	// Playtime arrives keyed by title id and the core's tokens; one game can have several
 	// ids (regions, an update's), so it is added up per row.
@@ -815,7 +870,7 @@ func titleRows(reqs []store.Request, tallies []store.CompatTally, plays []core.P
 	playedBy := map[key]played{}
 	for _, p := range plays {
 		id, ok := byID[EvidenceID(p.TitleID)]
-		client, os := playClient(p.Client, p.OS)
+		client, os := playClientWithRecomps(p.Client, p.OS, recompBySlug)
 		if !ok || client == "" {
 			continue
 		}
@@ -824,6 +879,7 @@ func titleRows(reqs []store.Request, tallies []store.CompatTally, plays []core.P
 		cur.total += p.Total
 		cur.longest = max(cur.longest, p.Longest)
 		playedBy[k] = cur
+		addExtraClient(id, client)
 	}
 	linksOf := map[int64]map[string]string{}
 	for _, l := range links {
@@ -838,13 +894,16 @@ func titleRows(reqs []store.Request, tallies []store.CompatTally, plays []core.P
 			playOf[p.RequestID] = map[string]string{}
 		}
 		playOf[p.RequestID][p.Client] = p.Status
+		addExtraClient(p.RequestID, p.Client)
 	}
 	out := make([]titleRow, len(reqs))
 	for i, r := range reqs {
 		out[i].Request = r
 		out[i].links = linksOf[r.ID]
 		out[i].play = playOf[r.ID]
+		seenClient := map[string]bool{}
 		for _, p := range playTargetsOf(r.Console) {
+			seenClient[p.Client] = true
 			for _, os := range p.OSes {
 				k := key{r.ID, p.Client, os}
 				t, pl := byKey[k], playedBy[k]
@@ -852,14 +911,74 @@ func titleRows(reqs []store.Request, tallies []store.CompatTally, plays []core.P
 					pl.total, pl.longest >= verifySession || pl.total >= verifyTotal})
 			}
 		}
+		for _, tr := range recompsByReq[r.ID] {
+			rc := recompByID[tr.ClientID]
+			label := rc.CompatLabel()
+			out[i].Recomps = append(out[i].Recomps, titleRecompView{
+				ClientID:      rc.ClientID,
+				DisplayName:   rc.DisplayName,
+				CompatLabel:   label,
+				RepoURL:       rc.RepoURL,
+				TargetVersion: tr.TargetVersion,
+				Notes:         tr.Notes,
+			})
+			if seenClient[label] {
+				continue
+			}
+			seenClient[label] = true
+			for _, os := range recompOSColumns(rc.OSes) {
+				k := key{r.ID, label, os}
+				t, pl := byKey[k], playedBy[k]
+				out[i].Compat = append(out[i].Compat, compatCell{label, os, t.Works, t.Broken,
+					pl.total, pl.longest >= verifySession || pl.total >= verifyTotal})
+			}
+		}
+		extra := extraClientsByReq[r.ID]
+		sort.Strings(extra)
+		for _, label := range extra {
+			if seenClient[label] {
+				continue
+			}
+			seenClient[label] = true
+			for _, os := range osColumns {
+				k := key{r.ID, label, os}
+				t, pl := byKey[k], playedBy[k]
+				out[i].Compat = append(out[i].Compat, compatCell{label, os, t.Works, t.Broken,
+					pl.total, pl.longest >= verifySession || pl.total >= verifyTotal})
+			}
+		}
+	}
+	return out
+}
+
+func recompOSColumns(oses []string) []string {
+	if len(oses) == 0 {
+		return osColumns
+	}
+	name := map[string]string{"windows": "Windows", "macos": "macOS", "linux": "Linux", "android": "Android", "ios": "iOS"}
+	var out []string
+	for _, col := range osColumns {
+		for _, o := range oses {
+			if name[strings.ToLower(o)] == col {
+				out = append(out, col)
+				break
+			}
+		}
+	}
+	if len(out) == 0 {
+		return osColumns
 	}
 	return out
 }
 
 // playClient maps the core's client and OS tokens onto the grid's names. A console
-// session names no OS; an emulator that did not say which OS it ran on cannot be
-// placed in a column, so it is left out ("" client).
+// session names no OS; an emulator or recomp that did not say which OS it ran on
+// cannot be placed in a column, so it is left out ("" client).
 func playClient(client, os string) (string, string) {
+	return playClientWithRecomps(client, os, nil)
+}
+
+func playClientWithRecomps(client, os string, recompBySlug map[string]store.RecompClient) (string, string) {
 	consoles := map[string]string{"switch": "Switch", "wiiu": "Wii U", "3ds": "3DS"}
 	emulators := map[string]string{
 		"harbor":          "Harbor",
@@ -873,6 +992,17 @@ func playClient(client, os string) (string, string) {
 	}
 	if c, ok := emulators[client]; ok && oses[os] != "" {
 		return c, oses[os]
+	}
+	if core.IsRecompClient(client) && oses[os] != "" {
+		if rc, ok := recompBySlug[strings.ToLower(strings.TrimSpace(client))]; ok {
+			return rc.CompatLabel(), oses[os]
+		}
+		if lbl := core.ClientLabel("", client); lbl != "" {
+			if strings.HasSuffix(strings.ToLower(lbl), "(recomp)") {
+				return lbl, oses[os]
+			}
+			return lbl + " (Recomp)", oses[os]
+		}
 	}
 	return "", ""
 }

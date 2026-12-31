@@ -30,6 +30,7 @@ import (
 	"github.com/openpak/website/internal/discordlink"
 	"github.com/openpak/website/internal/erasure"
 	"github.com/openpak/website/internal/friendmiilink"
+	"github.com/openpak/website/internal/recomp"
 	"github.com/openpak/website/internal/i18n"
 	"github.com/openpak/website/internal/leaderboards"
 	"github.com/openpak/website/internal/logstore"
@@ -297,6 +298,9 @@ func run(log *slog.Logger) error {
 	} else {
 		log.Info("friendmii: FRIENDMII_OAUTH_CALLBACK not set; FriendMii linking is disabled")
 	}
+	recompSvc := recomp.New(db, sessions.CheckCSRF)
+	pageSrv.Recomp = recompSvc
+	apiSrv.Recomp = recompSvc
 	if !pageSrv.SSO.Enabled() {
 		log.Info("sso: no SSO_CLIENT_*_SECRET set; /account/sso is off")
 	}
