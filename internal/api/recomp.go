@@ -125,7 +125,8 @@ func (s *Server) handleRecompEndpoints(w http.ResponseWriter, r *http.Request) {
 	}
 	natHost := strings.TrimSpace(os.Getenv("RECOMP_SWITCH_NAT"))
 	if natHost == "" {
-		natHost = "nncs2.openpak.org"
+		// Canonical secondary nn-nncs host from netprofile/platforms.yml (distinct IP from switch.openpak.org).
+		natHost = "145.241.228.207"
 	}
 	resp := map[string]any{
 		"switch": map[string]any{
