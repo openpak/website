@@ -10,6 +10,12 @@ OpenPak's Website.
 | Image | `ghcr.io/openpak/website` |
 | Licence | AGPL-3.0-only |
 
+## Public lobby activity
+
+The account friends page, `GET /api/v1/me/friends` and the Community presence roster use the existing game audience rules. A visible title session starts as `connected`. The optional `game_activity` field changes to `lobby` only when the matching game's public directory lists that account. The friends API returns the field on the row and inside `presence`.
+
+The lookup reuses `COMMUNITY_LOBBY_URLS` and `NX_INTERNAL_KEY` with a shared 500 ms deadline. It requests no restricted scopes. Missing feeds, invalid rooms and timeouts leave the session connected. Run `go test ./internal/lobbies ./internal/api ./internal/pages` to check the behavior.
+
 ## What it serves
 
 | Endpoint | What |

@@ -433,6 +433,8 @@ var languages = map[string]Catalogue{
 		"friends.pending":                   "Pending",
 		"friends.online":                    "Online",
 		"friends.offline":                   "Offline",
+		"friends.connected":                 "Connected",
+		"friends.lobby":                     "In lobby",
 		"friends.ingame":                    "In a game",
 		"friends.session.since":             "Playing since",
 		"friends.accept":                    "Accept",

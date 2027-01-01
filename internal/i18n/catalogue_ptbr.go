@@ -411,6 +411,8 @@ var cataloguePTBR = Catalogue{
 	"friends.pending":                   "Pendente",
 	"friends.online":                    "Online",
 	"friends.offline":                   "Offline",
+	"friends.connected":                 "Conectado",
+	"friends.lobby":                     "Na sala",
 	"friends.ingame":                    "Em um jogo",
 	"friends.session.since":             "Jogando desde",
 	"friends.accept":                    "Aceitar",

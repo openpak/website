@@ -21,6 +21,7 @@ import (
 // Callers that need a fallback label can use the id when no name is known.
 // Live playing lists use the database catalogue instead.
 var titleNames = map[string]string{
+	"0100152000022000": "Mario Kart 8 Deluxe",
 	"0100ED9024EB8000": "Outbound",
 	"0100E65002BB8000": "Stardew Valley",
 	// Game servers keyed by an id the titles catalogue does not carry: Mario

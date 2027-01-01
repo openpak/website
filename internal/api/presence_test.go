@@ -125,7 +125,7 @@ func TestRosterPrivacy(t *testing.T) {
 			t.Fatal(r.Body.String())
 		}
 		out := do(t, s, "POST", path, a, map[string]any{"roster": true, "mode": "invisible"}).Body.String()
-		if strings.Contains(out, "moderator") != tc.listed || strings.Contains(out, "Stardew Valley") != tc.game || strings.Contains(out, "private-team") || strings.Contains(out, "admin") {
+		if strings.Contains(out, "moderator") != tc.listed || strings.Contains(out, "Stardew Valley") != tc.game || strings.Contains(out, "game_activity") != tc.game || strings.Contains(out, "private-team") || strings.Contains(out, "admin") {
 			t.Fatalf("%+v %s", tc, out)
 		}
 		if tc.rel == core.RelFriends && !tc.game && strings.Contains(do(t, s, "GET", "/api/v1/me/friends", a, nil).Body.String(), "title_id") {
@@ -515,5 +515,28 @@ func TestRosterConsoleAndEmulatorSessions(t *testing.T) {
 
 	if got := calls.Load(); got != 1 {
 		t.Fatalf("ActiveSessions calls = %d, want 1 within cache TTL", got)
+	}
+}
+
+func TestFriendPublicLobbyVisibility(t *testing.T) {
+	s, fc, _ := newTestAPI(t)
+	tok := mintFor(t, s, "a@x.test", "password-A-1")
+	const id = "acct-b@x.test"
+	fc.friends["acct-a@x.test"] = []string{id}
+	fc.presence = map[string]core.Presence{id: {Namespace: "switch", TitleID: "0100152000022000"}}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/internal/community/lobbies" || r.Header.Get("X-Community-Scope") != "" || r.Header.Get("X-Internal-Key") != "fixture" {
+			t.Error("expected a public roster request")
+			w.WriteHeader(403)
+			return
+		}
+		w.Write([]byte(`{"mario-kart-8-deluxe":[{"capacity":12,"players":["acct-b@x.test","other-player"]}]}`))
+	}))
+	defer server.Close()
+	t.Setenv("NX_INTERNAL_KEY", "fixture")
+	t.Setenv("COMMUNITY_LOBBY_URLS", `{"mario-kart-8-deluxe":"`+server.URL+`"}`)
+	body := do(t, s, "GET", "/api/v1/me/friends", tok, nil).Body.String()
+	if strings.Count(body, `"game_activity":"lobby"`) != 2 || strings.Contains(body, "other-player") {
+		t.Fatal("expected only the friend's public activity on both projections")
 	}
 }

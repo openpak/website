@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/openpak/website/internal/core"
+	"github.com/openpak/website/internal/lobbies"
 	"github.com/openpak/website/internal/pages"
 	"github.com/openpak/website/internal/store"
 )
@@ -394,8 +395,8 @@ func (s *Server) communityMembers(ctx context.Context, viewer string, includeOff
 	}
 
 	var (
-		titles     map[string]string
-		needTitles bool
+		titles       map[string]string
+		visibleGames = make(map[string]core.Presence)
 	)
 	for i, entry := range dir {
 		if !vis[i] {
@@ -406,11 +407,11 @@ func (s *Server) communityMembers(ctx context.Context, viewer string, includeOff
 			continue
 		}
 		if g, hasConsole := consoleMap[entry.AccountID]; hasConsole && p.CanShowGame() && (fri[i] || p.EffectiveAudience() == "community") && g.TitleID != "" {
-			needTitles = true
-			break
+			visibleGames[entry.AccountID] = g
 		}
 	}
-	if needTitles {
+	activity := lobbies.Activity(ctx, visibleGames)
+	if len(visibleGames) > 0 {
 		titles = pages.TitleCatalogue(ctx, s.DB)
 	}
 
@@ -469,6 +470,7 @@ func (s *Server) communityMembers(ctx context.Context, viewer string, includeOff
 		if hasConsole && p.CanShowGame() && (fri[i] || p.EffectiveAudience() == "community") && g.TitleID != "" {
 			if name, _ := pages.FriendGame(ctx, titles, g.Namespace, g.TitleID); name != "" {
 				row["game"] = name
+				row["game_activity"] = activity[entry.AccountID]
 			}
 		}
 		members = append(members, row)

@@ -1166,7 +1166,7 @@ paths:
       responses:
         '200':
           description: Selected mode, effective status, game audience and optional members with account_id, handle, avatar_url,
-            public role, status and permitted game title
+            public role, status and permitted game title with game_activity (connected or lobby)
           content:
             application/json:
               schema:
@@ -10562,13 +10562,17 @@ components:
             Display name of the client, or of the platform when the client is unknown:
             `Switch`, `Ryujinx`, `Eden`, `Citron`, `Wii U`, `3DS`, `Cemu`, `Azahar`. Show
             "<title_name> on <label>", or "Online on <label>" when there is no title.
+        game_activity:
+          type: string
+          enum: [connected, lobby]
+          description: A visible title session. Only verified public room membership yields lobby.
         title_name:
           type: string
           description: The title's name from the catalogue; empty when there is no title or nobody knows its name.
         presence:
           type: object
           description: The same presence fields again in one object (title_id, namespace, since, platform, client, label,
-            title_name).
+            title_name, game_activity).
       examples:
       - account_id: 3f1c…
         display_name: Leia
