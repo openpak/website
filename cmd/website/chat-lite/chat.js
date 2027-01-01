@@ -17,6 +17,36 @@
   var direct = true, busy = false, retryAt = 0;
   var latest = '', read = '', reading = false, retry = null;
   var alertsOn = true, alertsBusy = false, homeProof = '';
+  var readStates = {}, dmUnread = false, roomUnread = false, rowLast = {};
+  function newer(a, b) {
+    return id(a) && (!id(b) || a.length > b.length || (a.length === b.length && a > b));
+  }
+  function renderTabs() {
+    el('dm').className = (direct ? 'active' : '') + (dmUnread ? ' unread' : '');
+    el('rooms').className = (!direct ? 'active' : '') + (roomUnread ? ' unread' : '');
+  }
+  function refreshListDots() {
+    var any = false, btns = el('list').querySelectorAll('button');
+    for (var i = 0; i < btns.length; i++) {
+      var b = btns[i], cid = b.getAttribute('data-channel');
+      var u = newer(rowLast[cid], readStates[cid]);
+      if (u) any = true;
+      b.className = (cid === current ? 'active' : '') + (u ? ' unread' : '');
+    }
+    if (direct) dmUnread = any; else roomUnread = any;
+    renderTabs();
+  }
+  function fetchReadStates(done) {
+    request('GET', 'users/@me/openpak/read-states', null, function (s, d) {
+      if (s === 200 && d) {
+        if (d.read_states && typeof d.read_states === 'object') readStates = d.read_states;
+        dmUnread = !!d.dm_unread;
+        roomUnread = !!d.room_unread;
+        refreshListDots();
+      }
+      if (done) done();
+    });
+  }
   function renderAlerts() {
     var b = el('notify');
     if (!b) return;
@@ -71,7 +101,11 @@
     token = homeProof = el('who').textContent = el('list').textContent = el('title').textContent = '';
     alertsOn = true;
     alertsBusy = false;
+    readStates = {};
+    rowLast = {};
+    dmUnread = roomUnread = false;
     renderAlerts();
+    renderTabs();
     handoff.pending = null;
     el('login').hidden = false;
     el('app').hidden = true;
@@ -108,11 +142,12 @@
     if (sending) return;
     clear();
     direct = dm;
+    rowLast = {};
     label('list','');
     label('title',dm ? 'Direct messages' : 'Channels');
-    el('dm').className = dm ? 'active' : '';
-    el('rooms').className = dm ? '' : 'active';
+    renderTabs();
     status('Loading…');
+    fetchReadStates();
     request('GET',dm ? 'users/@me/channels' : 'guilds/'+guild+'/channels',null,function (s,rows) {
       if (s !== 200 || !Array.isArray(rows)) return status('Could not load chats. Try Refresh later.');
       if (!dm) rows.sort(function (a,b) { return rooms.indexOf(a.id)-rooms.indexOf(b.id); });
@@ -128,18 +163,19 @@
           if (row.guild_id !== guild || row.type !== 0 || rooms.indexOf(row.id) < 0) return;
           name = '# ' + row.name;
         }
+        if (id(row.last_message_id)) rowLast[row.id] = row.last_message_id;
         var btn = put(el('list'),'button',name);
+        btn.setAttribute('data-channel', row.id);
         btn.onclick = function () {
           if (sending || current === row.id) return;
           clear();
-          var old = el('list').querySelector('.active');
-          if (old) old.className = '';
-          btn.className = 'active';
           current = row.id;
+          refreshListDots();
           label('title',name);
           history();
         };
       });
+      refreshListDots();
       status(el('list').firstChild ? 'Choose a conversation.' : 'No conversations yet.');
     });
   }
@@ -159,15 +195,18 @@
   }
   function markRead() {
     var log = el('history'), through = latest;
-    if (!direct || !current || !through || reading || document.hidden || el('app').hidden || sending ||
+    if (!current || !through || reading || document.hidden || el('app').hidden || sending ||
         !atBottom(log) ||
         read.length > through.length || (read.length === through.length && read >= through)) return;
+    var cid = current;
     reading = true;
-    request('POST','channels/'+current+'/messages/'+through+'/ack',{},function (s) {
+    request('POST','channels/'+cid+'/messages/'+through+'/ack',{},function (s) {
       reading = false;
       if (s === 403 || s === 404) { clear(); status('Chat unavailable. Refresh the list.'); return; }
       if (s >= 200 && s < 300) {
         read = through;
+        if (newer(through, readStates[cid])) readStates[cid] = through;
+        refreshListDots();
         if (latest !== through) markRead();
       }
     });
@@ -253,7 +292,7 @@
   });
   el('rooms').onclick = function () { list(false); };
   el('dm').onclick = function () { list(true); };
-  el('reload').onclick = function () { if (current) history(); else list(direct); };
+  el('reload').onclick = function () { if (current) { fetchReadStates(); history(); } else list(direct); };
   // Never block HOME exit or persist the browser token.
   function revokeOnExit() {
     if (!token) return;

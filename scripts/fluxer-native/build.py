@@ -232,6 +232,13 @@ inject(subscribe, """  app.post(
     DefaultUserOnly,
     opSwitchHomeAlerts
   );
+  app.get(
+    "/users/@me/openpak/read-states",
+    RateLimitMiddleware(RateLimitConfigs.USER_PUSH_SUBSCRIBE),
+    LoginRequired,
+    DefaultUserOnly,
+    opSwitchReadStates
+  );
 """ + subscribe)
 ready = '      logger3.info("API service initialization complete");'
 inject(ready, ready + "\n      opStart();")

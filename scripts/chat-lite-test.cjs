@@ -80,11 +80,18 @@ const { chromium } = require('playwright-core'),
         return r.fulfill({ status: logoutStatus });
       }
       if (path.endsWith('/@me')) return reply({ id: wrongUser ? '456' : '123', username: 'Sam' });
+      if (path === '/api/v1/users/@me/openpak/read-states')
+        return reply({
+          read_states: { '42': '1582536474367098809', '1587104639143116800': '1582536474367098809' },
+          dm_unread: reads.length === 0,
+          room_unread: !reads.some(([, p]) => p.includes('/1587104639143116800/')),
+        });
       if (path.endsWith('/@me/channels'))
         return reply([
           {
             type: 1,
             id: '42',
+            last_message_id: '1582536474367098810',
             recipients: [{ id: '567', username: 'Taylor' }],
           },
         ]);
@@ -95,6 +102,7 @@ const { chromium } = require('playwright-core'),
             name: 'global',
             type: 0,
             guild_id: '1582520607717720065',
+            last_message_id: '1582536474367098810',
           })),
         );
       if (path.endsWith('/ack')) {
@@ -141,8 +149,14 @@ const { chromium } = require('playwright-core'),
     const click = (s) => p.click('#' + s);
     await click('start');
     assert.equal(await p.isVisible('#alerts'),false);
+    await p.waitForSelector('#list button.unread');
+    assert.equal(await p.locator('#dm.unread').count(), 1);
+    assert.equal(await p.locator('#rooms.unread').count(), 1);
     await Promise.all([ack(), click('list button')]);
     await p.waitForSelector('article');
+    assert.equal(await p.locator('#list button.unread').count(), 0);
+    assert.equal(await p.locator('#dm.unread').count(), 0);
+    assert.equal(await p.locator('#rooms.unread').count(), 1);
     assert.equal(await p.locator('article img').count(), 0);
     assert.match(await p.innerText('article'), /\[image\]/);
     assert.deepEqual(reads, [
@@ -232,11 +246,14 @@ const { chromium } = require('playwright-core'),
     await click('emoji');
     await click('rooms');
     assert.equal(await p.isVisible('#picker'), false);
-    await click('list button');
+    await p.waitForSelector('#list button.unread');
+    await Promise.all([ack(), click('list button')]);
     assert.equal(await p.locator('#list button').count(), 1);
     assert.equal(sends.length, 3);
     await p.waitForSelector('article');
-    assert.equal(reads.length, 6);
+    assert.equal(reads.length, 7);
+    assert.equal(await p.locator('#list button.unread').count(), 0);
+    assert.equal(await p.locator('#rooms.unread').count(), 0);
     deny = true;
     await click('reload');
     await p.waitForSelector('article', { state: 'detached' });
@@ -311,7 +328,7 @@ const { chromium } = require('playwright-core'),
     windowEnd = 0;
     assert.equal(await p.locator('#alerts, #alertsPanel').count(),0);
     await Promise.all([ack(), click('list button')]);
-    assert.equal(reads.length,7);
+    assert.equal(reads.length,8);
     console.log('PASS HOME opens conversations without an alert setup step');
     await click('out');
     assert.equal(await p.innerText('#who'), '');

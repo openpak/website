@@ -597,3 +597,54 @@ test('per-profile Switch HOME alerts toggle persists per link and fails closed o
   allowed = false;
   assert.equal((await call({proof: 'valid.profile.proof', enabled: false})).status, 403);
 });
+
+test('opSwitchReadStates reports DM and shared room unread flags and read states', async () => {
+  const roomA = 1587104639143116800n;
+  const dmA = 42n, dmB = 43n;
+  let member = true;
+  const readMap = new Map([[dmA, {lastMessageId: 100n}], [dmB, {lastMessageId: 200n}], [roomA, {lastMessageId: 300n}]]);
+  const services = {
+    userRepository: {
+      listPrivateChannels: async () => [
+        {id: dmA, type: 1, guildId: null, lastMessageId: 150n},
+        {id: dmB, type: 1, guildId: null, lastMessageId: 200n},
+      ],
+    },
+    ssoService: {guildRepository: {getMember: async () => member}},
+    channelRepository: {
+      channelData: {
+        findUnique: async cid => cid === roomA ? {id: roomA, guildId: 1582520607717720065n, type: 0, lastMessageId: 350n} : null,
+      },
+    },
+    readStateService: {getReadState: async (_, cid) => readMap.get(cid) ?? null},
+  };
+  const ctx = vm.createContext({
+    ChannelTypes: {DM: 1, GUILD_TEXT: 0},
+    RequestServices: function () { return services; },
+    createRequestCache: () => ({}),
+  });
+  vm.runInContext(source, ctx);
+  const run = (expired = false) => ctx.opSwitchReadStates({
+    header: (k, v) => { if (k === 'Cache-Control') assert.match(v, /no-store/); },
+    get: k => k === 'authSession' ? {userId: 2n, isExpiredSsoSession: () => expired} : (k === 'user' ? {id: 2n} : {}),
+    json: d => ({status: 200, body: d}),
+    body: (_, code) => ({status: code}),
+  });
+  let res = await run(false);
+  assert.equal(res.status, 200);
+  assert.equal(res.body.dm_unread, true);
+  assert.equal(res.body.room_unread, true);
+  assert.equal(res.body.read_states['42'], '100');
+  assert.equal(res.body.read_states['43'], '200');
+  assert.equal(res.body.read_states[String(roomA)], '300');
+  // Non-member does not expose guild room read states.
+  member = false;
+  readMap.set(dmA, {lastMessageId: 150n});
+  res = await run(false);
+  assert.equal(res.status, 200);
+  assert.equal(res.body.dm_unread, false);
+  assert.equal(res.body.room_unread, false);
+  assert.equal(res.body.read_states[String(roomA)], undefined);
+  // Expired session rejected.
+  assert.equal((await run(true)).status, 403);
+});

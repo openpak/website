@@ -619,7 +619,9 @@ status; each Switch profile can toggle notifications on or off for its own
 Switch link from HOME Chat via `POST /users/@me/openpak/switch-home-alerts`
 without affecting other Switch profiles or other devices. Toggling off
 advances the cursor silently so messages sent while muted are not replayed
-when re-enabled.
+when re-enabled. HOME Chat also reads `GET /users/@me/openpak/read-states`
+to display per-DM, per-channel and cross-tab unread dots and clears them
+on `/ack`.
 Each poll returns at most one alert, preferring a friend DM. Bursts can
 coalesce. Roll out the Community image and restart the service. No new
 console setup is needed for existing preview clients.

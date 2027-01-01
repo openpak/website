@@ -98,6 +98,52 @@ export async function opSwitchHomeAlerts(ctx) {
   });
 }
 
+// Return read-state message IDs and cross-tab unread flags for the signed-in
+// user's DMs and shared Switch Chat rooms so chat-lite can mark unread rows.
+export async function opSwitchReadStates(ctx) {
+  ctx.header('Cache-Control', 'private, no-store');
+  const session = ctx.get('authSession');
+  const user = ctx.get('user');
+  if (!session || !user || session.userId !== user.id || session.isExpiredSsoSession())
+    return ctx.body(null, 403);
+  const services = new RequestServices(ctx.get('apiContext'), null, createRequestCache());
+  const [dms, member] = await Promise.all([
+    services.userRepository.listPrivateChannels(user.id).catch(() => []),
+    services.ssoService.guildRepository.getMember(opChatGuild, user.id).catch(() => null),
+  ]);
+  const targets = [];
+  for (const ch of dms) {
+    if (ch?.type === ChannelTypes.DM && ch.guildId == null && ch.id) {
+      targets.push({id: ch.id, last: ch.lastMessageId ?? 0n, dm: true});
+    }
+  }
+  if (member) {
+    const rooms = await Promise.all(
+      [...opChatRooms].map(room => services.channelRepository.channelData.findUnique(room).catch(() => null))
+    );
+    for (const ch of rooms) {
+      if (ch?.guildId === opChatGuild && ch.type === ChannelTypes.GUILD_TEXT && opChatRooms.has(ch.id)) {
+        targets.push({id: ch.id, last: ch.lastMessageId ?? 0n, dm: false});
+      }
+    }
+  }
+  const states = await Promise.all(
+    targets.map(t => services.readStateService.getReadState(user.id, t.id).catch(() => null))
+  );
+  const read_states = {};
+  let dm_unread = false, room_unread = false;
+  for (let i = 0; i < targets.length; i++) {
+    const t = targets[i];
+    const lastRead = states[i]?.lastMessageId ?? 0n;
+    if (lastRead > 0n) read_states[String(t.id)] = String(lastRead);
+    if (t.last > 0n && lastRead < t.last) {
+      if (t.dm) dm_unread = true;
+      else room_unread = true;
+    }
+  }
+  return ctx.json({read_states, dm_unread, room_unread});
+}
+
 // Fluxer retains muted=true after a timed mute expires. A late poll must
 // also skip messages sent during the mute. Unknown expiry stays muted.
 function opDMMuted(settings, messageId) {
