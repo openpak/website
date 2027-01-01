@@ -30,6 +30,7 @@ type NativeBridge struct {
 	SetPicture        func(context.Context, string, string) error
 	SwitchEligibility func(context.Context, string) (handle, stage string, err error)
 	SwitchProfile     func(context.Context, string) (string, string)
+	SwitchTheme       func(context.Context, string) any
 	exchange          http.Handler
 	Provider          *Provider
 	Home              HomeDirectory
@@ -249,7 +250,13 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if login {
 			digest := sha256.Sum256([]byte("switch-alert-link-v1\x00" + link))
-			json.NewEncoder(w).Encode(map[string]string{"value": q.Actor, "link": hex.EncodeToString(digest[:])})
+			resp := map[string]any{"value": q.Actor, "link": hex.EncodeToString(digest[:])}
+			if b.SwitchTheme != nil {
+				if theme := b.SwitchTheme(ctx, account); theme != nil {
+					resp["theme"] = theme
+				}
+			}
+			json.NewEncoder(w).Encode(resp)
 			return
 		}
 		// Keep the account and link identifiers out of the community database.

@@ -621,7 +621,10 @@ without affecting other Switch profiles or other devices. Toggling off
 advances the cursor silently so messages sent while muted are not replayed
 when re-enabled. HOME Chat also reads `GET /users/@me/openpak/read-states`
 to display per-DM, per-channel and cross-tab unread dots and clears them
-on `/ack`.
+on `/ack`. Its default styling uses OpenPak's light/dark console palette,
+and `/switch-login` returns the signed-in account's equipped Rewards
+`openpak-theme/1` tokens when present so HOME Chat matches the account's
+active OpenPak theme (failing soft to the default palette).
 Each poll returns at most one alert, preferring a friend DM. Bursts can
 coalesce. Roll out the Community image and restart the service. No new
 console setup is needed for existing preview clients.

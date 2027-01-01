@@ -18,6 +18,21 @@
   var latest = '', read = '', reading = false, retry = null;
   var alertsOn = true, alertsBusy = false, homeProof = '';
   var readStates = {}, dmUnread = false, roomUnread = false, rowLast = {};
+  var themeData = null, themeVars = [], themeMedia = window.matchMedia && window.matchMedia('(prefers-color-scheme:dark)');
+  var themeColor = /^(#[0-9a-f]{3,8}|rgba?\(\s*\d{1,3}(\s*,\s*\d{1,3}){2}(\s*,\s*[0-9.]{1,6})?\s*\))$/i;
+  function paintTheme() {
+    var s = document.documentElement.style, m = themeData && (themeMedia && themeMedia.matches ? themeData.dark : themeData.light);
+    themeVars.forEach(function (k) { s.removeProperty(k); });
+    themeVars = [];
+    if (!m || typeof m !== 'object') return;
+    Object.keys(m).forEach(function (k) {
+      if (/^[a-z0-9-]{1,20}$/.test(k) && typeof m[k] === 'string' && themeColor.test(m[k])) {
+        s.setProperty('--' + k, m[k]); themeVars.push('--' + k);
+      }
+    });
+  }
+  function applyTheme(t) { themeData = t && t.light && t.dark ? t : null; paintTheme(); }
+  if (themeMedia && themeMedia.addEventListener) themeMedia.addEventListener('change', paintTheme);
   function newer(a, b) {
     return id(a) && (!id(b) || a.length > b.length || (a.length === b.length && a > b));
   }
@@ -104,6 +119,7 @@
     readStates = {};
     rowLast = {};
     dmUnread = roomUnread = false;
+    applyTheme(null);
     renderAlerts();
     renderTabs();
     handoff.pending = null;
@@ -124,6 +140,7 @@
     token = d.token;
     alertsOn = d.switch_alerts !== false;
     alertsBusy = false;
+    applyTheme(d.theme);
     el('start').disabled = true;
     label('code','');
     request('GET','users/@me',null,function (result,user) {
@@ -311,6 +328,7 @@
   el('out').onclick = function () {
     if (!token) return;
     clear();
+    applyTheme(null);
     el('app').hidden = true;
     request('POST','auth/logout',{},function (s) {
       reset(s === 200 || s === 204 ? 'Signed out.' :

@@ -3,6 +3,7 @@ package sso
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"github.com/openpak/website/internal/core"
 	"net"
@@ -362,6 +363,28 @@ func TestWarmDirectoryBeforeFirstSync(t *testing.T) {
 	}
 	if login("privateA") != 200 || login("privateB") != 403 {
 		t.Fatal("startup policy")
+	}
+	b.SwitchTheme = func(_ context.Context, accountID string) any {
+		if accountID == "privateA" {
+			return map[string]any{"id": "theme-test", "light": map[string]string{"paper": "#fafafa"}, "dark": map[string]string{"paper": "#101010"}}
+		}
+		return nil
+	}
+	req := httptest.NewRequest("POST", "/switch-login", strings.NewReader(`{"peer":"privateA"}`))
+	req = req.WithContext(context.WithValue(req.Context(), http.LocalAddrContextKey, &net.UnixAddr{Net: "unix"}))
+	w := httptest.NewRecorder()
+	b.ServeHTTP(w, req)
+	if w.Code != 200 {
+		t.Fatalf("theme login status %d", w.Code)
+	}
+	var themed struct {
+		Value string `json:"value"`
+		Theme struct {
+			ID string `json:"id"`
+		} `json:"theme"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &themed); err != nil || themed.Theme.ID != "theme-test" {
+		t.Fatalf("theme not returned: %q", w.Body.String())
 	}
 	b.Eligible = func(context.Context, string) (string, error) { return "", nil }
 	if login("privateA") != 403 {

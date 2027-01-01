@@ -246,7 +246,25 @@ func (s *Server) EquippedThemeTokens(ctx context.Context, session string) *Theme
 	if err != nil {
 		return nil
 	}
-	id := me.Equipped["theme"]
+	return s.themeTokensForID(ctx, me.Equipped["theme"])
+}
+
+// ConsoleEquippedThemeTokens resolves an account's equipped Rewards theme for console sign-in
+// without a browser session cookie. Fails soft to nil on any error or timeout.
+func (s *Server) ConsoleEquippedThemeTokens(ctx context.Context, accountID string) *ThemeTokens {
+	if s.Rewards == nil || accountID == "" {
+		return nil
+	}
+	tctx, cancel := context.WithTimeout(ctx, themeWait)
+	defer cancel()
+	me, err := s.Rewards.ConsoleMe(tctx, accountID)
+	if err != nil {
+		return nil
+	}
+	return s.themeTokensForID(tctx, me.Equipped["theme"])
+}
+
+func (s *Server) themeTokensForID(ctx context.Context, id string) *ThemeTokens {
 	if id == "" || !themeID.MatchString(id) {
 		return nil
 	}

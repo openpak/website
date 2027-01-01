@@ -49,7 +49,16 @@ const { chromium } = require('playwright-core'),
       if (path === '/api/v1/auth/openpak/switch-login') {
         assert.equal(u.host, 'lp1.nso.nintendo.net');
         assert.deepEqual(r.request().postDataJSON(), { proof: 'test.player.proof' });
-        return reply({ token: 'fixture', user_id: '123', switch_alerts: switchAlerts });
+        return reply({
+          token: 'fixture',
+          user_id: '123',
+          switch_alerts: switchAlerts,
+          theme: {
+            id: 'theme-ember',
+            light: { paper: '#faf5f0', accent: '#c2410c' },
+            dark: { paper: '#1c120d', accent: '#fb923c' },
+          },
+        });
       }
       if (path === '/api/v1/users/@me/openpak/switch-home-alerts') {
         assert.equal(u.host, 'lp1.nso.nintendo.net');
@@ -323,6 +332,7 @@ const { chromium } = require('playwright-core'),
     console.log('PASS HOME exit before startup, stalled profile, late result and retry');
     await p.waitForSelector('#list button');
     assert.equal(await p.innerText('#who'), 'Sam');
+    assert.ok(['#faf5f0', '#1c120d'].includes(await p.evaluate(() => document.documentElement.style.getPropertyValue('--paper'))));
     assert.deepEqual(await p.evaluate(()=>window.profileRequests.map(r=>r[2])),[3000,0]);
     deny = false;
     windowEnd = 0;
@@ -331,6 +341,7 @@ const { chromium } = require('playwright-core'),
     assert.equal(reads.length,8);
     console.log('PASS HOME opens conversations without an alert setup step');
     await click('out');
+    assert.equal(await p.evaluate(() => document.documentElement.style.getPropertyValue('--paper')), '');
     assert.equal(await p.innerText('#who'), '');
     await p.waitForSelector('#start:enabled');
     assert.equal(logouts, 2);

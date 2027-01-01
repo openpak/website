@@ -223,6 +223,19 @@ func (c *Client) Me(ctx context.Context, session string) (Me, error) {
 	return out, c.do(ctx, http.MethodGet, "/v1/me", user(session), nil, &out)
 }
 
+// ConsoleMe reads the points header and equipped slots for an account via the internal console route.
+func (c *Client) ConsoleMe(ctx context.Context, accountID string) (Me, error) {
+	var out Me
+	if c == nil || c.InternalKey == "" || accountID == "" {
+		return out, ErrUnavailable
+	}
+	hdr := map[string]string{
+		"X-Internal-Key":    c.InternalKey,
+		"X-OpenPak-Account": strings.ToLower(strings.TrimSpace(accountID)),
+	}
+	return out, c.do(ctx, http.MethodGet, "/internal/v1/console/me", hdr, nil, &out)
+}
+
 // Ledger reads the newest points entries.
 func (c *Client) Ledger(ctx context.Context, session string, limit int) ([]LedgerEntry, error) {
 	var out struct {

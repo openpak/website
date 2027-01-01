@@ -89,17 +89,19 @@ test('device sign-in derives the player and requires a live enrolled member', as
   const payload={proof:'sample.selected.profile'};
   let issued=0;
   const stages=[];
+  let lastReply=null;
   const scope=vm.createContext({UserFlags:{HAS_SESSION_STARTED:1n},getLogger:()=>({warn(o){assert.deepEqual(Object.keys(o),["stage"]);stages.push(o.stage)}}),opStarted:true,opLoginEnabled:true,opIssuer:'openpak',
     opSubject:async()=>sub,opSessionAllowed:async()=>true,isSignInRefused:()=>false,
-    opRPC:async(path,q)=>path==='/switch-login'&&q.peer===payload.proof?{value:sub}:{},
+    opRPC:async(path,q)=>path==='/switch-login'&&q.peer===payload.proof?{value:sub,theme:{id:'theme-harbor',light:{paper:'#f5f7f9'},dark:{paper:'#0b1c29'}}}:{},
     resolveSessionOrigin:()=>({}),createAuthSession:async(_,params)=>{
       assert.equal(params.authMethod,'sso');assert.equal(params.user.id,3n);assert.equal(params.user.flags,1n);issued++;return ['test'];}});
   vm.runInContext(source,scope);
   vm.runInContext(readFileSync(new URL('direct-messages.js',import.meta.url),'utf8'),scope);
   const call=()=>scope.opSwitchLogin({header:(_,v)=>assert.match(v,/no-store/),get:k=>vars[k],
     req:{header:name=>name==='content-length'?'50':'application/json',json:async()=>payload},
-    json:data=>data.user_id,body:(_,code)=>code});
+    json:data=>{lastReply=data;return data.user_id;},body:(_,code)=>code});
   assert.equal(await call(),'3');
+  assert.equal(lastReply.theme.id,'theme-harbor');
   let starts=0;
   vars.userRepository.findUnique=async()=>({id:3n,flags:0n});
   vars.rpcService={
