@@ -235,6 +235,45 @@ paths:
       responses:
         '200':
           description: Original acknowledgement
+  /staff/chat:
+    post:
+      tags: [Staff]
+      summary: Read or write messages in the configured private Fluxer Staff Chat channel
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: {action: history, limit: 50}
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: {type: string, enum: [history, send, edit, delete, pin, unpin]}
+                limit: {type: integer, minimum: 1, maximum: 100}
+                before: {type: string, description: String snowflake cursor for older messages}
+                after: {type: string, description: String snowflake cursor for newer messages}
+                content: {type: string}
+                message_id: {type: string, description: String snowflake message ID}
+                reply_to: {type: string, description: Optional string snowflake message ID to reply to}
+                nonce: {type: string, description: Optional client idempotency nonce}
+      responses:
+        '200':
+          description: Staff Chat channel metadata and messages
+        '403':
+          description: Staff access required or channel privacy verification failed
+        '503':
+          description: Staff Chat bridge is not configured
+  /staff/chat/stream:
+    get:
+      tags: [Staff]
+      summary: Stream live Staff Chat message events over Server-Sent Events
+      responses:
+        '200':
+          description: text/event-stream delivering ready, message, heartbeat, and revoked events
+        '403':
+          description: Staff access required
+        '503':
+          description: Staff Chat bridge is not configured
   /token:
     post:
       tags:

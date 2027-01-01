@@ -52,9 +52,16 @@ type Ticket struct {
 	DiscordUserID          string // Discord snowflake when opened from Discord (even if unlinked)
 	DiscordThreadID        string // staff #tickets Discord forum post thread id
 	DiscordHeaderMessageID string // starter message id inside DiscordThreadID
+	ManualHandoff          bool
+	HandoffBy              string
+	HandoffHandle          string
+	HandoffAt              *time.Time
 	CreatedAt              time.Time
 	UpdatedAt              time.Time
-	Messages               int // public messages, for the lists
+	Messages               int    // public messages, for the lists
+	LatestMessage          string // latest non-internal message excerpt
+	LatestFrom             string // "player" or "staff"
+	LatestMessageID        int64
 }
 
 // Attachment is a file kept on disk by internal/attachments; the row holds
@@ -109,6 +116,9 @@ type TicketStore interface {
 	UpdateTicket(ctx context.Context, id int64, status, assignee *string) (Ticket, error)
 	// SetTicketDiscord records the staff Discord forum post bound to a ticket.
 	SetTicketDiscord(ctx context.Context, id int64, threadID, headerMessageID string) error
+	// SetTicketPublicSender explicitly switches a ticket between default Pakka
+	// replies and manual human handoff without changing status or escalation.
+	SetTicketPublicSender(ctx context.Context, id int64, manual bool, actor, handle string) (Ticket, error)
 }
 
 // ValidateTicket checks what a person typed; the message names the field.
@@ -168,17 +178,28 @@ func init() {
 		ADD COLUMN IF NOT EXISTS discord_header_message_id text NOT NULL DEFAULT '';
 	CREATE INDEX IF NOT EXISTS tickets_discord_user_idx ON tickets(discord_user_id, updated_at DESC) WHERE discord_user_id <> '';
 	CREATE UNIQUE INDEX IF NOT EXISTS tickets_discord_thread_idx ON tickets(discord_thread_id) WHERE discord_thread_id <> '';`
+	migrations["0052_ticket_public_handoff"] = `ALTER TABLE tickets
+		ADD COLUMN IF NOT EXISTS manual_handoff boolean NOT NULL DEFAULT false,
+		ADD COLUMN IF NOT EXISTS handoff_by text NOT NULL DEFAULT '',
+		ADD COLUMN IF NOT EXISTS handoff_handle text NOT NULL DEFAULT '',
+		ADD COLUMN IF NOT EXISTS handoff_at timestamptz;`
 }
 
 const ticketCols = `t.id, t.account_id, t.display_name, t.email, t.subject, t.category, t.status, t.assignee,
 	t.discord_user_id, t.discord_thread_id, t.discord_header_message_id,
-	t.created_at, t.updated_at, (SELECT count(*) FROM ticket_messages m WHERE m.ticket_id = t.id AND NOT m.internal)`
+	t.manual_handoff, t.handoff_by, t.handoff_handle, t.handoff_at,
+	t.created_at, t.updated_at,
+	(SELECT count(*) FROM ticket_messages m WHERE m.ticket_id = t.id AND NOT m.internal),
+	COALESCE((SELECT left(m.body, 220) FROM ticket_messages m WHERE m.ticket_id = t.id AND NOT m.internal ORDER BY m.id DESC LIMIT 1), ''),
+	COALESCE((SELECT CASE WHEN m.staff THEN 'staff' ELSE 'player' END FROM ticket_messages m WHERE m.ticket_id = t.id AND NOT m.internal ORDER BY m.id DESC LIMIT 1), ''),
+	COALESCE((SELECT m.id FROM ticket_messages m WHERE m.ticket_id = t.id AND NOT m.internal ORDER BY m.id DESC LIMIT 1), 0)`
 
 func scanTicket(row pgx.Row) (Ticket, error) {
 	var t Ticket
 	err := row.Scan(&t.ID, &t.AccountID, &t.DisplayName, &t.Email, &t.Subject, &t.Category, &t.Status, &t.Assignee,
 		&t.DiscordUserID, &t.DiscordThreadID, &t.DiscordHeaderMessageID,
-		&t.CreatedAt, &t.UpdatedAt, &t.Messages)
+		&t.ManualHandoff, &t.HandoffBy, &t.HandoffHandle, &t.HandoffAt,
+		&t.CreatedAt, &t.UpdatedAt, &t.Messages, &t.LatestMessage, &t.LatestFrom, &t.LatestMessageID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return t, ErrNotFound
 	}
@@ -273,6 +294,26 @@ func (s *PG) SetTicketDiscord(ctx context.Context, id int64, threadID, headerMes
 		return ErrNotFound
 	}
 	return nil
+}
+
+func (s *PG) SetTicketPublicSender(ctx context.Context, id int64, manual bool, actor, handle string) (Ticket, error) {
+	var tagErr error
+	var rows int64
+	if manual {
+		tag, err := s.pool.Exec(ctx, `UPDATE tickets SET manual_handoff=true, handoff_by=$2, handoff_handle=$3, handoff_at=now() WHERE id=$1`,
+			id, actor, handle)
+		tagErr, rows = err, tag.RowsAffected()
+	} else {
+		tag, err := s.pool.Exec(ctx, `UPDATE tickets SET manual_handoff=false, handoff_by='', handoff_handle='', handoff_at=NULL WHERE id=$1`, id)
+		tagErr, rows = err, tag.RowsAffected()
+	}
+	if tagErr != nil {
+		return Ticket{}, tagErr
+	}
+	if rows == 0 {
+		return Ticket{}, ErrNotFound
+	}
+	return s.GetTicket(ctx, id)
 }
 
 // ListTickets: the person's own list newest first; the admin queue oldest
@@ -403,9 +444,23 @@ func (m *Memory) ticketLocked(id int64) (int, bool) {
 
 func (m *Memory) countLocked(t Ticket) Ticket {
 	t.Messages = 0
+	t.LatestMessage = ""
+	t.LatestFrom = ""
+	t.LatestMessageID = 0
 	for _, msg := range m.support.messages {
 		if msg.TicketID == t.ID && !msg.Internal {
 			t.Messages++
+			body := msg.Body
+			if len(body) > 220 {
+				body = body[:220]
+			}
+			t.LatestMessage = body
+			if msg.Staff {
+				t.LatestFrom = "staff"
+			} else {
+				t.LatestFrom = "player"
+			}
+			t.LatestMessageID = msg.ID
 		}
 	}
 	return t
@@ -494,6 +549,29 @@ func (m *Memory) SetTicketDiscord(_ context.Context, id int64, threadID, headerM
 	m.support.tickets[i].DiscordThreadID = threadID
 	m.support.tickets[i].DiscordHeaderMessageID = headerMessageID
 	return nil
+}
+
+func (m *Memory) SetTicketPublicSender(_ context.Context, id int64, manual bool, actor, handle string) (Ticket, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	i, ok := m.ticketLocked(id)
+	if !ok {
+		return Ticket{}, ErrNotFound
+	}
+	t := &m.support.tickets[i]
+	if manual {
+		now := time.Now().UTC()
+		t.ManualHandoff = true
+		t.HandoffBy = actor
+		t.HandoffHandle = handle
+		t.HandoffAt = &now
+	} else {
+		t.ManualHandoff = false
+		t.HandoffBy = ""
+		t.HandoffHandle = ""
+		t.HandoffAt = nil
+	}
+	return m.countLocked(*t), nil
 }
 
 func (m *Memory) ListTickets(_ context.Context, f TicketFilter, limit int) ([]Ticket, error) {

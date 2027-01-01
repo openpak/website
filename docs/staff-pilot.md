@@ -145,6 +145,14 @@ restart. The first snapshot establishes a baseline. No historical replay.
 
 The Staff ticket draft response keeps staff_summary separate from result. Only result belongs in the editable player reply.
 
+## Public ticket sender and manual handoff
+
+Every public ticket reply defaults to **Pakka** (`action: "reply"`). Claiming, assigning, escalating (`staff_escalated`), drafting or opening a T3 Code thread never changes public identity. Only an explicit `action: "handoff_human"` (audited in `admin_audit`) switches a ticket to the authenticated staff member's handle for `action: "personal_reply"`. Returning to Pakka (`action: "handoff_pakka"`) restores the default. Clients may supply `expected_sender_mode`, `expected_sender`, `target_status` (`waiting` or `closed`) and `last_message_id` so stale drafts or newer incoming player replies return `409` before sending or resolving.
+
+## Fluxer Staff Chat bridge
+
+`POST /api/v1/staff/chat` (`history`, `send`, `edit`, `delete`, `pin`, `unpin`) and `GET /api/v1/staff/chat/stream` (SSE) connect Staff Chat to OpenPak Community’s private staff channel. Live reads and writes fail closed (`503 staff_chat_unconfigured`) unless `WEBSITE_FLUXER_STAFF_CHANNEL_ID` (canonical STAFF `#chat`: `1582521815618551808` in guild `1582520607717720065`) and `WEBSITE_FLUXER_STAFF_TOKEN` are configured. All Fluxer snowflake IDs are serialized as strings end-to-end. Staff Chat uses individual staff identities and never falls back to a public channel.
+
 ## Community report reviewers
 
 Configure the [Fluxer reviewer socket](sso.md#fluxer-reviewer-authorization)

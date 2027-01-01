@@ -170,11 +170,38 @@ func TestStaffQueue(t *testing.T) {
 	if !strings.Contains(call("view", 200), "test note") || strings.Contains(do(t, s, "GET", "/api/v1/me/tickets/1", tok, nil).Body.String(), "test note") {
 		t.Fatal("note visibility")
 	}
+	// Personal reply is rejected until an explicit manual handoff is performed.
+	call("personal_reply", 403)
+	// Generic escalation / assignment must never unlock personal replies.
+	if rec := do(t, s, "POST", path, tok, map[string]any{"action": "reply", "id": 1, "message": "stale", "expected_sender_mode": "human"}); rec.Code != 409 {
+		t.Fatalf("expected 409 on mismatched expected_sender_mode, got %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := do(t, s, "POST", path, tok, map[string]any{"action": "handoff_human", "id": 1, "reason": "Manual escalation"}); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"public_sender":"@author1"`) {
+		t.Fatalf("handoff_human: %d %s", rec.Code, rec.Body.String())
+	}
+	// While in human handoff, sending a Pakka reply without returning to Pakka conflicts.
+	if rec := do(t, s, "POST", path, tok, map[string]any{"action": "reply", "id": 1, "message": "stale pakka"}); rec.Code != 409 {
+		t.Fatalf("expected 409 sending pakka during manual handoff, got %d %s", rec.Code, rec.Body.String())
+	}
 	call("personal_reply", 200)
 	if body := do(t, s, "GET", "/api/v1/me/tickets/1", tok, nil).Body.String(); !strings.Contains(body, `"sender":"@author1"`) || strings.Contains(body, "acct-a@x.test") {
 		t.Fatal(body)
 	}
-	call("close", 200)
+	// Returning to Pakka restores the default and blocks personal replies again.
+	if rec := do(t, s, "POST", path, tok, map[string]any{"action": "handoff_pakka", "id": 1}); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"public_sender":"Pakka"`) {
+		t.Fatalf("handoff_pakka: %d %s", rec.Code, rec.Body.String())
+	}
+	call("personal_reply", 403)
+	// Newer incoming player reply blocks closing when last_message_id is stale.
+	if rec := do(t, s, "POST", "/api/v1/me/tickets/1/messages", tok, map[string]string{"message": "Wait one more detail"}); rec.Code != http.StatusCreated {
+		t.Fatalf("player reply: %d", rec.Code)
+	}
+	if rec := do(t, s, "POST", path, tok, map[string]any{"action": "reply", "id": 1, "message": "Closing now", "target_status": "closed", "last_message_id": 1}); rec.Code != 409 || !strings.Contains(rec.Body.String(), `"newer_player_reply"`) {
+		t.Fatalf("expected 409 newer_player_reply, got %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := do(t, s, "POST", path, tok, map[string]any{"action": "reply", "id": 1, "message": "Closing after review", "target_status": "closed", "last_message_id": 1, "force": true}); rec.Code != 200 {
+		t.Fatalf("forced reply+close: %d %s", rec.Code, rec.Body.String())
+	}
 	call("reply", 400)
 	call("reopen", 200)
 	call("draft", 502)

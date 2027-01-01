@@ -149,11 +149,31 @@ func (s *Service) ResolveOpening(ctx context.Context, id, opening int64, body st
 
 // PersonalReply uses a server-resolved public handle. Keep the account ID private.
 func (s *Service) PersonalReply(ctx context.Context, id int64, actor, handle, body string) (store.TicketMessage, error) {
-	m, err := s.add(ctx, store.TicketMessage{TicketID: id, AuthorID: actor, Sender: "@" + strings.TrimPrefix(handle, "@"), Staff: true, Body: body}, nil, store.TicketWaiting)
-	if err == nil {
-		s.notifyFrom(ctx, id, m.Sender)
+	return s.PersonalReplyWithStatus(ctx, id, actor, handle, body, store.TicketWaiting)
+}
+
+// PersonalReplyWithStatus records a human-attributed public reply after explicit manual handoff
+// and mirrors it to Pakka/notifications under the same public handle.
+func (s *Service) PersonalReplyWithStatus(ctx context.Context, id int64, actor, handle, body, status string) (store.TicketMessage, error) {
+	if status == "" {
+		status = store.TicketWaiting
 	}
-	return m, err
+	m, err := s.add(ctx, store.TicketMessage{TicketID: id, AuthorID: actor, Sender: "@" + strings.TrimPrefix(handle, "@"), Staff: true, Body: body}, nil, status)
+	if err != nil {
+		return m, err
+	}
+	s.notifyFrom(ctx, id, m.Sender)
+	if t, err := s.DB.GetTicket(ctx, id); err == nil {
+		s.emit(ctx, TicketEvent{
+			Type:          "staff_reply",
+			Source:        "admin",
+			Ticket:        TicketToEvent(t),
+			Message:       MessageToEvent(m),
+			Actor:         actor,
+			NotifyDiscord: s.NotifyDiscordUserID(ctx, t),
+		})
+	}
+	return m, nil
 }
 
 // StaffReply is an operator's message (origin "admin"). internal notes change

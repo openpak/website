@@ -47,6 +47,7 @@ type TicketEventMessage struct {
 	ID             int64     `json:"id"`
 	TicketID       int64     `json:"ticket_id"`
 	AuthorID       string    `json:"author_id"`
+	Sender         string    `json:"sender,omitempty"`
 	Staff          bool      `json:"staff"`
 	Internal       bool      `json:"internal"`
 	Body           string    `json:"body"`
@@ -82,10 +83,18 @@ func TicketToEvent(t store.Ticket) TicketEventTicket {
 
 // MessageToEvent converts a store.TicketMessage to its wire representation.
 func MessageToEvent(m store.TicketMessage) *TicketEventMessage {
+	sender := ""
+	if m.Staff && !m.Internal {
+		sender = "Pakka"
+		if m.Sender != "" {
+			sender = m.Sender
+		}
+	}
 	return &TicketEventMessage{
 		ID:             m.ID,
 		TicketID:       m.TicketID,
 		AuthorID:       m.AuthorID,
+		Sender:         sender,
 		Staff:          m.Staff,
 		Internal:       m.Internal,
 		Body:           m.Body,

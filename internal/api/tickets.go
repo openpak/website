@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/openpak/website/internal/attachments"
+	"github.com/openpak/website/internal/discordlink"
 	"github.com/openpak/website/internal/store"
 	"github.com/openpak/website/internal/support"
 )
@@ -30,10 +32,41 @@ func (s *Server) registerTickets(mux *http.ServeMux) {
 	g("/me/community/staff/tickets/{id}/attachments/{message}", s.auth(s.handleStaffTicketAttachment))
 }
 
+func ticketPublicSender(t store.Ticket) (mode, name, avatar string) {
+	if t.ManualHandoff && strings.TrimSpace(t.HandoffHandle) != "" {
+		return "human", t.HandoffHandle, ""
+	}
+	return "pakka", "Pakka", "/static/pakka.png"
+}
+
 func ticketJSON(t store.Ticket) map[string]any {
-	return map[string]any{"id": t.ID, "subject": t.Subject, "category": t.Category, "status": t.Status,
-		"messages": t.Messages, "created_at": t.CreatedAt.UTC().Format(time.RFC3339),
-		"updated_at": t.UpdatedAt.UTC().Format(time.RFC3339)}
+	mode, sender, avatar := ticketPublicSender(t)
+	out := map[string]any{
+		"id":                   t.ID,
+		"subject":              t.Subject,
+		"category":             t.Category,
+		"status":               t.Status,
+		"messages":             t.Messages,
+		"public_sender_mode":   mode,
+		"public_sender":        sender,
+		"public_sender_avatar": avatar,
+		"manual_handoff":       t.ManualHandoff,
+		"created_at":           t.CreatedAt.UTC().Format(time.RFC3339),
+		"updated_at":           t.UpdatedAt.UTC().Format(time.RFC3339),
+	}
+	if t.HandoffAt != nil {
+		out["handoff_at"] = t.HandoffAt.UTC().Format(time.RFC3339)
+	}
+	if t.LatestMessage != "" {
+		out["latest_message"] = t.LatestMessage
+	}
+	if t.LatestFrom != "" {
+		out["latest_from"] = t.LatestFrom
+	}
+	if t.LatestMessageID > 0 {
+		out["latest_message_id"] = t.LatestMessageID
+	}
+	return out
 }
 
 func ticketMessageJSON(m store.TicketMessage) map[string]any {
@@ -45,8 +78,10 @@ func ticketMessageJSON(m store.TicketMessage) map[string]any {
 		"created_at": m.CreatedAt.UTC().Format(time.RFC3339), "attachment": nil}
 	if m.Staff && !m.Internal {
 		out["sender"] = "Pakka"
+		out["sender_avatar"] = "/static/pakka.png"
 		if m.Sender != "" {
 			out["sender"] = m.Sender
+			out["sender_avatar"] = ""
 		}
 	}
 	if m.Attachment.Key != "" {
@@ -245,8 +280,17 @@ func (s *Server) handleStaffTickets(w http.ResponseWriter, r *http.Request, tok 
 		return
 	}
 	var cmd struct {
-		Action, Message, Note, Status string
-		ID                            int64
+		Action             string `json:"action"`
+		Message            string `json:"message"`
+		Note               string `json:"note"`
+		Reason             string `json:"reason"`
+		Status             string `json:"status"`
+		TargetStatus       string `json:"target_status"`
+		ExpectedSenderMode string `json:"expected_sender_mode"`
+		ExpectedSender     string `json:"expected_sender"`
+		LastMessageID      int64  `json:"last_message_id"`
+		Force              bool   `json:"force"`
+		ID                 int64  `json:"id"`
 	}
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<10)).Decode(&cmd) != nil {
 		writeError(w, 400, "invalid request")
@@ -273,6 +317,26 @@ func (s *Server) handleStaffTickets(w http.ResponseWriter, r *http.Request, tok 
 	if e != nil {
 		writeError(w, 404, "ticket unavailable")
 		return
+	}
+	checkNewerPlayerReply := func() bool {
+		if cmd.LastMessageID <= 0 || cmd.Force {
+			return true
+		}
+		msgs, err := s.DB.TicketMessages(ctx, t.ID, false)
+		if err != nil {
+			return true
+		}
+		for i := len(msgs) - 1; i >= 0; i-- {
+			if !msgs[i].Staff && msgs[i].ID > cmd.LastMessageID {
+				writeJSON(w, http.StatusConflict, map[string]any{
+					"error":             "A newer player reply arrived while you were writing. Review it before resolving.",
+					"code":              "newer_player_reply",
+					"latest_message_id": msgs[i].ID,
+				})
+				return false
+			}
+		}
+		return true
 	}
 	switch cmd.Action {
 	case "view":
@@ -301,6 +365,9 @@ func (s *Server) handleStaffTickets(w http.ResponseWriter, r *http.Request, tok 
 				ticket["creator"] = map[string]string{"handle": acct.Handle, "avatar_url": s.avatarURL(ctx, acct.ID)}
 			}
 		}
+		if t.ManualHandoff && t.HandoffBy != "" {
+			ticket["public_sender_avatar"] = s.avatarURL(ctx, t.HandoffBy)
+		}
 		if bridge, ok := s.Support.Bridge.(*support.PakkaBridge); ok && bridge != nil {
 			stCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 			if st, err := bridge.AssistWithNote(stCtx, t.ID, tok.AccountID, "t3_status", ""); err == nil && st.Status == "opened" {
@@ -316,29 +383,180 @@ func (s *Server) handleStaffTickets(w http.ResponseWriter, r *http.Request, tok 
 		}
 		writeJSON(w, 200, map[string]any{"ticket": ticket, "messages": rows})
 		return
+	case "player_context":
+		role, _ := ctx.Value(staffRoleKey{}).(string)
+		if role == "" {
+			role = s.Chat.CommunityRole(ctx, tok.AccountID)
+		}
+		if role != "admin" && role != "moderator" {
+			writeError(w, 403, "moderator access required")
+			return
+		}
+		if t.AccountID == "" || strings.HasPrefix(t.AccountID, "discord:") || s.Identity == nil {
+			writeJSON(w, 200, map[string]any{"player": nil})
+			return
+		}
+		acct, err := s.Identity.GetAccount(ctx, t.AccountID)
+		if err != nil || acct.ID != t.AccountID {
+			writeJSON(w, 200, map[string]any{"player": nil})
+			return
+		}
+		if s.DB.AddAudit(ctx, tok.AccountID, "staff.ticket_player_context", fmt.Sprintf("ticket=%d account=%s", t.ID, acct.ID)) != nil {
+			writeError(w, 503, "audit unavailable")
+			return
+		}
+		out := map[string]any{
+			"account_id": acct.ID,
+			"handle":     acct.Handle,
+			"status":     acct.Status,
+			"role":       s.Chat.CommunityRole(ctx, acct.ID),
+			"avatar_url": s.avatarURL(ctx, acct.ID),
+		}
+		if modInfo, ok := s.Chat.MemberModeration(ctx, acct.ID); ok {
+			out["recent_actions"] = modInfo.RecentActions
+			out["warnings_count"] = modInfo.WarningsCount
+			out["restricted"] = modInfo.Restricted
+		}
+		if list, err := s.DB.ListTickets(ctx, store.TicketFilter{AccountID: acct.ID}, 25); err == nil {
+			tks := make([]any, 0, len(list))
+			for _, tk := range list {
+				if tk.AccountID == acct.ID {
+					tks = append(tks, ticketJSON(tk))
+				}
+			}
+			out["tickets"] = tks
+		}
+		if db, ok := s.DB.(store.StaffQueue); ok && discordlink.ValidID(s.DiscordGuildID) {
+			if link, err := s.DB.DiscordLinkByAccount(ctx, acct.ID); err == nil && link.AccountID == acct.ID && discordlink.ValidID(link.DiscordID) && !link.LinkedAt.IsZero() {
+				if rows, err := db.DiscordReports(ctx, s.DiscordGuildID); err == nil {
+					reps := []any{}
+					for _, v := range rows {
+						if v.GuildID == s.DiscordGuildID && v.SubjectID == link.DiscordID && !v.CreatedAt.Before(link.LinkedAt) {
+							reps = append(reps, map[string]any{"id": v.ID, "status": v.Status, "reason": v.Reason, "created_at": v.CreatedAt})
+						}
+					}
+					out["reports"] = reps
+				}
+			}
+		}
+		writeJSON(w, 200, map[string]any{"player": out})
+		return
+	case "handoff_human":
+		if t.Status == store.TicketClosed {
+			writeError(w, 400, "open ticket required")
+			return
+		}
+		if s.Identity == nil || t.DiscordUserID != "" {
+			writeError(w, 403, "personal handoff unavailable for this ticket")
+			return
+		}
+		acct, err := s.Identity.GetAccount(ctx, tok.AccountID)
+		if err != nil || acct.ID != tok.AccountID || acct.Status != "active" || strings.TrimSpace(acct.Handle) == "" {
+			writeError(w, 403, "staff handle required")
+			return
+		}
+		handle := "@" + strings.TrimPrefix(strings.TrimSpace(acct.Handle), "@")
+		reason := strings.TrimSpace(cmd.Reason)
+		if len(reason) > 500 {
+			writeError(w, 400, "reason too long")
+			return
+		}
+		updated, err := s.DB.SetTicketPublicSender(ctx, t.ID, true, tok.AccountID, handle)
+		if err != nil {
+			writeError(w, 503, "handoff failed")
+			return
+		}
+		_ = s.DB.AddAudit(ctx, tok.AccountID, "ticket.handoff.human", fmt.Sprintf("ticket=%d sender=%q reason=%q", t.ID, handle, reason))
+		tk := ticketJSON(updated)
+		tk["public_sender_avatar"] = s.avatarURL(ctx, tok.AccountID)
+		writeJSON(w, 200, map[string]any{"ok": true, "ticket": tk})
+		return
+	case "handoff_pakka":
+		reason := strings.TrimSpace(cmd.Reason)
+		if len(reason) > 500 {
+			writeError(w, 400, "reason too long")
+			return
+		}
+		updated, err := s.DB.SetTicketPublicSender(ctx, t.ID, false, tok.AccountID, "")
+		if err != nil {
+			writeError(w, 503, "handoff reset failed")
+			return
+		}
+		_ = s.DB.AddAudit(ctx, tok.AccountID, "ticket.handoff.pakka", fmt.Sprintf("ticket=%d reason=%q", t.ID, reason))
+		writeJSON(w, 200, map[string]any{"ok": true, "ticket": ticketJSON(updated)})
+		return
 	case "reply", "note", "personal_reply":
 		if t.Status == store.TicketClosed || strings.TrimSpace(cmd.Message) == "" {
 			writeError(w, 400, "open ticket and message required")
 			return
 		}
-		if cmd.Action == "personal_reply" {
-			if s.Identity == nil || t.DiscordUserID != "" {
-				writeError(w, 403, "personal reply unavailable")
+		targetStatus := ""
+		if cmd.Action != "note" {
+			if cmd.TargetStatus != "" && cmd.TargetStatus != store.TicketWaiting && cmd.TargetStatus != store.TicketClosed {
+				writeError(w, 400, "invalid target status")
 				return
 			}
-			acct, err := s.Identity.GetAccount(ctx, tok.AccountID)
-			if err != nil || acct.ID != tok.AccountID || acct.Status != "active" || strings.TrimSpace(acct.Handle) == "" {
-				writeError(w, 403, "staff handle required")
+			targetStatus = cmd.TargetStatus
+			currentMode, currentSender, _ := ticketPublicSender(t)
+			if (cmd.ExpectedSenderMode != "" && cmd.ExpectedSenderMode != currentMode) ||
+				(cmd.ExpectedSender != "" && cmd.ExpectedSender != currentSender) {
+				writeJSON(w, http.StatusConflict, map[string]any{
+					"error":               "Public sender changed while drafting. Review the sender before sending.",
+					"code":                "sender_changed",
+					"current_sender_mode": currentMode,
+					"current_sender":      currentSender,
+				})
 				return
 			}
-			_, e = s.Support.PersonalReply(ctx, t.ID, tok.AccountID, acct.Handle, cmd.Message)
-			break
+			if cmd.Action == "personal_reply" {
+				if currentMode != "human" {
+					writeError(w, 403, "manual handoff required before replying under a personal staff identity")
+					return
+				}
+				if s.Identity == nil || t.DiscordUserID != "" {
+					writeError(w, 403, "personal reply unavailable")
+					return
+				}
+				acct, err := s.Identity.GetAccount(ctx, tok.AccountID)
+				if err != nil || acct.ID != tok.AccountID || acct.Status != "active" || strings.TrimSpace(acct.Handle) == "" {
+					writeError(w, 403, "staff handle required")
+					return
+				}
+				if targetStatus == store.TicketClosed && !checkNewerPlayerReply() {
+					return
+				}
+				_, e = s.Support.PersonalReplyWithStatus(ctx, t.ID, tok.AccountID, acct.Handle, cmd.Message, targetStatus)
+				if e == nil {
+					_ = s.DB.AddAudit(ctx, tok.AccountID, "ticket.reply.human", fmt.Sprintf("ticket=%d handle=%q status=%s", t.ID, "@"+strings.TrimPrefix(acct.Handle, "@"), targetStatus))
+				}
+				break
+			}
+			if currentMode != "pakka" {
+				writeJSON(w, http.StatusConflict, map[string]any{
+					"error":               "This ticket is in manual human handoff. Return to Pakka or review sender before sending.",
+					"code":                "sender_changed",
+					"current_sender_mode": currentMode,
+					"current_sender":      currentSender,
+				})
+				return
+			}
+			if targetStatus == store.TicketClosed && !checkNewerPlayerReply() {
+				return
+			}
 		}
-		_, e = s.Support.StaffReply(ctx, t.ID, tok.AccountID, cmd.Message, cmd.Action == "note", nil, "")
-	case "close", "reopen":
+		_, e = s.Support.StaffReply(ctx, t.ID, tok.AccountID, cmd.Message, cmd.Action == "note", nil, targetStatus)
+		if e == nil && cmd.Action == "reply" {
+			_ = s.DB.AddAudit(ctx, tok.AccountID, "ticket.reply.pakka", fmt.Sprintf("ticket=%d status=%s", t.ID, targetStatus))
+		}
+	case "close", "reopen", "waiting":
+		if cmd.Action == "close" && !checkNewerPlayerReply() {
+			return
+		}
 		status := store.TicketClosed
 		if cmd.Action == "reopen" {
 			status = store.TicketOpen
+		} else if cmd.Action == "waiting" {
+			status = store.TicketWaiting
 		}
 		_, e = s.Support.UpdateFrom(ctx, "admin", t.ID, tok.AccountID, &status, nil)
 	case "t3_status":

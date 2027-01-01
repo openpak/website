@@ -100,6 +100,7 @@ type Server struct {
 	FluxerHandle      func(context.Context, string) (string, error)
 	CommunitySubject  func(string) string
 	CommunityDMSocket string
+	staffChat         staffChatHub
 	// Voice is the voice-chat hub (rooms and signaling); Gatherings finds the
 	// game room of an account, nil when no title server is configured.
 	Voice      *voice.Hub
