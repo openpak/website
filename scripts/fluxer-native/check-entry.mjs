@@ -4,6 +4,19 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 const entry = readFileSync(process.argv[2], 'utf8');
+const importLine = entry.split('\n').find((line) => line.includes('getAuthSessionByToken,'));
+assert(importLine, 'missing chunk-SDOHEAL7 import line');
+const imported = new Set(importLine.match(/\bop[A-Z][A-Za-z0-9_]*\b/g) ?? []);
+const routeMatches = [...entry.matchAll(/app\.post\(\s*"[^"]*\/openpak\/[^"]*"[\s\S]*?\);/g)];
+assert(routeMatches.length > 0, 'missing injected OpenPak routes');
+for (const [block] of routeMatches) {
+  for (const handler of block.match(/\bop[A-Z][A-Za-z0-9_]*\b/g) ?? []) {
+    assert(imported.has(handler), `injected handler ${handler} missing from AppEntrypoint import`);
+  }
+}
+for (const required of ['opStart', 'opCredentialAllowed']) {
+  assert(imported.has(required), `${required} missing from AppEntrypoint import`);
+}
 const start = entry.indexOf('async function authenticateAttachmentMediaToken(ctx)');
 const end = entry.indexOf('// src/api/middleware/NetworkBlockExemptionMiddleware.ts', start);
 assert(start >= 0 && end > start);
