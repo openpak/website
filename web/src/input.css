@@ -726,6 +726,23 @@
   .stile .sline { color: var(--ink-2); }
   .stile .sgames { color: var(--muted); font-size: .85rem; }
   .stile .sgames span { font-weight: 700; color: var(--ink-2); }
+  /* /sites: independent partner integrations, visually separated from first-party Open sites. */
+  .spartners { margin-top: 2.75rem; padding-top: 2rem; border-top: 1px solid var(--line); }
+  .spartners-head h2 { margin: 0 0 0.35rem; }
+  .spartners-sub { color: var(--muted); max-width: 46rem; margin: 0 0 1.25rem; }
+  .plist { display: flex; flex-direction: column; gap: 14px; list-style: none; margin: 0; padding: 0; }
+  .pcard { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 18px; padding: 16px 18px; }
+  .pcard .pmark { flex: none; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 14px; overflow: hidden; background: var(--paper-2); }
+  .pcard .pmark > img { width: 56px; height: 56px; object-fit: contain; }
+  .pcard .pbody { flex: 1 1 16rem; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .pcard .ptitle { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+  .pcard .ptitle h3 { margin: 0; font-size: 1.1rem; }
+  .pcard .ptitle h3 a { color: var(--ink); text-decoration: none; }
+  .pcard .ptitle h3 a:hover { text-decoration: underline; }
+  .pcard .phost { font-size: .82rem; font-weight: 600; color: var(--muted); }
+  .pcard .pline { margin: 0; color: var(--ink-2); }
+  .pcard .pacts { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+  @media (max-width: 40rem) { .pcard .pacts { margin-left: 0; width: 100%; } }
   /* Catalogue names stay readable even when the icon is missing or fails to load. */
   #titles-list.gtiles { grid-template-columns: repeat(auto-fill, minmax(min(100%, 10.5rem), 1fr)); gap: 16px; }
   #titles-list.gtiles .gtile, #titles-list.gtiles .admin .field { min-width: 0; }

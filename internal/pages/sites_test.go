@@ -119,3 +119,44 @@ func TestSiteFor(t *testing.T) {
 		}
 	}
 }
+
+func TestSitesPartnerIntegrations(t *testing.T) {
+	s, _, _ := newTestServer(t)
+	get := func(lang string) string {
+		t.Helper()
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest(http.MethodGet, "/sites", nil)
+		r.Header.Set("Accept-Language", lang)
+		s.Handler().ServeHTTP(w, r)
+		if w.Code != http.StatusOK {
+			t.Fatalf("/sites (%s): %d", lang, w.Code)
+		}
+		return w.Body.String()
+	}
+
+	// Hidden when FriendMii integration is not configured.
+	unconfigured := get("en")
+	if strings.Contains(unconfigured, "friendmii.cc") || strings.Contains(unconfigured, `id="partners-h"`) {
+		t.Fatalf("/sites should hide Integrations when no partners are configured")
+	}
+
+	// Shown with clear separation and localized copy across all locales when configured.
+	s.FriendMii = newTestFriendMii(t)
+	for _, lang := range i18n.Supported() {
+		body := get(lang)
+		for _, want := range []string{
+			`id="partners-h"`,
+			`href="https://friendmii.cc" rel="noopener"`,
+			`href="/account#friendmii"`,
+			`/static/sites/friendmii.webp`,
+			`friendmii.cc`,
+		} {
+			if !strings.Contains(body, want) {
+				t.Errorf("/sites (%s) missing %q", lang, want)
+			}
+		}
+		if strings.Contains(body, "sites.partners.") {
+			t.Errorf("/sites (%s) has untranslated partner copy", lang)
+		}
+	}
+}

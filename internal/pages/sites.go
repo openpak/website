@@ -41,9 +41,9 @@ var titleSites = map[[2]string]string{
 	{"Super Mario Maker for Nintendo 3DS", "3DS"}: "openmaker",
 	{"Super Mario Maker", "3DS"}:                  "openmaker",
 	{"Super Mario Maker 2", "Switch"}:             "openmaker",
-	{"Super Smash Bros. Ultimate", "Switch"}:    "opensmash",
-	{"Animal Crossing: New Horizons", "Switch"}: "opencrossing",
-	{"DOOM + DOOM II", "Switch"}:                "opendoom",
+	{"Super Smash Bros. Ultimate", "Switch"}:      "opensmash",
+	{"Animal Crossing: New Horizons", "Switch"}:   "opencrossing",
+	{"DOOM + DOOM II", "Switch"}:                  "opendoom",
 }
 
 // siteFor is the Open site for a title, nil when it has none.
@@ -60,12 +60,36 @@ func siteFor(name, console string) *openSite {
 	return nil
 }
 
-// handleSites is /sites, the directory of the Open sites.
+// partnerSite is an independent third-party service that integrates with OpenPak accounts.
+// Key selects the copy (sites.partners.<key>.line) and the mark under /static/sites.
+type partnerSite struct {
+	Key, Name, Host, URL, AccountPath string
+}
+
+// Mark is the partner's icon under /static/sites.
+func (p partnerSite) Mark() string { return "/static/sites/" + p.Key + ".webp" }
+
+func (s *Server) partnerSites() []partnerSite {
+	var out []partnerSite
+	if s.FriendMii != nil {
+		out = append(out, partnerSite{
+			Key:         "friendmii",
+			Name:        "FriendMii",
+			Host:        "friendmii.cc",
+			URL:         "https://friendmii.cc",
+			AccountPath: "/account#friendmii",
+		})
+	}
+	return out
+}
+
+// handleSites is /sites, the directory of the Open sites and configured partner integrations.
 func (s *Server) handleSites(w http.ResponseWriter, r *http.Request) {
 	v := s.viewerOf(w, r)
 	d := s.data(r, v, i18n.T(i18n.FromRequest(r), "sites.title"))
 	s.render(w, http.StatusOK, "sites.html", struct {
 		baseData
-		Sites []openSite
-	}{d, openSites})
+		Sites    []openSite
+		Partners []partnerSite
+	}{d, openSites, s.partnerSites()})
 }

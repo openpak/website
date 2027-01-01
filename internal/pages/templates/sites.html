@@ -25,4 +25,33 @@
     {{end}}
   </ul>
 </section>
+{{if .Partners}}
+<section class="spartners" aria-labelledby="partners-h">
+  <div class="spartners-head">
+    <h2 id="partners-h">{{t .Lang "sites.partners.title"}}</h2>
+    <p class="spartners-sub">{{t .Lang "sites.partners.sub"}}</p>
+  </div>
+  <ul class="plist">
+    {{range .Partners}}
+    {{$line := printf "sites.partners.%s.line" .Key}}
+    <li class="card pcard">
+      <a class="pmark" href="{{.URL}}" rel="noopener" aria-label="{{.Name}}">
+        <img src="{{.Mark}}?v={{$.Asset}}" alt="" width="56" height="56">
+      </a>
+      <div class="pbody">
+        <div class="ptitle">
+          <h3><a href="{{.URL}}" rel="noopener">{{.Name}}</a></h3>
+          <span class="phost">{{.Host}}</span>
+        </div>
+        <p class="pline">{{t $.Lang $line}}</p>
+      </div>
+      <div class="pacts">
+        {{if .AccountPath}}<a class="btn" href="{{.AccountPath}}">{{t $.Lang "sites.partners.link"}}</a>{{end}}
+        <a class="btn" href="{{.URL}}" rel="noopener">{{printf (t $.Lang "sites.partners.visit") .Name}}</a>
+      </div>
+    </li>
+    {{end}}
+  </ul>
+</section>
+{{end}}
 {{template "footer" .}}

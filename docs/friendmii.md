@@ -24,7 +24,8 @@ confirmation handoff page (`/auth/openpak/start`) and a webhook receiver
 - Linking requires an active, email-verified, adult, unsupervised OpenPak account
   with a `@handle`. Avatar URL sharing is opt-in on the consent screen.
 - On OpenPak, the FriendMii link appears privately under
-  **Account → Linked platforms** (`#friendmii`) and via `GET`/`DELETE /api/v1/me/friendmii`.
+  **Account → Linked platforms** (`#friendmii`) and via `GET`/`DELETE /api/v1/me/friendmii`,
+  and FriendMii is listed under the **Integrations** section on `/sites` when configured.
 - Unlinking, banning, deleting, or erasing an account on OpenPak removes the link
   and enqueues a signed `link.revoked` event in `partner_webhook_outbox` (retried
   with exponential backoff up to 24 hours). Any subsequent `GET .../profile` for a
