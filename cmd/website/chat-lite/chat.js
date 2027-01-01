@@ -16,6 +16,16 @@
   var token = '', handoff = {}, timer, epoch = 0, current = '', sending = false;
   var direct = true, busy = false, retryAt = 0;
   var latest = '', read = '', reading = false, retry = null;
+  var alertsOn = true, alertsBusy = false, homeProof = '';
+  function renderAlerts() {
+    var b = el('notify');
+    if (!b) return;
+    b.hidden = !home || !token;
+    b.disabled = alertsBusy;
+    b.className = alertsOn ? 'active' : '';
+    b.setAttribute('aria-pressed', String(alertsOn));
+    b.textContent = alertsOn ? 'Alerts: On' : 'Alerts: Off';
+  }
   function id(s) { return typeof s === 'string' && /^[1-9][0-9]{0,19}$/.test(s); }
   function status(s) { label('status',s); }
   function request(method, path, body, done) {
@@ -58,7 +68,10 @@
   }
   function reset(message) {
     clear();
-    token = el('who').textContent = el('list').textContent = el('title').textContent = '';
+    token = homeProof = el('who').textContent = el('list').textContent = el('title').textContent = '';
+    alertsOn = true;
+    alertsBusy = false;
+    renderAlerts();
     handoff.pending = null;
     el('login').hidden = false;
     el('app').hidden = true;
@@ -75,6 +88,8 @@
   function enter(d) {
     handoff.pending = null;
     token = d.token;
+    alertsOn = d.switch_alerts !== false;
+    alertsBusy = false;
     el('start').disabled = true;
     label('code','');
     request('GET','users/@me',null,function (result,user) {
@@ -85,6 +100,7 @@
       label('who',user.username);
       el('login').hidden = true;
       el('app').hidden = false;
+      renderAlerts();
       list(true);
     });
   }
@@ -285,6 +301,7 @@
         if (typeof proof !== 'string' || proof.length > 16384 ||
             !/^[\w-]+\.[\w-]+\.[\w-]+$/.test(proof)) return failed();
         clearTimeout(timer);
+        homeProof = proof;
         label('notice','Connecting to OpenPak Chat…');
         request('POST','auth/openpak/switch-login',{proof:proof},function (s,d) {
           if (s !== 200 || !d || !id(d.user_id) || typeof d.token !== 'string' ||
@@ -342,6 +359,28 @@
     ready();
   }
   if (home) {
+    var nb = el('notify');
+    if (nb) nb.onclick = function () {
+      if (!token || alertsBusy) return;
+      var next = !alertsOn;
+      alertsBusy = true; renderAlerts();
+      function send(p) {
+        if (typeof p !== 'string' || p.length > 16384 || !/^[\w-]+\.[\w-]+\.[\w-]+$/.test(p)) {
+          alertsBusy = false; renderAlerts(); return status('Could not update alerts.');
+        }
+        homeProof = p;
+        request('POST','users/@me/openpak/switch-home-alerts',{proof:p,enabled:next},function (s,d) {
+          alertsBusy = false;
+          if (s === 200 && d && typeof d.enabled === 'boolean') {
+            alertsOn = d.enabled; renderAlerts();
+            status(alertsOn ? 'Switch alerts on for this profile.' : 'Switch alerts off for this profile.');
+          } else { renderAlerts(); status('Could not update alerts.'); }
+        });
+      }
+      try {
+        window.nx.lhub.requestNaIdToken(3000,8000).then(function (r) { send((r && r.token) || homeProof); }, function () { send(homeProof); });
+      } catch (ignore) { send(homeProof); }
+    };
     var leave = put(el('login'),'button','Close Chat');
     leave.id = 'leave';
     leave.onclick = function () {

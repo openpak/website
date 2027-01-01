@@ -182,10 +182,11 @@ func TestNativeBridge(t *testing.T) {
 	login := func() *httptest.ResponseRecorder {
 		return call("/switch-login", `{"peer":"`+strings.Repeat("x", 2048)+`"}`, true)
 	}
-	if got := login(); got.Code != 200 || !strings.Contains(got.Body.String(), a) || strings.Contains(got.Body.String(), "privateA") ||
+	wantLoginLink := fmt.Sprintf("%x", sha256.Sum256([]byte("switch-alert-link-v1\x00"+link)))
+	if got := login(); got.Code != 200 || !strings.Contains(got.Body.String(), a) || !strings.Contains(got.Body.String(), wantLoginLink) || strings.Contains(got.Body.String(), "privateA") || strings.Contains(got.Body.String(), link) ||
 		call("/switch-login", `{"peer":"invalid"}`, true).Code != 403 ||
 		call("/switch-login", `{"actor":"`+peer+`","peer":"`+strings.Repeat("x", 2048)+`"}`, true).Code != 403 {
-		t.Fatal("Switch login must derive its own subject")
+		t.Fatal("Switch login must derive its own subject and alert link digest")
 	}
 	until := b.until
 	b.until = time.Time{}

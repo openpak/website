@@ -9,14 +9,15 @@ button:focus,input:focus,#history:focus{outline:3px solid #78e1d4;outline-offset
 button:hover{background:#454551}
 button:disabled{opacity:.55}
 #start,#send,.active{background:#5148da}
-#app,nav,header,footer{display:flex}
+#app,nav,header,footer,#tools{display:flex}
 #app{height:100vh}
 aside,main{display:flex;flex-direction:column;min-width:0}
 aside{background:#17171b;width:29%;border-right:1px solid #32323a}
 main,#list,#history,input,nav button{flex:1;min-width:0;min-height:0}
 header,footer,nav{align-items:center;justify-content:space-between;padding:12px 16px}
 header{height:75px;border-bottom:1px solid #34343b;font-weight:bold}
-nav button+button,footer button{margin-left:8px}
+nav button+button,footer button,#tools button+button{margin-left:8px}
+#tools{align-items:center}
 #list,#history{overflow-y:auto;padding:8px 16px}
 #list button{display:block;width:100%;margin-bottom:5px;text-align:left}
 #list button:not(.active){background:transparent;color:#ceced8}

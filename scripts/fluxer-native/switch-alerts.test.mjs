@@ -406,12 +406,33 @@ test('HOME follows the verified game player without browser setup and isolates i
   await checkDM({mentionedUserIds:recipient},true);
   await checkDM({mentionedUserIds:recipient,override:{muted:true,messageNotifications:2}},false);
   await checkDM({mentionedUserIds:recipient,global:muted},false);
-  await checkDM({mentionedUserIds:recipient,status:'dnd'},false);
+  // Switch HOME alerts ignore desktop/phone DND and rely on the per-profile toggle.
+  await checkDM({mentionedUserIds:recipient,status:'dnd'},true);
   await checkDM({mentionedUserIds:recipient,blocked:true},false);
   await checkDM({mentionedUserIds:recipient,read:true},false);
   await checkDM({mentionedUserIds:recipient,flags:1<<12,override:{}},false);
   await checkDM({flags:1<<12,override:{}},false);
   await checkDM({flags:1<<2,override:{}},true);
+  // Per-Switch-profile toggle suppresses only the muted profile without replaying on re-enable.
+  state.switchHomeMuted = {[link]: true};
+  await checkDM({override:{}},false);
+  // Another Switch profile link remains unaffected (enabled by default).
+  const link2 = '9'.repeat(64);
+  const oldRPC = ctx.opRPC;
+  ctx.opRPC = async (path, q) => {
+    if (path === '/switch-playing') return {value: q.peer === 'player' && (q.action === link || q.action === link2) ? sub : null};
+    return oldRPC(path, q);
+  };
+  assert.ok((await poll(other, link2)).endsWith(':0'));
+  channel.lastMessageId++;
+  const secondAlert = JSON.parse(await ctx.opSwitchSnapshot(services, 'player', other, link2, true));
+  assert.ok(secondAlert.signal.endsWith(':1'));
+  // Polling the muted profile advances its cursor silently; re-enabling does not replay old messages.
+  assert.ok((await poll()).endsWith(':0'));
+  delete state.switchHomeMuted[link];
+  assert.ok((await poll()).endsWith(':0'));
+  await checkDM({override:{}},true);
+  ctx.opRPC = oldRPC;
   allowed=false;
   assert.equal(await poll(),null);
   allowed=true;
@@ -499,7 +520,8 @@ test('HOME authorizes shared room notifications for the active reader and honors
   forbidden=false; await check(false);
   blocked=true; post(true); await check(false);
   blocked=false; pair='deny'; post(true); await check(false);
-  pair='allow'; status={status:'dnd'}; post(true); await check(false);
+  // Shared room Switch alerts ignore desktop/phone DND while honoring channel mutes and per-profile toggle.
+  pair='allow'; status={status:'dnd'}; post(true); await check(true);
   status=null; post(true,0,channel,2n); await check(false);
   post(true); row=null; await check(false);
   let checks=0;
@@ -513,4 +535,65 @@ test('HOME authorizes shared room notifications for the active reader and honors
   const results=await Promise.all([poll(),poll()]);
   assert.equal(results.filter(Boolean).length,1);
   assert.ok(JSON.parse(results.find(Boolean)).signal.endsWith(':1'));
+});
+
+test('per-profile Switch HOME alerts toggle persists per link and fails closed on errors', async () => {
+  const linkA = 'a'.repeat(64), linkB = 'b'.repeat(64), sub = 'subject';
+  const state = {enrolled: {[sub]: {id: '2'}}};
+  let saved = 0, failSave = false, rpcLink = linkA, allowed = true;
+  const session = {userId: 2n, isExpiredSsoSession: () => false};
+  const ctx = vm.createContext({
+    opState: state, opLoad: async () => {}, opRun: fn => fn(),
+    opSave: async () => { if (failSave) throw Error('disk'); saved++; },
+    opSubject: async () => sub, opSessionAllowed: async () => allowed,
+    opRPC: async (path, q) => {
+      assert.equal(path, '/switch-profile');
+      assert.equal(q.action, 'home-alerts');
+      assert.equal(q.actor, sub);
+      return {value: q.peer === 'valid.profile.proof' ? rpcLink : ''};
+    },
+    opSwitchDigest: /^[0-9a-f]{64}$/,
+  });
+  vm.runInContext(source, ctx);
+  vm.runInContext('opSwitchReady = true;', ctx);
+  const call = (body, opts = {}) => ctx.opSwitchHomeAlerts({
+    header: (k, v) => { if (k === 'Cache-Control') assert.match(v, /no-store/); },
+    get: k => k === 'authSession' ? (opts.session ?? session) : (opts.user ?? {id: 2n}),
+    req: {
+      header: h => h === 'content-length' ? String(opts.size ?? 64) : (opts.ct ?? 'application/json'),
+      json: async () => body,
+    },
+    json: d => ({status: 200, body: d}),
+    body: (_, code) => ({status: code}),
+  });
+  let res = await call({proof: 'valid.profile.proof', enabled: false});
+  assert.equal(res.status, 200);
+  assert.equal(res.body.enabled, false);
+  assert.equal(state.switchHomeMuted[linkA], true);
+  assert.equal(state.switchHomeMuted[linkB], undefined);
+  assert.equal(saved, 1);
+  // Toggling profile B does not touch profile A.
+  rpcLink = linkB;
+  res = await call({proof: 'valid.profile.proof', enabled: false});
+  assert.equal(res.status, 200);
+  assert.equal(res.body.enabled, false);
+  assert.equal(state.switchHomeMuted[linkA], true);
+  assert.equal(state.switchHomeMuted[linkB], true);
+  // Re-enabling profile A removes only profile A from switchHomeMuted.
+  rpcLink = linkA;
+  res = await call({proof: 'valid.profile.proof', enabled: true});
+  assert.equal(res.status, 200);
+  assert.equal(res.body.enabled, true);
+  assert.equal(state.switchHomeMuted[linkA], undefined);
+  assert.equal(state.switchHomeMuted[linkB], true);
+  // Validation and failure rollback.
+  assert.equal((await call({proof: 'valid.profile.proof', enabled: 'yes'})).status, 400);
+  assert.equal((await call({proof: 'bad.proof', enabled: false})).status, 400);
+  assert.equal((await call({proof: 'bad.profile.proof', enabled: false})).status, 403);
+  failSave = true;
+  assert.equal((await call({proof: 'valid.profile.proof', enabled: false})).status, 503);
+  assert.equal(state.switchHomeMuted[linkA], undefined);
+  failSave = false;
+  allowed = false;
+  assert.equal((await call({proof: 'valid.profile.proof', enabled: false})).status, 403);
 });

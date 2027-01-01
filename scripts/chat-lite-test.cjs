@@ -16,7 +16,9 @@ const { chromium } = require('playwright-core'),
       sends = [],
       deny = false,
       errors = [];
-    p.on('pageerror', (e) => errors.push(String(e)));
+    let switchAlerts = true;
+  let alertToggles = [];
+  p.on('pageerror', (e) => errors.push(String(e)));
     await p.route('**/*', async (r) => {
       const u = new URL(r.request().url()),
         path = u.pathname;
@@ -47,7 +49,19 @@ const { chromium } = require('playwright-core'),
       if (path === '/api/v1/auth/openpak/switch-login') {
         assert.equal(u.host, 'lp1.nso.nintendo.net');
         assert.deepEqual(r.request().postDataJSON(), { proof: 'test.player.proof' });
-        return reply({ token: 'fixture', user_id: '123' });
+        return reply({ token: 'fixture', user_id: '123', switch_alerts: switchAlerts });
+      }
+      if (path === '/api/v1/users/@me/openpak/switch-home-alerts') {
+        assert.equal(u.host, 'lp1.nso.nintendo.net');
+        assert.equal(r.request().method(), 'POST');
+        assert.equal(r.request().headers().authorization, 'fixture');
+        assert.equal(r.request().headers()['x-fluxer-features'], 'channel_threads');
+        const body = r.request().postDataJSON();
+        assert.equal(body.proof, 'test.player.proof');
+        assert.equal(typeof body.enabled, 'boolean');
+        switchAlerts = body.enabled;
+        alertToggles.push(body.enabled);
+        return reply({ enabled: switchAlerts });
       }
       if (path.endsWith('/initiate'))
         return reply({
@@ -363,7 +377,15 @@ const { chromium } = require('playwright-core'),
     await p.waitForSelector('#list button', { timeout: 10000 });
     assert.equal(await p.innerText('#who'), 'Sam');
     assert.equal(styles, stylesBeforeInline);
-    console.log('PASS inline single-document HOME launch on / skips external asset fetches');
+    // Per-profile Switch notifications toggle is on by default and persists per profile.
+    assert.equal(await p.isVisible('#notify'), true);
+    assert.equal(await p.innerText('#notify'), 'Alerts: On');
+    await click('notify');
+    await p.waitForFunction(() => document.getElementById('notify').textContent === 'Alerts: Off');
+    await click('notify');
+    await p.waitForFunction(() => document.getElementById('notify').textContent === 'Alerts: On');
+    assert.deepEqual(alertToggles, [false, true]);
+    console.log('PASS inline single-document HOME launch on / and per-profile Switch alerts toggle');
     assert.deepEqual(errors, []);
     console.log(
       'PASS sign-in, DM, scroll anchor, deferred read, literal content, attachment, emoji, send, filtered channels, 403, logout, HOME exit, wrong player, failed logout',

@@ -225,6 +225,13 @@ inject(subscribe, """  app.post(
     DefaultUserOnly,
     opSwitchConsent
   );
+  app.post(
+    "/users/@me/openpak/switch-home-alerts",
+    RateLimitMiddleware(RateLimitConfigs.USER_PUSH_SUBSCRIBE),
+    LoginRequired,
+    DefaultUserOnly,
+    opSwitchHomeAlerts
+  );
 """ + subscribe)
 ready = '      logger3.info("API service initialization complete");'
 inject(ready, ready + "\n      opStart();")

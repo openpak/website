@@ -612,8 +612,14 @@ for DM alerts only. Channel text starts with the channel name.
 Resolve notification level from the channel, category, guild settings and
 guild default in that order. Only mentions and muted conversations require
 an explicit mention of the recipient. Role and everyone mentions do not
-qualify for that exception. Nothing, Do Not Disturb, silent sends and a
-global private-message mute still apply in their respective scopes.
+qualify for that exception. Nothing, silent sends and per-DM or channel
+mutes still apply in their respective scopes. Switch HOME/in-game alerts
+are enabled by default and ignore global desktop/mobile Do Not Disturb
+status; each Switch profile can toggle notifications on or off for its own
+Switch link from HOME Chat via `POST /users/@me/openpak/switch-home-alerts`
+without affecting other Switch profiles or other devices. Toggling off
+advances the cursor silently so messages sent while muted are not replayed
+when re-enabled.
 Each poll returns at most one alert, preferring a friend DM. Bursts can
 coalesce. Roll out the Community image and restart the service. No new
 console setup is needed for existing preview clients.

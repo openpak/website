@@ -83,7 +83,7 @@ func checkCommunityTransport(t *testing.T, mode string) {
 		check(h, r, 200)
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
-		if w.Body.Len() == 0 || w.Body.Len() > 16000 || !strings.Contains(w.Header().Get("Content-Security-Policy"), "frame-ancestors") {
+		if w.Body.Len() == 0 || w.Body.Len() > 20000 || !strings.Contains(w.Header().Get("Content-Security-Policy"), "frame-ancestors") {
 			t.Fatal(path)
 		}
 		r.Method = "POST"

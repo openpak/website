@@ -248,7 +248,8 @@ func (b *NativeBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if login {
-			json.NewEncoder(w).Encode(map[string]string{"value": q.Actor})
+			digest := sha256.Sum256([]byte("switch-alert-link-v1\x00" + link))
+			json.NewEncoder(w).Encode(map[string]string{"value": q.Actor, "link": hex.EncodeToString(digest[:])})
 			return
 		}
 		// Keep the account and link identifiers out of the community database.

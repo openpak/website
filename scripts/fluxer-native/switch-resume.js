@@ -85,7 +85,7 @@ export async function opSwitchLogin(ctx) {
   };
   let stage = 'directory';
   try {
-    const {value:sub} = await opRPC('/switch-login', {peer:data.proof});
+    const {value:sub, link} = await opRPC('/switch-login', {peer:data.proof});
     if (typeof sub !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(sub)) return refused('subject');
     stage = 'configuration';
     const sso = ctx.get('ssoService');
@@ -111,7 +111,11 @@ export async function opSwitchLogin(ctx) {
     const [token] = await createAuthSession(sso.apiContext, {
       user, origin:resolveSessionOrigin(sso.apiContext, ctx.req.raw), authMethod:'sso',
     });
-    return ctx.json({user_id:String(id),token});
+    let switch_alerts = true;
+    if (typeof link === 'string' && /^[0-9a-f]{64}$/.test(link) && typeof opState !== 'undefined') {
+      switch_alerts = !opState?.switchHomeMuted?.[link];
+    }
+    return ctx.json({user_id:String(id),token,switch_alerts});
   } catch (error) {
     return error?.status === 403 ? refused(stage) : ctx.body(null, 503);
   }

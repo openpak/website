@@ -54,6 +54,50 @@ export async function opSwitchConsent(ctx) {
   });
 }
 
+// Per-Switch-profile notification toggle for HOME/in-game banners.
+// Enabled by default; toggling off scopes solely to the verified Switch link
+// digest without affecting other profiles or desktop/mobile Community status.
+export async function opSwitchHomeAlerts(ctx) {
+  ctx.header('Cache-Control', 'private, no-store');
+  if (!opSwitchReady) return ctx.body(null, 404);
+  const session = ctx.get('authSession');
+  const user = ctx.get('user');
+  if (!session || !user || session.userId !== user.id || session.isExpiredSsoSession())
+    return ctx.body(null, 403);
+  const size = Number(ctx.req.header('content-length'));
+  if (!Number.isInteger(size) || size <= 0 || size > 17408 ||
+      ctx.req.header('content-type') !== 'application/json') return ctx.body(null, 400);
+  const data = await ctx.req.json().catch(() => null);
+  if (!data || Object.keys(data).length !== 2 || typeof data.enabled !== 'boolean' ||
+      typeof data.proof !== 'string' || data.proof.length > 16384 ||
+      !/^[\w-]+\.[\w-]+\.[\w-]+$/.test(data.proof)) return ctx.body(null, 400);
+  const sub = await opSubject(user.id);
+  if (!sub || !await opSessionAllowed(user.id)) return ctx.body(null, 403);
+  let link;
+  try {
+    ({value: link} = await opRPC('/switch-profile', {actor: sub, peer: data.proof, action: 'home-alerts'}));
+  } catch (error) {
+    return ctx.body(null, error?.status === 403 ? 403 : 503);
+  }
+  if (typeof link !== 'string' || !opSwitchDigest.test(link)) return ctx.body(null, 403);
+  return opRun(async () => {
+    await opLoad();
+    if (opState.erasing?.[sub]) return ctx.body(null, 403);
+    const muted = opState.switchHomeMuted ?? {};
+    const next = {...muted};
+    if (data.enabled) delete next[link];
+    else next[link] = true;
+    opState.switchHomeMuted = next;
+    try {
+      await opSave();
+    } catch (error) {
+      opState.switchHomeMuted = muted;
+      return ctx.body(null, 503);
+    }
+    return ctx.json({enabled: data.enabled});
+  });
+}
+
 // Fluxer retains muted=true after a timed mute expires. A late poll must
 // also skip messages sent during the mute. Unknown expiry stays muted.
 function opDMMuted(settings, messageId) {
@@ -115,8 +159,9 @@ async function opSwitchUnread(services, id, channel, settings, detail = null, ho
   // A Community friendship can outlive an OpenPak block or removal.
   // Check only otherwise deliverable messages. A failed check must not
   // delay another conversation or replay this message after an unblock.
+  // Switch HOME alerts ignore desktop/phone DND and use their own per-profile toggle.
   try {
-    if (opDMQuiet(await users.findSettings(id), channel.lastMessageId)) return false;
+    if (!home && opDMQuiet(await users.findSettings(id), channel.lastMessageId)) return false;
     const sso = services.ssoService;
     const guild = await sso.singleCommunityService.getStockCommunityId();
     if (!guild) return false;
@@ -173,8 +218,8 @@ async function opRoomPreview(services, id, guild, events) {
   if (guild !== opChatGuild || !events.length) return null;
   const users = services.userRepository;
   const repo = services.ssoService.guildRepository;
-  const [settings,profile,community] = await Promise.all([
-    users.findGuildSettings(id,guild),users.findSettings(id),repo.findUnique(guild),
+  const [settings,community] = await Promise.all([
+    users.findGuildSettings(id,guild),repo.findUnique(guild),
   ]);
   if (community?.id !== guild) return null;
   const viewer = {kind:'user',userId:id,bot:false,capable:false};
@@ -191,7 +236,7 @@ async function opRoomPreview(services, id, guild, events) {
       const rows = await services.messageRequestService.listMessages({viewer,userId:id,
         channelId:room,query:{limit:25},requestCache,includeSaved:false});
       for (const event of events) {
-        if (event.room !== room || opDMQuiet(profile,event.id)) continue;
+        if (event.room !== room) continue;
         const row = rows.find(m=>m.id === String(event.id) && m.channel_id === String(room));
         if (!row || row.author?.bot || !/^[1-9][0-9]{0,18}$/.test(row.author?.id) ||
             row.flags & MessageFlags.SUPPRESS_NOTIFICATIONS ||
@@ -278,21 +323,24 @@ async function opSwitchSnapshot(services, account, digest, homeLink = null, prev
       !s.isExpiredSsoSession());
   }
   let notify = false;
+  const homeMuted = home && opState.switchHomeMuted?.[homeLink] === true;
   const detail = home && preview ? {} : null;
-  if (detail) fresh.sort((a,b)=>a.lastMessageId>b.lastMessageId?-1:1);
-  for (const channel of fresh) {
-    if (!await opSwitchUnread(services,id,channel,settings,detail,home)) continue;
-    if (!await sessionActive()) return null;
-    if (await opDMStillUnread(services,id,channel)) { notify = true; break; }
-  }
-  // DMs take priority. One console poll can show at most one banner.
-  if (!notify) {
-    const candidate = pending.length ?
-      await opRoomPreview(services,id,guild,pending).catch(()=>null) : null;
-    if (!await sessionActive()) return null;
-    if (candidate && await opDMStillUnread(services,id,candidate.unread)) {
-      Object.assign(detail,candidate.detail);
-      notify = true;
+  if (!homeMuted) {
+    if (detail) fresh.sort((a,b)=>a.lastMessageId>b.lastMessageId?-1:1);
+    for (const channel of fresh) {
+      if (!await opSwitchUnread(services,id,channel,settings,detail,home)) continue;
+      if (!await sessionActive()) return null;
+      if (await opDMStillUnread(services,id,channel)) { notify = true; break; }
+    }
+    // DMs take priority. One console poll can show at most one banner.
+    if (!notify) {
+      const candidate = pending.length ?
+        await opRoomPreview(services,id,guild,pending).catch(()=>null) : null;
+      if (!await sessionActive()) return null;
+      if (candidate && await opDMStillUnread(services,id,candidate.unread)) {
+        Object.assign(detail,candidate.detail);
+        notify = true;
+      }
     }
   }
   if (current() !== record || entry.denied || record.roomTip !== lastRoom ||
