@@ -43,6 +43,8 @@ log endpoints retain their own authorization rules.
 | `GET /staff/reports`, `POST /staff/reports/{id}` | Admin or moderator. Up to 500 cases, active first. Assign, release, escalate, close or reopen. |
 | `GET /staff/assignments`, `POST /staff/assignments/{id}` | Listed website administrators with ticket management permission. Assign, release or escalate an existing active ticket. Ticket status stays independent. |
 | `GET /staff/acknowledgements`, `POST /staff/acknowledgements` | Services scope or admin scope plus website admin access. Submit a stable incident `key`. First actor and time persist across retries. Lists the latest 500. |
+| `POST /staff/players` | Admin or moderator. Lists all OpenPak accounts (paginated via `after` cursor, enriched with ban and presence status) and searches by handle, display name, email, account ID, or linked console subject. |
+| `POST /staff/violations` | Admin or moderator. Lists (`action: "list"`, `status: open\|resolved\|all`) and resolves (`action: "resolve"`, `id`, `resolution`) core OpenPak player violation reports (profanity, harassment, abuse, cheating). |
 
 Use lowercase `action` and a `reason` of up to 1024 bytes. Escalate, close
 and reopen require a reason. Assignment claims the case for the caller.

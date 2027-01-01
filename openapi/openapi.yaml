@@ -274,6 +274,56 @@ paths:
           description: Staff access required
         '503':
           description: Staff Chat bridge is not configured
+  /staff/players:
+    post:
+      tags: [Staff]
+      summary: List or search OpenPak accounts for staff moderation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: {q: "", status: "all", limit: 100}
+            schema:
+              type: object
+              properties:
+                q: {type: string}
+                after: {type: string}
+                limit: {type: integer, minimum: 1, maximum: 250}
+                status: {type: string, enum: [all, active, banned, online]}
+      responses:
+        '200':
+          description: Account directory rows and pagination cursor
+        '403':
+          description: Moderation access required
+        '503':
+          description: Account directory unavailable
+  /staff/violations:
+    post:
+      tags: [Staff]
+      summary: List or resolve OpenPak player violation reports (profanity, abuse, cheating)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: {action: list, status: open}
+            schema:
+              type: object
+              properties:
+                action: {type: string, enum: [list, resolve]}
+                status: {type: string, enum: [open, resolved, all]}
+                id: {type: string}
+                resolution: {type: string}
+      responses:
+        '200':
+          description: Violation report list or resolution confirmation
+        '400':
+          description: Invalid violation request
+        '403':
+          description: Moderation access required
+        '409':
+          description: Violation already resolved
+        '503':
+          description: Moderation service unavailable
   /token:
     post:
       tags:
