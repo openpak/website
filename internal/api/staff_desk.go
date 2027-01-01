@@ -178,7 +178,7 @@ func (s *Server) checkDesk(ctx context.Context, p *deskDevice, sender push.Sende
 		}
 	}
 	t, err := s.DB.APITokenByHash(ctx, p.hash)
-	if err != nil || t.AccountID != p.actor {
+	if err != nil || t.AccountID != p.actor || staffTokenIdle(t, time.Now()) {
 		remove()
 		return
 	}

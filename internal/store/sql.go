@@ -247,9 +247,9 @@ func (s *PG) CreateAPIToken(ctx context.Context, id, tokenHash, accountID, coreS
 // revoked tokens read as not found.
 func (s *PG) APITokenByHash(ctx context.Context, hash string) (APIToken, error) {
 	var t APIToken
-	err := s.pool.QueryRow(ctx, `SELECT id, account_id, core_session_id, created_at, expires_at, revoked_at
+	err := s.pool.QueryRow(ctx, `SELECT id, account_id, core_session_id, created_at, expires_at, revoked_at, last_seen_at
 		FROM api_tokens WHERE token_hash=$1`, hash).Scan(
-		&t.ID, &t.AccountID, &t.CoreSessionID, &t.CreatedAt, &t.ExpiresAt, &t.RevokedAt)
+		&t.ID, &t.AccountID, &t.CoreSessionID, &t.CreatedAt, &t.ExpiresAt, &t.RevokedAt, &t.LastSeenAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return t, ErrNotFound
 	}

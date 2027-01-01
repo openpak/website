@@ -28,9 +28,11 @@ unconfigured, unavailable or reports a supervised account.
 Paths below are relative to `/api/v1`. POST JSON to `/staff/token` with
 `email` and `password`. Use the 202 challenge and `code` at
 `/staff/token/2fa`. Only the second step can return a Staff bearer (201).
-Use it in the Authorization header for up to 30 days (matching the bound core
-session; bans, role revocation, and 2FA removal still take effect immediately).
-Sign out with `DELETE /token`. Regular tokens cannot access the new workspace.
+Use it in the Authorization header for up to 30 days, or until 7 days of
+inactivity (whichever comes first), before full two-step re-authentication
+is required (matching the bound core session; bans, role revocation, and
+2FA removal still take effect immediately). Sign out with `DELETE /token`.
+Regular tokens cannot access the new workspace.
 bearers cannot open live or voice subscriptions.
 
 Every protected Staff request checks active status, two-factor enrolment,

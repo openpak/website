@@ -80,7 +80,15 @@ func (m *Memory) SetSiteConfig(ctx context.Context, cfg SiteConfig) error {
 func (m *Memory) CreateAPIToken(ctx context.Context, id, tokenHash, accountID, coreSessionID string, expiresAt time.Time) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.tokens[tokenHash] = APIToken{ID: id, AccountID: accountID, CoreSessionID: coreSessionID, CreatedAt: time.Now(), ExpiresAt: expiresAt}
+	now := time.Now()
+	m.tokens[tokenHash] = APIToken{
+		ID:            id,
+		AccountID:     accountID,
+		CoreSessionID: coreSessionID,
+		CreatedAt:     now,
+		ExpiresAt:     expiresAt,
+		LastSeenAt:    now,
+	}
 	return nil
 }
 
@@ -107,7 +115,35 @@ func (m *Memory) RevokeAPIToken(ctx context.Context, id string) error {
 	return nil
 }
 
-func (m *Memory) TouchAPIToken(ctx context.Context, id string) error { return nil }
+func (m *Memory) TouchAPIToken(ctx context.Context, id string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for h, t := range m.tokens {
+		if t.ID == id {
+			t.LastSeenAt = time.Now()
+			m.tokens[h] = t
+		}
+	}
+	return nil
+}
+
+// SetAPITokenTimes overrides CreatedAt, LastSeenAt, and ExpiresAt in tests.
+func (m *Memory) SetAPITokenTimes(hash string, createdAt, lastSeenAt, expiresAt time.Time) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if t, ok := m.tokens[hash]; ok {
+		if !createdAt.IsZero() {
+			t.CreatedAt = createdAt
+		}
+		if !lastSeenAt.IsZero() {
+			t.LastSeenAt = lastSeenAt
+		}
+		if !expiresAt.IsZero() {
+			t.ExpiresAt = expiresAt
+		}
+		m.tokens[hash] = t
+	}
+}
 
 func (m *Memory) PutWebSession(ctx context.Context, ws WebSession) error {
 	m.mu.Lock()

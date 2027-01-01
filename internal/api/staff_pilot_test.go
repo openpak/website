@@ -259,3 +259,71 @@ func TestStaffQuiet(t *testing.T) {
 		}
 	}
 }
+
+func TestStaffTokenLifetimeAndInactivity(t *testing.T) {
+	s, fc, db, _, _, _, _ := setupStaffProfileHarness(t)
+	s.StaffPilot = true
+	credentials := tokenRequest{Email: "mod@x.test", Password: "password-Mod-1"}
+	fc.twoFactor[credentials.Email] = true
+
+	mint := func() (string, string) {
+		t.Helper()
+		chRec := do(t, s, "POST", "/api/v1/staff/token", "", credentials)
+		if chRec.Code != 202 {
+			t.Fatalf("challenge: got %d", chRec.Code)
+		}
+		var ch map[string]any
+		_ = json.Unmarshal(chRec.Body.Bytes(), &ch)
+		rec := do(t, s, "POST", "/api/v1/staff/token/2fa", "", map[string]any{
+			"challenge": ch["challenge"],
+			"code":      fakeTOTP,
+		})
+		if rec.Code != 201 {
+			t.Fatalf("2fa: got %d", rec.Code)
+		}
+		var out map[string]any
+		_ = json.Unmarshal(rec.Body.Bytes(), &out)
+		tok := out["token"].(string)
+		return tok, s.Sessions.HashToken(tok)
+	}
+
+	// Active token older than 7 days stays valid while last_seen_at is within 7 days.
+	tok, hash := mint()
+	now := time.Now()
+	db.SetAPITokenTimes(hash, now.Add(-10*24*time.Hour), now.Add(-6*24*time.Hour), now.Add(20*24*time.Hour))
+	if rec := do(t, s, "GET", "/api/v1/staff/session", tok, nil); rec.Code != 200 {
+		t.Fatalf("active token within 7d idle window: got %d want 200", rec.Code)
+	}
+	refreshed, err := db.APITokenByHash(context.Background(), hash)
+	if err != nil || time.Since(refreshed.LastSeenAt) > time.Minute {
+		t.Fatalf("expected TouchAPIToken to refresh last_seen_at, got %v (err=%v)", refreshed.LastSeenAt, err)
+	}
+
+	// Idle for 7+ days triggers 401 and revokes the token even before the 30-day max.
+	db.SetAPITokenTimes(hash, now.Add(-10*24*time.Hour), now.Add(-StaffTokenIdleTTL-time.Minute), now.Add(20*24*time.Hour))
+	if rec := do(t, s, "GET", "/api/v1/staff/session", tok, nil); rec.Code != 401 {
+		t.Fatalf("idle token past 7d: got %d want 401", rec.Code)
+	}
+	if _, err := db.APITokenByHash(context.Background(), hash); err == nil {
+		t.Fatal("expected idle staff token to be revoked")
+	}
+
+	// Background push poller drops idle staff subscriptions without touching last_seen_at.
+	pushTok, pushHash := mint()
+	s.staffDesk.devices = make(map[string]*deskDevice)
+	if rec := do(t, s, "POST", "/api/v1/staff/alerts", pushTok, map[string]any{"token": "fcm-1", "reports": true}); rec.Code != 200 {
+		t.Fatalf("alerts register: got %d", rec.Code)
+	}
+	db.SetAPITokenTimes(pushHash, now.Add(-8*24*time.Hour), now.Add(-StaffTokenIdleTTL-time.Minute), now.Add(22*24*time.Hour))
+	s.checkDesk(context.Background(), s.staffDesk.devices[pushHash], nil)
+	if len(s.staffDesk.devices) != 0 {
+		t.Fatal("expected idle staff push subscription to be removed")
+	}
+
+	// Absolute 30-day max lifetime forces re-auth even if recently active.
+	expTok, expHash := mint()
+	db.SetAPITokenTimes(expHash, now.Add(-31*24*time.Hour), now.Add(-time.Hour), now.Add(-time.Minute))
+	if rec := do(t, s, "GET", "/api/v1/staff/session", expTok, nil); rec.Code != 401 {
+		t.Fatalf("expired token past 30d: got %d want 401", rec.Code)
+	}
+}

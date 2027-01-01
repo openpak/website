@@ -30,6 +30,7 @@ type APIToken struct {
 	CreatedAt     time.Time
 	ExpiresAt     time.Time
 	RevokedAt     *time.Time
+	LastSeenAt    time.Time
 }
 
 // AuditEntry records an operator/moderator action (website-side audit).

@@ -52,7 +52,7 @@ func (s *Server) crashAccount(r *http.Request) string {
 		return ""
 	}
 	tok, err := s.DB.APITokenByHash(r.Context(), s.Sessions.HashToken(raw))
-	if err != nil || strings.HasPrefix(tok.ID, "staff-review-") {
+	if err != nil || strings.HasPrefix(tok.ID, "staff-review-") || staffTokenIdle(tok, time.Now()) {
 		return ""
 	}
 	if _, err := s.Core.ListSessions(r.Context(), tok.CoreSessionID); err != nil {

@@ -56,11 +56,26 @@ const (
 	// TokenTTL is the mobile bearer lifetime; it can never outlive its bound
 	// core web session.
 	TokenTTL = 30 * 24 * time.Hour
-	// StaffTokenTTL is the lifetime of a dedicated Staff bearer (matching the
-	// bound core session); revocation, role changes, bans, or explicit sign-out
-	// still end access immediately.
+	// StaffTokenTTL is the maximum lifetime of a dedicated Staff bearer before
+	// full two-step re-authentication is required (matching the bound core
+	// session); revocation, role changes, bans, or explicit sign-out still end
+	// access immediately.
 	StaffTokenTTL = 30 * 24 * time.Hour
+	// StaffTokenIdleTTL is the maximum period of inactivity for a dedicated
+	// Staff bearer before full two-step re-authentication is required.
+	StaffTokenIdleTTL = 7 * 24 * time.Hour
 )
+
+func staffTokenIdle(tok store.APIToken, now time.Time) bool {
+	if !strings.HasPrefix(tok.ID, "staff-") {
+		return false
+	}
+	last := tok.LastSeenAt
+	if last.IsZero() {
+		last = tok.CreatedAt
+	}
+	return !last.IsZero() && now.Sub(last) >= StaffTokenIdleTTL
+}
 
 // Server hosts the /api/v1 routes.
 type Server struct {
@@ -602,6 +617,12 @@ func (s *Server) auth(next func(http.ResponseWriter, *http.Request, store.APITok
 		}
 		tok, err := s.DB.APITokenByHash(r.Context(), s.Sessions.HashToken(raw))
 		if err != nil {
+			writeError(w, http.StatusUnauthorized, "invalid or expired token")
+			return
+		}
+		if r.Pattern != "DELETE /api/v1/token" && staffTokenIdle(tok, time.Now()) {
+			_ = s.DB.RevokeAPIToken(r.Context(), tok.ID)
+			_ = s.Core.Logout(r.Context(), tok.CoreSessionID)
 			writeError(w, http.StatusUnauthorized, "invalid or expired token")
 			return
 		}
@@ -1479,7 +1500,7 @@ func (s *Server) optionalAccount(r *http.Request) string {
 		return ""
 	}
 	tok, err := s.DB.APITokenByHash(r.Context(), s.Sessions.HashToken(raw))
-	if err != nil || strings.HasPrefix(tok.ID, "staff-review-") {
+	if err != nil || strings.HasPrefix(tok.ID, "staff-review-") || staffTokenIdle(tok, time.Now()) {
 		return ""
 	}
 	return tok.AccountID

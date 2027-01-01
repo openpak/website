@@ -44,7 +44,7 @@ paths:
   /staff/token/2fa:
     post:
       tags: [Staff]
-      summary: Exchange a second factor for an eight-hour Staff bearer
+      summary: Exchange a second factor for a Staff bearer (up to 30 days max, 7 days idle)
       security: []
       requestBody:
         required: true
