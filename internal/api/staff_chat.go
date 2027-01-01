@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -95,25 +96,181 @@ func fluxerStaffConfigFromEnv() FluxerStaffConfig {
 }
 
 type staffChatHub struct {
-	mu      sync.Mutex
-	subs    map[chan StaffChatEvent]string // channel -> accountID
-	nonces  map[string]StaffChatMessage    // idempotency nonce -> created message
-	order   []string
-	cfg     *FluxerStaffConfig
+	mu           sync.Mutex
+	subs         map[chan StaffChatEvent]string // channel -> accountID
+	nonces       map[string]StaffChatMessage    // idempotency nonce -> created message
+	order        []string
+	cfg          *FluxerStaffConfig
+	pollInterval time.Duration
+	watchCancel  context.CancelFunc
+	known        map[string]StaffChatMessage
+	knownReady   bool
 }
 
-func (h *staffChatHub) subscribe(accountID string) (chan StaffChatEvent, func()) {
+func compareSnowflake(a, b string) int {
+	if len(a) != len(b) {
+		if len(a) < len(b) {
+			return -1
+		}
+		return 1
+	}
+	return strings.Compare(a, b)
+}
+
+func fluxerWireNonce(nonce string) string {
+	nonce = strings.TrimSpace(nonce)
+	if nonce == "" {
+		return ""
+	}
+	// Fluxer enforces a <=25-char nonce limit; hash any client UUID/key to 24 hex chars.
+	sum := sha256.Sum256([]byte(nonce))
+	return fmt.Sprintf("%x", sum[:12])
+}
+
+func (h *staffChatHub) subscribe(accountID string, cfg FluxerStaffConfig) (chan StaffChatEvent, func()) {
 	ch := make(chan StaffChatEvent, 32)
 	h.mu.Lock()
 	if h.subs == nil {
 		h.subs = make(map[chan StaffChatEvent]string)
 	}
 	h.subs[ch] = accountID
+	if h.watchCancel == nil && cfg.configured() {
+		wctx, cancel := context.WithCancel(context.Background())
+		h.watchCancel = cancel
+		interval := h.pollInterval
+		if interval <= 0 {
+			interval = 2 * time.Second
+		}
+		go h.watchFluxer(wctx, cfg, interval)
+	}
 	h.mu.Unlock()
 	return ch, func() {
 		h.mu.Lock()
 		delete(h.subs, ch)
+		if len(h.subs) == 0 && h.watchCancel != nil {
+			h.watchCancel()
+			h.watchCancel = nil
+			h.knownReady = false
+			h.known = nil
+		}
 		h.mu.Unlock()
+	}
+}
+
+func (h *staffChatHub) recordLocal(msg StaffChatMessage) {
+	if msg.ID == "" {
+		return
+	}
+	h.mu.Lock()
+	if h.known == nil {
+		h.known = make(map[string]StaffChatMessage)
+	}
+	h.known[msg.ID] = msg
+	h.mu.Unlock()
+}
+
+func (h *staffChatHub) recordLocalDelete(id string) {
+	if id == "" {
+		return
+	}
+	h.mu.Lock()
+	delete(h.known, id)
+	h.mu.Unlock()
+}
+
+func (h *staffChatHub) recordLocalPin(id string, pinned bool) {
+	if id == "" {
+		return
+	}
+	h.mu.Lock()
+	if m, ok := h.known[id]; ok {
+		m.Pinned = pinned
+		h.known[id] = m
+	}
+	h.mu.Unlock()
+}
+
+func (h *staffChatHub) watchFluxer(ctx context.Context, cfg FluxerStaffConfig, interval time.Duration) {
+	syncOnce := func() {
+		reqCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+		defer cancel()
+		var rawMsgs []fluxerRawMessage
+		if _, err := fluxerCall(reqCtx, cfg, http.MethodGet, "/channels/"+cfg.ChannelID+"/messages?limit=50", nil, &rawMsgs); err != nil {
+			return
+		}
+		msgs := make([]StaffChatMessage, 0, len(rawMsgs))
+		for _, r := range rawMsgs {
+			if !fluxerSnowflakeRe.MatchString(r.ID) {
+				continue
+			}
+			msgs = append(msgs, convertFluxerMessage(cfg, r))
+		}
+		slices.SortFunc(msgs, func(a, b StaffChatMessage) int { return compareSnowflake(a.ID, b.ID) })
+
+		var events []StaffChatEvent
+		now := time.Now().UTC().Format(time.RFC3339)
+
+		h.mu.Lock()
+		if h.known == nil {
+			h.known = make(map[string]StaffChatMessage, len(msgs))
+		}
+		if !h.knownReady {
+			for _, m := range msgs {
+				h.known[m.ID] = m
+			}
+			h.knownReady = true
+			h.mu.Unlock()
+			return
+		}
+		seen := make(map[string]bool, len(msgs))
+		oldestID := ""
+		if len(msgs) > 0 {
+			oldestID = msgs[0].ID
+		}
+		for _, m := range msgs {
+			seen[m.ID] = true
+			prev, existed := h.known[m.ID]
+			if !existed {
+				h.known[m.ID] = m
+				cp := m
+				events = append(events, StaffChatEvent{Type: "message_create", Message: &cp, At: now})
+				continue
+			}
+			if prev.Body != m.Body || prev.EditedAt != m.EditedAt {
+				h.known[m.ID] = m
+				cp := m
+				events = append(events, StaffChatEvent{Type: "message_update", Message: &cp, At: now})
+			} else if prev.Pinned != m.Pinned {
+				h.known[m.ID] = m
+				p := m.Pinned
+				events = append(events, StaffChatEvent{Type: "pin_update", MessageID: m.ID, Pinned: &p, At: now})
+			}
+		}
+		if oldestID != "" {
+			for id := range h.known {
+				if !seen[id] && compareSnowflake(id, oldestID) >= 0 {
+					delete(h.known, id)
+					events = append(events, StaffChatEvent{Type: "message_delete", MessageID: id, At: now})
+				}
+			}
+		}
+		h.mu.Unlock()
+
+		for _, ev := range events {
+			h.broadcast(ev)
+		}
+	}
+
+	syncOnce()
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			syncOnce()
+		}
 	}
 }
 
@@ -474,16 +631,18 @@ func (s *Server) handleStaffChat(w http.ResponseWriter, r *http.Request, t store
 		payload := map[string]any{
 			"content":          body,
 			"allowed_mentions": map[string]any{"parse": []string{}},
-			"openpak_author":   author,
 		}
-		if nonce != "" {
-			payload["nonce"] = nonce
+		if wireNonce := fluxerWireNonce(nonce); wireNonce != "" {
+			payload["nonce"] = wireNonce
 		}
 		if cmd.ReplyTo != "" {
 			payload["message_reference"] = map[string]string{"message_id": cmd.ReplyTo, "channel_id": cfg.ChannelID}
 		}
 		var created fluxerRawMessage
-		if _, err := fluxerCall(ctx, cfg, http.MethodPost, "/channels/"+cfg.ChannelID+"/messages", payload, &created); err != nil {
+		if code, err := fluxerCall(ctx, cfg, http.MethodPost, "/channels/"+cfg.ChannelID+"/messages", payload, &created); err != nil {
+			if s.log != nil {
+				s.log.Warn("staff chat send failed", "fluxer_status", code, "err", err)
+			}
 			writeError(w, http.StatusBadGateway, "failed to send message to OpenPak Community")
 			return
 		}
@@ -491,6 +650,7 @@ func (s *Server) handleStaffChat(w http.ResponseWriter, r *http.Request, t store
 		// Preserve individual staff identity from the authenticated server session.
 		msg.Author = author
 		msg.Nonce = nonce
+		s.staffChat.recordLocal(msg)
 		s.staffChat.rememberNonce(nonce, msg)
 		s.staffChat.broadcast(StaffChatEvent{
 			Type:    "message_create",
@@ -511,7 +671,10 @@ func (s *Server) handleStaffChat(w http.ResponseWriter, r *http.Request, t store
 			return
 		}
 		var edited fluxerRawMessage
-		if _, err := fluxerCall(ctx, cfg, http.MethodPatch, "/channels/"+cfg.ChannelID+"/messages/"+cmd.MessageID, map[string]any{"content": body}, &edited); err != nil {
+		if code, err := fluxerCall(ctx, cfg, http.MethodPatch, "/channels/"+cfg.ChannelID+"/messages/"+cmd.MessageID, map[string]any{"content": body, "allowed_mentions": map[string]any{"parse": []string{}}}, &edited); err != nil {
+			if s.log != nil {
+				s.log.Warn("staff chat edit failed", "fluxer_status", code, "err", err)
+			}
 			writeError(w, http.StatusBadGateway, "failed to edit message")
 			return
 		}
@@ -520,6 +683,7 @@ func (s *Server) handleStaffChat(w http.ResponseWriter, r *http.Request, t store
 		if msg.EditedAt == "" {
 			msg.EditedAt = time.Now().UTC().Format(time.RFC3339)
 		}
+		s.staffChat.recordLocal(msg)
 		s.staffChat.broadcast(StaffChatEvent{
 			Type:    "message_update",
 			Message: &msg,
@@ -533,10 +697,14 @@ func (s *Server) handleStaffChat(w http.ResponseWriter, r *http.Request, t store
 			writeError(w, http.StatusBadRequest, "message_id required")
 			return
 		}
-		if _, err := fluxerCall(ctx, cfg, http.MethodDelete, "/channels/"+cfg.ChannelID+"/messages/"+cmd.MessageID, nil, nil); err != nil {
+		if code, err := fluxerCall(ctx, cfg, http.MethodDelete, "/channels/"+cfg.ChannelID+"/messages/"+cmd.MessageID, nil, nil); err != nil {
+			if s.log != nil {
+				s.log.Warn("staff chat delete failed", "fluxer_status", code, "err", err)
+			}
 			writeError(w, http.StatusBadGateway, "failed to delete message")
 			return
 		}
+		s.staffChat.recordLocalDelete(cmd.MessageID)
 		s.staffChat.broadcast(StaffChatEvent{
 			Type:      "message_delete",
 			MessageID: cmd.MessageID,
@@ -556,10 +724,14 @@ func (s *Server) handleStaffChat(w http.ResponseWriter, r *http.Request, t store
 			method = http.MethodDelete
 			pinned = false
 		}
-		if _, err := fluxerCall(ctx, cfg, method, "/channels/"+cfg.ChannelID+"/pins/"+cmd.MessageID, nil, nil); err != nil {
+		if code, err := fluxerCall(ctx, cfg, method, "/channels/"+cfg.ChannelID+"/pins/"+cmd.MessageID, nil, nil); err != nil {
+			if s.log != nil {
+				s.log.Warn("staff chat pin failed", "fluxer_status", code, "err", err)
+			}
 			writeError(w, http.StatusBadGateway, "failed to update pin")
 			return
 		}
+		s.staffChat.recordLocalPin(cmd.MessageID, pinned)
 		s.staffChat.broadcast(StaffChatEvent{
 			Type:      "pin_update",
 			MessageID: cmd.MessageID,
@@ -595,7 +767,7 @@ func (s *Server) handleStaffChatStream(w http.ResponseWriter, r *http.Request, t
 	fmt.Fprintf(w, "event: connected\ndata: {\"channel_id\":%q,\"guild_id\":%q}\n\n", cfg.ChannelID, cfg.GuildID)
 	flusher.Flush()
 
-	ch, unsub := s.staffChat.subscribe(t.AccountID)
+	ch, unsub := s.staffChat.subscribe(t.AccountID, cfg)
 	defer unsub()
 	ticker := time.NewTicker(25 * time.Second)
 	defer ticker.Stop()

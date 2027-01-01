@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func TestStaffChatFluxerBridge(t *testing.T) {
@@ -74,6 +75,14 @@ func TestStaffChatFluxerBridge(t *testing.T) {
 		case r.Method == "POST" && r.URL.Path == "/api/v1/channels/"+channelID+"/messages":
 			var in map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&in)
+			if _, hasExtra := in["openpak_author"]; hasExtra {
+				w.WriteHeader(400)
+				return
+			}
+			if n, ok := in["nonce"].(string); ok && len(n) > 25 {
+				w.WriteHeader(400)
+				return
+			}
 			created := map[string]any{
 				"id":         msgID2,
 				"channel_id": channelID,
@@ -138,16 +147,17 @@ func TestStaffChatFluxerBridge(t *testing.T) {
 	isPrivate = true
 	mu.Unlock()
 
-	// 6. Send with reply_to + nonce dedupe, edit, pin/unpin, delete.
+	// 6. Send with 36-char UUID nonce (must be hashed <=25 chars for Fluxer) + reply_to + dedupe, edit, pin/unpin, delete.
+	uuidNonce := "550e8400-e29b-41d4-a716-446655440000"
 	send1 := do(t, s, "POST", "/api/v1/staff/chat", staff.Token, map[string]any{
-		"action": "send", "body": "Checking ticket 412", "reply_to": msgID1, "nonce": "nonce-1",
+		"action": "send", "body": "Checking ticket 412", "reply_to": msgID1, "nonce": uuidNonce,
 	})
 	if send1.Code != 200 || !strings.Contains(send1.Body.String(), `"`+msgID2+`"`) || !strings.Contains(send1.Body.String(), `"reply_to":"`+msgID1+`"`) {
 		t.Fatalf("send: %d %s", send1.Code, send1.Body.String())
 	}
 	// Duplicate nonce returns existing message without posting twice.
 	sendDup := do(t, s, "POST", "/api/v1/staff/chat", staff.Token, map[string]any{
-		"action": "send", "body": "Checking ticket 412", "reply_to": msgID1, "nonce": "nonce-1",
+		"action": "send", "body": "Checking ticket 412", "reply_to": msgID1, "nonce": uuidNonce,
 	})
 	if sendDup.Code != 200 || !strings.Contains(sendDup.Body.String(), `"duplicate":true`) {
 		t.Fatalf("dedupe: %d %s", sendDup.Code, sendDup.Body.String())
@@ -163,6 +173,32 @@ func TestStaffChatFluxerBridge(t *testing.T) {
 	}
 	if r := do(t, s, "POST", "/api/v1/staff/chat", staff.Token, map[string]any{"action": "delete", "message_id": msgID2}); r.Code != 200 {
 		t.Fatalf("delete: %d %s", r.Code, r.Body.String())
+	}
+
+	// 6b. Live Fluxer watcher pushes external Community messages to subscribed SSE clients.
+	s.staffChat.mu.Lock()
+	s.staffChat.pollInterval = 25 * time.Millisecond
+	s.staffChat.mu.Unlock()
+	subCh, unsub := s.staffChat.subscribe("admin-1", s.fluxerStaffCfg())
+	defer unsub()
+	time.Sleep(60 * time.Millisecond)
+	mu.Lock()
+	msgs = append(msgs, map[string]any{
+		"id":         "1589000000000000109",
+		"channel_id": channelID,
+		"content":    "Hello from Community app",
+		"timestamp":  "2027-01-01T10:08:00Z",
+		"pinned":     false,
+		"author":     map[string]any{"id": "900719925474099311", "username": "tobagin"},
+	})
+	mu.Unlock()
+	select {
+	case ev := <-subCh:
+		if ev.Type != "message_create" || ev.Message == nil || ev.Message.ID != "1589000000000000109" || ev.Message.Body != "Hello from Community app" {
+			t.Fatalf("unexpected live event: %+v", ev)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatalf("timed out waiting for live external Community message")
 	}
 
 	// 7. Fail closed on permission revocation.
