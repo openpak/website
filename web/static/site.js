@@ -75,6 +75,13 @@
     b.hidden = true;
     sel.addEventListener("change", function () { b.form.submit(); });
   });
+  // Destructive forms carrying data-confirm ask before submitting (CSP-safe: no inline onsubmit).
+  document.addEventListener("submit", function (e) {
+    var form = e.target;
+    if (!form || !form.getAttribute) return;
+    var msg = form.getAttribute("data-confirm");
+    if (msg && !window.confirm(msg)) e.preventDefault();
+  });
   // Keep avatar picker tiles (presets, Rewards icons, file upload) mutually exclusive.
   document.querySelectorAll(".picker").forEach(function (picker) {
     var radios = picker.querySelectorAll("input[type=radio]");

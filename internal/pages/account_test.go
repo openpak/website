@@ -463,3 +463,25 @@ func TestAccountPresenceAudienceSetting(t *testing.T) {
 		t.Fatalf("invalid audience: code=%d loc=%q", bad.Code, bad.Header().Get("Location"))
 	}
 }
+
+func TestFriendActionsRequireConfirmation(t *testing.T) {
+	s, fc, _ := newTestServer(t)
+	emailA, emailB := seedTwoAccounts(fc)
+	friendID := "acct-" + emailB
+	fc.friends = []friendRow{
+		{requester: "acct-" + emailA, addressee: friendID, accepted: true},
+	}
+	a := login(t, s, emailA, "password-A-1")
+
+	body := authedRequest(s, a, http.MethodGet, "/account", nil).Body.String()
+	for _, want := range []string{
+		fmt.Sprintf(`action="/account/friends/remove" class="inline" data-confirm="Remove %s from your friends list?"`, friendID),
+		fmt.Sprintf(`action="/account/friends/block" class="inline" data-confirm="Block %s? They will not be able to send you requests, messages or invitations."`, friendID),
+		fmt.Sprintf(`aria-label="Remove %s"`, friendID),
+		fmt.Sprintf(`aria-label="Block %s"`, friendID),
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("missing %q in /account body", want)
+		}
+	}
+}
