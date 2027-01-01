@@ -46,6 +46,20 @@ func TestWebPushDelivery(t *testing.T) {
 	if off.Accepts(token) || off.Enabled() || !off.Accepts("existing-phone") || !d.Accepts(token) {
 		t.Fatal("bad provider routing")
 	}
+	// Changing distributors must keep the original endpoint intact. Never
+	// rewrite browser subscriptions or a player's external distributor.
+	for _, host := range []string{"push.openpak.org", "ntfy.sh", "push.ntfy.sh", "web.push.apple.com", "updates.push.services.mozilla.com", "fcm.googleapis.com"} {
+		url := "https://" + host + "/up0123456789ab?up=1"
+		s := subscription(strings.Replace(token, endpoint, url, 1))
+		if s == nil || s.Endpoint != url {
+			t.Errorf("provider %s did not round-trip", host)
+		}
+	}
+	for _, path := range []string{"/", "/upshort?up=1", "/up0123456789ab", "/up0123456789ab/json?up=1", "/up0123456789ab?up=1&email=1", "/up0123456789ab?up=1#fragment", "/%75p0123456789ab?up=1", ".example/up0123456789ab?up=1", ":443/up0123456789ab?up=1"} {
+		if d.Accepts(strings.Replace(token, endpoint, "https://push.openpak.org"+path, 1)) {
+			t.Errorf("accepted unexpected OpenPak push path %s", path)
+		}
+	}
 	for _, bad := range []string{"http://ntfy.sh/path", "https://ntfy.sh.example/path", "https://x@ntfy.sh/path", "https://ntfy.sh:8443/path", "https://127.0.0.1/x", "https://ntfy.sh/x#fragment"} {
 		if d.Accepts(strings.Replace(token, endpoint, bad, 1)) {
 			t.Errorf("accepted %s", bad)

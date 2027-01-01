@@ -85,7 +85,7 @@ Configure either or both delivery methods. With both unset delivery is disabled.
   and keep it across upgrades. Changing the key requires re-subscription.
   Confirm `GET /api/v1/push/key` returns an 87-character public key. Companion
   and Staff share this sender and keep separate registrations. The endpoint
-  allowlist covers ntfy.sh, push.ntfy.sh, FCM, Mozilla and Apple Web Push.
+  allowlist covers push.openpak.org (restricted topics), ntfy.sh, push.ntfy.sh, FCM, Mozilla and Apple Web Push.
   Requests never follow redirects. Keep subscriptions out of URLs and logs.
 
 The notifier polls the account core's event stream, so it sends on
@@ -277,3 +277,15 @@ journeys are covered end to end in `internal/pages/journey_test.go` and
 Send `SIGTERM` or `SIGINT` and allow at least ten seconds before forcing a stop.
 Allow active requests up to six seconds to finish. Long-lived connections can close at the deadline.
 Check the service logs before retrying interrupted writes.
+
+### Optional Android push broker
+
+Mount a private ntfy socket directory read-only into the website. Set
+OPENPAK_NTFY_SOCKET to its socket and COMMUNITY_VAPID_PUBLIC to the public
+Community signing key. Keep the existing WEBPUSH_KEY_FILE for Companion
+and Staff. Route only push.openpak.org to the Community listener with the
+original Host header. Disable caching, request logging and response buffering.
+Use ntfy with no network access, no upstream and a five-minute memory cache.
+Test against a disposable Unix listener with OPENPAK_TEST_NTFY=1 and
+OPENPAK_TEST_SOCKET set to its path when running go test ./internal/push.
+Expect GET /v1/health to return 200 and anonymous publishing to return 403.

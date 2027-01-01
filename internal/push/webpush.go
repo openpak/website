@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 
@@ -61,6 +62,10 @@ func (d *Delivery) PublicKey() string {
 }
 func (d *Delivery) Enabled() bool { return d.fallback != nil || d.public != "" }
 
+// Only accept a single UnifiedPush topic on the dedicated OpenPak origin.
+// Exclude management paths, escaped separators and extra publish options.
+var openPakEndpoint = regexp.MustCompile(`^https://push[.]openpak[.]org/up[A-Za-z0-9_-]{12,62}[?]up=1$`)
+
 // An authenticated client still controls the endpoint. Allow only known
 // distributor and browser push origins, HTTPS, default port, no redirects.
 func subscription(token string) *webpush.Subscription {
@@ -76,6 +81,10 @@ func subscription(token string) *webpush.Subscription {
 		return nil
 	}
 	switch u.Host {
+	case "push.openpak.org":
+		if !openPakEndpoint.MatchString(s.Endpoint) {
+			return nil
+		}
 	case "ntfy.sh", "push.ntfy.sh", "fcm.googleapis.com", "updates.push.services.mozilla.com", "web.push.apple.com":
 	default:
 		return nil
