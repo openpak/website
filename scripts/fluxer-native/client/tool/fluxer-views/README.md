@@ -25,8 +25,19 @@ upstream dependency install and build in the export. On upstream updates
 review the discovery, account restore, private channel and forum call sites.
 Keep OpenPak builds isolated from upstream desktop profiles and updates.
 
-The fixed instance policy checks discovery input, resolved service origins
-and restored runtime settings. The stock client remains independent.
+The OpenPak client accepts only the Community origin and its API path as
+discovery inputs. The shared discovery parser checks advertised services
+before the desktop client can cache a connection. The renderer rechecks
+saved settings, including invite, gift, marketing and admin destinations.
+External help links and links in messages are separate from server selection.
+
+Run `node tool/fluxer-views/check-creation.cjs source` with NODE_PATH set
+to the absolute path of `source/fluxer_app/node_modules`. Pass a saved
+public discovery JSON file as a second argument to also check the full
+runtime configuration. The check rejects other servers before sending
+a discovery request and creates no live channels.
+
+The stock client remains independent.
 Only the OpenPak guild offers the extra choices when forums are enabled.
 The picker values are local. Creation submits a standard forum with a
 first-line topic marker, preserving parent and access settings. Keep the

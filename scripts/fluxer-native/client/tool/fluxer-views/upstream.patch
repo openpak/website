@@ -294,3 +294,29 @@ index b68caaa..ca723f4 100644
 |		</div>
 |	);
 |});
+diff --git a/fluxer_common/js/fluxer-instance-bootstrap/src/Discovery.ts b/fluxer_common/js/fluxer-instance-bootstrap/src/Discovery.ts
+--- a/fluxer_common/js/fluxer-instance-bootstrap/src/Discovery.ts
++++ b/fluxer_common/js/fluxer-instance-bootstrap/src/Discovery.ts
+@@ -1,5 +1,6 @@
+|// SPDX-License-Identifier: AGPL-3.0-or-later
+|
++import {checkDiscovery, checkInput} from './OpenPakInstance';
+|import {
+|	EmailDeliveryStates,
+|	GuildJoinGates,
+@@ -264,6 +265,7 @@
+|	input,
+|	knownEndpointPath,
+|}: InstanceDiscoveryCandidateRequest): ReadonlyArray<string> {
++	checkInput(input);
+|	const base = normalizeInstanceEndpoint(input, InstanceEndpointKind.SERVICE);
+|	if (base == null) {
+|		return [];
+@@ -539,6 +541,7 @@
+|	if (source == null) {
+|		throw new InvalidInstanceDiscoveryDocumentError('endpoints is missing or not an object');
+|	}
++	checkDiscovery(source);
+|	const api = normalizeInstanceEndpoint(source.api, InstanceEndpointKind.SERVICE);
+|	if (api == null) {
+|		throw new InvalidInstanceDiscoveryDocumentError('endpoints.api is missing or not an absolute http(s) endpoint');
