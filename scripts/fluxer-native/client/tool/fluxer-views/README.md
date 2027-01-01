@@ -113,6 +113,11 @@ adapter still needs its pinned checks until the source build is deployed.
 
 ## Calendar details and export
 
+Tab into the month once. Arrow keys move by day or week. Home and End
+select Monday and Sunday. Page Up and Page Down keep the same date
+where possible and stop at the last day of a shorter month. Enter opens
+the day and focuses its heading. Back to month returns focus to the date.
+
 Calendar preserves the separate lines in Pakka's public event details.
 Each Splatoon 3 battle type, rule and stage pair gets its own paragraph.
 The rotation link and public draft still use the slot start time.

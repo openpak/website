@@ -200,6 +200,39 @@ async function check() {
 		});
 		await dates.nth(1).waitFor();
 		assert.equal(await dates.count(), 2);
+		const focusedDate = page.locator('button[data-outside][tabindex="0"]');
+		assert.equal(await focusedDate.count(), 1);
+		await focusedDate.focus();
+		assert.equal(await page.locator('button[data-outside]').evaluateAll(days => days.filter(day => day.tabIndex >= 0).length), 1);
+		async function move(key, day) {
+			await page.keyboard.press(key);
+			assert.equal(await focusedDate.evaluate(e => e === document.activeElement && e.firstChild.textContent), String(day));
+		}
+		await move('Home', 9);
+		await move('End', 15);
+		await move('ArrowDown', 22);
+		await move('ArrowDown', 29);
+		await move('ArrowRight', 30);
+		await move('ArrowRight', 31);
+		await move('PageUp', 28); // February clamps March 31.
+		await move('PageUp', 28);
+		await move('PageUp', 28);
+		await move('PageDown', 28); // December to January.
+		for (const date of [29, 30, 31]) await move('ArrowRight', date);
+		await move('PageDown', 28);
+		await move('ArrowRight', 1);
+		await move('ArrowLeft', 28);
+		await move('PageDown', 28);
+		await move('ArrowUp', 21);
+		await move('ArrowUp', 14);
+		await move('Home', 9);
+		await move('ArrowRight', 10);
+		await page.keyboard.press('Enter');
+		await page.locator('aside h3:focus').waitFor();
+		await page.keyboard.press('Shift+Tab');
+		await page.keyboard.press('Enter');
+		await page.locator('button[aria-current="date"]:focus').waitFor();
+		console.log('PASS Calendar keyboard navigation, short months and day focus restoration');
 		assert.ok(await dates.first().locator('span').isVisible());
 		await page.setViewportSize({width:320,height:680});
 		const emptyDay = page.locator('button[data-has-events="false"]').first();

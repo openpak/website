@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useRef, useEffect, useState, type ReactNode } from 'react';
+import { useRef, useEffect, useLayoutEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
 
 import {http} from '@app/features/platform/transport/RestTransport';
 import { guides } from './guides';
@@ -481,7 +481,43 @@ export function Calendar() {
 	const today = midnight(new Date());
 	const [selected, select] = useState(today);
 	const [daily, openDay] = useState(false);
-	function chooseDay(day: Date) {select(day); openDay(true);}
+	const dateButton = useRef<HTMLButtonElement>(null);
+	const dayHeading = useRef<HTMLHeadingElement>(null);
+	const focusRequested = useRef(false);
+	useLayoutEffect(() => {
+		if (!focusRequested.current) return;
+		focusRequested.current = false;
+		(daily ? dayHeading.current : dateButton.current)?.focus();
+	}, [selected, daily]);
+	function chooseDay(day: Date, details = true) {
+		focusRequested.current = true;
+		select(day);
+		openDay(details);
+	}
+	function navigate(event: KeyboardEvent<HTMLButtonElement>, day: Date) {
+		if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+		const weekday = (day.getDay() + 6) % 7;
+		let target: Date;
+		switch (event.key) {
+			case 'ArrowLeft': target = midnight(day, -1); break;
+			case 'ArrowRight': target = midnight(day, 1); break;
+			case 'ArrowUp': target = midnight(day, -7); break;
+			case 'ArrowDown': target = midnight(day, 7); break;
+			case 'Home': target = midnight(day, -weekday); break;
+			case 'End': target = midnight(day, 6 - weekday); break;
+			case 'PageUp':
+			case 'PageDown': {
+				const first = month(day, event.key === 'PageUp' ? -1 : 1);
+				const last = midnight(month(first, 1), -1);
+				target = midnight(first, Math.min(day.getDate(), last.getDate()) - 1);
+				break;
+			}
+			default: return;
+		}
+		event.preventDefault();
+		event.stopPropagation();
+		chooseDay(target, false);
+	}
 	const [game, filter] = useState('');
 	const events = (feed.rows ?? [])
 		.filter((e) => (!game || game === e.game) && Date.parse(e.start) < Date.parse(e.end))
@@ -524,6 +560,9 @@ export function Calendar() {
 								key={i}
 								aria-label={`${dateLabel.format(day)}, ${items.length} ${items.length === 1 ? 'event' : 'events'}`}
 								data-has-events={items.length > 0}
+								ref={+day === +selected ? dateButton : undefined}
+								tabIndex={+day === +selected ? 0 : -1}
+								onKeyDown={event => navigate(event, day)}
 								aria-pressed={+day === +selected}
 								aria-current={+day === +today ? 'date' : undefined}
 								data-outside={day.getMonth() !== first.getMonth()}
@@ -543,8 +582,8 @@ export function Calendar() {
 						);
 					})}
 				</div> : <aside key={+selected}>
-					<button onClick={() => openDay(false)}>← Back to month</button>
-					<h3>{dateLabel.format(selected)}</h3>
+					<button onClick={() => chooseDay(selected, false)}>← Back to month</button>
+					<h3 ref={dayHeading} tabIndex={-1}>{dateLabel.format(selected)}</h3>
 					{!feed.rows && !feed.failed && 'Loading events…'}
 					{feed.rows && !agenda.length && <p>No events on this day.</p>}
 					{agenda.map((e) => (

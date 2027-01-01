@@ -120,6 +120,11 @@
 	min-height: 7rem;
 	min-width: 0;
 }
+.grid button:focus-visible,
+.calendar aside h3:focus-visible {
+	outline: 2px solid currentColor;
+	outline-offset: -2px;
+}
 .grid button[data-outside='true'] {
 	color: var(--text-tertiary);
 	background: var(--background-primary);
