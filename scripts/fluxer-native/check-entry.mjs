@@ -7,7 +7,7 @@ const entry = readFileSync(process.argv[2], 'utf8');
 const importLine = entry.split('\n').find((line) => line.includes('getAuthSessionByToken,'));
 assert(importLine, 'missing chunk-SDOHEAL7 import line');
 const imported = new Set(importLine.match(/\bop[A-Z][A-Za-z0-9_]*\b/g) ?? []);
-const routeMatches = [...entry.matchAll(/app\.post\(\s*"[^"]*\/openpak\/[^"]*"[\s\S]*?\);/g)];
+const routeMatches = [...entry.matchAll(/app\.(?:get|post|put|patch|delete)\(\s*"[^"]*\/openpak\/[^"]*"[\s\S]*?\);/g)];
 assert(routeMatches.length > 0, 'missing injected OpenPak routes');
 for (const [block] of routeMatches) {
   for (const handler of block.match(/\bop[A-Z][A-Za-z0-9_]*\b/g) ?? []) {
