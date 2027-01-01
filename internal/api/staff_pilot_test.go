@@ -41,8 +41,8 @@ func TestStaffPilot(t *testing.T) {
 	staff := check("POST", "token/2fa", "", map[string]any{"challenge": challenge["challenge"], "code": fakeTOTP}, 201)
 	token := staff["token"].(string)
 	row, err := db.APITokenByHash(context.Background(), s.Sessions.HashToken(token))
-	if err != nil || time.Until(row.ExpiresAt) > 8*time.Hour {
-		t.Fatal("unexpected session lifetime")
+	if err != nil || time.Until(row.ExpiresAt) <= 29*24*time.Hour || time.Until(row.ExpiresAt) > StaffTokenTTL+time.Minute {
+		t.Fatalf("unexpected session lifetime: %v", time.Until(row.ExpiresAt))
 	}
 	session := check("GET", "session", token, nil, 200)
 	if session["role"] != "moderator" || session["can_moderate"] != true || session["can_manage_tickets"] != false {

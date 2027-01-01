@@ -52,9 +52,15 @@ import (
 	"github.com/openpak/website/internal/wfc"
 )
 
-// TokenTTL is the mobile bearer lifetime; it can never outlive its bound
-// core web session.
-const TokenTTL = 30 * 24 * time.Hour
+const (
+	// TokenTTL is the mobile bearer lifetime; it can never outlive its bound
+	// core web session.
+	TokenTTL = 30 * 24 * time.Hour
+	// StaffTokenTTL is the lifetime of a dedicated Staff bearer (matching the
+	// bound core session); revocation, role changes, bans, or explicit sign-out
+	// still end access immediately.
+	StaffTokenTTL = 30 * 24 * time.Hour
+)
 
 // Server hosts the /api/v1 routes.
 type Server struct {
@@ -566,7 +572,7 @@ func (s *Server) mintBearer(w http.ResponseWriter, r *http.Request, coreSession 
 			id = "review-" + id
 		}
 		id = "staff-" + id
-		expires = time.Now().Add(8 * time.Hour)
+		expires = time.Now().Add(StaffTokenTTL)
 		w.Header().Set("Cache-Control", "no-store")
 	}
 	if err := s.DB.CreateAPIToken(r.Context(), id, s.Sessions.HashToken(raw), acct.ID, coreSession, expires); err != nil {
