@@ -295,8 +295,8 @@
       },failed);
     } catch (ignore) { failed(); }
   }
-  // HOME requests CSS only after the visible frame callback.
-  var sheet, loaded = false;
+  // HOME requests CSS only after the visible frame callback unless already inlined.
+  var sheet, loaded = !!el('chat-css');
   function styleChat(done) {
     if (loaded) return done();
     if (sheet) sheet.parentNode.removeChild(sheet);

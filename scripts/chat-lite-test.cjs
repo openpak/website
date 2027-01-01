@@ -22,6 +22,16 @@ const { chromium } = require('playwright-core'),
         path = u.pathname;
       if (!['lp1.nso.nintendo.net', 'community.openpak.org'].includes(u.host)) return r.abort();
       if (u.host === 'lp1.nso.nintendo.net') {
+        if (path === '/') {
+          const fs = require('node:fs');
+          const html = fs.readFileSync('cmd/website/chat-lite/index.html', 'utf8');
+          const css = fs.readFileSync('cmd/website/chat-lite/chat.css', 'utf8');
+          const js = fs.readFileSync('cmd/website/chat-lite/chat.js', 'utf8');
+          const inline = html
+            .replace('</head>', '<style id="chat-css">' + css + '</style></head>')
+            .replace('<script async src="chat.js"></script>', '<script>' + js + '</script>');
+          return r.fulfill({ contentType: 'text/html; charset=utf-8', body: inline });
+        }
         if (path.endsWith('/handoff.js')) homeHandoff++;
         if (r.request().method() === 'POST') homePosts++;
       }
@@ -346,6 +356,14 @@ const { chromium } = require('playwright-core'),
     assert.match(await p.innerText('#notice'), /Could not save/);
     assert.equal(homeHandoff,0);
     console.log('PASS expired and unavailable browser storage');
+    // Inline single-document HOME launch on / skips external chat.css and chat.js fetches.
+    const stylesBeforeInline = styles;
+    await p.evaluate(() => { sessionStorage.removeItem('stall'); });
+    await p.goto('https://lp1.nso.nintendo.net/');
+    await p.waitForSelector('#list button', { timeout: 10000 });
+    assert.equal(await p.innerText('#who'), 'Sam');
+    assert.equal(styles, stylesBeforeInline);
+    console.log('PASS inline single-document HOME launch on / skips external asset fetches');
     assert.deepEqual(errors, []);
     console.log(
       'PASS sign-in, DM, scroll anchor, deferred read, literal content, attachment, emoji, send, filtered channels, 403, logout, HOME exit, wrong player, failed logout',

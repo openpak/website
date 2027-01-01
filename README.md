@@ -514,7 +514,9 @@ use the same-origin v1 handoff API with a short-lived code. Session state
 stays in memory. On the Switch HOME origin only, Chat asks the system
 for the selected player's Lhub ID token and posts it to the same-origin
 Switch login route. The initial HTML displays a plain opening message
-without a blocking stylesheet. On HOME the CSS request follows load,
+without a blocking stylesheet. When the Switch adapter inlines the stylesheet
+as `<style id="chat-css">` on `/`, HOME skips the separate `chat.css` fetch;
+otherwise on `/chat-lite/` the CSS request follows load,
 visibility and a frame callback. Its presence in access logs confirms
 JavaScript reached that callback, but cannot prove display on hardware.
 Wait for CSS to load and another second before the native call. Retry
