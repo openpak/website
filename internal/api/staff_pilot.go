@@ -57,6 +57,7 @@ func (s *Server) registerStaffPilot(mux *http.ServeMux) {
 		mux.HandleFunc("GET /api/v1/staff/chat/stream", s.auth(s.handleStaffChatStream))
 		mux.HandleFunc("POST /api/v1/staff/players", s.auth(s.handleStaffPlayers))
 		mux.HandleFunc("POST /api/v1/staff/violations", s.auth(s.handleStaffViolations))
+		mux.HandleFunc("POST /api/v1/staff/moderation", s.auth(s.handleStaffModerationCases))
 	}
 	if len(s.DiscordBridgeKey) >= 32 && discordlink.ValidID(s.DiscordGuildID) {
 		if s.StaffPilot {

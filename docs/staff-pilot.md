@@ -48,6 +48,7 @@ log endpoints retain their own authorization rules.
 | `GET /staff/acknowledgements`, `POST /staff/acknowledgements` | Services scope or admin scope plus website admin access. Submit a stable incident `key`. First actor and time persist across retries. Lists the latest 500. |
 | `POST /staff/players` | Admin or moderator. Lists all OpenPak accounts (paginated via `after` cursor, enriched with ban and presence status) and searches by handle, display name, email, account ID, or linked console subject. |
 | `POST /staff/violations` | Admin or moderator. Lists (`action: "list"`, `status: open\|resolved\|all`) and resolves (`action: "resolve"`, `id`, `resolution`) core OpenPak player violation reports (profanity, harassment, abuse, cheating). |
+| `POST /staff/moderation` | Admin or moderator. Proxies Pakka's moderation review queue (`action: "list"`, `status: all\|open\|banned\|actioned\|closed`, enriched with linked OpenPak accounts) and executes audited case actions (`dismiss`, `warn`, `silence`, `kick`, `ban`, `reverse` / Discord unban). |
 
 Use lowercase `action` and a `reason` of up to 1024 bytes. Escalate, close
 and reopen require a reason. Assignment claims the case for the caller.

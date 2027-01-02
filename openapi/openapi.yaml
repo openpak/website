@@ -324,6 +324,37 @@ paths:
           description: Violation already resolved
         '503':
           description: Moderation service unavailable
+  /staff/moderation:
+    post:
+      tags: [Staff]
+      summary: List and act on Pakka chat and Discord moderation cases (bans, warnings, timeouts, appeals)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: {action: list, status: all}
+            schema:
+              type: object
+              properties:
+                action: {type: string, enum: [list, dismiss, warn, silence, kick, ban, reverse]}
+                status: {type: string, enum: [all, open, banned, actioned, closed, warned, silenced, kicked, dismissed, reversed]}
+                limit: {type: integer}
+                id: {type: string}
+                duration: {type: string}
+                reason: {type: string}
+      responses:
+        '200':
+          description: Moderation case list or action result
+        '400':
+          description: Invalid moderation request
+        '403':
+          description: Moderation access required
+        '404':
+          description: Moderation case not found
+        '409':
+          description: Case already resolved or second moderator confirmation required
+        '503':
+          description: Pakka moderation bridge unavailable
   /token:
     post:
       tags:
