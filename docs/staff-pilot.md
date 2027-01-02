@@ -172,3 +172,26 @@ cannot read the report queue.
 The session response includes `can_review_community`. This grant is
 independent of Discord moderation. Test with two accounts, remove the
 reviewer's role while the view is open and verify the next request fails.
+
+## Thread review
+
+`POST /api/v1/staff/threads` requires a dedicated, current Staff session.
+Send `action=list` for summaries, `view` with an `id` for one transcript,
+or `ask` with a `question` (up to 2,000 UTF-8 bytes) and an optional existing
+personal conversation ID. The website audits the action and reference, excluding
+question text. Pakka enforces ownership of direct questions. Ticket history
+requires current ticket access. Discord history is restricted to the configured
+guild and administrators. Community investigation history requires admin access.
+
+For eligible service errors, the activity response carries `investigation_id`.
+Use `action=investigate` with that ID. The website rebuilds the caller's scoped
+feed and returns 409 if the event has expired. Only the server constructs the
+diagnostic brief. Repeated requests use the same delivery key. The existing
+ticket bridge forwards requests to Pakka's private `POST /v1/staff/threads`.
+Provision the channel model, persistent triage store and signed callbacks before
+enabling the workflow. No automatic deployment or player reply is requested.
+
+Ticket detail now reports `handoff_mine` in human mode. A different operator
+or a changed public handle requires explicit handoff before sending. A stale
+personal reply receives 409 with `handoff_required`. Bug reports use the same
+audited close and reopen actions as other Discord cases.

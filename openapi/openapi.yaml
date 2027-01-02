@@ -274,6 +274,30 @@ paths:
           description: Staff access required
         '503':
           description: Staff Chat bridge is not configured
+  /staff/threads:
+    post:
+      tags: [Staff]
+      summary: Review scoped conversations, ask Pakka or investigate a current activity error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: {action: list}
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: {type: string, enum: [list, view, investigate, ask]}
+                id: {type: string, maxLength: 128}
+                question: {type: string, maxLength: 2000}
+      responses:
+        '200': {description: Thread summaries or selected conversation with staff-visible turns}
+        '400': {description: Invalid action or question}
+        '403': {description: Dedicated staff session or operation scope required}
+        '404': {description: Thread unavailable}
+        '409': {description: Activity error changed or expired}
+        '502': {description: Investigation delivery or reply unavailable}
+        '503': {description: Bridge or audit unavailable}
   /staff/players:
     post:
       tags: [Staff]

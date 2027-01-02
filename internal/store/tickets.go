@@ -375,6 +375,16 @@ func (s *PG) AddTicketMessage(ctx context.Context, m TicketMessage, status strin
 		return m, err
 	}
 	defer tx.Rollback(ctx)
+	if m.Staff && !m.Internal && m.Sender != "" {
+		var current bool
+		if err := tx.QueryRow(ctx, `SELECT manual_handoff AND handoff_by=$2 AND handoff_handle=$3
+          FROM tickets WHERE id=$1 FOR UPDATE`, m.TicketID, m.AuthorID, m.Sender).Scan(&current); err != nil {
+			return m, err
+		}
+		if !current {
+			return m, ErrStaffConflict
+		}
+	}
 	if m.OpeningID != 0 {
 		// Serialize with replies, claims and thread binding. Read messages in a
 		// separate statement after acquiring the lock for a fresh snapshot.
@@ -635,6 +645,12 @@ func (m *Memory) AddTicketMessage(_ context.Context, msg TicketMessage, status s
 	i, ok := m.ticketLocked(msg.TicketID)
 	if !ok {
 		return msg, ErrNotFound
+	}
+	if msg.Staff && !msg.Internal && msg.Sender != "" {
+		ticket := m.support.tickets[i]
+		if !ticket.ManualHandoff || ticket.HandoffBy != msg.AuthorID || ticket.HandoffHandle != msg.Sender {
+			return msg, ErrStaffConflict
+		}
 	}
 	if msg.OpeningID != 0 {
 		t := m.support.tickets[i]

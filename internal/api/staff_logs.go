@@ -41,10 +41,11 @@ type activityDetails struct {
 }
 
 type activityRow struct {
-	At      time.Time        `json:"at"`
-	Kind    string           `json:"kind"`
-	Message string           `json:"message"`
-	Details *activityDetails `json:"details,omitempty"`
+	InvestigationID string           `json:"investigation_id,omitempty"`
+	At              time.Time        `json:"at"`
+	Kind            string           `json:"kind"`
+	Message         string           `json:"message"`
+	Details         *activityDetails `json:"details,omitempty"`
 }
 
 var serviceName = regexp.MustCompile("^[a-zA-Z0-9_@.-]{1,120}$")
@@ -69,10 +70,18 @@ func (s *Server) handleStaffLogs(w http.ResponseWriter, r *http.Request, tok sto
 	w.Header().Set("Cache-Control", "private, no-store")
 	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 	defer cancel()
-	a, ok := s.Chat.StaffActivity(ctx, tok.AccountID)
+	rows, missing, ok := s.staffActivityRows(ctx, tok)
 	if !ok {
 		writeError(w, 403, "staff access required")
 		return
+	}
+	writeJSON(w, 200, map[string]any{"events": rows, "unavailable": missing})
+}
+
+func (s *Server) staffActivityRows(ctx context.Context, tok store.APIToken) ([]activityRow, []string, bool) {
+	a, ok := s.Chat.StaffActivity(ctx, tok.AccountID)
+	if !ok {
+		return nil, nil, false
 	}
 	admin := slices.Contains(a.Scopes, "admin") && slices.Contains(s.AdminIDs, tok.AccountID)
 	hasMod := slices.Contains(a.Scopes, "moderation")
@@ -526,7 +535,17 @@ func (s *Server) handleStaffLogs(w http.ResponseWriter, r *http.Request, tok sto
 		}
 	}
 	slices.SortStableFunc(rows, func(a, b activityRow) int { return b.At.Compare(a.At) })
-	writeJSON(w, 200, map[string]any{"events": rows[:min(len(rows), 200)], "unavailable": missing})
+	rows = rows[:min(len(rows), 200)]
+	if hasServices {
+		for i := range rows {
+			if rows[i].Kind == "error" {
+				if _, _, restricted := investigationBrief(rows[i]); admin || !restricted {
+					rows[i].InvestigationID = activityID(rows[i])
+				}
+			}
+		}
+	}
+	return rows, missing, true
 }
 
 func (s *Server) formatRewardsLedgerRow(ctx context.Context, e rewards.AdminLedgerEntry, resolveHandle, displayAccount func(string) string) activityRow {

@@ -358,6 +358,9 @@ func (s *Server) handleStaffTickets(w http.ResponseWriter, r *http.Request, tok 
 			rows = append(rows, v)
 		}
 		ticket := ticketJSON(t)
+		if t.ManualHandoff {
+			ticket["handoff_mine"] = t.HandoffBy == tok.AccountID
+		}
 		// Only show a verified current account on the authorised ticket detail view.
 		// Unlinked Discord tickets must never be associated by name or email.
 		if t.AccountID != "" && !strings.HasPrefix(t.AccountID, "discord:") && s.Identity != nil {
@@ -522,10 +525,15 @@ func (s *Server) handleStaffTickets(w http.ResponseWriter, r *http.Request, tok 
 					writeError(w, 403, "staff handle required")
 					return
 				}
+				handle := "@" + strings.TrimPrefix(strings.TrimSpace(acct.Handle), "@")
+				if t.HandoffBy != tok.AccountID || currentSender != handle {
+					writeJSON(w, http.StatusConflict, map[string]any{"code": "handoff_required", "error": "Confirm a new handoff to your current handle before replying."})
+					return
+				}
 				if targetStatus == store.TicketClosed && !checkNewerPlayerReply() {
 					return
 				}
-				_, e = s.Support.PersonalReplyWithStatus(ctx, t.ID, tok.AccountID, acct.Handle, cmd.Message, targetStatus)
+				_, e = s.Support.PersonalReplyWithStatus(ctx, t.ID, tok.AccountID, handle, cmd.Message, targetStatus)
 				if e == nil {
 					_ = s.DB.AddAudit(ctx, tok.AccountID, "ticket.reply.human", fmt.Sprintf("ticket=%d handle=%q status=%s", t.ID, "@"+strings.TrimPrefix(acct.Handle, "@"), targetStatus))
 				}
@@ -598,6 +606,10 @@ func (s *Server) handleStaffTickets(w http.ResponseWriter, r *http.Request, tok 
 		return
 	default:
 		writeError(w, 400, "invalid action")
+		return
+	}
+	if errors.Is(e, store.ErrStaffConflict) {
+		writeJSON(w, 409, map[string]string{"code": "handoff_required", "error": "The handoff changed. Confirm your identity again."})
 		return
 	}
 	if e != nil {

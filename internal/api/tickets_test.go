@@ -183,6 +183,15 @@ func TestStaffQueue(t *testing.T) {
 	if rec := do(t, s, "POST", path, tok, map[string]any{"action": "reply", "id": 1, "message": "stale pakka"}); rec.Code != 409 {
 		t.Fatalf("expected 409 sending pakka during manual handoff, got %d %s", rec.Code, rec.Body.String())
 	}
+	for _, change := range [][2]string{{"other", "@author1"}, {"acct-a@x.test", "@old"}} {
+		if _, err := db.SetTicketPublicSender(context.Background(), 1, true, change[0], change[1]); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(call("personal_reply", 409), "handoff_required") {
+			t.Fatal("missing handoff conflict")
+		}
+	}
+	call("handoff_human", 200)
 	call("personal_reply", 200)
 	if body := do(t, s, "GET", "/api/v1/me/tickets/1", tok, nil).Body.String(); !strings.Contains(body, `"sender":"@author1"`) || strings.Contains(body, "acct-a@x.test") {
 		t.Fatal(body)
