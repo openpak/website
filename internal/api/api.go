@@ -183,6 +183,10 @@ type Server struct {
 	rosterMu       sync.Mutex
 	rosterAt       time.Time
 	rosterEntries  []rosterEntry
+	rosterWait     chan struct{}
+	rosterGen      uint64
+	rosterRelMu    sync.Mutex
+	rosterRels     map[string]cachedViewerRels
 	// StatusCacheTTL caches the serialized JSON response of GET /api/v1/status. Zero disables caching.
 	StatusCacheTTL      time.Duration
 	statusMu            sync.Mutex
@@ -930,6 +934,7 @@ func (s *Server) handleAccept(w http.ResponseWriter, r *http.Request, tok store.
 		writeError(w, http.StatusConflict, "no pending request")
 		return
 	}
+	s.invalidateViewerRelations(tok.AccountID, req.AccountID)
 	writeJSON(w, http.StatusOK, map[string]string{"message": "friend added"})
 }
 
@@ -963,6 +968,7 @@ func (s *Server) handleRemove(w http.ResponseWriter, r *http.Request, tok store.
 		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
+	s.invalidateViewerRelations(tok.AccountID, req.AccountID)
 	writeJSON(w, http.StatusOK, map[string]string{"message": "removed"})
 }
 
@@ -981,6 +987,7 @@ func (s *Server) handleBlock(w http.ResponseWriter, r *http.Request, tok store.A
 		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
+	s.invalidateViewerRelations(tok.AccountID, req.AccountID)
 	writeJSON(w, http.StatusOK, map[string]string{"message": "blocked"})
 }
 
@@ -1030,6 +1037,7 @@ func (s *Server) handleUnblock(w http.ResponseWriter, r *http.Request, tok store
 		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
+	s.invalidateViewerRelations(tok.AccountID, req.AccountID)
 	writeJSON(w, http.StatusOK, map[string]string{"message": "unblocked"})
 }
 

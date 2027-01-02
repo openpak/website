@@ -42,6 +42,7 @@ func TestClassify(t *testing.T) {
 		"2026/12/15 09:30:01 [ANOMALY] code=splat3_ugc_commit_rejected sev=warn audience=dev":    levelWarn,
 		"05:50:33.061 [WRN] [Account] [t6] Room presence publish failed: HTTP 400":               levelWarn,
 		"05:50:33.061 [DBG] [MasterServer] [t6] ping":                                            levelDebug,
+		"Flow 5753 (TCP connection (spliced)): ERROR on epoll_ctl()":                             levelDebug,
 	} {
 		if got := classify(in); got != want {
 			t.Errorf("classify(%q) = %d, want %d", in, got, want)

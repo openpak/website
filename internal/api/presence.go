@@ -104,11 +104,56 @@ func effectiveRole(entryRole, stateRole string) string {
 	return "member"
 }
 
+type cachedRel struct {
+	visible bool
+	friend  bool
+}
+
+type cachedViewerRels struct {
+	at   time.Time
+	rels map[string]cachedRel
+}
+
+const (
+	rosterRefreshTimeout = 30 * time.Second
+	rosterRelCacheMaxTTL = 30 * time.Second
+	rosterRelCacheMaxCap = 256
+)
+
 func (s *Server) invalidateRosterCache() {
 	s.rosterMu.Lock()
+	s.rosterGen++
 	s.rosterAt = time.Time{}
 	s.rosterEntries = nil
+	s.rosterWait = nil
 	s.rosterMu.Unlock()
+
+	s.rosterRelMu.Lock()
+	s.rosterRels = nil
+	s.rosterRelMu.Unlock()
+}
+
+func (s *Server) invalidateViewerRelations(ids ...string) {
+	s.rosterRelMu.Lock()
+	defer s.rosterRelMu.Unlock()
+	if len(s.rosterRels) == 0 {
+		return
+	}
+	for _, id := range ids {
+		if id == "" {
+			continue
+		}
+		delete(s.rosterRels, id)
+	}
+	// Also drop any cached viewer entry that references an invalidated peer.
+	for viewer, entry := range s.rosterRels {
+		for _, id := range ids {
+			if _, ok := entry.rels[id]; ok {
+				delete(s.rosterRels, viewer)
+				break
+			}
+		}
+	}
 }
 
 func (s *Server) resolveMemberEntry(ctx context.Context, id, role string) (rosterEntry, bool) {
@@ -138,17 +183,77 @@ func (s *Server) visibleRelation(ctx context.Context, viewer, id string) (visibl
 	return true, rel == core.RelFriends
 }
 
-func (s *Server) rosterDirectory(ctx context.Context) ([]rosterEntry, bool) {
-	if s.RosterCacheTTL > 0 {
-		s.rosterMu.Lock()
-		if s.rosterEntries != nil && time.Since(s.rosterAt) < s.RosterCacheTTL {
-			cached := s.rosterEntries
-			s.rosterMu.Unlock()
-			return cached, true
-		}
-		s.rosterMu.Unlock()
+func (s *Server) viewerRelations(ctx context.Context, viewer string, ids []string) ([]bool, []bool) {
+	vis := make([]bool, len(ids))
+	fri := make([]bool, len(ids))
+	if len(ids) == 0 {
+		return vis, fri
+	}
+	if s.RosterCacheTTL <= 0 {
+		forEachIndex(ctx, len(ids), rosterWorkers, func(i int) {
+			vis[i], fri[i] = s.visibleRelation(ctx, viewer, ids[i])
+		})
+		return vis, fri
 	}
 
+	relTTL := min(rosterRelCacheMaxTTL, s.RosterCacheTTL)
+	var cached map[string]cachedRel
+	s.rosterRelMu.Lock()
+	if entry, ok := s.rosterRels[viewer]; ok && time.Since(entry.at) < relTTL {
+		cached = entry.rels
+	}
+	s.rosterRelMu.Unlock()
+
+	missingIdx := make([]int, 0)
+	for i, id := range ids {
+		if cached != nil {
+			if rel, ok := cached[id]; ok {
+				vis[i], fri[i] = rel.visible, rel.friend
+				continue
+			}
+		}
+		missingIdx = append(missingIdx, i)
+	}
+	if len(missingIdx) == 0 {
+		return vis, fri
+	}
+
+	forEachIndex(ctx, len(missingIdx), rosterWorkers, func(j int) {
+		idx := missingIdx[j]
+		vis[idx], fri[idx] = s.visibleRelation(ctx, viewer, ids[idx])
+	})
+	if ctx.Err() != nil {
+		return vis, fri
+	}
+
+	merged := make(map[string]cachedRel, len(ids))
+	for k, v := range cached {
+		merged[k] = v
+	}
+	for _, idx := range missingIdx {
+		merged[ids[idx]] = cachedRel{visible: vis[idx], friend: fri[idx]}
+	}
+
+	now := time.Now()
+	s.rosterRelMu.Lock()
+	if s.rosterRels == nil {
+		s.rosterRels = make(map[string]cachedViewerRels)
+	} else if len(s.rosterRels) >= rosterRelCacheMaxCap {
+		for k, v := range s.rosterRels {
+			if now.Sub(v.at) >= relTTL {
+				delete(s.rosterRels, k)
+			}
+		}
+		if len(s.rosterRels) >= rosterRelCacheMaxCap {
+			s.rosterRels = make(map[string]cachedViewerRels)
+		}
+	}
+	s.rosterRels[viewer] = cachedViewerRels{at: now, rels: merged}
+	s.rosterRelMu.Unlock()
+	return vis, fri
+}
+
+func (s *Server) buildRosterDirectory(ctx context.Context) ([]rosterEntry, bool) {
 	ids, err := s.DB.CommunityRoster(ctx)
 	if err != nil {
 		return nil, false
@@ -188,11 +293,67 @@ func (s *Server) rosterDirectory(ctx context.Context) ([]rosterEntry, bool) {
 			entries = append(entries, slots[i])
 		}
 	}
-	if s.RosterCacheTTL > 0 {
+	return entries, true
+}
+
+func (s *Server) startRosterRefreshLocked(baseCtx context.Context) chan struct{} {
+	if s.rosterWait != nil {
+		return s.rosterWait
+	}
+	done := make(chan struct{})
+	gen := s.rosterGen
+	s.rosterWait = done
+	go func() {
+		defer close(done)
+		rctx, cancel := context.WithTimeout(baseCtx, rosterRefreshTimeout)
+		defer cancel()
+		entries, ok := s.buildRosterDirectory(rctx)
 		s.rosterMu.Lock()
-		s.rosterEntries = entries
-		s.rosterAt = time.Now()
+		if s.rosterGen == gen {
+			if ok {
+				s.rosterEntries = entries
+				s.rosterAt = time.Now()
+			}
+			if s.rosterWait == done {
+				s.rosterWait = nil
+			}
+		}
 		s.rosterMu.Unlock()
+	}()
+	return done
+}
+
+func (s *Server) rosterDirectory(ctx context.Context) ([]rosterEntry, bool) {
+	if s.RosterCacheTTL <= 0 {
+		return s.buildRosterDirectory(ctx)
+	}
+
+	s.rosterMu.Lock()
+	if s.rosterEntries != nil {
+		cached := s.rosterEntries
+		stale := time.Since(s.rosterAt) >= s.RosterCacheTTL
+		if stale {
+			s.startRosterRefreshLocked(context.Background())
+		}
+		s.rosterMu.Unlock()
+		return cached, true
+	}
+	// Cold cache: coalesce concurrent callers onto one detached build so one
+	// impatient client disconnecting cannot abort the warm-up for others.
+	wait := s.startRosterRefreshLocked(context.WithoutCancel(ctx))
+	s.rosterMu.Unlock()
+
+	select {
+	case <-wait:
+	case <-ctx.Done():
+		return nil, false
+	}
+
+	s.rosterMu.Lock()
+	entries := s.rosterEntries
+	s.rosterMu.Unlock()
+	if entries == nil {
+		return nil, false
 	}
 	return entries, true
 }
@@ -309,11 +470,7 @@ func (s *Server) communityMembers(ctx context.Context, viewer string, includeOff
 		if err != nil {
 			return nil
 		}
-		vis = make([]bool, len(dir))
-		fri = make([]bool, len(dir))
-		forEachIndex(ctx, len(dir), rosterWorkers, func(i int) {
-			vis[i], fri[i] = s.visibleRelation(ctx, viewer, dir[i].AccountID)
-		})
+		vis, fri = s.viewerRelations(ctx, viewer, allIDs)
 	} else {
 		var ids []string
 		ids, err = s.DB.ActiveCommunity(ctx)

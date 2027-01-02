@@ -31,6 +31,8 @@ bloat encrypted backups.
   memory (up to 50 000) and the day files carry on regardless.
 - Skipped: podman's health-check lines and other transient hash-named units, transient
   `*.scope` units (`init.scope`, `podman-*.scope`, `run-*.scope`), and `session-*` units.
+  Rootless `pasta` spliced-TCP teardown lines (`Flow <n> (TCP connection (spliced)): ERROR on epoll_ctl()`)
+  are downgraded to `DEBUG` so they do not flood `ERROR` alerts.
 - Stall watchdog: if `journalctl` yields no lines for `LOGD_STALL_TIMEOUT` (default `10m`, `0`
   disables), `openpak-logd` restarts the follower; after two consecutive stalls it exits
   non-zero so systemd `OnFailure` alerts fire rather than sitting silently idle. On hosts where

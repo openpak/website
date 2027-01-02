@@ -50,6 +50,20 @@ type activityRow struct {
 
 var serviceName = regexp.MustCompile("^[a-zA-Z0-9_@.-]{1,120}$")
 
+// isSyntheticActor reports whether id is a non-account audit/ticket label
+// (e.g. "api-key", "Pakka", "pakka:timeout", "user (discord:123)") that must
+// not be sent to Identity.GetAccount.
+func isSyntheticActor(id string) bool {
+	if strings.ContainsAny(id, " \t():") {
+		return true
+	}
+	switch strings.ToLower(id) {
+	case "api-key", "pakka", "system", "admin", "staff":
+		return true
+	}
+	return false
+}
+
 // recordActivity appends a small diagnostic event for Community Staff -> Activity logs.
 // Callers must never pass passwords, tokens, email addresses, or raw IP addresses.
 func (s *Server) recordActivity(ctx context.Context, kind, action, accountID, actorID, summary string, detail map[string]string) {
@@ -100,7 +114,7 @@ func (s *Server) staffActivityRows(ctx context.Context, tok store.APIToken) ([]a
 	activeCache := map[string]bool{}
 	resolveHandle := func(id string) string {
 		id = strings.TrimSpace(id)
-		if id == "" || s.Identity == nil {
+		if id == "" || s.Identity == nil || isSyntheticActor(id) {
 			return ""
 		}
 		if h, seen := handleCache[id]; seen {

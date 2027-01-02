@@ -540,3 +540,128 @@ func TestFriendPublicLobbyVisibility(t *testing.T) {
 		t.Fatal("expected only the friend's public activity on both projections")
 	}
 }
+
+type countingSocial struct {
+	core.Social
+	calls atomic.Int64
+}
+
+func (c *countingSocial) Relationship(ctx context.Context, a, b string) (core.Relationship, error) {
+	c.calls.Add(1)
+	return c.Social.Relationship(ctx, a, b)
+}
+
+func TestRosterSingleflightAndRelationCache(t *testing.T) {
+	s, _, _ := newTestAPI(t)
+	token := mintFor(t, s, "a@x.test", "password-A-1")
+	const viewer = "acct-a@x.test"
+	const peer = "acct-peer"
+	s.Identity = &rosterIdentity{Identity: s.Identity, calls: map[string]int{}}
+	cs := &countingSocial{Social: s.Social}
+	s.Social = cs
+
+	gate := make(chan struct{})
+	var rosterHits atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/internal/community/roster":
+			if rosterHits.Add(1) == 1 {
+				<-gate
+			}
+			_ = json.NewEncoder(w).Encode(map[string]string{viewer: "member", peer: "member"})
+		case "/internal/accounts/" + viewer + "/community":
+			_, _ = w.Write([]byte(`{"roles":["member"]}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	s.RosterCacheTTL = time.Minute
+	s.Chat = &chat.Client{
+		HTTP:              srv.Client(),
+		BaseURL:           srv.URL,
+		CommunityEligible: func(context.Context, string) bool { return true },
+	}
+
+	var wg sync.WaitGroup
+	for range 5 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			rec := do(t, s, http.MethodPost, "/api/v1/me/community/presence", token, map[string]any{
+				"mode":            "online",
+				"roster":          true,
+				"include_offline": true,
+			})
+			if rec.Code != http.StatusOK {
+				t.Errorf("status=%d body=%s", rec.Code, rec.Body.String())
+			}
+		}()
+	}
+	time.Sleep(30 * time.Millisecond)
+	close(gate)
+	wg.Wait()
+
+	if got := rosterHits.Load(); got != 1 {
+		t.Fatalf("concurrent cold rosterHits = %d, want 1", got)
+	}
+	afterCold := cs.calls.Load()
+
+	// Next request should reuse both roster directory and per-viewer relation cache.
+	rec := do(t, s, http.MethodPost, "/api/v1/me/community/presence", token, map[string]any{
+		"mode":            "online",
+		"roster":          true,
+		"include_offline": true,
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d", rec.Code)
+	}
+	if cs.calls.Load() != afterCold {
+		t.Fatalf("expected cached relations, calls grew %d -> %d", afterCold, cs.calls.Load())
+	}
+
+	// Invalidating peer relation forces re-query on next call.
+	s.invalidateViewerRelations(viewer, peer)
+	rec2 := do(t, s, http.MethodPost, "/api/v1/me/community/presence", token, map[string]any{
+		"mode":            "online",
+		"roster":          true,
+		"include_offline": true,
+	})
+	if rec2.Code != http.StatusOK || cs.calls.Load() <= afterCold {
+		t.Fatalf("expected relation re-query after invalidation: code=%d calls=%d (was %d)", rec2.Code, cs.calls.Load(), afterCold)
+	}
+
+	// Stale cache returns immediately and triggers one background refresh.
+	s.rosterMu.Lock()
+	s.rosterAt = time.Now().Add(-2 * time.Minute)
+	s.rosterMu.Unlock()
+	rec3 := do(t, s, http.MethodPost, "/api/v1/me/community/presence", token, map[string]any{
+		"mode":            "online",
+		"roster":          true,
+		"include_offline": true,
+	})
+	if rec3.Code != http.StatusOK {
+		t.Fatalf("stale call status=%d", rec3.Code)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) && rosterHits.Load() < 2 {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if got := rosterHits.Load(); got != 2 {
+		t.Fatalf("expected background stale refresh, rosterHits = %d, want 2", got)
+	}
+}
+
+func TestIsSyntheticActor(t *testing.T) {
+	for _, s := range []string{"api-key", "Pakka", "pakka:timeout", "tobagind (discord:928370379347599451)", "system"} {
+		if !isSyntheticActor(s) {
+			t.Errorf("isSyntheticActor(%q) = false, want true", s)
+		}
+	}
+	for _, s := range []string{"123e4567-e89b-12d3-a456-426614174000", "acct-a@x.test"} {
+		if isSyntheticActor(s) {
+			t.Errorf("isSyntheticActor(%q) = true, want false", s)
+		}
+	}
+}

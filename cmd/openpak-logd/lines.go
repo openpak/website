@@ -59,6 +59,7 @@ func isHashUnit(s string) bool { return hashUnit.MatchString(s) }
 var (
 	reAnomalyErr  = regexp.MustCompile(`\[ANOMALY\][^\n]*\bsev=error\b`)
 	reAnomalyWarn = regexp.MustCompile(`\[ANOMALY\][^\n]*\bsev=warn\b`)
+	rePastaEpoll  = regexp.MustCompile(`^Flow \d+ \(TCP connection \(spliced\)\): ERROR on epoll_ctl\(\)`)
 	reErr         = regexp.MustCompile(`\b(ERROR|ERR|FATAL|PANIC|CRITICAL)\b|level=(error|fatal|panic)|"level":\s*"(error|fatal|panic)"|\[(error|fatal)\]|^panic:|\bgoroutine \d+ \[`)
 	reWarn        = regexp.MustCompile(`\b(WARN|WARNING)\b|level=warn|"level":\s*"warn|\[warn(ing)?\]|\[WRN\]`)
 	reDbg         = regexp.MustCompile(`\bDEBUG\b|level=debug|"level":\s*"debug"|\[debug\]|\[DBG\]`)
@@ -74,6 +75,8 @@ func classify(msg string) int {
 		return levelError
 	case reAnomalyWarn.MatchString(msg):
 		return levelWarn
+	case rePastaEpoll.MatchString(msg):
+		return levelDebug
 	case reErr.MatchString(msg):
 		return levelError
 	case reWarn.MatchString(msg):
